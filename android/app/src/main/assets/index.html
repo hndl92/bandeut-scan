@@ -128,7 +128,12 @@ p { margin: 0; }
 /* result view */
 .sheet { position: relative; background: var(--surface-2); border-radius: 10px; padding: 10px; }
 .sheet img { display: block; width: 100%; height: auto; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
-.sheet canvas { position: absolute; left: 10px; top: 10px; pointer-events: none; border-radius: 4px; }
+.sheet canvas { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 4px; }
+/* pinch zoom on the result: the view clips, the wrap (image + line overlay) is scaled and moved */
+.zoomview { position: relative; overflow: hidden; border-radius: 4px; }
+.zoomwrap { position: relative; transform-origin: 0 0; will-change: transform; }
+.zoomreset { position: absolute; right: 18px; top: 18px; appearance: none; border: 0; border-radius: 99px; padding: 6px 12px; font: 600 .8rem var(--font-ui); color: #fff; background: rgba(23, 32, 28, .72); cursor: pointer; }
+.zoomhint { margin-top: -6px; font-size: .78rem; }
 .sheet img { transition: opacity .15s ease; }
 .sheet.busy img { opacity: .72; }
 /* slim progress line along the top edge of the result while it is redrawn */
@@ -240,9 +245,15 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <div class="sheet" id="sheet">
       <div class="redraw" id="redrawBar" hidden><i></i></div>
-      <img id="outImg" alt="스캔 결과">
-      <canvas id="guideCv" hidden></canvas>
+      <div class="zoomview" id="zoomView">
+        <div class="zoomwrap" id="zoomWrap">
+          <img id="outImg" alt="스캔 결과">
+          <canvas id="guideCv" hidden></canvas>
+        </div>
+      </div>
+      <button class="zoomreset" id="zoomReset" type="button" hidden>원래 크기</button>
     </div>
+    <p class="note zoomhint">두 손가락으로 벌려 확대하고, 두 번 톡 치면 확대·원래 크기로 바뀝니다.</p>
     <div class="actions">
       <div class="row" id="saveRow">
         <button class="btn primary" id="bSave" type="button">컬러본 저장</button>
@@ -587,7 +598,7 @@ function intersect(a, b) {
 }
 
 function quadScore(pm, q, borders) {
-  const { W, H, P, gx, gy } = pm, D = Math.max(W, H), del_ = Math.max(3, Math.round(0.012 * D));
+  const { W, H, P, gx, gy, AA, BB } = pm, D = Math.max(W, H), del_ = Math.max(3, Math.round(0.012 * D)), CS = !self.TUNE_NOCS && AA;
   // geometry checks
   const area = Math.abs(polyArea(q)) / (W * H);
   if (area < 0.06) return null;
@@ -604,12 +615,13 @@ function quadScore(pm, q, borders) {
   for (const [x, y] of q) if (x < -0.03 * W || y < -0.03 * H || x > 1.03 * W || y > 1.03 * H) return null;
   const at = (x, y) => { const xi = Math.round(x), yi = Math.round(y); return (xi < 0 || yi < 0 || xi >= W || yi >= H) ? -1 : P[yi * W + xi]; };
   // interior samples (bilinear over the quad)
-  const inner = [];
+  const inner = [], inA = [], inB = [];
   for (let u = 0.12; u < 0.9; u += 0.0833) for (let v = 0.12; v < 0.9; v += 0.0833) {
     const x = (1 - v) * ((1 - u) * q[0][0] + u * q[1][0]) + v * ((1 - u) * q[3][0] + u * q[2][0]);
     const y = (1 - v) * ((1 - u) * q[0][1] + u * q[1][1]) + v * ((1 - u) * q[3][1] + u * q[2][1]);
-    const p = at(x, y); if (p >= 0) inner.push(p);
+    const p = at(x, y); if (p >= 0) { inner.push(p); if (CS) { const i = Math.round(y) * W + Math.round(x); inA.push(AA[i]); inB.push(BB[i]); } }
   }
+  const mA = CS ? median(inA) : 0, mB = CS ? median(inB) : 0;
   if (inner.length < 20) return null;
   inner.sort((a, b) => a - b);
   const med = inner[inner.length >> 1];
@@ -620,10 +632,15 @@ function quadScore(pm, q, borders) {
     const p0 = q[i], p1 = q[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) + 1e-9;
     let nx = -dy / L, ny = dx / L;
     if ((cx - p0[0]) * nx + (cy - p0[1]) * ny < 0) { nx = -nx; ny = -ny; }       // inward normal
-    let nsm = 0, off = 0, cons = 0; const gs = [], st = [];
+    let nsm = 0, off = 0, cons = 0, bn = 0, bc = 0; const gs = [], st = [], sa = [], sb = [];
     for (let j = 0; j < 24; j++) {
       const t = 0.06 + 0.88 * j / 23, x = p0[0] + dx * t, y = p0[1] + dy * t;
-      if (x < 1 || y < 1 || x > W - 2 || y > H - 2) { off++; continue; }
+      if (x < 1 || y < 1 || x > W - 2 || y > H - 2) {
+        off++;
+        const xi = clamp(Math.round(x + nx * 2), 0, W - 1), yi = clamp(Math.round(y + ny * 2), 0, H - 1), k = yi * W + xi; bn++;
+        if (Math.abs(P[k] - med) < 30 && (!CS || (Math.abs(AA[k] - mA) * 3 < 24 && Math.abs(BB[k] - mB) * 3 < 24))) bc++;
+        continue;
+      }
       nsm++;
       let g = 0;
       for (let o = -2; o <= 2; o++) {
@@ -634,12 +651,23 @@ function quadScore(pm, q, borders) {
       }
       gs.push(g);
       const pin = at(x + nx * del_, y + ny * del_), pout = at(x - nx * del_, y - ny * del_);
-      if (pin >= 0 && pout >= 0) st.push(pin - pout);
-      if (pin >= 0 && Math.abs(pin - med) < 30) cons++;
+      if (pin >= 0 && pout >= 0) {
+        st.push(pin - pout);
+        if (CS) { const ia = Math.round(y + ny * del_) * W + Math.round(x + nx * del_), ob = Math.round(y - ny * del_) * W + Math.round(x - nx * del_); sa.push(3 * (AA[ia] - AA[ob])); sb.push(3 * (BB[ia] - BB[ob])); }
+      }
+      if (pin >= 0 && Math.abs(pin - med) < 30) {
+        const k = Math.round(y + ny * del_) * W + Math.round(x + nx * del_);
+        if (!CS || self.TUNE_NOCC || (Math.abs(AA[k] - mA) * 3 < 24 && Math.abs(BB[k] - mB) * 3 < 24)) cons++;
+      }
+      // just inside the side: does it look like the rest of the sheet (brightness and colour)?
+      const xi = Math.round(x + nx * 2), yi = Math.round(y + ny * 2);
+      if (xi >= 0 && yi >= 0 && xi < W && yi < H) { bn++; const k = yi * W + xi; if (Math.abs(P[k] - med) < 30 && (!CS || (Math.abs(AA[k] - mA) * 3 < 24 && Math.abs(BB[k] - mB) * 3 < 24))) bc++; }
     }
     let s;
     if (off > 16 || borders[i]) {                                                // side lies on / beyond the photo edge
       s = 0.06;
+      // the sheet runs off the photo only if it still looks like the sheet along that photo edge
+      if (CS && !self.TUNE_NOBC) s *= clamp((bc / Math.max(1, bn) - 0.3) / 0.5, 0.1, 1);
     } else {
       const sum = st.reduce((a, b) => a + b, 0), sg = sum >= 0 ? 1 : -1;
       const supF = gs.filter((g) => g * sg > 25).length / Math.max(1, nsm);
@@ -647,6 +675,12 @@ function quadScore(pm, q, borders) {
       const agree = st.length ? st.filter((v) => v * sg > 4).length / st.length : 0;
       const consF = cons / Math.max(1, nsm);
       s = supF * clamp(conM / 25, 0, 1) * (0.4 + 0.6 * consF) * (sg > 0 ? 1 : 0.8) * agree;
+      // a colour step (blue-white paper on grey, green paper on wood): judged the same way, without the gradient support
+      for (const cs of CS ? [sa, sb] : []) {
+        if (!cs.length) continue;
+        const sum2 = cs.reduce((a, b) => a + b, 0), sg2 = sum2 >= 0 ? 1 : -1, ag2 = cs.filter((v) => v * sg2 > 8).length / cs.length;
+        s = Math.max(s, ag2 * ag2 * clamp(Math.abs(sum2) / cs.length / 25, 0, 1) * (0.4 + 0.6 * consF) * (self.TUNE_CW2 || 0.5));
+      }
     }
     sides.push(s); sideProd *= (0.005 + s); minSide = Math.min(minSide, s);
   }
@@ -1568,7 +1602,7 @@ $("bScan").onclick = async () => {
     const sec = (performance.now() - t0) / 1000;
     $("ptime").innerHTML = `처리시간 <b>${sec < 10 ? sec.toFixed(1) : Math.round(sec)}초</b>`;
     ST.view = ST.view === "orig" ? "color" : ST.view; makeOrig();
-    setProg(100, "완료"); fillTable(); show("vResult"); requestAnimationFrame(drawGuides);
+    setProg(100, "완료"); fillTable(); zoomReset(); show("vResult"); requestAnimationFrame(drawGuides);
   } catch (err) {
     console.error(err); show("vAdjust"); requestAnimationFrame(drawPreview);
     $("adjNote").textContent = "처리 중 문제가 생겼습니다. 화질을 표준으로 두거나 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn";
@@ -1621,9 +1655,9 @@ function showView() {
   $("toneSeg").classList.toggle("off", v === "orig");
   drawGuides();
 }
-$("tOrig").onclick = () => { ST.view = "orig"; showView(); };
-$("tBw").onclick = () => { ST.view = "bw"; showView(); };
-$("tCol").onclick = () => { ST.view = "color"; showView(); };
+$("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
+$("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; showView(); };
+$("tCol").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "color"; showView(); };
 for (const b of document.querySelectorAll("[data-s]")) b.onclick = async () => {
   if (!ST.res || b.getAttribute("aria-pressed") === "true") return;
   for (const o of document.querySelectorAll("[data-s]")) o.setAttribute("aria-pressed", o === b);
@@ -1644,13 +1678,70 @@ function drawGuides() {
   const cvs = $("guideCv"), img = $("outImg");
   $("curvBox").hidden = !$("showGuides").checked;
   if (!$("showGuides").checked || !ST.res || ST.view === "orig") { cvs.hidden = true; return; }
-  const w = img.clientWidth, h = img.clientHeight, dpr = window.devicePixelRatio || 1, s = w / ST.res.W;
+  const z = (typeof ZM !== "undefined" && ZM.s) || 1;                      // zoomed: draw sharper and thinner
+  const w = img.clientWidth, h = img.clientHeight, dpr = Math.min((window.devicePixelRatio || 1) * z, 4096 / Math.max(w, h, 1)), s = w / ST.res.W;
   cvs.width = w * dpr; cvs.height = h * dpr; cvs.style.width = w + "px"; cvs.style.height = h + "px"; cvs.hidden = false;
-  const ctx = cvs.getContext("2d"); ctx.scale(dpr, dpr); ctx.lineWidth = 1.5;
+  const ctx = cvs.getContext("2d"); ctx.scale(dpr, dpr); ctx.lineWidth = 1.5 / z;
   const line = (pts, color, vert) => { ctx.strokeStyle = color; ctx.beginPath(); pts.p.forEach((p, i) => { const x = (vert ? pts.c[i] : p) * s, y = (vert ? p : pts.c[i]) * s; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); };
   const g = ST.res.guides; g.rulesH.forEach((p) => line(p, "#e0312b")); g.tlines.forEach((p) => line(p, "#1f9d3a")); g.rulesV.forEach((p) => line(p, "#2457d6", true));
 }
 $("showGuides").onchange = drawGuides;
+
+/* pinch / double-tap zoom and drag on the result image */
+const ZM = { s: 1, x: 0, y: 0 };
+function zoomApply() {
+  const v = $("zoomView"), W = v.clientWidth, H = v.clientHeight;
+  ZM.s = clamp(ZM.s, 1, 8);
+  ZM.x = clamp(ZM.x, W - W * ZM.s, 0); ZM.y = clamp(ZM.y, H - H * ZM.s, 0);
+  $("zoomWrap").style.transform = ZM.s === 1 ? "" : `translate(${ZM.x}px, ${ZM.y}px) scale(${ZM.s})`;
+  $("zoomReset").hidden = ZM.s === 1;
+  if ($("showGuides").checked) { clearTimeout(ZM.t); ZM.t = setTimeout(drawGuides, 150); }
+}
+function zoomReset() { ZM.s = 1; ZM.x = 0; ZM.y = 0; zoomApply(); }
+function zoomAt(px, py, s2) { const s1 = ZM.s; s2 = clamp(s2, 1, 8); ZM.x = px - (px - ZM.x) * s2 / s1; ZM.y = py - (py - ZM.y) * s2 / s1; ZM.s = s2; zoomApply(); }
+$("zoomReset").onclick = zoomReset;
+(function setupZoom() {
+  const v = $("zoomView"); let pinch = null, pan = null, lastTap = 0, tapPos = null, moved = false;
+  const rel = (t) => { const r = v.getBoundingClientRect(); return [t.clientX - r.left, t.clientY - r.top]; };
+  v.addEventListener("touchstart", (e) => {
+    moved = false;
+    if (e.touches.length === 2) {
+      const a = rel(e.touches[0]), b = rel(e.touches[1]);
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: ZM.s, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], x: ZM.x, y: ZM.y }; pan = null;
+      e.preventDefault();
+    } else if (e.touches.length === 1 && ZM.s > 1) { const a = rel(e.touches[0]); pan = { a, x: ZM.x, y: ZM.y }; }
+  }, { passive: false });
+  v.addEventListener("touchmove", (e) => {
+    if (pinch && e.touches.length === 2) {
+      const a = rel(e.touches[0]), b = rel(e.touches[1]), d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const s2 = clamp(pinch.s * d / Math.max(1, pinch.d), 1, 8);
+      ZM.s = s2; ZM.x = m[0] - (pinch.m[0] - pinch.x) * s2 / pinch.s; ZM.y = m[1] - (pinch.m[1] - pinch.y) * s2 / pinch.s;
+      zoomApply(); moved = true; e.preventDefault();
+    } else if (pan && e.touches.length === 1) {
+      const a = rel(e.touches[0]); ZM.x = pan.x + a[0] - pan.a[0]; ZM.y = pan.y + a[1] - pan.a[1];
+      if (Math.hypot(a[0] - pan.a[0], a[1] - pan.a[1]) > 6) moved = true;
+      zoomApply(); e.preventDefault();
+    }
+  }, { passive: false });
+  v.addEventListener("touchend", (e) => {
+    if (e.touches.length < 2) pinch = null;
+    if (e.touches.length === 0) {
+      pan = null;
+      const t = e.changedTouches[0], p = rel(t), now = Date.now();
+      if (!moved && now - lastTap < 320 && tapPos && Math.hypot(p[0] - tapPos[0], p[1] - tapPos[1]) < 30) {   // double tap
+        if (ZM.s > 1) zoomReset(); else zoomAt(p[0], p[1], 2.5);
+        lastTap = 0; e.preventDefault();
+      } else { lastTap = moved ? 0 : now; tapPos = p; }
+    } else if (e.touches.length === 1 && ZM.s > 1) { const a = rel(e.touches[0]); pan = { a, x: ZM.x, y: ZM.y }; }
+  }, { passive: false });
+  // mouse: wheel zooms, drag pans, double click toggles
+  v.addEventListener("wheel", (e) => { if (!e.ctrlKey && ZM.s === 1 && e.deltaY > 0) return; e.preventDefault(); const p = rel(e); zoomAt(p[0], p[1], ZM.s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  v.addEventListener("dblclick", (e) => { const p = rel(e); if (ZM.s > 1) zoomReset(); else zoomAt(p[0], p[1], 2.5); });
+  let md = null;
+  v.addEventListener("mousedown", (e) => { if (ZM.s > 1) { md = { a: [e.clientX, e.clientY], x: ZM.x, y: ZM.y }; e.preventDefault(); } });
+  window.addEventListener("mousemove", (e) => { if (md) { ZM.x = md.x + e.clientX - md.a[0]; ZM.y = md.y + e.clientY - md.a[1]; zoomApply(); } });
+  window.addEventListener("mouseup", () => { md = null; });
+})();
 $("outImg").addEventListener("load", drawGuides);
 
 /* saving: the Claude viewer's downloads capability, or a normal browser download / share sheet */
