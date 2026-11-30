@@ -129,6 +129,11 @@ p { margin: 0; }
 .sheet { position: relative; background: var(--surface-2); border-radius: 10px; padding: 10px; }
 .sheet img { display: block; width: 100%; height: auto; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
 .sheet canvas { position: absolute; left: 10px; top: 10px; pointer-events: none; border-radius: 4px; }
+.sheet img { transition: opacity .15s ease; }
+.sheet.busy img { opacity: .72; }
+/* slim progress line along the top edge of the result while it is redrawn */
+.redraw { position: absolute; left: 10px; right: 10px; top: 3px; height: 3px; border-radius: 99px; background: rgba(15,107,92,.15); overflow: hidden; }
+.redraw > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .2s ease; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tablewrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .88rem; }
@@ -230,6 +235,7 @@ td.after { color: var(--good); font-weight: 600; }
       </div>
     </div>
     <div class="sheet" id="sheet">
+      <div class="redraw" id="redrawBar" hidden><i></i></div>
       <img id="outImg" alt="스캔 결과">
       <canvas id="guideCv" hidden></canvas>
     </div>
@@ -1109,7 +1115,7 @@ function histPercentile(vals, mask, q) {               // percentile of vals[mas
   return 1.2;
 }
 function blurF(arr, W, H, sigma) { const m = f32Mat(arr, H, W), o = new CV.Mat(); CV.GaussianBlur(m, o, new CV.Size(0, 0), sigma); const r = Float32Array.from(o.data32F); del(m, o); return r; }
-function renderTone(res, strength) {
+function renderToneFull(res, strength) {   // reference implementation (strength applied before sharpening)
   // strength = gamma on the ink tones (연하게 0.6 / 보통 1 / 진하게 1.8); near-white paper (> 0.85) is
   // blended back to the 보통 curve so stains and shadows never turn grey. No thickening of strokes.
   const { W, H, ng, nc, black, xh } = res, N = W * H, white = 0.9, gam = strength;
@@ -1149,6 +1155,30 @@ function renderTone(res, strength) {
   }
   del(cc.lab, cc.st, m);
   return { bw, col };
+}
+/* Tone without redoing the heavy work: sharpening and the speck / border clean-up are done once at
+   보통 and kept as 16-bit planes; a strength change is then just a lookup table per pixel. */
+function toneCache(res) {
+  if (res.tc) return res.tc;
+  const t = renderToneFull(res, 1), N = res.W * res.H, q = (a) => { const u = new Uint16Array(N); for (let i = 0; i < N; i++) u[i] = Math.round(a[i] * 65535); return u; };
+  res.tc = { bw: q(t.bw), col: t.col.map(q) };
+  res.ng = res.nc = null;                               // no longer needed: free ~85 MB
+  return res.tc;
+}
+function toneLUT(gam) {
+  const bw = new Uint8ClampedArray(65536), ratio = new Float32Array(65536);
+  for (let v = 0; v < 65536; v++) {
+    const y0 = v / 65535; let y = y0;
+    if (gam !== 1) { const t = clamp((y0 - 0.85) / 0.15, 0, 1), w = t * t * (3 - 2 * t); y = (1 - w) * Math.pow(y0, gam) + w * y0; }
+    bw[v] = Math.round(y * 255); ratio[v] = gam === 1 ? 1 : Math.min(8, y / Math.max(y0, 1 / 65535));
+  }
+  return { bw, ratio };
+}
+function toneFill(res, strength, kind, D) {              // RGBA bytes of the 흑백본 or 컬러본
+  const tc = toneCache(res), L = toneLUT(strength), N = res.W * res.H, B = tc.bw;
+  if (kind === "bw") { for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L.bw[B[i]]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } return; }
+  const [C0, C1, C2] = tc.col, k = 255 / 65535;
+  for (let i = 0, j = 0; i < N; i++, j += 4) { const r = L.ratio[B[i]] * k; D[j] = C0[i] * r; D[j + 1] = C1[i] * r; D[j + 2] = C2[i] * r; D[j + 3] = 255; }
 }
 function toBlob(W, H, fill) {
   const cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H;
@@ -1465,15 +1495,38 @@ $("bScan").onclick = async () => {
     $("adjNote").textContent = "처리 중 문제가 생겼습니다. 화질을 표준으로 두거나 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn";
   }
 };
+let BUILD = 0;
+function busy(on, pct) {
+  const sh = $("sheet"), bar = $("redrawBar");
+  sh.classList.toggle("busy", on);
+  if (on) { bar.hidden = false; bar.firstElementChild.style.width = pct + "%"; }
+  else { bar.firstElementChild.style.width = "100%"; setTimeout(() => { if (!sh.classList.contains("busy")) bar.hidden = true; }, 250); }
+  for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
+}
+/* 흑백본/컬러본 for the current strength: the one on screen first, the other right after */
 async function buildOutputs() {
-  const r = ST.res, { W, H } = r, t = renderTone(r, ST.strength);
-  const bwBlob = await toBlob(W, H, (D) => { for (let i = 0, j = 0; i < W * H; i++, j += 4) { const v = Math.round(t.bw[i] * 255); D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } });
-  const colBlob = await toBlob(W, H, (D) => { for (let i = 0, j = 0; i < W * H; i++, j += 4) { D[j] = Math.round(t.col[0][i] * 255); D[j + 1] = Math.round(t.col[1][i] * 255); D[j + 2] = Math.round(t.col[2][i] * 255); D[j + 3] = 255; } });
+  const id = ++BUILD, r = ST.res, { W, H } = r, strength = ST.strength;
+  busy(true, 12); await nextFrame();
+  toneCache(r); if (id !== BUILD) return;
   if (ST.urls) { if (ST.urls.bw) URL.revokeObjectURL(ST.urls.bw); if (ST.urls.color) URL.revokeObjectURL(ST.urls.color); }
   const orig = ST.blobs && ST.blobs.orig;
-  ST.blobs = { bw: bwBlob, color: colBlob, orig }; ST.urls = { bw: URL.createObjectURL(bwBlob), color: URL.createObjectURL(colBlob), orig: ST.urls && ST.urls.orig };
-  showView();
+  ST.blobs = { bw: null, color: null, orig }; ST.urls = { bw: null, color: null, orig: ST.urls && ST.urls.orig };
+  ST.pending = {};
+  const encode = (kind) => ST.pending[kind] || (ST.pending[kind] = toBlob(W, H, (D) => toneFill(r, strength, kind, D)).then((blob) => {
+    if (id !== BUILD) return null;
+    ST.blobs[kind] = blob; ST.urls[kind] = URL.createObjectURL(blob);
+    if (ST.view === kind) showView();
+    return blob;
+  }));
+  ST.encode = encode;
+  const first = ST.view === "bw" ? "bw" : "color", second = first === "bw" ? "color" : "bw";
+  busy(true, 55); await nextFrame();
+  await encode(first); if (id !== BUILD) return;
+  busy(false); showView();
+  await nextFrame(); encode(second);
 }
+/* the blob of a view, waiting for it if it is still being made */
+async function viewBlob(kind) { return ST.blobs[kind] || (ST.encode && kind !== "orig" ? await ST.encode(kind) : null); }
 /* the photo as it was before processing (rotated like the scan), for the 원본 tab */
 function makeOrig() {
   if (ST.urls && ST.urls.orig) URL.revokeObjectURL(ST.urls.orig);
@@ -1484,7 +1537,7 @@ const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
 function showView() {
   const v = ST.view, url = ST.urls[v];
   $("bSave").textContent = `${VIEW_LABEL[v]} 저장`;
-  if (url) $("outImg").src = url;
+  if (url) $("outImg").src = url; else if (v !== "orig" && ST.encode) ST.encode(v);
   for (const [id, k] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === k);
   $("toneSeg").classList.toggle("off", v === "orig");
   drawGuides();
@@ -1495,8 +1548,8 @@ $("tCol").onclick = () => { ST.view = "color"; showView(); };
 for (const b of document.querySelectorAll("[data-s]")) b.onclick = async () => {
   if (!ST.res || b.getAttribute("aria-pressed") === "true") return;
   for (const o of document.querySelectorAll("[data-s]")) o.setAttribute("aria-pressed", o === b);
-  ST.strength = +b.dataset.s; $("toast").textContent = "다시 그리는 중…"; $("toast").className = "toast";
-  await nextFrame(); await buildOutputs(); $("toast").textContent = "";
+  ST.strength = +b.dataset.s; $("toast").textContent = "";
+  await buildOutputs();
 };
 const fmt = (r) => r ? `${r.med.toFixed(2)} / ${r.max.toFixed(2)}` : "—";
 function fillTable() {
@@ -1532,7 +1585,7 @@ const blobB64 = (blob) => new Promise((res, rej) => { const r = new FileReader()
 window.onStoragePermission = (ok) => toast(ok ? "저장 권한을 허용했습니다. 저장 버튼을 다시 눌러 주세요." : "저장 권한이 없어 저장하지 못했습니다.", !ok);
 async function saveCurrent() {
   if (!ST.blobs) return;
-  const kind = ST.view, blob = ST.blobs[kind], name = fileName(kind), label = VIEW_LABEL[kind];
+  const kind = ST.view, blob = await viewBlob(kind), name = fileName(kind), label = VIEW_LABEL[kind];
   if (!blob) return;
   if (APP) {
     const r = String(APP.saveImage(await blobB64(blob), name));
@@ -1562,9 +1615,10 @@ const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && n
 if (canShareFiles() || APP) $("bShare").hidden = false;
 if (APP) $("saveHint").hidden = true;
 $("bShare").onclick = async () => {
-  if (!ST.blobs || !ST.blobs[ST.view]) return;
-  if (APP) { const r = String(APP.shareImage(await blobB64(ST.blobs[ST.view]), fileName(ST.view))); if (!r.startsWith("ok")) toast("공유하지 못했습니다.", true); return; }
-  const file = new File([ST.blobs[ST.view]], fileName(ST.view), { type: "image/jpeg" });
+  if (!ST.blobs) return;
+  const blob = await viewBlob(ST.view); if (!blob) return;
+  if (APP) { const r = String(APP.shareImage(await blobB64(blob), fileName(ST.view))); if (!r.startsWith("ok")) toast("공유하지 못했습니다.", true); return; }
+  const file = new File([blob], fileName(ST.view), { type: "image/jpeg" });
   try { await navigator.share({ files: [file], title: "스캔본" }); } catch (e) { if (e && e.name !== "AbortError") toast("공유하지 못했습니다.", true); }
 };
 </script>
