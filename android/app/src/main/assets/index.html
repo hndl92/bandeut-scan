@@ -1043,6 +1043,52 @@ function fitSurface(guides, horizontal, xh, W, H) {
   return F;
 }
 
+/* finishing pass: the smooth surface cannot bend fast enough for a sharply curled corner or a last
+   line right at a bent paper edge, so each remaining line is straightened exactly where it is and the
+   correction is interpolated between neighbouring lines (faded out beyond the first and last line) */
+function localField(guides, horizontal, xh, W, H) {
+  const L = horizontal ? W : H, M = horizontal ? H : W, step = 4, NC = Math.ceil(L / step) + 1;
+  const ext = 1.0 * xh, fadeLen = 1.5 * xh, maxR = (self.TUNE_LMAX || 0.6) * xh, G = [];
+  for (const g of guides) {
+    if (g.p.length < 5) continue;
+    const T = median(g.c), res = g.c.map((v) => v - T);
+    if (Math.max(...res.map(Math.abs)) > maxR) continue;        // not a clean line: leave it to the surface
+    const arr = new Float32Array(NC).fill(NaN), p0 = g.p[0], p1 = g.p[g.p.length - 1];
+    let k = 0;
+    for (let j = 0; j < NC; j++) {
+      const x = j * step; if (x < p0 - ext || x > p1 + ext) continue;
+      const xc = clamp(x, p0, p1); while (k < g.p.length - 2 && g.p[k + 1] < xc) k++;
+      const a = g.p[k], b = g.p[k + 1], t = b > a ? clamp((xc - a) / (b - a), 0, 1) : 0;
+      arr[j] = res[k] * (1 - t) + res[k + 1] * t;
+    }
+    G.push({ T, arr });
+  }
+  if (!G.length) return null;
+  G.sort((a, b) => a.T - b.T);
+  const col = new Float32Array(NC * M);
+  for (let j = 0; j < NC; j++) {
+    let pts = [];
+    for (const g of G) if (!Number.isNaN(g.arr[j])) pts.push([g.T, g.arr[j]]);
+    const mg = [];                                               // lines closer than half a letter: one line
+    for (const q of pts) { const l = mg[mg.length - 1]; if (l && q[0] - l[0] < 0.5 * xh) { l[0] = (l[0] * l[2] + q[0]) / (l[2] + 1); l[1] = (l[1] * l[2] + q[1]) / (l[2] + 1); l[2]++; } else mg.push([q[0], q[1], 1]); }
+    pts = mg; if (!pts.length) continue;
+    const o = j * M; let k = 0;
+    for (let y = 0; y < M; y++) {
+      let v;
+      if (y <= pts[0][0]) v = pts[0][1] * Math.max(0, 1 - (pts[0][0] - y) / fadeLen);
+      else if (y >= pts[pts.length - 1][0]) { const l = pts[pts.length - 1]; v = l[1] * Math.max(0, 1 - (y - l[0]) / fadeLen); }
+      else { while (pts[k + 1][0] < y) k++; const a = pts[k], b = pts[k + 1], t = (y - a[0]) / (b[0] - a[0]); v = a[1] * (1 - t) + b[1] * t; }
+      col[o + y] = v;
+    }
+  }
+  const F = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const pp = horizontal ? x : y, m = horizontal ? y : x, u = pp / step, j = Math.min(NC - 2, u | 0), t = u - j;
+    F[y * W + x] = col[j * M + m] * (1 - t) + col[(j + 1) * M + m] * t;
+  }
+  return blurF(F, W, H, Math.max(1, 0.15 * xh));
+}
+
 /* ------------------------------------------------------------ 4/5. background + tone */
 function background(ch, xh) {                          // ch: CV_8U single channel
   const f = Math.min(1, Math.max(0.12, 4 / Math.max(4, xh * 0.5)));
@@ -1154,6 +1200,21 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     const nxt = new CV.Mat(); CV.remap(base, nxt, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
     if (cur !== base) cur.delete(); cur = nxt;
     tick('remap', t0); t0 = performance.now(); d = detect(cur); tick('detect', t0); rows.push(stageRow(d));
+  }
+  if (!self.TUNE_NOLOCAL) {
+    progress(79, "세부 굴곡 다듬는 중"); await nextFrame();
+    const dy = localField(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
+    if (dy || dx) {
+      const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + (dx ? dx[i] : 0); RY[i] = y + (dy ? dy[i] : 0); }
+      const MX2 = new CV.Mat(), MY2 = new CV.Mat();
+      CV.remap(MX, MX2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+      CV.remap(MY, MY2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+      del(MX, MY, rx, ry); MX = MX2; MY = MY2;
+      const nxt = new CV.Mat(); CV.remap(base, nxt, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
+      if (cur !== base) cur.delete(); cur = nxt;
+      d = detect(cur); rows.push(stageRow(d));
+    }
   }
   del(MX, MY);
   progress(82, "그림자·얼룩 지우는 중");
