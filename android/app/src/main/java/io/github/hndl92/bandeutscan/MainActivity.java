@@ -16,6 +16,7 @@ import android.os.Environment;
 import android.os.Parcelable;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
@@ -26,6 +27,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.LinearLayout;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.core.content.FileProvider;
@@ -47,7 +49,12 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK = 1;
     private static final int REQ_STORAGE = 2;
 
+    private static final int BAR = 0xFF0F6B5C;   // title bar colour, continued under the status bar
+    private static final int BG = 0xFFEEF0EE;
+
     private WebView web;
+    private LinearLayout root;
+    private View statusSpace, navSpace;
     private ValueCallback<Uri[]> pendingPick;
     private Uri cameraUri;
     private Uri pendingShared;
@@ -57,8 +64,19 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         web = new WebView(this);
-        web.setBackgroundColor(0xFFEEF0EE);
-        setContentView(web);
+        web.setBackgroundColor(BG);
+        // status-bar strip (title-bar colour) / page / navigation-bar strip (page colour)
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        statusSpace = new View(this);
+        statusSpace.setBackgroundColor(BAR);
+        navSpace = new View(this);
+        navSpace.setBackgroundColor(BG);
+        root.addView(statusSpace, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0));
+        root.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(navSpace, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0));
+        setContentView(root);
         applyInsets();
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
@@ -120,20 +138,28 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Android 15+ draws apps edge to edge: keep the page clear of the status and navigation bars. */
+    /** Android 15+ draws apps edge to edge: strips the size of the status and navigation bars
+     *  keep the page clear of them; the top strip continues the teal title bar (white status icons). */
     private void applyInsets() {
         if (Build.VERSION.SDK_INT >= 30) {
-            web.setOnApplyWindowInsetsListener((v, insets) -> {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
                 Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                v.setPadding(b.left, b.top, b.right, b.bottom);
+                v.setPadding(b.left, 0, b.right, 0);
+                statusSpace.getLayoutParams().height = b.top;
+                navSpace.getLayoutParams().height = b.bottom;
+                statusSpace.requestLayout();
+                navSpace.requestLayout();
                 return WindowInsets.CONSUMED;
             });
             getWindow().getDecorView().post(() -> {
                 WindowInsetsController c = getWindow().getInsetsController();
                 if (c != null) c.setSystemBarsAppearance(
-                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
                         WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
             });
+        } else {
+            getWindow().setStatusBarColor(BAR);
+            getWindow().getDecorView().setSystemUiVisibility(0);
         }
     }
 

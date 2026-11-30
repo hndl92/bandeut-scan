@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>반듯 스캔</title>
 <meta name="author" content="njaykim">
-<style>:root{padding-top:8px;padding-bottom:8px}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
 <body>
 <style>
@@ -20,6 +20,9 @@
   --accent: #0f6b5c;      /* deep scanner-lamp teal */
   --accent-fg: #ffffff;
   --accent-soft: #d6ebe5;
+  --bar: #0f6b5c;         /* title bar */
+  --bar-fg: #ffffff;
+  --bar-sub: rgba(255, 255, 255, .72);
   --handle: #ff5a1f;      /* corner handles: must pop on paper and desk */
   --good: #1f7a3f;
   --warn: #9a5b00;
@@ -32,12 +35,14 @@
     --bg: #101513; --surface: #18201d; --surface-2: #222c28; --fg: #e7ece9; --muted: #9aa8a1;
     --line: #34413b; --accent: #4fc2a9; --accent-fg: #06201a; --accent-soft: #1d3a33;
     --handle: #ff7a45; --good: #5fd08a; --warn: #f0b44c; color-scheme: dark;
+    --bar: #123f37; --bar-fg: #e7ece9; --bar-sub: rgba(231, 236, 233, .66);
   }
 }
 :root[data-theme="dark"] {
   --bg: #101513; --surface: #18201d; --surface-2: #222c28; --fg: #e7ece9; --muted: #9aa8a1;
   --line: #34413b; --accent: #4fc2a9; --accent-fg: #06201a; --accent-soft: #1d3a33;
   --handle: #ff7a45; --good: #5fd08a; --warn: #f0b44c; color-scheme: dark;
+  --bar: #123f37; --bar-fg: #e7ece9; --bar-sub: rgba(231, 236, 233, .66);
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { background: var(--bg); color: var(--fg); }
@@ -46,18 +51,26 @@ body { font-family: var(--font-ui); font-size: 15px; line-height: 1.55; }
   max-width: 640px; margin: 0 auto;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 18px 40px;
+  padding-block: 20px 40px;
   display: flex; flex-direction: column; gap: 16px;
 }
-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.brand { display: flex; flex-direction: column; gap: 1px; }
-h1 { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; margin: 0; }
-.by { font-size: .74rem; font-weight: 500; color: var(--muted); letter-spacing: .03em; margin: 0; }
-.engine { margin-top: .35rem; }
-.engine { font-size: .78rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
-.dot.ok { background: var(--good); }
-.dot.err { background: #c0392b; }
+/* title bar: full-width band, the phone's status bar above it takes the same colour */
+.appbar { background: var(--bar); color: var(--bar-fg); }
+.appbar-in {
+  max-width: 640px; margin: 0 auto; min-height: 92px;
+  padding: 22px max(20px, env(safe-area-inset-right, 0px)) 22px max(20px, env(safe-area-inset-left, 0px));
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.logo { flex: none; width: 44px; height: 44px; border-radius: 12px; background: #fff; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.logo svg { width: 26px; height: 30px; display: block; }
+h1 { font-size: 1.42rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin: 0; color: var(--bar-fg); white-space: nowrap; }
+.by { font-size: .74rem; font-weight: 500; color: var(--bar-sub); letter-spacing: .06em; margin: 3px 0 0; }
+.engine { flex: none; font-size: .76rem; color: var(--bar-fg); display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.13); padding: 5px 11px 5px 9px; border-radius: 99px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #ffd37a; }
+.dot.ok { background: #7ff0b8; }
+.dot.err { background: #ff8a80; }
+@media (max-width: 360px) { .engine #engineTxt { display: none; } }
 p { margin: 0; }
 .lede { color: var(--muted); font-size: .92rem; }
 
@@ -96,6 +109,15 @@ p { margin: 0; }
 .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
 .seg button { appearance: none; border: 0; background: transparent; color: var(--muted); font: 600 .88rem var(--font-ui); padding: 8px 12px; border-radius: 8px; min-height: 38px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.seg.off { opacity: .45; pointer-events: none; }
+#vResult > .bar:first-child { gap: 8px; }
+#vResult > .bar:first-child .seg button { padding: 8px 10px; }
+@media (max-width: 400px) { #vResult > .bar:first-child .seg button { padding: 8px 8px; font-size: .84rem; } }
+.chk { display: inline-flex; align-items: center; gap: 8px; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.chk input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.ptime { font-size: .86rem; color: var(--muted); }
+.ptime b { font-family: var(--font-num); font-weight: 500; color: var(--fg); }
+.curv { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
 
 /* work view */
 .prog { height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
@@ -122,11 +144,16 @@ td.after { color: var(--good); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .prog > i { transition: none; } }
 </style>
 
-<div class="app">
-  <header>
-    <div class="brand"><h1>반듯 스캔</h1><p class="by">by njaykim</p></div>
+<header class="appbar">
+  <div class="appbar-in">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 26 30"><rect x="1.5" y="1.5" width="23" height="27" rx="1.5" fill="#fff" stroke="#0f6b5c" stroke-width="2.4"/><path d="M6 9.5H20M6 14H20M6 18.5H20M6 23H20M11 9.5V23" stroke="#17201c" stroke-width="1.7"/><circle cx="1.8" cy="1.8" r="2.3" fill="#ff5a1f"/><circle cx="24.2" cy="28.2" r="2.3" fill="#ff5a1f"/></svg></span>
+      <div><h1>반듯 스캔</h1><p class="by">by njaykim</p></div>
+    </div>
     <span class="engine" id="engine"><span class="dot" id="engineDot"></span><span id="engineTxt">스캔 엔진 준비 중</span></span>
-  </header>
+  </div>
+</header>
+<div class="app">
 
   <!-- 1. start -->
   <section class="panel" id="vStart">
@@ -185,17 +212,18 @@ td.after { color: var(--good); font-weight: 600; }
   <section class="panel" id="vWork" hidden>
     <p class="stage-txt" id="stageTxt">준비 중</p>
     <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="progBar"><i id="prog"></i></div>
-    <p class="note">사진 크기와 휴대폰에 따라 5~20초 걸립니다.</p>
+    <p class="note">단순한 서류는 빨리 끝나고, 표선이 많고 많이 휜 사진은 더 걸립니다 (보통 5~30초).</p>
   </section>
 
   <!-- 4. result -->
   <section class="panel" id="vResult" hidden>
     <div class="bar">
       <div class="seg" role="group" aria-label="결과 종류">
+        <button type="button" id="tOrig" aria-pressed="false">원본</button>
         <button type="button" id="tCol" aria-pressed="true">컬러</button>
         <button type="button" id="tBw" aria-pressed="false">흑백</button>
       </div>
-      <div class="seg" role="group" aria-label="글자 진하기">
+      <div class="seg" role="group" aria-label="글자 진하기" id="toneSeg">
         <button type="button" data-s="0.8" aria-pressed="false">연하게</button>
         <button type="button" data-s="1" aria-pressed="true">보통</button>
         <button type="button" data-s="1.25" aria-pressed="false">진하게</button>
@@ -218,11 +246,13 @@ td.after { color: var(--good); font-weight: 600; }
       <p class="toast" id="toast" aria-live="polite"></p>
     </div>
 
-    <div>
-      <div class="bar">
-        <strong>선 굴곡 (px)</strong>
-        <label class="note"><input type="checkbox" id="showGuides"> 검출한 선 표시</label>
-      </div>
+    <div class="bar">
+      <label class="chk"><input type="checkbox" id="showGuides"> 보정한 선 표시</label>
+      <span class="ptime" id="ptime"></span>
+    </div>
+    <div class="curv" id="curvBox" hidden>
+      <div class="legend"><span><i style="background:#e0312b"></i>가로선</span><span><i style="background:#1f9d3a"></i>글자줄</span><span><i style="background:#2457d6"></i>세로선</span></div>
+      <strong>선 굴곡 (px)</strong>
       <div class="tablewrap">
         <table>
           <thead><tr><th>구분</th><th>보정 전<br>중앙값 / 최대</th><th>보정 후<br>중앙값 / 최대</th></tr></thead>
@@ -230,7 +260,6 @@ td.after { color: var(--good); font-weight: 600; }
         </table>
       </div>
       <p class="note">각 선이 곧은 직선에서 벗어난 폭입니다. 1px 안팎이면 눈으로 구분되지 않습니다. 글자줄 값은 글자 모양 때문에 오차가 있는 참고값입니다.</p>
-      <div class="legend"><span><i style="background:#e0312b"></i>가로선</span><span><i style="background:#1f9d3a"></i>글자줄</span><span><i style="background:#2457d6"></i>세로선</span></div>
     </div>
   </section>
 </div>
@@ -782,23 +811,93 @@ function curvesFromMask(arr, W, H, horizontal, minlen, maxthick) {
     const x = S[5 * k], y = S[5 * k + 1], ww = S[5 * k + 2], hh = S[5 * k + 3];
     const len = horizontal ? ww : hh, th = horizontal ? hh : ww;
     if (len < minlen || th > maxthick) continue;
-    const pos = [], cen = [];
+    const pos = [], cen = [], ths = [];
     if (horizontal) {
       for (let cx = x; cx < x + ww; cx++) {
         let top = -1, bot = -1;
         for (let cy = y; cy < y + hh; cy++) if (L[cy * W + cx] === k) { if (top < 0) top = cy; bot = cy; }
-        if (top >= 0) { pos.push(cx); cen.push((top + bot) / 2); }
+        if (top >= 0) { pos.push(cx); cen.push((top + bot) / 2); ths.push(bot - top + 1); }
       }
     } else {
       for (let cy = y; cy < y + hh; cy++) {
         let lf = -1, rt = -1; const row = cy * W;
         for (let cx = x; cx < x + ww; cx++) if (L[row + cx] === k) { if (lf < 0) lf = cx; rt = cx; }
-        if (lf >= 0) { pos.push(cy); cen.push((lf + rt) / 2); }
+        if (lf >= 0) { pos.push(cy); cen.push((lf + rt) / 2); ths.push(rt - lf + 1); }
       }
     }
-    if (pos.length >= 10) out.push({ p: pos, c: cen });
+    if (pos.length >= 10) out.push({ p: pos, c: cen, th: median(ths) });
   }
   del(lab, st); return out;
+}
+/* follow a ruled line beyond the ends of its detected piece, through bends the straight
+   morphology filter cuts off (curled corners, sharply bent edges) */
+function traceRule(ink, W, H, r, horizontal, xh) {
+  const L = horizontal ? W : H, at = horizontal ? (p, c) => ink[c * W + p] : (p, c) => ink[p * W + c], CL = horizontal ? H : W;
+  const edge = Math.max(6, 0.4 * xh), th0 = r.th || 3, maxTh = Math.max(2 * th0, th0 + 4), win = Math.max(3, 0.2 * xh), maxGap = Math.max(4, 0.8 * xh), maxPass = 1.5 * xh;
+  const ext = (dir) => {
+    const n = r.p.length, m = Math.min(n, Math.max(8, (2 * xh) | 0)), ps = [], cs = [];
+    for (let i = 0; i < m; i++) { const k = dir > 0 ? n - 1 - i : i; ps.push(r.p[k]); cs.push(r.c[k]); }
+    const f = polyfit(ps, cs, 1); let slope = (f(ps[0] + dir) - f(ps[0])) * dir, p = r.p[dir > 0 ? n - 1 : 0], c = f(p);
+    const slope0 = slope, maxTurn = self.TUNE_TURN || 0.35;
+    const outP = [], outC = [], clut = []; let gap = 0, pass = 0, hist = [];
+    while (true) {
+      p += dir; if (p < 2 || p > L - 3) break;
+      const pred = c + slope * dir;
+      let best = null;
+      for (let q = Math.max(0, Math.floor(pred - win)); q <= Math.min(CL - 1, Math.ceil(pred + win)); q++) {
+        if (!at(p, q)) continue;
+        let a = q, b = q; while (a > 0 && at(p, a - 1) && q - a < 2 * xh) a--; while (b < CL - 1 && at(p, b + 1) && b - q < 2 * xh) b++;
+        const cc = (a + b) / 2, t = b - a + 1;
+        if (!best || Math.abs(cc - pred) < Math.abs(best[0] - pred)) best = [cc, t];
+        q = b;
+      }
+      if (best && best[1] <= maxTh) {
+        c = best[0]; gap = 0; pass = 0; outP.push(p); outC.push(c); hist.push([p, c]);
+        // a ruled line has clear paper just above and below it; writing around the trace means it wandered off
+        const h0 = best[1] / 2 + 2, h1 = h0 + 0.35 * xh; let ink = 0, tot = 0;
+        for (let q = Math.round(c - h1); q <= Math.round(c - h0); q++) if (q >= 0) { tot++; if (at(p, q)) ink++; }
+        for (let q = Math.round(c + h0); q <= Math.round(c + h1); q++) if (q < CL) { tot++; if (at(p, q)) ink++; }
+        clut.push(ink > 0.15 * tot ? 1 : 0); if (clut.length > xh) clut.shift();
+        if (clut.length >= xh / 2 && clut.reduce((a, b) => a + b, 0) > (self.TUNE_CLUT || 0.4) * clut.length) {
+          const cut = Math.min(outP.length, clut.length); outP.length -= cut; outC.length -= cut; break;
+        }
+        if (hist.length >= 6) {                         // slope from the last ~xh traced points
+          if (hist.length > xh) hist.shift();
+          const h0 = hist[0], h1 = hist[hist.length - 1], ns = (h1[1] - h0[1]) / (h1[0] - h0[0]);
+          if (Math.abs(ns - slope) > 0.25 || Math.abs(ns - slope0) > maxTurn) break;   // a kink: not this line any more
+          slope = ns;
+        }
+      } else if (best) { if (++pass > maxPass) break; c = pred; }   // crossing line: carry on straight
+      else { if (++gap > maxGap) break; c = pred; }
+      if (Math.abs(slope) > 0.45 || c < edge || c > CL - 1 - edge) break;
+    }
+    // keep the traced part only while it stays a smooth thin line: a pen stroke or a jump to another line breaks it
+    const w = Math.max(10, (1.5 * xh) | 0), tol = Math.max(1.5, (self.TUNE_TOL || 0.1) * xh);
+    const P = r.p.slice(dir > 0 ? -w : 0, dir > 0 ? undefined : w), C = r.c.slice(dir > 0 ? -w : 0, dir > 0 ? undefined : w);
+    const seqP = dir > 0 ? P.concat(outP) : P.slice().reverse().concat(outP), seqC = dir > 0 ? C.concat(outC) : C.slice().reverse().concat(outC);
+    let keep = outP.length;
+    for (let i = P.length; i < seqP.length; i += 2) {
+      const a = Math.max(0, i - w), ps = seqP.slice(a, i + 1), cs = seqC.slice(a, i + 1), f = polyfit(ps, cs, 1);
+      if (cs.some((v, j) => Math.abs(v - f(ps[j])) > tol)) { keep = Math.max(0, i - P.length - (w >> 1)); break; }
+    }
+    return [outP.slice(0, keep), outC.slice(0, keep)];
+  };
+  const [aP, aC] = ext(-1), [bP, bC] = ext(1);
+  if (aP.length + bP.length < 3) return r;
+  return { p: aP.reverse().concat(r.p, bP), c: aC.reverse().concat(r.c, bC), th: r.th, ext: aP.length + bP.length };
+}
+function dedupeRules(rs, xh) {                         // traced pieces of one line overlap: keep the longest
+  rs.sort((a, b) => b.p.length - a.p.length); const kept = [];
+  for (const r of rs) {
+    const dup = kept.some((k) => {
+      const lo = Math.max(r.p[0], k.p[0]), hi = Math.min(r.p[r.p.length - 1], k.p[k.p.length - 1]);
+      if (hi - lo < 0.6 * (r.p[r.p.length - 1] - r.p[0])) return false;
+      const mid = (lo + hi) / 2, ci = (g) => { let j = 0; while (j < g.p.length - 1 && g.p[j] < mid) j++; return g.c[j]; };
+      return Math.abs(ci(r) - ci(k)) < 0.3 * xh;
+    });
+    if (!dup) kept.push(r);
+  }
+  return kept;
 }
 function smoothRule(cv_, xh) {
   let c = medianFilter(cv_.c, 9); c = gauss1d(c, Math.max(2, xh * 0.25));
@@ -830,8 +929,13 @@ function detect(rgb) {
   const hk = (3.2 * xh) | 0, vk = (3.2 * xh) | 0;
   const hz = closeR(openR(ink, W, H, hk, 1), W, H, 1.5 * xh, 3);
   const vt = closeR(openR(ink, W, H, 1, vk), W, H, 3, 1.5 * xh);
-  const rulesH = curvesFromMask(hz, W, H, true, Math.max(W * 0.10, 8 * xh), 0.9 * xh).map((c) => smoothRule(c, xh)).filter((r) => straightish(r, xh));
-  const rulesV = curvesFromMask(vt, W, H, false, Math.max(H * 0.06, 6 * xh), 0.9 * xh).map((c) => smoothRule(c, xh)).filter((r) => straightish(r, xh));
+  const rules = (mask, hor, minlen) => {
+    const CL = hor ? H : W, edge = Math.max(6, 0.4 * xh);       // lines hugging the photo border are its edge, not content
+    let rs = curvesFromMask(mask, W, H, hor, minlen, 0.9 * xh).filter((c) => { const m = median(c.c); return m > edge && m < CL - 1 - edge; }).filter((c) => straightish(smoothRule(c, xh), xh));
+    if (!self.TUNE_NOTRACE) rs = dedupeRules(rs.map((c) => traceRule(ink, W, H, c, hor, xh)), xh);
+    return rs.map((c) => smoothRule(c, xh));
+  };
+  const rulesH = rules(hz, true, Math.max(W * 0.10, 8 * xh)), rulesV = rules(vt, false, Math.max(H * 0.06, 6 * xh));
   const both = new Uint8Array(W * H); for (let i = 0; i < both.length; i++) both[i] = hz[i] | vt[i];
   const bd = dilateR(both, W, H, 5, 5), txt0 = new Uint8Array(W * H);
   for (let i = 0; i < txt0.length; i++) txt0[i] = ink[i] && !bd[i] ? 255 : 0;
@@ -1030,8 +1134,14 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   let MX = new CV.Mat(H, W, CV.CV_32F), MY = new CV.Mat(H, W, CV.CV_32F);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { MX.data32F[y * W + x] = x; MY.data32F[y * W + x] = y; }
   let cur = base;
-  for (let it = 0; it < (self.TUNE_PASSES || 5); it++) {
-    progress(25 + it * 11, `굴곡 펴는 중 (${it + 1}/5)`);
+  // passes until the lines are straight: plain pages stop after 2, curled or bent ones go on (up to 7)
+  const MAXP = self.TUNE_PASSES || 7, worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
+  for (let it = 0; it < MAXP; it++) {
+    if (it >= 2) {
+      const a = worst(rows[rows.length - 2]), b = worst(rows[rows.length - 1]);
+      if (b <= 1.5 || (it >= 5 && b > 0.9 * a)) break;
+    }
+    progress(Math.min(78, 25 + it * 9), `굴곡 펴는 중 (${it + 1}회차)`);
     await nextFrame();
     t0 = performance.now(); const dy = fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = fitSurface(d.rulesV, false, d.xh, W, H); tick('fit', t0); t0 = performance.now();
     if (!dy && !dx) break;
@@ -1274,10 +1384,14 @@ $("bScan").onclick = async () => {
   if (!CV || !ST.corners) return;
   show("vWork"); setProg(2, "준비 중");
   await nextFrame();
+  const t0 = performance.now();
   try {
     ST.res = await runScan(ST.src, orderQuad(ST.corners), ST.long, setProg);
     setProg(92, "선명하게 다듬는 중"); await nextFrame();
     await buildOutputs();
+    const sec = (performance.now() - t0) / 1000;
+    $("ptime").innerHTML = `처리시간 <b>${sec < 10 ? sec.toFixed(1) : Math.round(sec)}초</b>`;
+    ST.view = ST.view === "orig" ? "color" : ST.view; makeOrig();
     setProg(100, "완료"); fillTable(); show("vResult"); requestAnimationFrame(drawGuides);
   } catch (err) {
     console.error(err); show("vAdjust"); requestAnimationFrame(drawPreview);
@@ -1288,11 +1402,27 @@ async function buildOutputs() {
   const r = ST.res, { W, H } = r, t = renderTone(r, ST.strength);
   const bwBlob = await toBlob(W, H, (D) => { for (let i = 0, j = 0; i < W * H; i++, j += 4) { const v = Math.round(t.bw[i] * 255); D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } });
   const colBlob = await toBlob(W, H, (D) => { for (let i = 0, j = 0; i < W * H; i++, j += 4) { D[j] = Math.round(t.col[0][i] * 255); D[j + 1] = Math.round(t.col[1][i] * 255); D[j + 2] = Math.round(t.col[2][i] * 255); D[j + 3] = 255; } });
-  if (ST.urls) ST.urls.forEach(URL.revokeObjectURL);
-  ST.blobs = { bw: bwBlob, color: colBlob }; ST.urls = [URL.createObjectURL(bwBlob), URL.createObjectURL(colBlob)];
+  if (ST.urls) { if (ST.urls.bw) URL.revokeObjectURL(ST.urls.bw); if (ST.urls.color) URL.revokeObjectURL(ST.urls.color); }
+  const orig = ST.blobs && ST.blobs.orig;
+  ST.blobs = { bw: bwBlob, color: colBlob, orig }; ST.urls = { bw: URL.createObjectURL(bwBlob), color: URL.createObjectURL(colBlob), orig: ST.urls && ST.urls.orig };
   showView();
 }
-function showView() { $("bSave").textContent = ST.view === "bw" ? "흑백본 저장" : "컬러본 저장"; $("outImg").src = ST.view === "bw" ? ST.urls[0] : ST.urls[1]; $("tBw").setAttribute("aria-pressed", ST.view === "bw"); $("tCol").setAttribute("aria-pressed", ST.view !== "bw"); }
+/* the photo as it was before processing (rotated like the scan), for the 원본 tab */
+function makeOrig() {
+  if (ST.urls && ST.urls.orig) URL.revokeObjectURL(ST.urls.orig);
+  ST.urls.orig = null; ST.blobs.orig = null;
+  ST.src.toBlob((b) => { ST.blobs.orig = b; ST.urls.orig = URL.createObjectURL(b); if (ST.view === "orig") showView(); }, "image/jpeg", 0.92);
+}
+const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
+function showView() {
+  const v = ST.view, url = ST.urls[v];
+  $("bSave").textContent = `${VIEW_LABEL[v]} 저장`;
+  if (url) $("outImg").src = url;
+  for (const [id, k] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === k);
+  $("toneSeg").classList.toggle("off", v === "orig");
+  drawGuides();
+}
+$("tOrig").onclick = () => { ST.view = "orig"; showView(); };
 $("tBw").onclick = () => { ST.view = "bw"; showView(); };
 $("tCol").onclick = () => { ST.view = "color"; showView(); };
 for (const b of document.querySelectorAll("[data-s]")) b.onclick = async () => {
@@ -1313,7 +1443,8 @@ function fillTable() {
 }
 function drawGuides() {
   const cvs = $("guideCv"), img = $("outImg");
-  if (!$("showGuides").checked || !ST.res) { cvs.hidden = true; return; }
+  $("curvBox").hidden = !$("showGuides").checked;
+  if (!$("showGuides").checked || !ST.res || ST.view === "orig") { cvs.hidden = true; return; }
   const w = img.clientWidth, h = img.clientHeight, dpr = window.devicePixelRatio || 1, s = w / ST.res.W;
   cvs.width = w * dpr; cvs.height = h * dpr; cvs.style.width = w + "px"; cvs.style.height = h + "px"; cvs.hidden = false;
   const ctx = cvs.getContext("2d"); ctx.scale(dpr, dpr); ctx.lineWidth = 1.5;
@@ -1327,14 +1458,15 @@ $("outImg").addEventListener("load", drawGuides);
 let DL = null; const IN_CLAUDE = !!(window.claude && window.claude.use);
 if (IN_CLAUDE) window.claude.use("downloads").then((d) => (DL = d)).catch(() => (DL = null));
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; }
-const fileName = (kind) => `scan_${stamp()}_${kind === "bw" ? "bw" : "color"}.jpg`;
+const fileName = (kind) => `scan_${stamp()}_${kind}.jpg`;
 function toast(msg, err) { const t = $("toast"); t.className = err ? "toast err" : "toast"; t.textContent = msg; }
 const APP = window.AndroidBridge || null;                 // running inside the Android app
 const blobB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
 window.onStoragePermission = (ok) => toast(ok ? "저장 권한을 허용했습니다. 저장 버튼을 다시 눌러 주세요." : "저장 권한이 없어 저장하지 못했습니다.", !ok);
 async function saveCurrent() {
   if (!ST.blobs) return;
-  const kind = ST.view, blob = ST.blobs[kind], name = fileName(kind), label = kind === "bw" ? "흑백본" : "컬러본";
+  const kind = ST.view, blob = ST.blobs[kind], name = fileName(kind), label = VIEW_LABEL[kind];
+  if (!blob) return;
   if (APP) {
     const r = String(APP.saveImage(await blobB64(blob), name));
     if (r.startsWith("ok")) toast(`${label}을 갤러리의 반듯스캔 앨범에 저장했습니다.`);
@@ -1363,7 +1495,7 @@ const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && n
 if (canShareFiles() || APP) $("bShare").hidden = false;
 if (APP) $("saveHint").hidden = true;
 $("bShare").onclick = async () => {
-  if (!ST.blobs) return;
+  if (!ST.blobs || !ST.blobs[ST.view]) return;
   if (APP) { const r = String(APP.shareImage(await blobB64(ST.blobs[ST.view]), fileName(ST.view))); if (!r.startsWith("ok")) toast("공유하지 못했습니다.", true); return; }
   const file = new File([ST.blobs[ST.view]], fileName(ST.view), { type: "image/jpeg" });
   try { await navigator.share({ files: [file], title: "스캔본" }); } catch (e) { if (e && e.name !== "AbortError") toast("공유하지 못했습니다.", true); }
