@@ -921,6 +921,16 @@ function smoothRule(cv_, xh) {
   const p = [], cc = []; for (let i = 0; i < c.length; i += 3) { p.push(cv_.p[i]); cc.push(c[i]); }
   return { p, c: cc };
 }
+function robustFit(p, y, deg, xh) {
+  const c = medianFilter(y, (Math.max(9, 2 * xh) | 0) | 1);
+  let w = new Float64Array(c.length).fill(1), f = null;
+  for (let it = 0; it < 5; it++) {
+    f = polyfit(p, c, deg, w);
+    const r = Array.from(c, (v, i) => v - f(p[i])), s = 1.4826 * median(r.map(Math.abs)) + 0.5;
+    w = Float64Array.from(r, (v) => 1 / (1 + (v / (2.5 * s)) ** 2));
+  }
+  return { f, resid: median(Array.from(c, (v, i) => Math.abs(v - f(p[i])))) };
+}
 function smoothText(cv_, xh) {
   const p = cv_.p, L = p[p.length - 1] - p[0], deg = clamp((L / (10 * xh)) | 0, 1, 4);
   const c = medianFilter(cv_.c, (Math.max(9, 2 * xh) | 0) | 1);
@@ -962,7 +972,63 @@ function detect(rgb) {
   for (let i = 0; i < blob.length; i++) if (vd[i]) blob[i] = 0;
   const tlines = [];
   for (const c of curvesFromMask(blob, W, H, true, 7 * xh, 2.6 * xh)) { const s = smoothText(c, xh); if (s.resid < 0.35 * xh) tlines.push({ p: s.p, c: s.c }); }
-  return { xh, rulesH, rulesV, tlines };
+  const rowlines = self.TUNE_NOROWS ? [] : rowLines(blob, ink, rgb, W, H, xh, rulesH);
+  return { xh, rulesH, rulesV, tlines, rowlines };
+}
+/* short printed labels in one table row (월일 · 품목 · 단가 · 공급가액 ...): each is too short to be a
+   guide, but together they are one line of text. Used only by the finishing pass, to line them up. */
+function rowLines(blob, ink, rgb, W, H, xh, rulesH) {
+  const at = (r, x) => { if (x < r.p[0] || x > r.p[r.p.length - 1]) return null; let k = 0; while (k < r.p.length - 2 && r.p[k + 1] < x) k++; const a = r.p[k], b = r.p[k + 1] ?? a, t = b > a ? (x - a) / (b - a) : 0; return r.c[k] * (1 - t) + (r.c[k + 1] ?? r.c[k]) * t; };
+  const RGB = rgb.data, nch = rgb.channels(), P = [];
+  for (const pc of curvesFromMask(blob, W, H, true, 1.2 * xh, 2.6 * xh)) {
+    const n = pc.p.length, x0 = pc.p[0], x1 = pc.p[n - 1], xm = (x0 + x1) / 2;
+    const c0 = median(pc.c);
+    let up = null, dn = null;                                    // the table row it sits in
+    for (const r of rulesH) {
+      const a = at(r, x0), b = at(r, x1), m = at(r, xm); if (a == null || b == null || m == null) continue;
+      if (m < c0 && (!up || m > up.m)) up = { r, m }; if (m > c0 && (!dn || m < dn.m)) dn = { r, m };
+    }
+    if (!up || !dn || dn.m - up.m > 3.5 * xh) continue;
+    // where the letters are: first and last ink rows of the piece inside the row (the blob centre
+    // depends on letter shapes, the letter box does not)
+    const ya = Math.ceil(up.m + 0.15 * xh), yb = Math.floor(dn.m - 0.15 * xh), need = Math.max(2, (0.04 * (x1 - x0)) | 0);
+    let top = -1, bot = -1;
+    for (let y = ya; y <= yb; y++) { let k = 0; for (let x = x0 | 0; x <= x1; x++) if (ink[y * W + x]) k++; if (k >= need) { if (top < 0) top = y; bot = y; } }
+    if (top < 0 || bot - top < 0.5 * xh) continue;
+    const cm = (top + bot) / 2, f = { f: () => cm };
+    let cs = 0, cn = 0;                                          // printed ink (dark, colourless), not pen
+    for (let i = 0; i < n; i += 2) {
+      const x = pc.p[i] | 0;
+      for (let y = Math.max(0, (pc.c[i] - 0.5 * xh) | 0); y <= Math.min(H - 1, (pc.c[i] + 0.5 * xh) | 0); y++) {
+        const o = (y * W + x) * nch, R0 = RGB[o], G0 = RGB[o + 1], B0 = RGB[o + 2];
+        if (R0 + G0 + B0 < 420) { cs += Math.max(R0, G0, B0) - Math.min(R0, G0, B0); cn++; }
+      }
+    }
+    if (cn < 10 || cs / cn > (self.TUNE_CHROMA || 55)) continue;
+    P.push({ f: f.f, x0, x1, cm, th: bot - top, up: up.r, dn: dn.r });
+  }
+  P.sort((a, b) => a.x0 - b.x0);
+  const chains = [];
+  for (const q of P) {
+    let best = null;
+    for (const ch of chains) {
+      const l = ch[ch.length - 1], d = Math.abs(q.cm - l.cm);
+      if (l.up !== q.up || l.dn !== q.dn || q.x0 <= l.x1 || q.x0 - l.x1 > 12 * xh) continue;
+      if (d < 0.35 * xh && q.th < 1.4 * l.th && q.th > 0.7 * l.th && (!best || d < best.d)) best = { ch, d };
+    }
+    if (best) best.ch.push(q); else chains.push([q]);
+  }
+  const out = [], step = Math.max(3, (xh / 2) | 0);
+  for (const ch of chains) {
+    if (ch.length < 2 || ch[ch.length - 1].x1 - ch[0].x0 < 6 * xh) continue;
+    const T = median(ch.map((q) => q.cm));
+    const keep = ch.filter((q) => Math.abs(q.cm - T) < 0.3 * xh); if (keep.length < 2) continue;
+    // two guides through the upper and lower part of the letters: the whole label moves, not just its middle
+    const hh = 0.35 * median(keep.map((q) => q.th)), p = [], c = [];
+    for (const q of keep) for (let x = q.x0; x <= q.x1; x += step) { p.push(x); c.push(q.f(x)); }
+    out.push({ p, c: c.map((v) => v - hh), T: T - hh, weak: true }, { p, c: c.map((v) => v + hh), T: T + hh, weak: true });
+  }
+  return out;
 }
 function wobble(curves) {
   const v = [];
@@ -1068,7 +1134,7 @@ function localField(guides, horizontal, xh, W, H) {
   const ext = 1.0 * xh, fadeLen = 1.5 * xh, maxR = (self.TUNE_LMAX || 0.6) * xh, G = [];
   for (const g of guides) {
     if (g.p.length < 5) continue;
-    const T = median(g.c), res = g.c.map((v) => v - T);
+    const T = g.T ?? median(g.c), res = g.c.map((v) => v - T);
     if (Math.max(...res.map(Math.abs)) > maxR) continue;        // not a clean line: leave it to the surface
     const arr = new Float32Array(NC).fill(NaN), p0 = g.p[0], p1 = g.p[g.p.length - 1];
     let k = 0;
@@ -1078,14 +1144,16 @@ function localField(guides, horizontal, xh, W, H) {
       const a = g.p[k], b = g.p[k + 1], t = b > a ? clamp((xc - a) / (b - a), 0, 1) : 0;
       arr[j] = res[k] * (1 - t) + res[k + 1] * t;
     }
-    G.push({ T, arr });
+    G.push({ T, arr, weak: !!g.weak });
   }
   if (!G.length) return null;
   G.sort((a, b) => a.T - b.T);
   const col = new Float32Array(NC * M);
   for (let j = 0; j < NC; j++) {
     let pts = [];
-    for (const g of G) if (!Number.isNaN(g.arr[j])) pts.push([g.T, g.arr[j]]);
+    for (const g of G) if (!Number.isNaN(g.arr[j])) pts.push([g.T, g.arr[j], g.weak]);
+    // a row-label guide never moves a ruled line or a full text line: near one of those it is dropped
+    pts = pts.filter((q) => !q[2] || !pts.some((o) => !o[2] && Math.abs(o[0] - q[0]) < 0.6 * xh));
     const mg = [];                                               // lines closer than half a letter: one line
     for (const q of pts) { const l = mg[mg.length - 1]; if (l && q[0] - l[0] < 0.5 * xh) { l[0] = (l[0] * l[2] + q[0]) / (l[2] + 1); l[1] = (l[1] * l[2] + q[1]) / (l[2] + 1); l[2]++; } else mg.push([q[0], q[1], 1]); }
     pts = mg; if (!pts.length) continue;
@@ -1250,7 +1318,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   }
   if (!self.TUNE_NOLOCAL) {
     progress(79, "세부 굴곡 다듬는 중"); await nextFrame();
-    const dy = localField(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
+    const dy = localField(d.rulesH.concat(d.tlines, d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
     if (dy || dx) {
       const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + (dx ? dx[i] : 0); RY[i] = y + (dy ? dy[i] : 0); }
