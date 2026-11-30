@@ -1,4 +1,4 @@
-# Builds the Android APK (Trusted Web Activity, target SDK 36) for 반듯 스캔 (build trigger 2)
+# Builds the Android APK (Trusted Web Activity, target SDK 36) for 반듯 스캔 (build trigger 3)
 # and publishes it on the Releases page.
 # Needs two repository secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD
 name: Android APK
@@ -39,7 +39,11 @@ jobs:
           node-version: '20'
 
       - name: Android SDK packages
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.1.0" "platforms;android-36" > /dev/null
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.1.0" "platforms;android-36" > /dev/null
+          # Bubblewrap recognises an SDK folder by a top-level bin/ or tools/ directory
+          [ -e "$ANDROID_HOME/bin" ] || sudo ln -s "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin"
+          ls -d "$ANDROID_HOME/bin" "$ANDROID_HOME/build-tools/36.1.0"
 
       - name: Install Bubblewrap
         run: |
