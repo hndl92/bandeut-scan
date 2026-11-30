@@ -1,0 +1,1290 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>반듯 스캔</title>
+<meta name="description" content="서류·표·노트 사진을 반듯한 스캔본으로. 사진은 휴대폰 안에서만 처리됩니다.">
+<meta name="theme-color" content="#0f6b5c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="반듯스캔">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one narrow column, phone-first; a work surface (the photo) framed like a scanner bed, tools below it. */
+:root {
+  --bg: #eef0ee;          /* scanner lid grey, slightly green */
+  --surface: #ffffff;
+  --surface-2: #e3e7e4;
+  --fg: #17201c;
+  --muted: #5b6862;
+  --line: #c9d0cc;
+  --accent: #0f6b5c;      /* deep scanner-lamp teal */
+  --accent-fg: #ffffff;
+  --accent-soft: #d6ebe5;
+  --handle: #ff5a1f;      /* corner handles: must pop on paper and desk */
+  --good: #1f7a3f;
+  --warn: #9a5b00;
+  --font-ui: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101513; --surface: #18201d; --surface-2: #222c28; --fg: #e7ece9; --muted: #9aa8a1;
+    --line: #34413b; --accent: #4fc2a9; --accent-fg: #06201a; --accent-soft: #1d3a33;
+    --handle: #ff7a45; --good: #5fd08a; --warn: #f0b44c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101513; --surface: #18201d; --surface-2: #222c28; --fg: #e7ece9; --muted: #9aa8a1;
+  --line: #34413b; --accent: #4fc2a9; --accent-fg: #06201a; --accent-soft: #1d3a33;
+  --handle: #ff7a45; --good: #5fd08a; --warn: #f0b44c; color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--fg); }
+body { font-family: var(--font-ui); font-size: 15px; line-height: 1.55; }
+.app {
+  max-width: 640px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 18px 40px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+h1 .mark { color: var(--accent); }
+.engine { font-size: .78rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.dot.ok { background: var(--good); }
+.dot.err { background: #c0392b; }
+p { margin: 0; }
+.lede { color: var(--muted); font-size: .92rem; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* start view */
+.demo { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.demo svg { width: 100%; height: auto; display: block; }
+.demo .arrow { color: var(--muted); font-size: 1.3rem; }
+.steps { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; counter-reset: s; }
+.steps li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; font-size: .92rem; }
+.steps li::before { counter-increment: s; content: counter(s); width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 .78rem/22px var(--font-num); text-align: center; }
+
+.btn { appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: 600 .95rem var(--font-ui); border-radius: 10px; padding: 11px 14px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; text-decoration: none; }
+.btn:hover { border-color: var(--accent); }
+.btn:focus-visible, .seg button:focus-visible, label.btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.big { width: 100%; min-height: 58px; font-size: 1.08rem; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row > .btn { flex: 1 1 auto; }
+
+/* adjust view */
+.bed { position: relative; background: #2b302d; border-radius: 10px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.bed canvas#pv { display: block; width: 100%; height: auto; }
+.bed svg#ov { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ov .quad { fill: rgba(255, 90, 31, .10); stroke: var(--handle); stroke-width: 2; vector-effect: non-scaling-stroke; }
+#ov .h { fill: rgba(255,255,255,.25); stroke: var(--handle); stroke-width: 3; vector-effect: non-scaling-stroke; cursor: grab; }
+#ov .hit { fill: transparent; cursor: grab; }
+#ov .sh { fill: var(--handle); fill-opacity: .9; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#loupe { position: absolute; width: 118px; height: 118px; border-radius: 50%; border: 3px solid var(--handle); box-shadow: 0 4px 14px rgba(0,0,0,.35); pointer-events: none; background: #000; }
+.note { font-size: .86rem; color: var(--muted); }
+.note.warn { color: var(--warn); font-weight: 500; }
+.opts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: .9rem; }
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { appearance: none; border: 0; background: transparent; color: var(--muted); font: 600 .88rem var(--font-ui); padding: 8px 12px; border-radius: 8px; min-height: 38px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+/* work view */
+.prog { height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+.prog > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s ease; }
+.stage-txt { font-size: .92rem; }
+.mono { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* result view */
+.sheet { position: relative; background: var(--surface-2); border-radius: 10px; padding: 10px; }
+.sheet img { display: block; width: 100%; height: auto; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
+.sheet canvas { position: absolute; left: 10px; top: 10px; pointer-events: none; border-radius: 4px; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; white-space: normal; }
+thead th { font-weight: 600; color: var(--muted); font-size: .8rem; letter-spacing: .02em; }
+td.after { color: var(--good); font-weight: 600; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
+.actions { display: flex; flex-direction: column; gap: 8px; }
+.toast { font-size: .88rem; color: var(--good); min-height: 1.3em; }
+.toast.err { color: #c0392b; }
+@media (prefers-reduced-motion: reduce) { .prog > i { transition: none; } }
+</style>
+
+<div class="app">
+  <header>
+    <h1>반듯<span class="mark">.</span>스캔</h1>
+    <span class="engine" id="engine"><span class="dot" id="engineDot"></span><span id="engineTxt">스캔 엔진 불러오는 중</span></span>
+  </header>
+
+  <!-- 1. start -->
+  <section class="panel" id="vStart">
+    <div class="demo" aria-hidden="true">
+      <svg viewBox="0 0 120 150">
+        <rect width="120" height="150" rx="8" fill="#8a6a4a"/>
+        <path d="M22 18 L102 12 L110 136 L14 140 Z" fill="#f4f2ec"/>
+        <path d="M30 40 Q62 34 96 38 M30 56 Q62 50 97 54 M29 72 Q62 66 98 70 M29 88 Q62 82 99 86 M28 104 Q62 98 100 102 M28 120 Q62 114 101 118" stroke="#3a3f3c" stroke-width="2.2" fill="none"/>
+        <path d="M14 140 L110 136 L110 150 L14 150Z" fill="#000" opacity=".12"/>
+      </svg>
+      <span class="arrow">→</span>
+      <svg viewBox="0 0 120 150">
+        <rect width="120" height="150" rx="8" fill="var(--surface-2)"/>
+        <rect x="14" y="10" width="92" height="130" fill="#ffffff" stroke="var(--line)"/>
+        <path d="M24 34 H96 M24 50 H96 M24 66 H96 M24 82 H96 M24 98 H96 M24 114 H96" stroke="#111" stroke-width="2.2"/>
+        <path d="M54 34 V114" stroke="#111" stroke-width="2.2"/>
+      </svg>
+    </div>
+    <ol class="steps">
+      <li>서류·표·노트를 찍거나 갤러리에서 고릅니다.</li>
+      <li>주황색 모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
+      <li>스캔하면 원근과 표선·글자줄의 굴곡을 펴고, 그림자·얼룩을 지운 흑백본과 컬러본이 나옵니다.</li>
+    </ol>
+    <label class="btn primary big" for="file" id="pickLbl">사진 찍기 · 고르기</label>
+    <input id="file" type="file" accept="image/*" hidden>
+    <p class="note">사진은 이 휴대폰 안에서만 처리되고 어디에도 올라가지 않습니다. 처음 한 번은 스캔 엔진(약 10MB)을 내려받습니다.</p>
+    <button class="btn" id="bInstall" type="button" hidden>홈 화면에 앱 설치</button>
+    <p class="note" id="iosHint" hidden>아이폰: 사파리 아래쪽 공유 버튼 → <b>홈 화면에 추가</b>를 누르면 앱처럼 설치됩니다.</p>
+  </section>
+
+  <!-- 2. adjust corners -->
+  <section class="panel" id="vAdjust" hidden>
+    <div class="bed" id="bed">
+      <canvas id="pv"></canvas>
+      <svg id="ov" preserveAspectRatio="none"></svg>
+      <canvas id="loupe" width="236" height="236" hidden></canvas>
+    </div>
+    <p class="note" id="adjNote">모서리 점을 끌어서 종이 귀퉁이에 맞추세요. 종이 끝보다 살짝 안쪽이 좋습니다.</p>
+    <div class="row">
+      <button class="btn" id="bRotate" type="button">↻ 90° 회전</button>
+      <button class="btn" id="bAuto" type="button">자동 맞춤</button>
+      <button class="btn" id="bFull" type="button">사진 전체</button>
+    </div>
+    <div class="opts">
+      <span>화질</span>
+      <div class="seg" role="group" aria-label="화질">
+        <button type="button" id="q1" aria-pressed="false" data-long="2000">표준</button>
+        <button type="button" id="q2" aria-pressed="true" data-long="2800">고화질</button>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn" id="bBack1" type="button">다른 사진</button>
+      <button class="btn primary" id="bScan" type="button" disabled>스캔하기</button>
+    </div>
+  </section>
+
+  <!-- 3. working -->
+  <section class="panel" id="vWork" hidden>
+    <p class="stage-txt" id="stageTxt">준비 중</p>
+    <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="progBar"><i id="prog"></i></div>
+    <p class="note">사진 크기와 휴대폰에 따라 5~20초 걸립니다.</p>
+  </section>
+
+  <!-- 4. result -->
+  <section class="panel" id="vResult" hidden>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="결과 종류">
+        <button type="button" id="tCol" aria-pressed="true">컬러</button>
+        <button type="button" id="tBw" aria-pressed="false">흑백</button>
+      </div>
+      <div class="seg" role="group" aria-label="글자 진하기">
+        <button type="button" data-s="0.8" aria-pressed="false">연하게</button>
+        <button type="button" data-s="1" aria-pressed="true">보통</button>
+        <button type="button" data-s="1.25" aria-pressed="false">진하게</button>
+      </div>
+    </div>
+    <div class="sheet" id="sheet">
+      <img id="outImg" alt="스캔 결과">
+      <canvas id="guideCv" hidden></canvas>
+    </div>
+    <div class="actions">
+      <div class="row" id="saveRow">
+        <button class="btn primary" id="bSave" type="button">컬러본 저장</button>
+        <button class="btn" id="bShare" type="button" hidden>공유</button>
+      </div>
+      <p class="note" id="saveHint">저장이 안 되면 이미지를 길게 눌러 저장하세요.</p>
+      <div class="row">
+        <button class="btn" id="bBack2" type="button">모서리 다시 맞추기</button>
+        <label class="btn" for="file">새 사진</label>
+      </div>
+      <p class="toast" id="toast" aria-live="polite"></p>
+    </div>
+
+    <div>
+      <div class="bar">
+        <strong>선 굴곡 (px)</strong>
+        <label class="note"><input type="checkbox" id="showGuides"> 검출한 선 표시</label>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>구분</th><th>보정 전<br>중앙값 / 최대</th><th>보정 후<br>중앙값 / 최대</th></tr></thead>
+          <tbody id="curvBody"></tbody>
+        </table>
+      </div>
+      <p class="note">각 선이 곧은 직선에서 벗어난 폭입니다. 1px 안팎이면 눈으로 구분되지 않습니다. 글자줄 값은 글자 모양 때문에 오차가 있는 참고값입니다.</p>
+      <div class="legend"><span><i style="background:#e0312b"></i>가로선</span><span><i style="background:#1f9d3a"></i>글자줄</span><span><i style="background:#2457d6"></i>세로선</span></div>
+    </div>
+  </section>
+</div>
+
+<script async src="opencv.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   반듯 스캔 — browser port of the photo-scan pipeline
+   paper corners -> perspective -> B-spline dewarp from ruled lines and text
+   lines (3 passes) -> background division -> tone curve (no thresholding)
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+let CV = null;                       // OpenCV namespace once ready (never await it: it is thenable)
+const ST = { img: null, src: null, rot: 0, corners: null, auto: null, uncertain: false, long: 2800, res: null, strength: 1, view: "color" };
+
+/* ------------------------------------------------------------ engine */
+function waitCV() {
+  return new Promise((resolve, reject) => {
+    const t0 = Date.now();
+    (function chk() {
+      const c = window.cv;
+      if (c && c.Mat && c.getStructuringElement && c.connectedComponentsWithStats) { CV = c; return resolve(true); }
+      if (Date.now() - t0 > 120000) return reject(new Error("timeout"));
+      setTimeout(chk, 200);
+    })();
+  });
+}
+waitCV().then(() => {
+  $("engineDot").className = "dot ok"; $("engineTxt").textContent = "스캔 엔진 준비됨";
+  if (ST.src) { autoCorners(); $("bScan").disabled = false; }
+}).catch(() => {
+  $("engineDot").className = "dot err"; $("engineTxt").textContent = "엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요";
+});
+
+/* ------------------------------------------------------------ numeric helpers */
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+function percentile(arr, q) {
+  const n = arr.length; if (!n) return 0;
+  const s = Float64Array.from(arr).sort();
+  const pos = (n - 1) * q / 100, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+}
+const median = (a) => percentile(a, 50);
+function medianFilter(a, size) {                       // scipy median_filter, mode='nearest'
+  const n = a.length, h = size >> 1, out = new Float64Array(n), w = new Float64Array(size);
+  for (let i = 0; i < n; i++) {
+    for (let k = -h; k <= h; k++) w[k + h] = a[clamp(i + k, 0, n - 1)];
+    w.sort(); out[i] = w[h];
+  }
+  return out;
+}
+function gauss1d(a, sigma) {                           // scipy gaussian_filter1d, mode='nearest', truncate 4
+  const r = Math.max(1, Math.round(4 * sigma)), n = a.length, k = new Float64Array(2 * r + 1);
+  let s = 0; for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-0.5 * (i / sigma) ** 2); s += k[i + r]; }
+  for (let i = 0; i < k.length; i++) k[i] /= s;
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let v = 0; for (let j = -r; j <= r; j++) v += k[j + r] * a[clamp(i + j, 0, n - 1)]; out[i] = v; }
+  return out;
+}
+function solveSmall(A, b, n) {                         // Gaussian elimination with pivoting (n <= 5)
+  for (let i = 0; i < n; i++) {
+    let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+    [A[i], A[p]] = [A[p], A[i]]; [b[i], b[p]] = [b[p], b[i]];
+    const d = A[i][i] || 1e-12;
+    for (let r = i + 1; r < n; r++) { const f = A[r][i] / d; for (let c = i; c < n; c++) A[r][c] -= f * A[i][c]; b[r] -= f * b[i]; }
+  }
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) { let s = b[i]; for (let c = i + 1; c < n; c++) s -= A[i][c] * x[c]; x[i] = s / (A[i][i] || 1e-12); }
+  return x;
+}
+// weighted polynomial fit; returns evaluator. w multiplies the unsquared residual (like numpy)
+function polyfit(x, y, deg, w) {
+  const n = x.length; let mx = 0; for (let i = 0; i < n; i++) mx += x[i]; mx /= n;
+  let sx = 0; for (let i = 0; i < n; i++) sx = Math.max(sx, Math.abs(x[i] - mx)); sx = sx || 1;
+  const m = deg + 1, A = Array.from({ length: m }, () => new Array(m).fill(0)), b = new Array(m).fill(0), pw = new Array(m);
+  for (let i = 0; i < n; i++) {
+    const t = (x[i] - mx) / sx, ww = w ? w[i] * w[i] : 1; pw[0] = 1; for (let k = 1; k < m; k++) pw[k] = pw[k - 1] * t;
+    for (let r = 0; r < m; r++) { b[r] += ww * pw[r] * y[i]; for (let c = 0; c < m; c++) A[r][c] += ww * pw[r] * pw[c]; }
+  }
+  const co = solveSmall(A, b, m);
+  return (xx) => { const t = (xx - mx) / sx; let v = 0, p = 1; for (let k = 0; k < m; k++) { v += co[k] * p; p *= t; } return v; };
+}
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+/* ------------------------------------------------------------ cv helpers */
+const del = (...ms) => ms.forEach((m) => { try { m && !m.isDeleted() && m.delete(); } catch (e) {} });
+const ones = (r, c) => CV.Mat.ones(r, c, CV.CV_8U);
+const rect = (w, h) => CV.getStructuringElement(CV.MORPH_RECT, new CV.Size(Math.max(1, w | 0), Math.max(1, h | 0)));
+function morph(src, op, k) { const d = new CV.Mat(); CV.morphologyEx(src, d, op, k); k.delete(); return d; }
+function f32Mat(arr, rows, cols) { const m = new CV.Mat(rows, cols, CV.CV_32F); m.data32F.set(arr); return m; }
+
+/* ------------------------------------------------------------ 1. paper corners */
+function orderQuad(q) {
+  const c = [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4];
+  const s = q.slice().sort((a, b) => Math.atan2(a[1] - c[1], a[0] - c[0]) - Math.atan2(b[1] - c[1], b[0] - c[0]));
+  let k = 0; for (let i = 1; i < 4; i++) if (s[i][0] + s[i][1] < s[k][0] + s[k][1]) k = i;
+  return [0, 1, 2, 3].map((i) => s[(i + k) % 4]);
+}
+function matPts(m) { const a = m.data32S, out = []; for (let i = 0; i < m.rows; i++) out.push([a[2 * i], a[2 * i + 1]]); return out; }
+function quadFromContour(cnt) {
+  const hull = new CV.Mat(); CV.convexHull(cnt, hull, false, true);
+  const peri = CV.arcLength(hull, true);
+  for (let i = 0; i < 60; i++) {
+    const eps = 0.005 + (0.1 - 0.005) * i / 59, ap = new CV.Mat();
+    CV.approxPolyDP(hull, ap, eps * peri, true);
+    if (ap.rows === 4) { const q = matPts(ap); ap.delete(); hull.delete(); return q; }
+    const r = ap.rows; ap.delete(); if (r < 4) break;
+  }
+  const h = matPts(hull); hull.delete();
+  const by = (f, mx) => h.reduce((b, p) => (mx ? f(p) > f(b) : f(p) < f(b)) ? p : b, h[0]);
+  return [by((p) => p[0] + p[1], false), by((p) => p[0] - p[1], true), by((p) => p[0] + p[1], true), by((p) => p[0] - p[1], false)];
+}
+function findPaper(rgb, all) {
+  const sc = 900 / Math.max(rgb.rows, rgb.cols);
+  const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+  CV.GaussianBlur(sm, sm, new CV.Size(5, 5), 0);
+  const h = sm.rows, w = sm.cols, N = w * h;
+  const hsv = new CV.Mat(), lab = new CV.Mat(), gray = new CV.Mat(), gx = new CV.Mat(), gy = new CV.Mat();
+  CV.cvtColor(sm, hsv, CV.COLOR_RGB2HSV); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); CV.cvtColor(sm, gray, CV.COLOR_RGB2GRAY);
+  CV.Sobel(gray, gx, CV.CV_32F, 1, 0, 3); CV.Sobel(gray, gy, CV.CV_32F, 0, 1, 3);
+  const G = gray.data, HS = hsv.data, LB = lab.data, GX = gx.data32F, GY = gy.data32F;
+  const edgeSupport = (o) => {
+    let hits = 0, tot = 0;
+    for (let i = 0; i < 4; i++) {
+      const p0 = o[i], p1 = o[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) + 1e-6, nx = -dy / L, ny = dx / L;
+      for (let j = 0; j < 40; j++) {
+        const t = 0.05 + 0.9 * j / 39, cx = p0[0] + dx * t, cy = p0[1] + dy * t; tot++; let best = 0;
+        for (let off = -4; off <= 4; off++) {
+          const x = Math.round(cx + off * nx), y = Math.round(cy + off * ny);
+          if (x >= 1 && x < w - 1 && y >= 1 && y < h - 1) best = Math.max(best, Math.abs(GX[y * w + x] * nx + GY[y * w + x] * ny));
+        }
+        if (best > 40) hits++;
+      }
+    }
+    return hits / tot;
+  };
+  const feats = [new Uint8Array(N), Uint8Array.from(G), new Uint8Array(N), new Uint8Array(N)];
+  const cl = [], ca = [], cb = [];
+  for (let y = (h / 3) | 0; y < ((2 * h / 3) | 0); y++) for (let x = (w / 3) | 0; x < ((2 * w / 3) | 0); x++) { const i = (y * w + x) * 3; cl.push(LB[i]); ca.push(LB[i + 1]); cb.push(LB[i + 2]); }
+  const ref = [median(cl), median(ca), median(cb)];
+  for (let i = 0; i < N; i++) {
+    const S = HS[3 * i + 1], V = HS[3 * i + 2], L = LB[3 * i], A = LB[3 * i + 1], B = LB[3 * i + 2];
+    feats[0][i] = clamp(V - 1.6 * S, 0, 255);
+    feats[2][i] = clamp(L - 3 * Math.hypot(A - 128, B - 128), 0, 255);
+    feats[3][i] = clamp(255 - 3 * Math.hypot(L - ref[0], A - ref[1], B - ref[2]), 0, 255);
+  }
+  const cands = [];
+  for (const f of feats) {
+    const fm = new CV.Mat(h, w, CV.CV_8U); fm.data.set(f);
+    const m = new CV.Mat(); CV.threshold(fm, m, 0, 255, CV.THRESH_BINARY + CV.THRESH_OTSU);
+    const k1 = ones(15, 15), k2 = ones(9, 9);
+    CV.morphologyEx(m, m, CV.MORPH_CLOSE, k1); CV.morphologyEx(m, m, CV.MORPH_OPEN, k2);
+    const cs = new CV.MatVector(), hier = new CV.Mat();
+    CV.findContours(m, cs, hier, CV.RETR_EXTERNAL, CV.CHAIN_APPROX_NONE);
+    const list = []; for (let i = 0; i < cs.size(); i++) { const c = cs.get(i); list.push([CV.contourArea(c), c]); }
+    list.sort((a, b) => b[0] - a[0]);
+    for (const [ar, cnt] of list.slice(0, 2)) {
+      const area = ar / N; if (!(area > 0.12 && area < 0.985)) continue;
+      const q = quadFromContour(cnt);
+      const qm = CV.matFromArray(4, 1, CV.CV_32FC2, q.flat()); const qa = CV.contourArea(qm) / N; qm.delete();
+      if (qa <= 0) continue;
+      const fill = area / qa;
+      const onb = q.filter(([x, y]) => x < 3 || y < 3 || x > w - 4 || y > h - 4).length / 4;
+      const o = orderQuad(q); let angpen = 0;
+      for (let i = 0; i < 4; i++) {
+        const a = o[(i + 3) % 4], b = o[i], c = o[(i + 1) % 4];
+        const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+        const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) + 1e-6);
+        angpen = Math.max(angpen, Math.abs(Math.acos(clamp(cos, -1, 1)) * 180 / Math.PI - 90));
+      }
+      if (angpen > 35 || fill < 0.8) continue;
+      const es = edgeSupport(o);
+      const score = qa * fill ** 3 * (1 - 0.6 * onb) * (1 - angpen / 90) * (0.2 + es) ** 2;
+      cands.push([score, o.map(([x, y]) => [x / sc, y / sc])]);
+    }
+    list.forEach(([, c]) => c.delete()); del(fm, m, k1, k2, cs, hier);
+  }
+  del(sm, hsv, lab, gray, gx, gy);
+  if (all) return cands.map((c) => c[1]);
+  if (!cands.length) return null;
+  cands.sort((a, b) => b[0] - a[0]);
+  return cands[0][1];
+}
+function fitLineRobust(pts) {                         // total least squares with Huber reweighting
+  let w = pts.map(() => 1), cx = 0, cy = 0, vx = 1, vy = 0;
+  for (let it = 0; it < 6; it++) {
+    let sw = 0; cx = 0; cy = 0; pts.forEach((p, i) => { sw += w[i]; cx += w[i] * p[0]; cy += w[i] * p[1]; }); cx /= sw; cy /= sw;
+    let sxx = 0, sxy = 0, syy = 0; pts.forEach((p, i) => { const dx = p[0] - cx, dy = p[1] - cy; sxx += w[i] * dx * dx; sxy += w[i] * dx * dy; syy += w[i] * dy * dy; });
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); vx = Math.cos(th); vy = Math.sin(th);
+    const r = pts.map((p) => Math.abs(-(p[0] - cx) * vy + (p[1] - cy) * vx)), s = 1.4826 * median(r) + 0.5;
+    w = r.map((v) => v <= 1.345 * s ? 1 : 1.345 * s / v);
+  }
+  return [[cx, cy], [vx, vy]];
+}
+function refineCorners(rgb, q) {
+  const g = new CV.Mat(), gx = new CV.Mat(), gy = new CV.Mat();
+  CV.cvtColor(rgb, g, CV.COLOR_RGB2GRAY); CV.GaussianBlur(g, g, new CV.Size(5, 5), 0);
+  CV.Sobel(g, gx, CV.CV_32F, 1, 0, 3); CV.Sobel(g, gy, CV.CV_32F, 0, 1, 3);
+  const W = rgb.cols, H = rgb.rows, GX = gx.data32F, GY = gy.data32F, band = Math.max(6, (0.012 * Math.max(W, H)) | 0);
+  const lines = [];
+  for (let i = 0; i < 4; i++) {
+    const p0 = q[i], p1 = q[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy);
+    if (L < 20) { del(g, gx, gy); return q; }
+    const tx = dx / L, ty = dy / L, nx = -ty, ny = tx, pts = [];
+    for (let j = 0; j < 60; j++) {
+      const s = 0.08 + 0.84 * j / 59, cx = p0[0] + dx * s, cy = p0[1] + dy * s; let bk = 0, bv = -1;
+      for (let o = -band; o <= band; o++) {
+        const x = clamp(Math.round(cx + o * nx), 0, W - 1), y = clamp(Math.round(cy + o * ny), 0, H - 1);
+        const v = Math.abs(GX[y * W + x] * nx + GY[y * W + x] * ny); if (v > bv) { bv = v; bk = o; }
+      }
+      if (bv > 8) pts.push([cx + bk * nx, cy + bk * ny]);
+    }
+    lines.push(pts.length < 15 ? [p0, [tx, ty]] : fitLineRobust(pts));
+  }
+  del(g, gx, gy);
+  return [0, 1, 2, 3].map((i) => {
+    const [pa, da] = lines[(i + 3) % 4], [pb, db] = lines[i];
+    const det = da[0] * (-db[1]) - (-db[0]) * da[1];
+    if (Math.abs(det) < 1e-9) return q[i];
+    const rx = pb[0] - pa[0], ry = pb[1] - pa[1], s = (rx * (-db[1]) - (-db[0]) * ry) / det;
+    const c = [pa[0] + s * da[0], pa[1] + s * da[1]];
+    return Math.hypot(c[0] - q[i][0], c[1] - q[i][1]) > 4 * band ? q[i] : c;
+  });
+}
+
+/* ---------- paper detection v2: line candidates + quad scoring on a "white paper" map ---------- */
+function paperMap(rgb, longSide) {
+  // returns {W,H,sc, P (Uint8 paperness, text/thin lines removed), gx, gy (Float32 gradient of P)}
+  const sc = Math.min(1, longSide / Math.max(rgb.rows, rgb.cols));
+  const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+  const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab);
+  const W = sm.cols, H = sm.rows, N = W * H, LB = lab.data, P = new CV.Mat(H, W, CV.CV_8U), PD = P.data;
+  for (let i = 0; i < N; i++) { const L = LB[3 * i], a = LB[3 * i + 1] - 128, b = LB[3 * i + 2] - 128; PD[i] = clamp(L - 2.5 * Math.hypot(a, b), 0, 255); }
+  const k = (Math.max(5, Math.round(0.011 * Math.max(W, H))) | 1);
+  const se = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(k, k));
+  CV.morphologyEx(P, P, CV.MORPH_CLOSE, se); se.delete();             // erase text, grid lines, thin dark strokes
+  CV.medianBlur(P, P, 5);
+  const gx = new CV.Mat(), gy = new CV.Mat(); CV.Sobel(P, gx, CV.CV_32F, 1, 0, 3); CV.Sobel(P, gy, CV.CV_32F, 0, 1, 3);
+  const ch = new CV.MatVector(); CV.split(lab, ch); const Ac = ch.get(1), Bc = ch.get(2);
+  CV.medianBlur(Ac, Ac, 5); CV.medianBlur(Bc, Bc, 5);
+  const out = { W, H, sc, P: Uint8Array.from(PD), gx: Float32Array.from(gx.data32F), gy: Float32Array.from(gy.data32F), mat: P,
+    AA: Uint8Array.from(Ac.data), BB: Uint8Array.from(Bc.data), matA: Ac, matB: Bc };
+  del(sm, lab, gx, gy, ch);
+  return out;
+}
+
+function lineCandidates(pm) {
+  const { W, H } = pm, edges = new CV.Mat(), lines = new CV.Mat(), ea = new CV.Mat(), eb = new CV.Mat();
+  CV.Canny(pm.mat, edges, 20, 50); CV.Canny(pm.matA, ea, 6, 14); CV.Canny(pm.matB, eb, 6, 14);
+  CV.bitwise_or(edges, ea, edges); CV.bitwise_or(edges, eb, edges); del(ea, eb);
+  const minLen = 0.08 * Math.min(W, H);
+  CV.HoughLinesP(edges, lines, 1, Math.PI / 360, 20, minLen, 0.02 * Math.max(W, H));
+  const segs = [];
+  for (let i = 0; i < lines.rows; i++) { const d = lines.data32S; segs.push([d[4 * i], d[4 * i + 1], d[4 * i + 2], d[4 * i + 3]]); }
+  const hl = new CV.Mat(); CV.HoughLines(edges, hl, 1, Math.PI / 360, Math.round(0.12 * Math.min(W, H)));
+  const nh = Math.min(hl.rows, 300);
+  for (let i = 0; i < nh; i++) {                       // strongest first; turn (rho, theta) into a long pseudo-segment
+    const r = hl.data32F[2 * i], th = hl.data32F[2 * i + 1], nx = Math.cos(th), ny = Math.sin(th), x0 = nx * r, y0 = ny * r, L = Math.min(W, H) * 0.3;
+    segs.push([x0 - ny * L, y0 + nx * L, x0 + ny * L, y0 - nx * L]);
+  }
+  del(edges, lines, hl);
+  // cluster segments into infinite lines (normal form n.x = rho)
+  const cl = [];
+  for (const [x1, y1, x2, y2] of segs) {
+    const L = Math.hypot(x2 - x1, y2 - y1); if (L < 1) continue;
+    let nx = -(y2 - y1) / L, ny = (x2 - x1) / L; let rho = nx * x1 + ny * y1;
+    if (ny < 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; rho = -rho; }
+    let hit = null;
+    for (const c of cl) {
+      const dot = c.nx * nx + c.ny * ny;
+      if (Math.abs(dot) > Math.cos(2.5 * Math.PI / 180)) {
+        const s = dot > 0 ? 1 : -1;
+        if (Math.abs(c.rho - s * rho) < 0.012 * Math.max(W, H)) { hit = c; nx *= s; ny *= s; rho *= s; break; }
+      }
+    }
+    if (hit) { const t = hit.len + L; hit.nx = (hit.nx * hit.len + nx * L) / t; hit.ny = (hit.ny * hit.len + ny * L) / t; const nn = Math.hypot(hit.nx, hit.ny); hit.nx /= nn; hit.ny /= nn; hit.rho = (hit.rho * hit.len + rho * L) / t; hit.len = t; }
+    else cl.push({ nx, ny, rho, len: L });
+  }
+  // rank lines by how consistently one side is brighter (a paper edge) rather than by raw length:
+  // pattern lines (checks, tiles, grids) flip brightness along their length or have none after closing
+  const { P } = pm, dd = Math.max(3, Math.round(0.012 * Math.max(W, H)));
+  const at = (x, y) => { const xi = Math.round(x), yi = Math.round(y); return (xi < 0 || yi < 0 || xi >= W || yi >= H) ? -1 : P[yi * W + xi]; };
+  const stepOf = (c, MAP, thr, gain) => {
+    const tx = -c.ny, ty = c.nx, x0 = c.nx * c.rho, y0 = c.ny * c.rho, D = Math.hypot(W, H);
+    let pos = 0, neg = 0;
+    for (let t = -D; t <= D; t += D / 120) {
+      const x = x0 + tx * t, y = y0 + ty * t; if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const xa = Math.round(x + c.nx * dd), ya = Math.round(y + c.ny * dd), xb = Math.round(x - c.nx * dd), yb = Math.round(y - c.ny * dd);
+      if (xa < 0 || ya < 0 || xa >= W || ya >= H || xb < 0 || yb < 0 || xb >= W || yb >= H) continue;
+      const st = (MAP[ya * W + xa] - MAP[yb * W + xb]) * gain;
+      if (st > thr) pos += Math.min(st, 60); else if (st < -thr) neg += Math.min(-st, 60);
+    }
+    return Math.max(pos, neg) - 0.5 * Math.min(pos, neg);
+  };
+  for (const c of cl) c.step = Math.max(stepOf(c, P, 10, 1), stepOf(c, pm.AA, 10, 3), stepOf(c, pm.BB, 10, 3));
+  const rank = (a, b) => b.step - a.step;
+  const horiz = cl.filter((c) => Math.abs(c.ny) >= Math.abs(c.nx)).sort(rank).slice(0, 18);
+  const vert = cl.filter((c) => Math.abs(c.ny) < Math.abs(c.nx)).sort(rank).slice(0, 18);
+  // the photo's own borders (paper running off the frame)
+  horiz.push({ nx: 0, ny: 1, rho: 0, border: true }, { nx: 0, ny: 1, rho: H - 1, border: true });
+  vert.push({ nx: 1, ny: 0, rho: 0, border: true }, { nx: 1, ny: 0, rho: W - 1, border: true });
+  return { horiz, vert };
+}
+function intersect(a, b) {
+  const det = a.nx * b.ny - a.ny * b.nx; if (Math.abs(det) < 1e-9) return null;
+  return [(a.rho * b.ny - a.ny * b.rho) / det, (a.nx * b.rho - a.rho * b.nx) / det];
+}
+
+function quadScore(pm, q, borders) {
+  const { W, H, P, gx, gy } = pm, D = Math.max(W, H), del_ = Math.max(3, Math.round(0.012 * D));
+  // geometry checks
+  const area = Math.abs(polyArea(q)) / (W * H);
+  if (area < 0.06) return null;
+  let angpen = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4];
+    const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+    const cr = v1[0] * v2[1] - v1[1] * v2[0];
+    if (i === 0 && cr === 0) return null;
+    const ang = Math.acos(clamp((v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) + 1e-9), -1, 1)) * 180 / Math.PI;
+    angpen = Math.max(angpen, Math.abs(ang - 90));
+  }
+  if (angpen > 40) return null;
+  for (const [x, y] of q) if (x < -0.03 * W || y < -0.03 * H || x > 1.03 * W || y > 1.03 * H) return null;
+  const at = (x, y) => { const xi = Math.round(x), yi = Math.round(y); return (xi < 0 || yi < 0 || xi >= W || yi >= H) ? -1 : P[yi * W + xi]; };
+  // interior samples (bilinear over the quad)
+  const inner = [];
+  for (let u = 0.12; u < 0.9; u += 0.0833) for (let v = 0.12; v < 0.9; v += 0.0833) {
+    const x = (1 - v) * ((1 - u) * q[0][0] + u * q[1][0]) + v * ((1 - u) * q[3][0] + u * q[2][0]);
+    const y = (1 - v) * ((1 - u) * q[0][1] + u * q[1][1]) + v * ((1 - u) * q[3][1] + u * q[2][1]);
+    const p = at(x, y); if (p >= 0) inner.push(p);
+  }
+  if (inner.length < 20) return null;
+  inner.sort((a, b) => a - b);
+  const med = inner[inner.length >> 1];
+  const unif = inner.filter((p) => Math.abs(p - med) < 28).length / inner.length;
+  const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+  let sideProd = 1, minSide = 1, sides = [];
+  for (let i = 0; i < 4; i++) {
+    const p0 = q[i], p1 = q[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) + 1e-9;
+    let nx = -dy / L, ny = dx / L;
+    if ((cx - p0[0]) * nx + (cy - p0[1]) * ny < 0) { nx = -nx; ny = -ny; }       // inward normal
+    let nsm = 0, off = 0, cons = 0; const gs = [], st = [];
+    for (let j = 0; j < 24; j++) {
+      const t = 0.06 + 0.88 * j / 23, x = p0[0] + dx * t, y = p0[1] + dy * t;
+      if (x < 1 || y < 1 || x > W - 2 || y > H - 2) { off++; continue; }
+      nsm++;
+      let g = 0;
+      for (let o = -2; o <= 2; o++) {
+        const xi = Math.round(x + o * nx), yi = Math.round(y + o * ny);
+        if (xi < 0 || yi < 0 || xi >= W || yi >= H) continue;
+        const gg = gx[yi * W + xi] * nx + gy[yi * W + xi] * ny;               // >0: brighter inside
+        if (Math.abs(gg) > Math.abs(g)) g = gg;
+      }
+      gs.push(g);
+      const pin = at(x + nx * del_, y + ny * del_), pout = at(x - nx * del_, y - ny * del_);
+      if (pin >= 0 && pout >= 0) st.push(pin - pout);
+      if (pin >= 0 && Math.abs(pin - med) < 30) cons++;
+    }
+    let s;
+    if (off > 16 || borders[i]) {                                                // side lies on / beyond the photo edge
+      s = 0.06;
+    } else {
+      const sum = st.reduce((a, b) => a + b, 0), sg = sum >= 0 ? 1 : -1;
+      const supF = gs.filter((g) => g * sg > 25).length / Math.max(1, nsm);
+      const conM = st.length ? Math.abs(sum) / st.length : 0;
+      const agree = st.length ? st.filter((v) => v * sg > 4).length / st.length : 0;
+      const consF = cons / Math.max(1, nsm);
+      s = supF * clamp(conM / 25, 0, 1) * (0.4 + 0.6 * consF) * (sg > 0 ? 1 : 0.8) * agree;
+    }
+    sides.push(s); sideProd *= (0.005 + s); minSide = Math.min(minSide, s);
+  }
+  const sl = [0, 1, 2, 3].map((i) => Math.hypot(q[(i + 1) % 4][0] - q[i][0], q[(i + 1) % 4][1] - q[i][1]));
+  const asp = Math.max(sl[0] + sl[2], sl[1] + sl[3]) / Math.max(1e-6, Math.min(sl[0] + sl[2], sl[1] + sl[3]));
+  const aspF = asp <= 2.3 ? 1 : Math.max(0.2, 1 - (asp - 2.3) * 0.6);                // sheets are rarely thinner than 1:2.3
+  const score = Math.pow(sideProd, 0.25) * Math.pow(area, 0.35) * unif * clamp((med - 60) / 120, 0, 1) * aspF;
+  return { score, area, med, unif, sides };
+}
+function polyArea(q) { let s = 0; for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; s += a[0] * b[1] - a[1] * b[0]; } return s / 2; }
+
+function refineOnMap(pm, q) {
+  // snap each side to the strongest bright-inside step of the paper map nearby, robust line fit
+  const { W, H, P } = pm, D = Math.max(W, H), band = Math.max(4, Math.round(0.015 * D)), w = Math.max(2, Math.round(0.004 * D));
+  const at = (x, y) => P[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)];
+  const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+  const lines = [];
+  for (let i = 0; i < 4; i++) {
+    const p0 = q[i], p1 = q[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy);
+    const tx = dx / L, ty = dy / L; let nx = -ty, ny = tx;
+    if ((cx - p0[0]) * nx + (cy - p0[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    const pts = [];
+    for (let j = 0; j < 50; j++) {
+      const s = 0.06 + 0.88 * j / 49, x = p0[0] + dx * s, y = p0[1] + dy * s;
+      if (x < 2 || y < 2 || x > W - 3 || y > H - 3) continue;
+      let best = 0, bo = 0;
+      for (let o = -band; o <= band; o++) {
+        let a = 0, b = 0;
+        for (let k = 1; k <= w; k++) { a += at(x + (o + k) * nx, y + (o + k) * ny); b += at(x + (o - k) * nx, y + (o - k) * ny); }
+        const st = (a - b) / w;
+        if (st > best) { best = st; bo = o; }
+      }
+      if (best > 12) pts.push([x + bo * nx, y + bo * ny]);
+    }
+    lines.push(pts.length < 12 ? [p0, [tx, ty]] : fitLineRobust(pts));
+  }
+  return [0, 1, 2, 3].map((i) => {
+    const [pa, da] = lines[(i + 3) % 4], [pb, db] = lines[i];
+    const det = da[0] * (-db[1]) - (-db[0]) * da[1];
+    if (Math.abs(det) < 1e-9) return q[i];
+    const rx = pb[0] - pa[0], ry = pb[1] - pa[1], s = (rx * (-db[1]) - (-db[0]) * ry) / det;
+    const c = [pa[0] + s * da[0], pa[1] + s * da[1]];
+    return Math.hypot(c[0] - q[i][0], c[1] - q[i][1]) > 3 * band ? q[i] : c;
+  });
+}
+
+function detectPaper(rgb) {
+  const pm = paperMap(rgb, 640), { horiz, vert } = lineCandidates(pm), { W, H } = pm;
+  const cands = [];
+  for (let a = 0; a < horiz.length; a++) for (let b = a + 1; b < horiz.length; b++) {
+    for (let c = 0; c < vert.length; c++) for (let d = c + 1; d < vert.length; d++) {
+      let h1 = horiz[a], h2 = horiz[b], v1 = vert[c], v2 = vert[d];
+      const yAt = (l) => (l.rho - l.nx * W / 2) / l.ny, xAt = (l) => (l.rho - l.ny * H / 2) / l.nx;
+      if (yAt(h1) > yAt(h2)) [h1, h2] = [h2, h1];
+      if (xAt(v1) > xAt(v2)) [v1, v2] = [v2, v1];
+      if (yAt(h2) - yAt(h1) < 0.2 * H || xAt(v2) - xAt(v1) < 0.2 * W) continue;
+      const q = [intersect(h1, v1), intersect(h1, v2), intersect(h2, v2), intersect(h2, v1)];
+      if (q.some((p) => !p)) continue;
+      const r = quadScore(pm, q, [h1.border, v2.border, h2.border, v1.border]);
+      if (r) cands.push({ q, ...r });
+    }
+  }
+  // big bright blobs: opening wider than pattern cells keeps the sheet, drops white checks / tiles
+  for (const kf of [0.03, 0.06, 0.1]) {
+    const k = Math.max(3, Math.round(kf * Math.max(W, H))) | 1, se = CV.getStructuringElement(CV.MORPH_RECT, new CV.Size(k, k));
+    const o = new CV.Mat(), m = new CV.Mat(); CV.morphologyEx(pm.mat, o, CV.MORPH_OPEN, se);
+    CV.threshold(o, m, 0, 255, CV.THRESH_BINARY + CV.THRESH_OTSU);
+    const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(m, cs, hi, CV.RETR_EXTERNAL, CV.CHAIN_APPROX_NONE);
+    const list = []; for (let i = 0; i < cs.size(); i++) { const c = cs.get(i); list.push([CV.contourArea(c), c]); }
+    list.sort((a, b) => b[0] - a[0]);
+    for (const [ar, c] of list.slice(0, 3)) {
+      if (ar / (W * H) < 0.06) continue;
+      const q = orderQuad(quadFromContour(c));
+      const r = quadScore(pm, q, [false, false, false, false]);
+      if (r) cands.push({ q, ...r, blob: kf });
+    }
+    list.forEach(([, c]) => c.delete()); del(se, o, m, cs, hi);
+  }
+  // candidates from the colour-mask method as well
+  const mq = findPaper(rgb, true) || [];
+  for (const q0 of mq) {
+    const q = q0.map(([x, y]) => [x * pm.sc, y * pm.sc]);
+    const r = quadScore(pm, q, [false, false, false, false]);
+    if (r) cands.push({ q, ...r, mask: true });
+  }
+  del(pm.mat, pm.matA, pm.matB);
+  if (!cands.length) return { corners: null, info: { reason: 'none' } };
+  cands.sort((x, y) => y.score - x.score);
+  const best = cands[0];
+  // refine on a sharper paper map
+  const pm2 = paperMap(rgb, 1400), f = pm2.sc / pm.sc;
+  let q = best.q.map(([x, y]) => [clamp(x * f, 0, pm2.W - 1), clamp(y * f, 0, pm2.H - 1)]);
+  q = refineOnMap(pm2, q);
+  const out = q.map(([x, y]) => [x / pm2.sc, y / pm2.sc]);
+  del(pm2.mat, pm2.matA, pm2.matB);
+  const second = cands.find((c) => c.q.some((p, i) => Math.hypot(p[0] - best.q[i][0], p[1] - best.q[i][1]) > 0.05 * Math.max(W, H)));
+  const info = { score: +best.score.toFixed(3), second: second ? +second.score.toFixed(3) : 0, sides: best.sides.map((s) => +s.toFixed(2)), n: cands.length, mask: !!best.mask };
+  info.uncertain = best.score < 0.1 || best.sides.filter((s) => s <= 0.06).length >= 2 || best.sides.some((s) => s < 0.04);
+  return { corners: orderQuad(out), info };
+}
+
+/* ------------------------------------------------------------ 3. detection of guides */
+/* fast binary morphology (van Herk / Gil-Werman): ~3 ops per pixel whatever the kernel size */
+function mmRows(src, out, W, H, k, isMin) {          // 1-D min/max along rows, window k, anchor k>>1
+  const a = k >> 1, m = W + k - 1, pad = isMin ? 255 : 0, g = new Uint8Array(m), h = new Uint8Array(m), row = new Uint8Array(m);
+  row.fill(pad);
+  for (let y = 0; y < H; y++) {
+    const o = y * W; row.set(src.subarray(o, o + W), a);
+    for (let b0 = 0; b0 < m; b0 += k) {
+      const b1 = Math.min(m, b0 + k);
+      let v = row[b0]; g[b0] = v;
+      for (let j = b0 + 1; j < b1; j++) { const r = row[j]; v = isMin ? (r < v ? r : v) : (r > v ? r : v); g[j] = v; }
+      v = row[b1 - 1]; h[b1 - 1] = v;
+      for (let j = b1 - 2; j >= b0; j--) { const r = row[j]; v = isMin ? (r < v ? r : v) : (r > v ? r : v); h[j] = v; }
+    }
+    for (let i = 0; i < W; i++) { const x = h[i], z = g[i + k - 1]; out[o + i] = isMin ? (x < z ? x : z) : (x > z ? x : z); }
+  }
+}
+function mmCols(src, out, W, H, k, isMin) {          // same along columns, processed a whole row at a time
+  const a = k >> 1, m = H + k - 1, pad = isMin ? 255 : 0;
+  const G = new Uint8Array(m * W), Hh = new Uint8Array(m * W);
+  const rowAt = (j, dst, off) => { const idx = j - a; if (idx < 0 || idx >= H) dst.fill(pad, off, off + W); else dst.set(src.subarray(idx * W, idx * W + W), off); };
+  for (let b0 = 0; b0 < m; b0 += k) {
+    const b1 = Math.min(m, b0 + k);
+    rowAt(b0, G, b0 * W);
+    for (let j = b0 + 1; j < b1; j++) {
+      rowAt(j, G, j * W); const o = j * W, p = o - W;
+      for (let x = 0; x < W; x++) { const r = G[o + x], v = G[p + x]; G[o + x] = isMin ? (r < v ? r : v) : (r > v ? r : v); }
+    }
+    rowAt(b1 - 1, Hh, (b1 - 1) * W);
+    for (let j = b1 - 2; j >= b0; j--) {
+      rowAt(j, Hh, j * W); const o = j * W, p = o + W;
+      for (let x = 0; x < W; x++) { const r = Hh[o + x], v = Hh[p + x]; Hh[o + x] = isMin ? (r < v ? r : v) : (r > v ? r : v); }
+    }
+  }
+  for (let i = 0; i < H; i++) {
+    const o = i * W, q = (i + k - 1) * W, d = i * W;
+    for (let x = 0; x < W; x++) { const u = Hh[o + x], z = G[q + x]; out[d + x] = isMin ? (u < z ? u : z) : (u > z ? u : z); }
+  }
+}
+function mmRect(src, W, H, kw, kh, isMin) {
+  kw = Math.max(1, kw | 0); kh = Math.max(1, kh | 0);
+  let cur = src;
+  if (kw > 1) { const t = new Uint8Array(W * H); mmRows(cur, t, W, H, kw, isMin); cur = t; }
+  if (kh > 1) { const t = new Uint8Array(W * H); mmCols(cur, t, W, H, kh, isMin); cur = t; }
+  return cur === src ? Uint8Array.from(src) : cur;
+}
+const erodeR = (a, W, H, kw, kh) => mmRect(a, W, H, kw, kh, true);
+const dilateR = (a, W, H, kw, kh) => mmRect(a, W, H, kw, kh, false);
+const openR = (a, W, H, kw, kh) => dilateR(erodeR(a, W, H, kw, kh), W, H, kw, kh);
+const closeR = (a, W, H, kw, kh) => erodeR(dilateR(a, W, H, kw, kh), W, H, kw, kh);
+function u8Mat(arr, W, H) { const m = new CV.Mat(H, W, CV.CV_8U); m.data.set(arr); return m; }
+
+function inkMask(gray, xh) {                           // returns Uint8Array 0/255
+  const blk = (Math.max(31, (xh || 20) * 3) | 0) | 1, W = gray.cols, H = gray.rows;
+  const sm = new CV.Mat(); CV.resize(gray, sm, new CV.Size(0, 0), 0.25, 0.25, CV.INTER_LINEAR);
+  const med = new CV.Mat(); CV.medianBlur(sm, med, Math.max(3, ((blk / 4) | 0) | 1));
+  const gs = new CV.Mat(); CV.GaussianBlur(sm, gs, new CV.Size(0, 0), blk / 24);      // = sigma blk/6 at full size
+  const bg = new CV.Mat(), bg2 = new CV.Mat();
+  CV.resize(med, bg, new CV.Size(W, H), 0, 0, CV.INTER_LINEAR); CV.resize(gs, bg2, new CV.Size(W, H), 0, 0, CV.INTER_LINEAR);
+  const O = new Uint8Array(W * H), G = gray.data, B = bg.data, B2 = bg2.data;
+  for (let i = 0; i < O.length; i++) { const b = Math.max(B[i], B2[i], 1); O[i] = G[i] / b < 0.8 ? 255 : 0; }
+  del(sm, med, gs, bg, bg2); return O;
+}
+function ccStats(mask) {
+  const lab = new CV.Mat(), st = new CV.Mat(), ce = new CV.Mat();
+  const n = CV.connectedComponentsWithStats(mask, lab, st, ce, 8, CV.CV_32S); ce.delete();
+  return { n, lab, st, S: st.data32S };
+}
+function textHeight(inkArr, W, H) {
+  const ink = u8Mat(inkArr, W, H); const { n, lab, st, S } = ccStats(ink), hs = []; ink.delete();
+  for (let k = 1; k < n; k++) { const ww = S[5 * k + 2], hh = S[5 * k + 3], ar = S[5 * k + 4]; if (hh > 6 && hh < H / 15 && ww < W / 10 && ar > 20) hs.push(hh); }
+  del(lab, st);
+  return hs.length < 20 ? Math.max(12, H / 80) : percentile(hs, 60);
+}
+function curvesFromMask(arr, W, H, horizontal, minlen, maxthick) {
+  const mask = u8Mat(arr, W, H); const { n, lab, st, S } = ccStats(mask), L = lab.data32S, out = []; mask.delete();
+  for (let k = 1; k < n; k++) {
+    const x = S[5 * k], y = S[5 * k + 1], ww = S[5 * k + 2], hh = S[5 * k + 3];
+    const len = horizontal ? ww : hh, th = horizontal ? hh : ww;
+    if (len < minlen || th > maxthick) continue;
+    const pos = [], cen = [];
+    if (horizontal) {
+      for (let cx = x; cx < x + ww; cx++) {
+        let top = -1, bot = -1;
+        for (let cy = y; cy < y + hh; cy++) if (L[cy * W + cx] === k) { if (top < 0) top = cy; bot = cy; }
+        if (top >= 0) { pos.push(cx); cen.push((top + bot) / 2); }
+      }
+    } else {
+      for (let cy = y; cy < y + hh; cy++) {
+        let lf = -1, rt = -1; const row = cy * W;
+        for (let cx = x; cx < x + ww; cx++) if (L[row + cx] === k) { if (lf < 0) lf = cx; rt = cx; }
+        if (lf >= 0) { pos.push(cy); cen.push((lf + rt) / 2); }
+      }
+    }
+    if (pos.length >= 10) out.push({ p: pos, c: cen });
+  }
+  del(lab, st); return out;
+}
+function smoothRule(cv_, xh) {
+  let c = medianFilter(cv_.c, 9); c = gauss1d(c, Math.max(2, xh * 0.25));
+  const p = [], cc = []; for (let i = 0; i < c.length; i += 3) { p.push(cv_.p[i]); cc.push(c[i]); }
+  return { p, c: cc };
+}
+function smoothText(cv_, xh) {
+  const p = cv_.p, L = p[p.length - 1] - p[0], deg = clamp((L / (10 * xh)) | 0, 1, 4);
+  const c = medianFilter(cv_.c, (Math.max(9, 2 * xh) | 0) | 1);
+  let w = new Float64Array(c.length).fill(1), f = null;
+  for (let it = 0; it < 5; it++) {
+    f = polyfit(p, c, deg, w);
+    const r = Array.from(c, (v, i) => v - f(p[i])), s = 1.4826 * median(r.map(Math.abs)) + 0.5;
+    w = Float64Array.from(r, (v) => 1 / (1 + (v / (2.5 * s)) ** 2));
+  }
+  const resid = median(Array.from(c, (v, i) => Math.abs(v - f(p[i]))));
+  const step = Math.max(3, (xh / 2) | 0), pp = [], cc = [];
+  for (let i = 0; i < p.length; i += step) { pp.push(p[i]); cc.push(f(p[i])); }
+  return { p: pp, c: cc, resid };
+}
+function straightish(r, xh) {
+  if (r.p.length < 6) return false;
+  const f = polyfit(r.p, r.c, 3);
+  return percentile(r.c.map((v, i) => Math.abs(v - f(r.p[i]))), 90) < 0.25 * xh;
+}
+function detect(rgb) {
+  const W = rgb.cols, H = rgb.rows, gray = new CV.Mat(); CV.cvtColor(rgb, gray, CV.COLOR_RGB2GRAY);
+  const xh = textHeight(inkMask(gray), W, H); const ink = inkMask(gray, xh); gray.delete();
+  const hk = (3.2 * xh) | 0, vk = (3.2 * xh) | 0;
+  const hz = closeR(openR(ink, W, H, hk, 1), W, H, 1.5 * xh, 3);
+  const vt = closeR(openR(ink, W, H, 1, vk), W, H, 3, 1.5 * xh);
+  const rulesH = curvesFromMask(hz, W, H, true, Math.max(W * 0.10, 8 * xh), 0.9 * xh).map((c) => smoothRule(c, xh)).filter((r) => straightish(r, xh));
+  const rulesV = curvesFromMask(vt, W, H, false, Math.max(H * 0.06, 6 * xh), 0.9 * xh).map((c) => smoothRule(c, xh)).filter((r) => straightish(r, xh));
+  const both = new Uint8Array(W * H); for (let i = 0; i < both.length; i++) both[i] = hz[i] | vt[i];
+  const bd = dilateR(both, W, H, 5, 5), txt0 = new Uint8Array(W * H);
+  for (let i = 0; i < txt0.length; i++) txt0[i] = ink[i] && !bd[i] ? 255 : 0;
+  const txt = openR(txt0, W, H, 2, 2);
+  const blob = openR(closeR(txt, W, H, 1.6 * xh, 1), W, H, 0.8 * xh, Math.max(2, (0.3 * xh) | 0));
+  const vd = dilateR(vt, W, H, ((0.3 * xh) | 0) | 1, 3);
+  for (let i = 0; i < blob.length; i++) if (vd[i]) blob[i] = 0;
+  const tlines = [];
+  for (const c of curvesFromMask(blob, W, H, true, 7 * xh, 2.6 * xh)) { const s = smoothText(c, xh); if (s.resid < 0.35 * xh) tlines.push({ p: s.p, c: s.c }); }
+  return { xh, rulesH, rulesV, tlines };
+}
+function wobble(curves) {
+  const v = [];
+  for (const { p, c } of curves) { if (p.length < 5) continue; const f = polyfit(p, c, 1); const r = c.map((y, i) => y - f(p[i])); v.push(percentile(r, 97) - percentile(r, 3)); }
+  return v.length ? v : null;
+}
+function stageRow(d) {
+  const row = {};
+  for (const [key, name] of [["rulesH", "h"], ["rulesV", "v"], ["tlines", "t"]]) {
+    const w = wobble(d[key]);
+    row[name] = w ? { n: w.length, med: median(w), max: key === "tlines" ? percentile(w, 90) : Math.max(...w) } : null;
+  }
+  return row;
+}
+
+/* ------------------------------------------------------------ dewarp surface (B-spline + per-guide offsets) */
+function bspl(x, n, L) {
+  const seg = n - 3, u = clamp(x / L * seg, 0, seg - 1e-9), i = Math.floor(u), t = u - i;
+  return [i, (1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t ** 2 + 4) / 6, (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) / 6, t ** 3 / 6];
+}
+function cholSolve(A, b, N) {                          // in-place Cholesky, A dense row-major SPD
+  for (let j = 0; j < N; j++) {
+    let s = A[j * N + j]; for (let k = 0; k < j; k++) s -= A[j * N + k] ** 2;
+    const d = Math.sqrt(Math.max(s, 1e-12)); A[j * N + j] = d;
+    for (let i = j + 1; i < N; i++) { let v = A[i * N + j]; for (let k = 0; k < j; k++) v -= A[i * N + k] * A[j * N + k]; A[i * N + j] = v / d; }
+  }
+  const y = new Float64Array(N);
+  for (let i = 0; i < N; i++) { let v = b[i]; for (let k = 0; k < i; k++) v -= A[i * N + k] * y[k]; y[i] = v / A[i * N + i]; }
+  for (let i = N - 1; i >= 0; i--) { let v = y[i]; for (let k = i + 1; k < N; k++) v -= A[k * N + i] * y[k]; y[i] = v / A[i * N + i]; }
+  return y;
+}
+function d2tD2(n) { const P = new Float64Array(n * n); for (let r = 0; r < n - 2; r++) { const v = [1, -2, 1]; for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) P[(r + a) * n + (r + c)] += v[a] * v[c]; } return P; }
+function fitSurface(guides, horizontal, xh, W, H) {
+  if (guides.length < (horizontal ? 3 : 2)) return null;
+  const X = [], Y = [], KK = [], B = [];
+  guides.forEach((g, k) => {
+    const n = g.p.length, m = Math.min(n, 80);
+    for (let j = 0; j < m; j++) {
+      const idx = m === 1 ? 0 : Math.floor(j * (n - 1) / (m - 1));
+      const p = g.p[idx], c = g.c[idx];
+      X.push(horizontal ? p : c); Y.push(horizontal ? c : p); KK.push(k); B.push(c);
+    }
+  });
+  const K = guides.length, nx = Math.trunc(clamp(W / (4 * xh), 6, 18)), ny = Math.trunc(clamp(H / (4 * xh), 6, 22));
+  const NS = nx * ny, N = NS + K, R = B.length;
+  const rowsIdx = new Int32Array(R * 17), rowsVal = new Float64Array(R * 17);
+  for (let r = 0; r < R; r++) {
+    const bx = bspl(X[r], nx, W), by = bspl(Y[r], ny, H); let q = 0;
+    for (let a = 0; a < 4; a++) for (let c = 0; c < 4; c++) { rowsIdx[r * 17 + q] = (by[0] + a) * nx + (bx[0] + c); rowsVal[r * 17 + q] = by[1 + a] * bx[1 + c]; q++; }
+    rowsIdx[r * 17 + 16] = NS + KK[r]; rowsVal[r * 17 + 16] = 1;
+  }
+  const lam = 0.6 * Math.sqrt(R / NS), l2 = lam * lam;
+  const RtR = new Float64Array(N * N), Px = d2tD2(nx), Py = d2tD2(ny);
+  for (let j = 0; j < ny; j++) for (let a = 0; a < nx; a++) for (let c = 0; c < nx; c++) RtR[(j * nx + a) * N + (j * nx + c)] += l2 * Px[a * nx + c];
+  for (let a = 0; a < ny; a++) for (let c = 0; c < ny; c++) { const v = l2 * Py[a * ny + c]; if (v) for (let i = 0; i < nx; i++) RtR[(a * nx + i) * N + (c * nx + i)] += v; }
+  for (let i = 0; i < NS; i++) RtR[i * N + i] += 0.0004;
+  let w = new Float64Array(R).fill(1), sol = null;
+  for (let it = 0; it < 5; it++) {
+    const A = Float64Array.from(RtR), rhs = new Float64Array(N);
+    for (let r = 0; r < R; r++) {
+      const w2 = w[r] * w[r], o = r * 17;
+      for (let a = 0; a < 17; a++) {
+        const ia = rowsIdx[o + a], va = rowsVal[o + a] * w2; rhs[ia] += va * B[r];
+        for (let c = 0; c < 17; c++) A[ia * N + rowsIdx[o + c]] += va * rowsVal[o + c];
+      }
+    }
+    sol = cholSolve(A, rhs, N);
+    const res = new Float64Array(R);
+    for (let r = 0; r < R; r++) { let v = 0; for (let a = 0; a < 17; a++) v += rowsVal[r * 17 + a] * sol[rowsIdx[r * 17 + a]]; res[r] = B[r] - v; }
+    const sg = 1.4826 * median(Array.from(res, Math.abs)) + 0.3;
+    w = Float64Array.from(res, (v) => 1 / Math.sqrt(1 + (v / (2.5 * sg)) ** 2));
+  }
+  let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+  for (let r = 0; r < R; r++) { xmin = Math.min(xmin, X[r]); xmax = Math.max(xmax, X[r]); ymin = Math.min(ymin, Y[r]); ymax = Math.max(ymax, Y[r]); }
+  const Gm = new Float64Array(ny * W);
+  for (let x = 0; x < W; x++) {
+    const bx = bspl(clamp(x, xmin, xmax), nx, W);
+    for (let j = 0; j < ny; j++) { let v = 0; for (let c = 0; c < 4; c++) v += sol[j * nx + bx[0] + c] * bx[1 + c]; Gm[j * W + x] = v; }
+  }
+  const F = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const by = bspl(clamp(y, ymin, ymax), ny, H), o = y * W;
+    const g0 = (by[0]) * W, g1 = g0 + W, g2 = g1 + W, g3 = g2 + W;
+    for (let x = 0; x < W; x++) F[o + x] = by[1] * Gm[g0 + x] + by[2] * Gm[g1 + x] + by[3] * Gm[g2 + x] + by[4] * Gm[g3 + x];
+  }
+  const smp = []; for (let i = 0; i < F.length; i += 97) smp.push(F[i]);
+  const md = median(smp); for (let i = 0; i < F.length; i++) F[i] -= md;
+  return F;
+}
+
+/* ------------------------------------------------------------ 4/5. background + tone */
+function background(ch, xh) {                          // ch: CV_8U single channel
+  const f = Math.min(1, Math.max(0.12, 4 / Math.max(4, xh * 0.5)));
+  const sm = new CV.Mat(); CV.resize(ch, sm, new CV.Size(0, 0), f, f, CV.INTER_AREA);
+  const k = (Math.max(5, 1.6 * xh * f) | 0) | 1;
+  const se = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(k, k));
+  CV.morphologyEx(sm, sm, CV.MORPH_CLOSE, se); se.delete();
+  CV.medianBlur(sm, sm, k);
+  const fl = new CV.Mat(); sm.convertTo(fl, CV.CV_32F); CV.GaussianBlur(fl, fl, new CV.Size(0, 0), k / 2);
+  const out = new CV.Mat(); CV.resize(fl, out, new CV.Size(ch.cols, ch.rows), 0, 0, CV.INTER_CUBIC);
+  const a = Float32Array.from(out.data32F); del(sm, fl, out); return a;
+}
+function histPercentile(vals, mask, q) {               // percentile of vals[mask] on [0,1.2] via histogram
+  const NB = 4096, h = new Uint32Array(NB); let n = 0;
+  for (let i = 0; i < vals.length; i++) if (mask(vals[i])) { h[Math.min(NB - 1, (vals[i] / 1.2 * NB) | 0)]++; n++; }
+  if (!n) return null; const t = n * q / 100; let s = 0;
+  for (let b = 0; b < NB; b++) { s += h[b]; if (s >= t) return (b + 0.5) / NB * 1.2; }
+  return 1.2;
+}
+function blurF(arr, W, H, sigma) { const m = f32Mat(arr, H, W), o = new CV.Mat(); CV.GaussianBlur(m, o, new CV.Size(0, 0), sigma); const r = Float32Array.from(o.data32F); del(m, o); return r; }
+function renderTone(res, strength) {
+  const { W, H, ng, nc, black, xh } = res, N = W * H, white = 0.9, gam = 1 / (0.55 + 0.45 / strength);
+  const bw = new Float32Array(N), col = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
+  for (let i = 0; i < N; i++) {
+    const y = Math.pow(clamp((ng[i] - black) / (white - black), 0, 1), gam); bw[i] = y;
+    const lum = Math.max(ng[i], 1e-3);
+    for (let c = 0; c < 3; c++) col[c][i] = y > 0.995 ? 1 : clamp(nc[c][i] / lum * y, 0, 1);
+  }
+  const sig = Math.max(0.8, xh * 0.06);
+  const sharpen = (x) => { const b = blurF(x, W, H, sig); for (let i = 0; i < N; i++) x[i] = clamp(x[i] + 0.6 * (x[i] - b[i]), 0, 1); };
+  sharpen(bw); col.forEach(sharpen);
+  // despeckle: tiny isolated dark dots
+  const m = new CV.Mat(H, W, CV.CV_8U); const MD = m.data; for (let i = 0; i < N; i++) MD[i] = bw[i] < 0.6 ? 255 : 0;
+  let cc = ccStats(m); const amin = Math.max(4, (0.004 * xh * xh) | 0), kill = new Uint8Array(cc.n);
+  for (let k = 1; k < cc.n; k++) if (cc.S[5 * k + 4] < amin) kill[k] = 1;
+  let LB = cc.lab.data32S; for (let i = 0; i < N; i++) if (kill[LB[i]]) { bw[i] = 1; col[0][i] = col[1][i] = col[2][i] = 1; }
+  del(cc.lab, cc.st);
+  // border leftovers (desk, frame, shadow strips) inside a thin outer band
+  for (let i = 0; i < N; i++) MD[i] = bw[i] < 0.85 ? 255 : 0;
+  cc = ccStats(m); const band = (0.035 * Math.max(W, H)) | 0, kill2 = new Uint8Array(cc.n);
+  for (let k = 1; k < cc.n; k++) {
+    const x0 = cc.S[5 * k], y0 = cc.S[5 * k + 1], x1 = x0 + cc.S[5 * k + 2], y1 = y0 + cc.S[5 * k + 3];
+    const touches = x0 <= 1 || y0 <= 1 || x1 >= W - 1 || y1 >= H - 1, inband = y1 <= band || y0 >= H - band || x1 <= band || x0 >= W - band;
+    if (touches && inband) kill2[k] = 1;
+  }
+  LB = cc.lab.data32S; const e = Math.max(2, (0.004 * Math.max(W, H)) | 0);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (kill2[LB[i]] || x < e || y < e || x >= W - e || y >= H - e) { bw[i] = 1; col[0][i] = col[1][i] = col[2][i] = 1; }
+  }
+  del(cc.lab, cc.st, m);
+  return { bw, col };
+}
+function toBlob(W, H, fill) {
+  const cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H;
+  const ctx = cvs.getContext("2d"), im = ctx.createImageData(W, H), D = im.data; fill(D);
+  ctx.putImageData(im, 0, 0);
+  return new Promise((r) => cvs.toBlob(r, "image/jpeg", 0.95));
+}
+
+/* ------------------------------------------------------------ full pipeline */
+const TIMES = {}; const tick = (k, t0) => { TIMES[k] = (TIMES[k] || 0) + performance.now() - t0; };
+async function runScan(srcCanvas, corners, longSide, progress) {
+  const rgba = CV.imread(srcCanvas), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
+  progress(8, "원근 보정");
+  await nextFrame();
+  const [tl, tr, br, bl] = corners, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2, sc = longSide / Math.max(w0, h0);
+  let W = Math.round(w0 * sc), H = Math.round(h0 * sc);
+  const sp = CV.matFromArray(4, 1, CV.CV_32FC2, corners.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+  const Mp = CV.getPerspectiveTransform(sp, dp), warped = new CV.Mat();
+  CV.warpPerspective(rgb, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
+  del(sp, dp, Mp, rgb);
+  const trim = (0.004 * Math.max(W, H)) | 0;
+  const base = warped.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); warped.delete();
+  W = base.cols; H = base.rows; const N = W * H;
+  // paper colour for pixels pulled from outside the photo
+  const BD = base.data, gs = []; for (let i = 0; i < N; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
+  const g60 = percentile(gs, 60), pr = [], pg = [], pb = [];
+  for (let i = 0, j = 0; i < N; i += 13, j++) if (gs[j] > g60) { pr.push(BD[3 * i]); pg.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
+  const paper = new CV.Scalar(median(pr), median(pg), median(pb), 255);
+
+  progress(18, "표선·글자줄 찾는 중");
+  await nextFrame();
+  let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh;
+  let MX = new CV.Mat(H, W, CV.CV_32F), MY = new CV.Mat(H, W, CV.CV_32F);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { MX.data32F[y * W + x] = x; MY.data32F[y * W + x] = y; }
+  let cur = base;
+  for (let it = 0; it < 3; it++) {
+    progress(25 + it * 18, `굴곡 펴는 중 (${it + 1}/3)`);
+    await nextFrame();
+    t0 = performance.now(); const dy = fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = fitSurface(d.rulesV, false, d.xh, W, H); tick('fit', t0); t0 = performance.now();
+    if (!dy && !dx) break;
+    const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + (dx ? dx[i] : 0); RY[i] = y + (dy ? dy[i] : 0); }
+    const MX2 = new CV.Mat(), MY2 = new CV.Mat();
+    CV.remap(MX, MX2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+    CV.remap(MY, MY2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+    del(MX, MY, rx, ry); MX = MX2; MY = MY2;
+    const nxt = new CV.Mat(); CV.remap(base, nxt, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
+    if (cur !== base) cur.delete(); cur = nxt;
+    tick('remap', t0); t0 = performance.now(); d = detect(cur); tick('detect', t0); rows.push(stageRow(d));
+  }
+  del(MX, MY);
+  progress(82, "그림자·얼룩 지우는 중");
+  await nextFrame();
+  const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
+  const bgg = background(gray, xh), G = gray.data, ng = new Float32Array(N);
+  for (let i = 0; i < N; i++) ng[i] = clamp(G[i] / Math.max(bgg[i], 1), 0, 1.2);
+  gray.delete();
+  const chans = new CV.MatVector(); CV.split(cur, chans); const nc = [];
+  for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xh), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
+  chans.delete(); if (cur !== base) cur.delete(); base.delete();
+  const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
+  return { W, H, ng, nc, black, xh, rows, guides: d };
+}
+
+/* ------------------------------------------------------------ UI: views */
+function show(v) { for (const id of ["vStart", "vAdjust", "vWork", "vResult"]) $(id).hidden = id !== v; window.scrollTo({ top: 0 }); }
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("이미지를 열 수 없습니다")); };
+    im.src = url;
+  });
+}
+function makeSrc() {                                   // rotated, downscaled working copy
+  const im = ST.img, s = Math.min(1, 2600 / Math.max(im.naturalWidth, im.naturalHeight));
+  const w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s), r = ST.rot % 360;
+  const c = document.createElement("canvas"); c.width = (r % 180) ? h : w; c.height = (r % 180) ? w : h;
+  const ctx = c.getContext("2d"); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(r * Math.PI / 180); ctx.drawImage(im, -w / 2, -h / 2, w, h);
+  ST.src = c;
+}
+function drawPreview() {
+  const c = $("pv"), src = ST.src, bed = $("bed");
+  const maxW = bed.clientWidth || 600, maxH = Math.max(320, window.innerHeight * 0.62);
+  const s = Math.min(maxW / src.width, maxH / src.height);
+  const dw = Math.round(src.width * s), dh = Math.round(src.height * s), dpr = window.devicePixelRatio || 1;
+  c.width = Math.round(dw * dpr); c.height = Math.round(dh * dpr); c.style.width = dw + "px"; c.style.height = dh + "px";
+  bed.style.width = dw + "px"; bed.style.margin = "0 auto";
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  $("ov").setAttribute("viewBox", `0 0 ${src.width} ${src.height}`);
+  drawHandles();
+}
+function drawHandles() {
+  const ov = $("ov"), q = ST.corners; if (!q) { ov.innerHTML = ""; return; }
+  const s = ST.src.width / ($("pv").clientWidth || 1), r = 11 * s, hr = 26 * s;
+  let html = `<polygon class="quad" points="${q.map((p) => p.join(",")).join(" ")}"/>`;
+  q.forEach((p, i) => {                                    // side bars: drag to move a whole side, keeping it parallel
+    const n = q[(i + 1) % 4], mx = (p[0] + n[0]) / 2, my = (p[1] + n[1]) / 2, deg = Math.atan2(n[1] - p[1], n[0] - p[0]) * 180 / Math.PI;
+    const w = 34 * s, h = 10 * s, hw = 70 * s, hh = 40 * s;
+    html += `<g transform="translate(${mx},${my}) rotate(${deg})"><rect class="sh" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${h / 2}"/>`
+      + `<rect class="hit" data-s="${i}" x="${-hw / 2}" y="${-hh / 2}" width="${hw}" height="${hh}"/></g>`;
+  });
+  q.forEach((p, i) => { html += `<circle class="h" cx="${p[0]}" cy="${p[1]}" r="${r}"/><circle class="hit" data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="${hr}"/>`; });
+  ov.innerHTML = html;
+}
+function autoCorners() {
+  if (!CV || !ST.src) return;
+  const rgba = CV.imread(ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
+  const W = rgb.cols, H = rgb.rows; let q, msg;
+  try { const r = detectPaper(rgb); q = r.corners; ST.uncertain = !q || r.info.uncertain; } catch (e) { console.error(e); q = null; ST.uncertain = true; }
+  rgb.delete();
+  if (!q) { q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; msg = "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요."; }
+  else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다. 모서리 점이나 변 가운데 막대를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다. 모서리 점이나 변 가운데 막대를 끌어서 고칠 수 있습니다.";
+  ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice());
+  $("adjNote").textContent = msg; $("adjNote").className = ST.uncertain ? "note warn" : "note";
+  drawHandles();
+}
+
+/* corner dragging with a magnifier */
+(function setupDrag() {
+  const ov = $("ov"), loupe = $("loupe"); let drag = -1, side = -1, start = null, q0 = null;
+  const lineX = (a1, a2, b1, b2) => {                       // intersection of lines a1-a2 and b1-b2
+    const d = (a2[0] - a1[0]) * (b2[1] - b1[1]) - (a2[1] - a1[1]) * (b2[0] - b1[0]);
+    if (Math.abs(d) < 1e-9) return null;
+    const t = ((b1[0] - a1[0]) * (b2[1] - b1[1]) - (b1[1] - a1[1]) * (b2[0] - b1[0])) / d;
+    return [a1[0] + t * (a2[0] - a1[0]), a1[1] + t * (a2[1] - a1[1])];
+  };
+  const moveSide = (i, p) => {                                // shift side i along its normal; ends slide along the neighbours
+    const a = q0[i], b = q0[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+    const d = (p[0] - start[0]) * nx + (p[1] - start[1]) * ny, a2 = [a[0] + nx * d, a[1] + ny * d], b2 = [b[0] + nx * d, b[1] + ny * d];
+    let na = lineX(a2, b2, q0[(i + 3) % 4], a), nb = lineX(a2, b2, b, q0[(i + 2) % 4]);
+    const far = (u, v) => !u || Math.hypot(u[0] - v[0], u[1] - v[1]) > 4 * Math.abs(d) + 40;
+    if (far(na, a2)) na = a2; if (far(nb, b2)) nb = b2;
+    const W = ST.src.width - 1, H = ST.src.height - 1, cl = (v) => [clamp(v[0], 0, W), clamp(v[1], 0, H)];
+    ST.corners = q0.map((c) => c.slice()); ST.corners[i] = cl(na); ST.corners[(i + 1) % 4] = cl(nb);
+  };
+  const toImg = (e) => { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * ST.src.width, (e.clientY - r.top) / r.height * ST.src.height]; };
+  const drawLoupe = (p, e) => {
+    const r = ov.getBoundingClientRect(), bedR = $("bed").getBoundingClientRect(), ctx = loupe.getContext("2d"), z = 3 * (r.width / ST.src.width), half = loupe.width / 2;
+    const span = loupe.width / z * (window.devicePixelRatio || 1) / 2;
+    ctx.clearRect(0, 0, loupe.width, loupe.height); ctx.save(); ctx.beginPath(); ctx.arc(half, half, half, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(ST.src, p[0] - span, p[1] - span, span * 2, span * 2, 0, 0, loupe.width, loupe.height);
+    ctx.strokeStyle = "#ff5a1f"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(half, half - 18); ctx.lineTo(half, half + 18); ctx.moveTo(half - 18, half); ctx.lineTo(half + 18, half); ctx.stroke(); ctx.restore();
+    let lx = e.clientX - bedR.left - 59, ly = e.clientY - bedR.top - 150;
+    if (ly < 4) ly = e.clientY - bedR.top + 40;
+    loupe.style.left = clamp(lx, 4, bedR.width - 122) + "px"; loupe.style.top = ly + "px";
+  };
+  ov.addEventListener("pointerdown", (e) => {
+    if (!ST.corners) return;
+    const t = e.target.closest(".hit");
+    if (t && t.dataset.s !== undefined) {
+      side = +t.dataset.s; start = toImg(e); q0 = ST.corners.map((c) => c.slice());
+      ov.setPointerCapture(e.pointerId); e.preventDefault(); loupe.hidden = false;
+      const a = ST.corners[side], b = ST.corners[(side + 1) % 4]; drawLoupe([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], e); return;
+    }
+    let i = t ? +t.dataset.i : -1;
+    if (i < 0) { const p = toImg(e); let bd = Infinity; ST.corners.forEach((c, k) => { const dd = Math.hypot(c[0] - p[0], c[1] - p[1]); if (dd < bd) { bd = dd; i = k; } }); if (bd > 60 * ST.src.width / ov.getBoundingClientRect().width) i = -1; }
+    if (i < 0) return;
+    drag = i; ov.setPointerCapture(e.pointerId); e.preventDefault(); loupe.hidden = false; drawLoupe(ST.corners[i], e);
+  });
+  ov.addEventListener("pointermove", (e) => {
+    if (side >= 0) {
+      moveSide(side, toImg(e)); drawHandles();
+      const a = ST.corners[side], b = ST.corners[(side + 1) % 4]; drawLoupe([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], e); return;
+    }
+    if (drag < 0) return; const p = toImg(e);
+    ST.corners[drag] = [clamp(p[0], 0, ST.src.width - 1), clamp(p[1], 0, ST.src.height - 1)];
+    drawHandles(); drawLoupe(ST.corners[drag], e);
+  });
+  const end = () => { if (drag >= 0 || side >= 0) { drag = -1; side = -1; loupe.hidden = true; } };
+  ov.addEventListener("pointerup", end); ov.addEventListener("pointercancel", end);
+})();
+
+/* ------------------------------------------------------------ UI: events */
+$("file").addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    ST.img = await loadImage(f); ST.rot = 0; ST.corners = null; ST.res = null;
+    makeSrc(); show("vAdjust"); await nextFrame(); drawPreview();
+    if (CV) { autoCorners(); $("bScan").disabled = false; } else { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; }
+  } catch (err) { show("vStart"); }
+});
+$("bRotate").onclick = () => { ST.rot = (ST.rot + 90) % 360; makeSrc(); drawPreview(); autoCorners(); };
+$("bAuto").onclick = () => autoCorners();
+$("bFull").onclick = () => { const W = ST.src.width, H = ST.src.height; ST.corners = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; drawHandles(); };
+$("bBack1").onclick = () => $("file").click();
+$("bBack2").onclick = () => { show("vAdjust"); requestAnimationFrame(drawPreview); };
+for (const b of document.querySelectorAll("#q1,#q2")) b.onclick = () => { for (const o of document.querySelectorAll("#q1,#q2")) o.setAttribute("aria-pressed", o === b); ST.long = +b.dataset.long; };
+window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
+
+function setProg(p, txt) { $("prog").style.width = p + "%"; $("progBar").setAttribute("aria-valuenow", p); $("stageTxt").textContent = txt; }
+$("bScan").onclick = async () => {
+  if (!CV || !ST.corners) return;
+  show("vWork"); setProg(2, "준비 중");
+  await nextFrame();
+  try {
+    ST.res = await runScan(ST.src, orderQuad(ST.corners), ST.long, setProg);
+    setProg(92, "선명하게 다듬는 중"); await nextFrame();
+    await buildOutputs();
+    setProg(100, "완료"); fillTable(); show("vResult"); requestAnimationFrame(drawGuides);
+  } catch (err) {
+    console.error(err); show("vAdjust"); requestAnimationFrame(drawPreview);
+    $("adjNote").textContent = "처리 중 문제가 생겼습니다. 화질을 표준으로 두거나 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn";
+  }
+};
+async function buildOutputs() {
+  const r = ST.res, { W, H } = r, t = renderTone(r, ST.strength);
+  const bwBlob = await toBlob(W, H, (D) => { for (let i = 0, j = 0; i < W * H; i++, j += 4) { const v = Math.round(t.bw[i] * 255); D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } });
+  const colBlob = await toBlob(W, H, (D) => { for (let i = 0, j = 0; i < W * H; i++, j += 4) { D[j] = Math.round(t.col[0][i] * 255); D[j + 1] = Math.round(t.col[1][i] * 255); D[j + 2] = Math.round(t.col[2][i] * 255); D[j + 3] = 255; } });
+  if (ST.urls) ST.urls.forEach(URL.revokeObjectURL);
+  ST.blobs = { bw: bwBlob, color: colBlob }; ST.urls = [URL.createObjectURL(bwBlob), URL.createObjectURL(colBlob)];
+  showView();
+}
+function showView() { $("bSave").textContent = ST.view === "bw" ? "흑백본 저장" : "컬러본 저장"; $("outImg").src = ST.view === "bw" ? ST.urls[0] : ST.urls[1]; $("tBw").setAttribute("aria-pressed", ST.view === "bw"); $("tCol").setAttribute("aria-pressed", ST.view !== "bw"); }
+$("tBw").onclick = () => { ST.view = "bw"; showView(); };
+$("tCol").onclick = () => { ST.view = "color"; showView(); };
+for (const b of document.querySelectorAll("[data-s]")) b.onclick = async () => {
+  if (!ST.res || b.getAttribute("aria-pressed") === "true") return;
+  for (const o of document.querySelectorAll("[data-s]")) o.setAttribute("aria-pressed", o === b);
+  ST.strength = +b.dataset.s; $("toast").textContent = "다시 그리는 중…"; $("toast").className = "toast";
+  await nextFrame(); await buildOutputs(); $("toast").textContent = "";
+};
+const fmt = (r) => r ? `${r.med.toFixed(2)} / ${r.max.toFixed(2)}` : "—";
+function fillTable() {
+  const rows = ST.res.rows, a = rows[0], b = rows[rows.length - 1], body = $("curvBody"); body.textContent = "";
+  for (const [k, label] of [["h", "가로선 (표선·노트 줄)"], ["v", "세로선 (표선)"], ["t", "글자줄 (추정)"]]) {
+    const tr = document.createElement("tr");
+    const n = b[k] ? b[k].n : a[k] ? a[k].n : 0;
+    [label + (n ? ` · ${n}개` : ""), fmt(a[k]), fmt(b[k])].forEach((txt, i) => { const td = document.createElement("td"); td.textContent = txt; if (i) td.className = "mono" + (i === 2 && b[k] ? " after" : ""); tr.appendChild(td); });
+    body.appendChild(tr);
+  }
+}
+function drawGuides() {
+  const cvs = $("guideCv"), img = $("outImg");
+  if (!$("showGuides").checked || !ST.res) { cvs.hidden = true; return; }
+  const w = img.clientWidth, h = img.clientHeight, dpr = window.devicePixelRatio || 1, s = w / ST.res.W;
+  cvs.width = w * dpr; cvs.height = h * dpr; cvs.style.width = w + "px"; cvs.style.height = h + "px"; cvs.hidden = false;
+  const ctx = cvs.getContext("2d"); ctx.scale(dpr, dpr); ctx.lineWidth = 1.5;
+  const line = (pts, color, vert) => { ctx.strokeStyle = color; ctx.beginPath(); pts.p.forEach((p, i) => { const x = (vert ? pts.c[i] : p) * s, y = (vert ? p : pts.c[i]) * s; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); };
+  const g = ST.res.guides; g.rulesH.forEach((p) => line(p, "#e0312b")); g.tlines.forEach((p) => line(p, "#1f9d3a")); g.rulesV.forEach((p) => line(p, "#2457d6", true));
+}
+$("showGuides").onchange = drawGuides;
+$("outImg").addEventListener("load", drawGuides);
+
+/* saving: the Claude viewer's downloads capability, or a normal browser download / share sheet */
+let DL = null; const IN_CLAUDE = !!(window.claude && window.claude.use);
+if (IN_CLAUDE) window.claude.use("downloads").then((d) => (DL = d)).catch(() => (DL = null));
+function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; }
+const fileName = (kind) => `scan_${stamp()}_${kind === "bw" ? "bw" : "color"}.jpg`;
+function toast(msg, err) { const t = $("toast"); t.className = err ? "toast err" : "toast"; t.textContent = msg; }
+async function saveCurrent() {
+  if (!ST.blobs) return;
+  const kind = ST.view, blob = ST.blobs[kind], name = fileName(kind), label = kind === "bw" ? "흑백본" : "컬러본";
+  if (DL) {
+    try { await DL.save({ filename: name, data: blob }); toast(`${label}을 저장했습니다.`); }
+    catch (e) {
+      const code = e && e.code;
+      if (code === "declined") toast("저장을 취소했습니다.", true);
+      else if (code === "rate_limited") toast("저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요.", true);
+      else toast("저장하지 못했습니다. 이미지를 길게 눌러 저장해 보세요.", true);
+    }
+    return;
+  }
+  if (IN_CLAUDE) { toast("이 화면에서는 저장 버튼을 쓸 수 없습니다. 이미지를 길게 눌러 저장하세요.", true); return; }
+  const url = URL.createObjectURL(blob), a = document.createElement("a");   // plain browser / installed app
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  toast(`${label}을 다운로드 폴더에 저장했습니다. (${name})`);
+}
+$("bSave").onclick = saveCurrent;
+const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "t.jpg", { type: "image/jpeg" })] }); } catch (e) { return false; } };
+if (canShareFiles()) $("bShare").hidden = false;
+$("bShare").onclick = async () => {
+  if (!ST.blobs) return;
+  const file = new File([ST.blobs[ST.view]], fileName(ST.view), { type: "image/jpeg" });
+  try { await navigator.share({ files: [file], title: "스캔본" }); } catch (e) { if (e && e.name !== "AbortError") toast("공유하지 못했습니다.", true); }
+};
+</script>
+
+<script>
+/* installable app: service worker (offline) + install button */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; document.getElementById('bInstall').hidden = false; });
+document.getElementById('bInstall').addEventListener('click', async () => {
+  if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null;
+  document.getElementById('bInstall').hidden = true;
+});
+window.addEventListener('appinstalled', () => { document.getElementById('bInstall').hidden = true; });
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (!standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) document.getElementById('iosHint').hidden = false;
+</script>
+</body>
+</html>
