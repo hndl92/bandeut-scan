@@ -146,6 +146,9 @@ td.after { color: var(--good); font-weight: 600; }
 .actions { display: flex; flex-direction: column; gap: 8px; }
 .toast { font-size: .88rem; color: var(--good); min-height: 1.3em; }
 .toast.err { color: #c0392b; }
+.foot { max-width: 640px; margin: -20px auto 0; padding: 0 16px 28px; text-align: center; font-size: .78rem; line-height: 1.7; color: var(--muted); }
+.foot p { margin: 0; }
+.foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .prog > i { transition: none; } }
 </style>
 
@@ -269,6 +272,11 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
   </section>
 </div>
+
+<footer class="foot" id="foot">
+  <p><span id="appVer">반듯 스캔</span> by njaykim</p>
+  <p>문의·제안 <a href="mailto:njaykim@naver.com">njaykim@naver.com</a></p>
+</footer>
 
 <script async src="opencv.js"></script>
 <script>
@@ -1267,7 +1275,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
 }
 
 /* ------------------------------------------------------------ UI: views */
-function show(v) { for (const id of ["vStart", "vAdjust", "vWork", "vResult"]) $(id).hidden = id !== v; window.scrollTo({ top: 0 }); }
+function show(v) { for (const id of ["vStart", "vAdjust", "vWork", "vResult"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); }
 function loadImage(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), im = new Image();
@@ -1581,6 +1589,7 @@ function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); 
 const fileName = (kind) => `scan_${stamp()}_${kind}.jpg`;
 function toast(msg, err) { const t = $("toast"); t.className = err ? "toast err" : "toast"; t.textContent = msg; }
 const APP = window.AndroidBridge || null;                 // running inside the Android app
+try { const v = APP && String(APP.version()); if (v && /^[\d.]+$/.test(v)) $("appVer").textContent = `반듯 스캔 v${v}`; } catch (e) {}
 const blobB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
 window.onStoragePermission = (ok) => toast(ok ? "저장 권한을 허용했습니다. 저장 버튼을 다시 눌러 주세요." : "저장 권한이 없어 저장하지 못했습니다.", !ok);
 async function saveCurrent() {
