@@ -49,14 +49,15 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease
           rm -f "$KEYSTORE_FILE"
-          ls -la app/build/outputs/apk/release/
+          ls -la app/build/outputs/apk/*/release/
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v2.0.${GITHUB_RUN_NUMBER}"
-          cp android/app/build/outputs/apk/release/app-release.apk "bandeut-scan-${TAG}.apk"
-          gh release create "$TAG" "bandeut-scan-${TAG}.apk" \
+          cp android/app/build/outputs/apk/standard/release/app-standard-release.apk "bandeut-scan-${TAG}.apk"
+          cp android/app/build/outputs/apk/d3/release/app-d3-release.apk "bandeut-scan-3d-${TAG}.apk"
+          gh release create "$TAG" "bandeut-scan-${TAG}.apk" "bandeut-scan-3d-${TAG}.apk" \
             --title "반듯 스캔 ${TAG} (Android)" \
-            --notes "Android 설치 파일 (인터넷 연결 없이 작동). 휴대폰에서 bandeut-scan-${TAG}.apk 를 받아 설치하세요. 이전 버전 위에 그대로 덮어 설치됩니다."
+            --notes "Android 설치 파일 (인터넷 연결 없이 작동). bandeut-scan-${TAG}.apk = 반듯스캔 (기존 앱 위에 덮어 설치). bandeut-scan-3d-${TAG}.apk = 반듯스캔3D 시험판 (따로 설치되어 둘 다 쓸 수 있음)."

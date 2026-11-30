@@ -23,6 +23,13 @@ android {
         }
     }
 
+    // standard = 반듯스캔 (v2 engine); d3 = 반듯스캔3D (camera + paper-surface model), installs next to it
+    flavorDimensions 'engine'
+    productFlavors {
+        standard { dimension 'engine' }
+        d3 { dimension 'engine'; applicationIdSuffix '.d3' }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
