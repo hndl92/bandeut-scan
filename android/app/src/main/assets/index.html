@@ -2,21 +2,12 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>반듯 스캔</title>
-<meta name="description" content="서류·표·노트 사진을 반듯한 스캔본으로. 사진은 휴대폰 안에서만 처리됩니다.">
-<meta name="theme-color" content="#0f6b5c">
 <meta name="author" content="njaykim">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="반듯스캔">
-<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<style>:root{padding-top:8px;padding-bottom:8px}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
 <body>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: one narrow column, phone-first; a work surface (the photo) framed like a scanner bed, tools below it. */
 :root {
@@ -134,7 +125,7 @@ td.after { color: var(--good); font-weight: 600; }
 <div class="app">
   <header>
     <div class="brand"><h1>반듯 스캔</h1><p class="by">by njaykim</p></div>
-    <span class="engine" id="engine"><span class="dot" id="engineDot"></span><span id="engineTxt">스캔 엔진 불러오는 중</span></span>
+    <span class="engine" id="engine"><span class="dot" id="engineDot"></span><span id="engineTxt">스캔 엔진 준비 중</span></span>
   </header>
 
   <!-- 1. start -->
@@ -161,9 +152,7 @@ td.after { color: var(--good); font-weight: 600; }
     </ol>
     <label class="btn primary big" for="file" id="pickLbl">사진 찍기 · 고르기</label>
     <input id="file" type="file" accept="image/*" hidden>
-    <p class="note">사진은 이 휴대폰 안에서만 처리되고 어디에도 올라가지 않습니다. 처음 한 번은 스캔 엔진(약 10MB)을 내려받습니다.</p>
-    <button class="btn" id="bInstall" type="button" hidden>홈 화면에 앱 설치</button>
-    <p class="note" id="iosHint" hidden>아이폰: 사파리 아래쪽 공유 버튼 → <b>홈 화면에 추가</b>를 누르면 앱처럼 설치됩니다.</p>
+    <p class="note">사진은 이 휴대폰 안에서만 처리되고 어디에도 올라가지 않습니다. 인터넷 연결 없이 작동합니다.</p>
   </section>
 
   <!-- 2. adjust corners -->
@@ -833,7 +822,7 @@ function smoothText(cv_, xh) {
 function straightish(r, xh) {
   if (r.p.length < 6) return false;
   const f = polyfit(r.p, r.c, 3);
-  return percentile(r.c.map((v, i) => Math.abs(v - f(r.p[i]))), 90) < 0.25 * xh;
+  return percentile(r.c.map((v, i) => Math.abs(v - f(r.p[i]))), 90) < (self.TUNE_STRAIGHT || 0.25) * xh;
 }
 function detect(rgb) {
   const W = rgb.cols, H = rgb.rows, gray = new CV.Mat(); CV.cvtColor(rgb, gray, CV.COLOR_RGB2GRAY);
@@ -904,7 +893,7 @@ function fitSurface(guides, horizontal, xh, W, H) {
     for (let a = 0; a < 4; a++) for (let c = 0; c < 4; c++) { rowsIdx[r * 17 + q] = (by[0] + a) * nx + (bx[0] + c); rowsVal[r * 17 + q] = by[1 + a] * bx[1 + c]; q++; }
     rowsIdx[r * 17 + 16] = NS + KK[r]; rowsVal[r * 17 + 16] = 1;
   }
-  const lam = 0.6 * Math.sqrt(R / NS), l2 = lam * lam;
+  const lam = (self.TUNE_LAM || 0.2) * Math.sqrt(R / NS), l2 = lam * lam;
   const RtR = new Float64Array(N * N), Px = d2tD2(nx), Py = d2tD2(ny);
   for (let j = 0; j < ny; j++) for (let a = 0; a < nx; a++) for (let c = 0; c < nx; c++) RtR[(j * nx + a) * N + (j * nx + c)] += l2 * Px[a * nx + c];
   for (let a = 0; a < ny; a++) for (let c = 0; c < ny; c++) { const v = l2 * Py[a * ny + c]; if (v) for (let i = 0; i < nx; i++) RtR[(a * nx + i) * N + (c * nx + i)] += v; }
@@ -940,6 +929,13 @@ function fitSurface(guides, horizontal, xh, W, H) {
   }
   const smp = []; for (let i = 0; i < F.length; i += 97) smp.push(F[i]);
   const md = median(smp); for (let i = 0; i < F.length; i++) F[i] -= md;
+  // beyond the guides, fade the correction to zero at the photo border: margin content is never pulled out of frame
+  if (!self.TUNE_NOTAPER) {
+    const ty = new Float32Array(H), tx = new Float32Array(W);
+    for (let y = 0; y < H; y++) ty[y] = y < ymin ? clamp(y / Math.max(1, ymin), 0, 1) : y > ymax ? clamp((H - 1 - y) / Math.max(1, H - 1 - ymax), 0, 1) : 1;
+    for (let x = 0; x < W; x++) tx[x] = x < xmin ? clamp(x / Math.max(1, xmin), 0, 1) : x > xmax ? clamp((W - 1 - x) / Math.max(1, W - 1 - xmax), 0, 1) : 1;
+    for (let y = 0; y < H; y++) { const o = y * W, a = ty[y]; for (let x = 0; x < W; x++) F[o + x] *= a * tx[x]; }
+  }
   return F;
 }
 
@@ -985,8 +981,11 @@ function renderTone(res, strength) {
   cc = ccStats(m); const band = (0.035 * Math.max(W, H)) | 0, kill2 = new Uint8Array(cc.n);
   for (let k = 1; k < cc.n; k++) {
     const x0 = cc.S[5 * k], y0 = cc.S[5 * k + 1], x1 = x0 + cc.S[5 * k + 2], y1 = y0 + cc.S[5 * k + 3];
-    const touches = x0 <= 1 || y0 <= 1 || x1 >= W - 1 || y1 >= H - 1, inband = y1 <= band || y0 >= H - band || x1 <= band || x0 >= W - band;
-    if (touches && inband) kill2[k] = 1;
+    const tTop = y0 <= 1, tBot = y1 >= H - 1, tL = x0 <= 1, tR = x1 >= W - 1;
+    const inband = y1 <= band || y0 >= H - band || x1 <= band || x0 >= W - band;
+    // only strips that run along the border (desk, frame, shadow) - not letters cut by the paper edge
+    const along = Math.max((tTop || tBot) ? x1 - x0 : 0, (tL || tR) ? y1 - y0 : 0);
+    if ((tTop || tBot || tL || tR) && inband && (self.TUNE_OLDJUNK || along >= 3 * xh)) kill2[k] = 1;
   }
   LB = cc.lab.data32S; const e = Math.max(2, (0.004 * Math.max(W, H)) | 0);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -1031,8 +1030,8 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   let MX = new CV.Mat(H, W, CV.CV_32F), MY = new CV.Mat(H, W, CV.CV_32F);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { MX.data32F[y * W + x] = x; MY.data32F[y * W + x] = y; }
   let cur = base;
-  for (let it = 0; it < 3; it++) {
-    progress(25 + it * 18, `굴곡 펴는 중 (${it + 1}/3)`);
+  for (let it = 0; it < (self.TUNE_PASSES || 5); it++) {
+    progress(25 + it * 11, `굴곡 펴는 중 (${it + 1}/5)`);
     await nextFrame();
     t0 = performance.now(); const dy = fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = fitSurface(d.rulesV, false, d.xh, W, H); tick('fit', t0); t0 = performance.now();
     if (!dy && !dx) break;
@@ -1244,12 +1243,24 @@ function autoCorners() {
 /* ------------------------------------------------------------ UI: events */
 $("file").addEventListener("change", async (e) => {
   const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+  openPhoto(f);
+});
+async function openPhoto(f) {
   try {
     ST.img = await loadImage(f); ST.rot = 0; ST.corners = null; ST.res = null;
     makeSrc(); show("vAdjust"); await nextFrame(); drawPreview();
     if (CV) { autoCorners(); $("bScan").disabled = false; } else { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; }
   } catch (err) { show("vStart"); }
-});
+}
+/* Android app: a photo shared into the app ("공유 → 반듯스캔") arrives as a data: URL */
+window.openSharedImage = async (dataUrl) => { try { openPhoto(await (await fetch(dataUrl)).blob()); } catch (e) { console.error(e); } };
+/* Android back button: step back through the views; false = leave the app */
+window.appBack = () => {
+  if (!$("vWork").hidden) return true;
+  if (!$("vResult").hidden) { show("vAdjust"); requestAnimationFrame(drawPreview); return true; }
+  if (!$("vAdjust").hidden) { show("vStart"); return true; }
+  return false;
+};
 $("bRotate").onclick = () => { ST.rot = (ST.rot + 90) % 360; makeSrc(); drawPreview(); autoCorners(); };
 $("bAuto").onclick = () => autoCorners();
 $("bFull").onclick = () => { const W = ST.src.width, H = ST.src.height; ST.corners = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; drawHandles(); };
@@ -1318,9 +1329,19 @@ if (IN_CLAUDE) window.claude.use("downloads").then((d) => (DL = d)).catch(() => 
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; }
 const fileName = (kind) => `scan_${stamp()}_${kind === "bw" ? "bw" : "color"}.jpg`;
 function toast(msg, err) { const t = $("toast"); t.className = err ? "toast err" : "toast"; t.textContent = msg; }
+const APP = window.AndroidBridge || null;                 // running inside the Android app
+const blobB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
+window.onStoragePermission = (ok) => toast(ok ? "저장 권한을 허용했습니다. 저장 버튼을 다시 눌러 주세요." : "저장 권한이 없어 저장하지 못했습니다.", !ok);
 async function saveCurrent() {
   if (!ST.blobs) return;
   const kind = ST.view, blob = ST.blobs[kind], name = fileName(kind), label = kind === "bw" ? "흑백본" : "컬러본";
+  if (APP) {
+    const r = String(APP.saveImage(await blobB64(blob), name));
+    if (r.startsWith("ok")) toast(`${label}을 갤러리의 반듯스캔 앨범에 저장했습니다.`);
+    else if (r === "perm") toast("저장 권한을 묻는 창에서 허용을 누른 뒤 다시 저장해 주세요.", true);
+    else toast("저장하지 못했습니다. " + r.slice(4), true);
+    return;
+  }
   if (DL) {
     try { await DL.save({ filename: name, data: blob }); toast(`${label}을 저장했습니다.`); }
     catch (e) {
@@ -1339,28 +1360,15 @@ async function saveCurrent() {
 }
 $("bSave").onclick = saveCurrent;
 const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "t.jpg", { type: "image/jpeg" })] }); } catch (e) { return false; } };
-if (canShareFiles()) $("bShare").hidden = false;
+if (canShareFiles() || APP) $("bShare").hidden = false;
+if (APP) $("saveHint").hidden = true;
 $("bShare").onclick = async () => {
   if (!ST.blobs) return;
+  if (APP) { const r = String(APP.shareImage(await blobB64(ST.blobs[ST.view]), fileName(ST.view))); if (!r.startsWith("ok")) toast("공유하지 못했습니다.", true); return; }
   const file = new File([ST.blobs[ST.view]], fileName(ST.view), { type: "image/jpeg" });
   try { await navigator.share({ files: [file], title: "스캔본" }); } catch (e) { if (e && e.name !== "AbortError") toast("공유하지 못했습니다.", true); }
 };
 </script>
 
-<script>
-/* installable app: service worker (offline) + install button */
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
-}
-let deferredInstall = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; document.getElementById('bInstall').hidden = false; });
-document.getElementById('bInstall').addEventListener('click', async () => {
-  if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null;
-  document.getElementById('bInstall').hidden = true;
-});
-window.addEventListener('appinstalled', () => { document.getElementById('bInstall').hidden = true; });
-const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-if (!standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) document.getElementById('iosHint').hidden = false;
-</script>
 </body>
 </html>

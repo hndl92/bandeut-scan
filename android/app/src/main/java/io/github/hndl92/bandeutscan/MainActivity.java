@@ -1,0 +1,315 @@
+package io.github.hndl92.bandeutscan;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Insets;
+import android.media.MediaScannerConnection;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Parcelable;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.window.OnBackInvokedDispatcher;
+
+import androidx.core.content.FileProvider;
+import androidx.webkit.WebViewAssetLoader;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/**
+ * 반듯 스캔: the scanner page and its OpenCV engine ship inside the APK (assets/) and run
+ * offline in a WebView. This activity adds what a browser page cannot do on its own:
+ * picking or shooting a photo, saving into the gallery, sharing, and receiving shared photos.
+ */
+public class MainActivity extends Activity {
+    private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
+    private static final int REQ_PICK = 1;
+    private static final int REQ_STORAGE = 2;
+
+    private WebView web;
+    private ValueCallback<Uri[]> pendingPick;
+    private Uri cameraUri;
+    private Uri pendingShared;
+    private boolean pageReady = false;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        web = new WebView(this);
+        web.setBackgroundColor(0xFFEEF0EE);
+        setContentView(web);
+        applyInsets();
+
+        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(true);
+        s.setTextZoom(100);
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return loader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if ("appassets.androidplatform.net".equals(u.getHost())) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException ignored) { }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                deliverShared();
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (pendingPick != null) pendingPick.onReceiveValue(null);
+                pendingPick = callback;
+                openPicker();
+                return true;
+            }
+        });
+
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+        web.loadUrl(HOME);
+        handleIntent(getIntent());
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Android 13+ (and required on 16+ for apps targeting 36): back gestures arrive here
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::stepBack);
+        }
+    }
+
+    /** Back: let the page step back (result → corners → start); leave the app only from the start view. */
+    private void stepBack() {
+        web.evaluateJavascript("(window.appBack && window.appBack()) ? 'y' : 'n'", v -> {
+            if (v == null || !v.contains("y")) finish();
+        });
+    }
+
+    /** Android 15+ draws apps edge to edge: keep the page clear of the status and navigation bars. */
+    private void applyInsets() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            web.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(b.left, b.top, b.right, b.bottom);
+                return WindowInsets.CONSUMED;
+            });
+            getWindow().getDecorView().post(() -> {
+                WindowInsetsController c = getWindow().getInsetsController();
+                if (c != null) c.setSystemBarsAppearance(
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            });
+        }
+    }
+
+    // ------------------------------------------------------------ photo picking (gallery + camera)
+    private void openPicker() {
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        pick.setType("image/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        Intent chooser = Intent.createChooser(pick, getString(R.string.pick_title));
+        cameraUri = null;
+        try {
+            File dir = new File(getCacheDir(), "camera");
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            File shot = new File(dir, "shot_" + System.currentTimeMillis() + ".jpg");
+            cameraUri = FileProvider.getUriForFile(this, getPackageName() + ".files", shot);
+            Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+            cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (cam.resolveActivity(getPackageManager()) != null)
+                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Parcelable[]{cam});
+        } catch (Exception ignored) { cameraUri = null; }
+        try {
+            startActivityForResult(chooser, REQ_PICK);
+        } catch (ActivityNotFoundException e) {
+            pendingPick.onReceiveValue(null);
+            pendingPick = null;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_PICK || pendingPick == null) return;
+        Uri[] result = null;
+        if (resultCode == RESULT_OK) {
+            if (data != null && data.getData() != null) result = new Uri[]{data.getData()};
+            else if (cameraUri != null && uriHasData(cameraUri)) result = new Uri[]{cameraUri};
+        }
+        pendingPick.onReceiveValue(result);
+        pendingPick = null;
+    }
+
+    private boolean uriHasData(Uri u) {
+        try (InputStream in = getContentResolver().openInputStream(u)) {
+            return in != null && in.read() != -1;
+        } catch (Exception e) { return false; }
+    }
+
+    // ------------------------------------------------------------ photos shared into the app
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    private void handleIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        Uri u;
+        if (Build.VERSION.SDK_INT >= 33) u = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+        else u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (u == null) return;
+        pendingShared = u;
+        deliverShared();
+    }
+
+    private void deliverShared() {
+        if (!pageReady || pendingShared == null) return;
+        final Uri u = pendingShared;
+        pendingShared = null;
+        new Thread(() -> {
+            try (InputStream in = getContentResolver().openInputStream(u)) {
+                if (in == null) return;
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                String type = getContentResolver().getType(u);
+                if (type == null) type = "image/jpeg";
+                final String js = "window.openSharedImage && window.openSharedImage('data:" + type + ";base64,"
+                        + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP) + "')";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            } catch (Exception ignored) { }
+        }).start();
+    }
+
+    // ------------------------------------------------------------ back button: step back inside the app first
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {           // Android 12 and older
+        stepBack();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_STORAGE) {
+            final boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            web.evaluateJavascript("window.onStoragePermission && window.onStoragePermission(" + ok + ")", null);
+        }
+    }
+
+    // ------------------------------------------------------------ JavaScript bridge
+    private class Bridge {
+        /** Saves a JPEG into Pictures/반듯스캔. Returns "ok:<folder>", "perm" or "err:<message>". */
+        @JavascriptInterface
+        public String saveImage(String base64, String name) {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = getContentResolver();
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                    v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                    v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/반듯스캔");
+                    v.put(MediaStore.Images.Media.IS_PENDING, 1);
+                    Uri uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) return "err:저장 위치를 만들지 못했습니다";
+                    try (OutputStream out = cr.openOutputStream(uri)) {
+                        if (out == null) return "err:파일을 열지 못했습니다";
+                        out.write(bytes);
+                    }
+                    v.clear();
+                    v.put(MediaStore.Images.Media.IS_PENDING, 0);
+                    cr.update(uri, v, null, null);
+                    return "ok:Pictures/반듯스캔";
+                }
+                if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE));
+                    return "perm";
+                }
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "반듯스캔");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File f = new File(dir, name);
+                try (FileOutputStream out = new FileOutputStream(f)) { out.write(bytes); }
+                MediaScannerConnection.scanFile(MainActivity.this, new String[]{f.getAbsolutePath()}, new String[]{"image/jpeg"}, null);
+                return "ok:Pictures/반듯스캔";
+            } catch (Exception e) {
+                return "err:" + e.getMessage();
+            }
+        }
+
+        /** Opens the Android share sheet for a JPEG (KakaoTalk, mail, Drive...). */
+        @JavascriptInterface
+        public String shareImage(String base64, String name) {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File f = new File(dir, name);
+                try (FileOutputStream out = new FileOutputStream(f)) { out.write(Base64.decode(base64, Base64.DEFAULT)); }
+                final Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                final Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("image/jpeg");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> startActivity(Intent.createChooser(send, "스캔본 보내기")));
+                return "ok";
+            } catch (Exception e) {
+                return "err:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String version() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) { return ""; }
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
+}

@@ -1,0 +1,42 @@
+apply plugin: 'com.android.application'
+
+def envInt = { String k, int d -> System.getenv(k) ? Integer.parseInt(System.getenv(k)) : d }
+
+android {
+    namespace 'io.github.hndl92.bandeutscan'
+    compileSdkVersion 36
+
+    defaultConfig {
+        applicationId 'io.github.hndl92.bandeutscan'
+        minSdkVersion 24
+        targetSdkVersion 36
+        versionCode envInt('VERSION_CODE', 200)
+        versionName System.getenv('VERSION_NAME') ?: '2.0.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KEYSTORE_FILE') ?: 'release.keystore')
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias 'bandeutscan'
+            keyPassword System.getenv('KEYSTORE_PASSWORD')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+}

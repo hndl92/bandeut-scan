@@ -1,0 +1,62 @@
+# Builds the standalone Android app (native WebView, everything bundled, works offline)
+# and publishes the signed APK on the Releases page.
+# Needs two repository secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android-app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check signing secrets
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$PW" ]; then
+            echo "::error::Repository secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are not set."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+
+      - name: Build signed APK
+        working-directory: android
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+          export VERSION_CODE=$((200 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.0.${GITHUB_RUN_NUMBER}"
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+          rm -f "$KEYSTORE_FILE"
+          ls -la app/build/outputs/apk/release/
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v2.0.${GITHUB_RUN_NUMBER}"
+          cp android/app/build/outputs/apk/release/app-release.apk "bandeut-scan-${TAG}.apk"
+          gh release create "$TAG" "bandeut-scan-${TAG}.apk" \
+            --title "반듯 스캔 ${TAG} (Android)" \
+            --notes "Android 설치 파일 (인터넷 연결 없이 작동). 휴대폰에서 bandeut-scan-${TAG}.apk 를 받아 설치하세요. 이전 버전 위에 그대로 덮어 설치됩니다."

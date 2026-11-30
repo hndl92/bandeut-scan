@@ -2,24 +2,22 @@
 
 by njaykim
 
-휴대폰으로 찍은 서류·표·노트 사진을 반듯한 스캔본으로 만드는 웹앱입니다.
+휴대폰으로 찍은 서류·표·노트 사진을 반듯한 스캔본으로 만드는 Android 앱입니다.
 
-- 종이 모서리 자동 검출 (모서리 점·변 막대로 직접 조정 가능)
+- 종이 모서리 자동 검출 (모서리 점·변 막대로 직접 조정, 선·글자줄에 자석처럼 붙음)
 - 원근 보정, 표선·글자줄 굴곡 펴기
 - 그림자·얼룩 제거, 흰 배경, 흑백본·컬러본
-- 사진은 휴대폰 안에서만 처리되고 어디에도 올라가지 않습니다
+- 인터넷 연결 없이 작동하고, 사진은 휴대폰 밖으로 나가지 않습니다
+- 갤러리의 `반듯스캔` 앨범에 저장, 다른 앱으로 공유, 갤러리에서 '공유 → 반듯스캔'으로 바로 열기
 
 ## 설치
 
-1. 휴대폰 크롬에서 <https://hndl92.github.io/bandeut-scan/> 를 엽니다.
-2. **홈 화면에 앱 설치** 버튼(또는 메뉴 ⋮ → 앱 설치)을 누릅니다.
-3. 아이폰은 사파리 공유 버튼 → **홈 화면에 추가**.
+[Releases](../../releases/latest) 에서 `bandeut-scan-v2.0.x.apk` 를 휴대폰으로 받아 설치합니다.
+(처음 한 번 '출처를 알 수 없는 앱 설치'를 허용해야 할 수 있습니다.)
 
-한 번 설치하면 인터넷 없이도 작동합니다.
+## 구조
 
-## 파일
-
-- `index.html` 앱
-- `opencv.js` 스캔 엔진 (OpenCV.js 4.10)
-- `sw.js` 오프라인 캐시
-- `manifest.webmanifest`, `icons/` 앱 설치 정보
+- `android/` Android 프로젝트 (WebView + 앱 안에 들어 있는 스캔 화면과 OpenCV.js 4.10)
+- `android/app/src/main/assets/index.html` 스캔 화면
+- `.github/workflows/android-app.yml` 서명된 APK를 빌드해 Releases에 올림
+  (저장소 Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`)
