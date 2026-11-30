@@ -1,4 +1,4 @@
-# Builds the Android APK (Trusted Web Activity, target SDK 36) for 반듯 스캔
+# Builds the Android APK (Trusted Web Activity, target SDK 36) for 반듯 스캔 (build trigger 2)
 # and publishes it on the Releases page.
 # Needs two repository secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD
 name: Android APK
