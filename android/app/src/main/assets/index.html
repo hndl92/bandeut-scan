@@ -1180,12 +1180,13 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   let MX = new CV.Mat(H, W, CV.CV_32F), MY = new CV.Mat(H, W, CV.CV_32F);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { MX.data32F[y * W + x] = x; MY.data32F[y * W + x] = y; }
   let cur = base;
-  // passes until the lines are straight: plain pages stop after 2, curled or bent ones go on (up to 7)
+  // passes until the lines are nearly straight (the finishing pass takes the last few px): plain pages
+  // stop after 2, curled or bent ones go on while they still improve (up to 7)
   const MAXP = self.TUNE_PASSES || 7, worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
   for (let it = 0; it < MAXP; it++) {
     if (it >= 2) {
       const a = worst(rows[rows.length - 2]), b = worst(rows[rows.length - 1]);
-      if (b <= 1.5 || (it >= 5 && b > 0.9 * a)) break;
+      if (b <= 3 || (it >= 3 && b > 0.8 * a)) break;
     }
     progress(Math.min(78, 25 + it * 9), `굴곡 펴는 중 (${it + 1}회차)`);
     await nextFrame();
