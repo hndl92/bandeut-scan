@@ -149,6 +149,16 @@ td.after { color: var(--good); font-weight: 600; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
 .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
 .actions { display: flex; flex-direction: column; gap: 8px; }
+/* the four result buttons: one size, two per row */
+.agrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.agrid > .btn { width: 100%; min-height: 50px; padding: 10px 8px; white-space: nowrap; font-size: .93rem; }
+.agrid.noshare #bSave { grid-column: 1 / -1; }
+/* while the scan runs the result view is shown with its controls off and a message over the photo */
+#vResult.working .agrid > .btn, #vResult.working .seg, #vResult.working .chk { opacity: .45; pointer-events: none; }
+.workmsg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: rgba(255, 255, 255, .72); }
+.workmsg .stage-txt { font-weight: 600; font-size: 1.02rem; color: var(--fg); }
+.workmsg .note { max-width: 260px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .workmsg { background: rgba(24, 32, 29, .78); } }
 .toast { font-size: .88rem; color: var(--good); min-height: 1.3em; }
 .toast.err { color: #c0392b; }
 .foot { max-width: 640px; margin: -20px auto 0; padding: 0 16px 28px; text-align: center; font-size: .78rem; line-height: 1.7; color: var(--muted); }
@@ -223,11 +233,6 @@ td.after { color: var(--good); font-weight: 600; }
   </section>
 
   <!-- 3. working -->
-  <section class="panel" id="vWork" hidden>
-    <p class="stage-txt" id="stageTxt">준비 중</p>
-    <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="progBar"><i id="prog"></i></div>
-    <p class="note">단순한 서류는 빨리 끝나고, 표선이 많고 많이 휜 사진은 더 걸립니다 (보통 5~30초).</p>
-  </section>
 
   <!-- 4. result -->
   <section class="panel" id="vResult" hidden>
@@ -248,6 +253,10 @@ td.after { color: var(--good); font-weight: 600; }
       <div class="zoomview" id="zoomView">
         <div class="zoomwrap" id="zoomWrap">
           <img id="outImg" alt="스캔 결과">
+          <div class="workmsg" id="workMsg" hidden>
+            <p class="stage-txt" id="stageTxt">준비 중</p>
+            <p class="note">단순한 서류는 빨리 끝나고, 표선이 많고 많이 휜 사진은 더 걸립니다 (보통 5~30초).</p>
+          </div>
           <canvas id="guideCv" hidden></canvas>
         </div>
       </div>
@@ -255,15 +264,13 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <p class="note zoomhint">두 손가락으로 벌려 확대하고, 두 번 톡 치면 확대·원래 크기로 바뀝니다.</p>
     <div class="actions">
-      <div class="row" id="saveRow">
+      <div class="agrid" id="actGrid">
         <button class="btn primary" id="bSave" type="button">컬러본 저장</button>
         <button class="btn" id="bShare" type="button" hidden>공유</button>
+        <button class="btn" id="bBack2" type="button">모서리 다시 맞추기</button>
+        <label class="btn" for="file" id="bNew">새 사진</label>
       </div>
       <p class="note" id="saveHint">저장이 안 되면 이미지를 길게 눌러 저장하세요.</p>
-      <div class="row">
-        <button class="btn" id="bBack2" type="button">모서리 다시 맞추기</button>
-        <label class="btn" for="file">새 사진</label>
-      </div>
       <p class="toast" id="toast" aria-live="polite"></p>
     </div>
 
@@ -1325,6 +1332,14 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   progress(18, "표선·글자줄 찾는 중");
   await nextFrame();
   let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh;
+  // strongly bent or curled sheets (lines bowed by more than ~1.2 % of the page) go to the 3D page model,
+  // which also restores letter size where the paper tilted away; everything else stays on this path
+  { const r0 = rows[0], w0 = Math.max(r0.h ? r0.h.max : 0, r0.v ? r0.v.max : 0);
+    self.LAST_W0 = w0 / Math.max(W, H);
+    if (!self.NO_HYB && self.runScan3D && w0 > (self.HYB_T || 0.012) * Math.max(W, H)) {
+      base.delete();
+      const res = await self.runScan3D(srcCanvas, corners, longSide, progress); res.engine = "3d"; return res;
+    } }
   let MX = new CV.Mat(H, W, CV.CV_32F), MY = new CV.Mat(H, W, CV.CV_32F);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { MX.data32F[y * W + x] = x; MY.data32F[y * W + x] = y; }
   let cur = base;
@@ -1380,7 +1395,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
 }
 
 /* ------------------------------------------------------------ UI: views */
-function show(v) { for (const id of ["vStart", "vAdjust", "vWork", "vResult"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); }
+function show(v) { for (const id of ["vStart", "vAdjust", "vResult"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); }
 function loadImage(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), im = new Image();
@@ -1576,7 +1591,7 @@ async function openPhoto(f) {
 window.openSharedImage = async (dataUrl) => { try { openPhoto(await (await fetch(dataUrl)).blob()); } catch (e) { console.error(e); } };
 /* Android back button: step back through the views; false = leave the app */
 window.appBack = () => {
-  if (!$("vWork").hidden) return true;
+  if (ST.working) return true;
   if (!$("vResult").hidden) { show("vAdjust"); requestAnimationFrame(drawPreview); return true; }
   if (!$("vAdjust").hidden) { show("vStart"); return true; }
   return false;
@@ -1589,22 +1604,39 @@ $("bBack2").onclick = () => { show("vAdjust"); requestAnimationFrame(drawPreview
 for (const b of document.querySelectorAll("#q1,#q2")) b.onclick = () => { for (const o of document.querySelectorAll("#q1,#q2")) o.setAttribute("aria-pressed", o === b); ST.long = +b.dataset.long; };
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
-function setProg(p, txt) { $("prog").style.width = p + "%"; $("progBar").setAttribute("aria-valuenow", p); $("stageTxt").textContent = txt; }
+function setProg(p, txt) { busy(true, p); $("stageTxt").textContent = txt; }
+/* the result view doubles as the progress view: the photo (dimmed) with the stage over it,
+   the slim bar above it, every control off until the scan is done */
+function setWorking(on) {
+  ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on;
+  for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bShare, #bBack2, #showGuides")) b.disabled = on;
+  $("bNew").setAttribute("aria-disabled", on);
+}
+async function previewSrc() {                          // the chosen part of the photo, straightened, as a placeholder
+  const q = orderQuad(ST.corners), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const w0 = (d(q[0], q[1]) + d(q[3], q[2])) / 2, h0 = (d(q[0], q[3]) + d(q[1], q[2])) / 2, k = 900 / Math.max(w0, h0), W = Math.round(w0 * k), H = Math.round(h0 * k);
+  const rgba = CV.imread(ST.src), sp = CV.matFromArray(4, 1, CV.CV_32FC2, q.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+  const M = CV.getPerspectiveTransform(sp, dp), out = new CV.Mat(); CV.warpPerspective(rgba, out, M, new CV.Size(W, H), CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+  const c = document.createElement("canvas"); CV.imshow(c, out); del(rgba, sp, dp, M, out);
+  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+}
 $("bScan").onclick = async () => {
-  if (!CV || !ST.corners) return;
-  show("vWork"); setProg(2, "준비 중");
+  if (!CV || !ST.corners || ST.working) return;
+  zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("toast").textContent = "";
+  try { const pb = await previewSrc(); if (ST.prevUrl) URL.revokeObjectURL(ST.prevUrl); ST.prevUrl = URL.createObjectURL(pb); $("outImg").src = ST.prevUrl; } catch (e) { $("outImg").removeAttribute("src"); }
+  setWorking(true); show("vResult"); setProg(2, "준비 중");
   await nextFrame();
   const t0 = performance.now();
   try {
     ST.res = await runScan(ST.src, orderQuad(ST.corners), ST.long, setProg);
     setProg(92, "선명하게 다듬는 중"); await nextFrame();
-    await buildOutputs();
+    ST.view = ST.view === "orig" ? "color" : ST.view;
+    await buildOutputs(true);
     const sec = (performance.now() - t0) / 1000;
     $("ptime").innerHTML = `처리시간 <b>${sec < 10 ? sec.toFixed(1) : Math.round(sec)}초</b>`;
-    ST.view = ST.view === "orig" ? "color" : ST.view; makeOrig();
-    setProg(100, "완료"); fillTable(); zoomReset(); show("vResult"); requestAnimationFrame(drawGuides);
+    makeOrig(); fillTable(); setWorking(false); busy(false); requestAnimationFrame(drawGuides);
   } catch (err) {
-    console.error(err); show("vAdjust"); requestAnimationFrame(drawPreview);
+    console.error(err); setWorking(false); busy(false); show("vAdjust"); requestAnimationFrame(drawPreview);
     $("adjNote").textContent = "처리 중 문제가 생겼습니다. 화질을 표준으로 두거나 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn";
   }
 };
@@ -1614,12 +1646,12 @@ function busy(on, pct) {
   sh.classList.toggle("busy", on);
   if (on) { bar.hidden = false; bar.firstElementChild.style.width = pct + "%"; }
   else { bar.firstElementChild.style.width = "100%"; setTimeout(() => { if (!sh.classList.contains("busy")) bar.hidden = true; }, 250); }
-  for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
+  if (!ST.working) for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
 }
 /* 흑백본/컬러본 for the current strength: the one on screen first, the other right after */
-async function buildOutputs() {
+async function buildOutputs(fromScan) {
   const id = ++BUILD, r = ST.res, { W, H } = r, strength = ST.strength;
-  busy(true, 12); await nextFrame();
+  if (!fromScan) { busy(true, 12); await nextFrame(); }
   toneCache(r); if (id !== BUILD) return;
   if (ST.urls) { if (ST.urls.bw) URL.revokeObjectURL(ST.urls.bw); if (ST.urls.color) URL.revokeObjectURL(ST.urls.color); }
   const orig = ST.blobs && ST.blobs.orig;
@@ -1633,9 +1665,9 @@ async function buildOutputs() {
   }));
   ST.encode = encode;
   const first = ST.view === "bw" ? "bw" : "color", second = first === "bw" ? "color" : "bw";
-  busy(true, 55); await nextFrame();
+  busy(true, fromScan ? 96 : 55); await nextFrame();
   await encode(first); if (id !== BUILD) return;
-  busy(false); showView();
+  if (!fromScan) busy(false); showView();
   await nextFrame(); encode(second);
 }
 /* the blob of a view, waiting for it if it is still being made */
@@ -1783,7 +1815,7 @@ async function saveCurrent() {
 }
 $("bSave").onclick = saveCurrent;
 const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "t.jpg", { type: "image/jpeg" })] }); } catch (e) { return false; } };
-if (canShareFiles() || APP) $("bShare").hidden = false;
+if (canShareFiles() || APP) $("bShare").hidden = false; else $("actGrid").classList.add("noshare");
 if (APP) $("saveHint").hidden = true;
 $("bShare").onclick = async () => {
   if (!ST.blobs) return;
@@ -1792,6 +1824,340 @@ $("bShare").onclick = async () => {
   const file = new File([blob], fileName(ST.view), { type: "image/jpeg" });
   try { await navigator.share({ files: [file], title: "스캔본" }); } catch (e) { if (e && e.name !== "AbortError") toast("공유하지 못했습니다.", true); }
 };
+</script>
+
+<script>
+"use strict";
+/* =====================================================================
+   EXPERIMENT: 3D page model.  camera (rotation, position, focal length from the photo size)
+   + paper surface X(s,t) = (s + a, t + b, z) on a B-spline grid over flat page coordinates (s,t).
+   Paper does not stretch: |X_s| = |X_t| = 1, X_s . X_t = 0 (soft).  Ruled lines and text lines are
+   lines of constant t (horizontal) or s (vertical) on the flat page.  Fitted to the detected lines
+   in the ORIGINAL photo by Levenberg-Marquardt; the per-point position along its line is eliminated
+   (Schur complement).  The flat page is then rendered straight from the photo in one remap.
+   ===================================================================== */
+(function () {
+  const S3 = self.S3 = { log: [] };
+  const rod = (w) => {
+    const th = Math.hypot(w[0], w[1], w[2]); if (th < 1e-12) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const k0 = w[0] / th, k1 = w[1] / th, k2 = w[2] / th, c = Math.cos(th), s = Math.sin(th), v = 1 - c;
+    return [c + k0 * k0 * v, k0 * k1 * v - k2 * s, k0 * k2 * v + k1 * s, k1 * k0 * v + k2 * s, c + k1 * k1 * v, k1 * k2 * v - k0 * s, k2 * k0 * v - k1 * s, k2 * k1 * v + k0 * s, c + k2 * k2 * v];
+  };
+  const mm3 = (A, B) => { const C = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j]; return C; };
+  function bb(x, n, L) {                                 // uniform cubic B-spline: index, weights, d/dx weights
+    const seg = n - 3, u = clamp(x / L * seg, 0, seg - 1e-9), i = Math.floor(u), t = u - i, k = seg / L;
+    return [i, (1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t ** 2 + 4) / 6, (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) / 6, t ** 3 / 6,
+      -((1 - t) ** 2) / 2 * k, (1.5 * t * t - 2 * t) * k, (-1.5 * t * t + t + 0.5) * k, t * t / 2 * k];
+  }
+
+  class Model {
+    constructor(Wp, Hp, nu, nv, f, cx, cy) {
+      Object.assign(this, { Wp, Hp, Lt: Hp, nu, nv, f, cx, cy }); this.nc = nu * nv;
+      this.R = [1, 0, 0, 0, 1, 0, 0, 0, 1]; this.T = [0, 0, 1];
+      this.A = new Float64Array(this.nc); this.B = new Float64Array(this.nc); this.Z = new Float64Array(this.nc);
+    }
+    // surface point, its s- and t-derivatives, and the 16 control indices/weights (value, d/ds, d/dt)
+    surf(s, t) {
+      const bs = bb(s, this.nu, this.Wp), bt = bb(t, this.nv, this.Lt), idx = [], w = [], ws = [], wt = [];
+      const X = [s, t, 0], Xs = [1, 0, 0], Xt = [0, 1, 0];
+      for (let c = 0; c < 4; c++) for (let a = 0; a < 4; a++) {
+        const j = (bt[0] + c) * this.nu + bs[0] + a, v = bs[1 + a] * bt[1 + c], vs = bs[5 + a] * bt[1 + c], vt = bs[1 + a] * bt[5 + c];
+        idx.push(j); w.push(v); ws.push(vs); wt.push(vt);
+        X[0] += v * this.A[j]; X[1] += v * this.B[j]; X[2] += v * this.Z[j];
+        Xs[0] += vs * this.A[j]; Xs[1] += vs * this.B[j]; Xs[2] += vs * this.Z[j];
+        Xt[0] += vt * this.A[j]; Xt[1] += vt * this.B[j]; Xt[2] += vt * this.Z[j];
+      }
+      return { X, Xs, Xt, idx, w, ws, wt };
+    }
+    proj(X) {
+      const R = this.R, T = this.T;
+      const x = R[0] * X[0] + R[1] * X[1] + R[2] * X[2] + T[0], y = R[3] * X[0] + R[4] * X[1] + R[5] * X[2] + T[1], z = R[6] * X[0] + R[7] * X[1] + R[8] * X[2] + T[2];
+      return [this.f * x / z + this.cx, this.f * y / z + this.cy, x, y, z];
+    }
+    clone() { const m = new Model(this.Wp, this.Hp, this.nu, this.nv, this.f, this.cx, this.cy); m.Lt = this.Lt; m.R = this.R.slice(); m.T = this.T.slice(); m.A = Float64Array.from(this.A); m.B = Float64Array.from(this.B); m.Z = Float64Array.from(this.Z); return m; }
+  }
+
+  /* pose from the plane homography page -> photo (K known) */
+  function poseFromH(Hm, f, cx, cy) {
+    const Ki = [1 / f, 0, -cx / f, 0, 1 / f, -cy / f, 0, 0, 1], M = mm3(Ki, Hm);
+    const m1 = [M[0], M[3], M[6]], m2 = [M[1], M[4], M[7]], m3 = [M[2], M[5], M[8]];
+    let lam = 2 / (Math.hypot(...m1) + Math.hypot(...m2)); if (m3[2] * lam < 0) lam = -lam;
+    const r1 = m1.map((v) => v * lam), r2 = m2.map((v) => v * lam), T = m3.map((v) => v * lam);
+    const n1 = Math.hypot(...r1), a = r1.map((v) => v / n1), d = a[0] * r2[0] + a[1] * r2[1] + a[2] * r2[2];
+    let b = r2.map((v, i) => v - d * a[i]); const n2 = Math.hypot(...b); b = b.map((v) => v / n2);
+    const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    return { R: [a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]], T };
+  }
+
+  /* observations: {hor, k (guide), q (free coordinate along the line), px, py (photo), w} + corners */
+  function fit(model, obs, corners, nK, kInit, opt) {
+    const nc = model.nc, iA = 6, iB = 6 + nc, iZ = 6 + 2 * nc, iH = 6 + 3 * nc, iK = iH + 1, G = iK + nK;
+    const kv = Float64Array.from(kInit);
+    const q = Float64Array.from(obs.map((o) => o.q));
+    const wIso = opt.wIso ?? 60, lam = opt.lam ?? 0.3, iters = opt.iters ?? 25, tol = opt.tol ?? 1e-4;
+    // isometry samples
+    const iso = []; const ns = 2 * model.nu, nt = 2 * model.nv;
+    for (let a = 0; a <= ns; a++) for (let c = 0; c <= nt; c++) iso.push([a / ns * model.Wp, c / nt * model.Hp]);
+    let robust = new Float64Array(obs.length).fill(1);
+    const cost = (m, kv_, q_) => {
+      let e = 0;
+      for (let i = 0; i < obs.length; i++) {
+        const o = obs[i], s = o.hor ? q_[i] : kv_[o.k], t = o.hor ? kv_[o.k] : q_[i];
+        const p = m.proj(m.surf(s, t).X); e += robust[i] * o.w * ((p[0] - o.px) ** 2 + (p[1] - o.py) ** 2);
+      }
+      for (const c of corners) { const p = m.proj(m.surf(c.s, c.tb ? m.Hp : 0).X); e += c.w * ((p[0] - c.px) ** 2 + (p[1] - c.py) ** 2); }
+      for (const [s, t] of iso) { const r = m.surf(s, t), e1 = r.Xs[0] ** 2 + r.Xs[1] ** 2 + r.Xs[2] ** 2 - 1, e2 = r.Xt[0] ** 2 + r.Xt[1] ** 2 + r.Xt[2] ** 2 - 1, e3 = r.Xs[0] * r.Xt[0] + r.Xs[1] * r.Xt[1] + r.Xs[2] * r.Xt[2]; e += wIso * wIso * (e1 * e1 + e2 * e2 + e3 * e3); }
+      for (const Arr of [m.A, m.B, m.Z]) e += lam * lam * smooth2(Arr, m.nu, m.nv);
+      return e;
+    };
+    let mu = 1e-3, cur = cost(model, kv, q), lastGood = cur;
+    const t0 = performance.now();
+    for (let it = 0; it < iters; it++) { S3._its = it + 1;
+      // robust weights from the current residuals
+      const res = obs.map((o, i) => { const s = o.hor ? q[i] : kv[o.k], t = o.hor ? kv[o.k] : q[i]; const p = model.proj(model.surf(s, t).X); return Math.hypot(p[0] - o.px, p[1] - o.py); });
+      const sg = 1.4826 * median(res) + 0.5; robust = Float64Array.from(res, (r) => 1 / (1 + (r / (2.5 * sg)) ** 2));
+      cur = cost(model, kv, q);
+      const S = new Float64Array(G * G), g = new Float64Array(G), cI = new Float64Array(obs.length), dI = new Float64Array(obs.length), eI = [];
+      const addJ = (ids, jx, jy, rx, ry, w, jq) => {           // one 2D residual; jq = [dx/dq, dy/dq] or null
+        const n = ids.length;
+        for (let a = 0; a < n; a++) {
+          const ia = ids[a], ax = jx[a] * w, ay = jy[a] * w; g[ia] += ax * rx + ay * ry;
+          const row = ia * G; for (let b = 0; b < n; b++) S[row + ids[b]] += ax * jx[b] + ay * jy[b];
+        }
+      };
+      for (let i = 0; i < obs.length; i++) {
+        const o = obs[i], s = o.hor ? q[i] : kv[o.k], t = o.hor ? kv[o.k] : q[i], r = model.surf(s, t), pr = model.proj(r.X);
+        const { ids, jx, jy, Q } = jac(model, r, pr, iA, iB, iZ);
+        const dXq = o.hor ? r.Xs : r.Xt, dXk = o.hor ? r.Xt : r.Xs;
+        ids.push(iK + o.k); jx.push(Q[0] * dXk[0] + Q[1] * dXk[1] + Q[2] * dXk[2]); jy.push(Q[3] * dXk[0] + Q[4] * dXk[1] + Q[5] * dXk[2]);
+        const qx = Q[0] * dXq[0] + Q[1] * dXq[1] + Q[2] * dXq[2], qy = Q[3] * dXq[0] + Q[4] * dXq[1] + Q[5] * dXq[2];
+        const w = robust[i] * o.w, rx = pr[0] - o.px, ry = pr[1] - o.py;
+        addJ(ids, jx, jy, rx, ry, w);
+        const e = new Map(); for (let a = 0; a < ids.length; a++) e.set(ids[a], (e.get(ids[a]) || 0) + w * (jx[a] * qx + jy[a] * qy));
+        cI[i] = w * (qx * qx + qy * qy) + 1e-6; dI[i] = w * (qx * rx + qy * ry); eI.push(e);
+      }
+      for (const c of corners) {
+        const t = c.tb ? model.Hp : 0, r = model.surf(c.s, t), pr = model.proj(r.X), { ids, jx, jy, Q } = jac(model, r, pr, iA, iB, iZ);
+        if (c.tb) { ids.push(iH); jx.push(Q[0] * r.Xt[0] + Q[1] * r.Xt[1] + Q[2] * r.Xt[2]); jy.push(Q[3] * r.Xt[0] + Q[4] * r.Xt[1] + Q[5] * r.Xt[2]); }
+        addJ(ids, jx, jy, pr[0] - c.px, pr[1] - c.py, c.w);
+      }
+      for (const [s, t] of iso) {                             // isometry, three scalar residuals
+        const r = model.surf(s, t), Xs = r.Xs, Xt = r.Xt;
+        const e1 = Xs[0] ** 2 + Xs[1] ** 2 + Xs[2] ** 2 - 1, e2 = Xt[0] ** 2 + Xt[1] ** 2 + Xt[2] ** 2 - 1, e3 = Xs[0] * Xt[0] + Xs[1] * Xt[1] + Xs[2] * Xt[2];
+        const ids = [], j1 = [], j2 = [], j3 = [];
+        for (let a = 0; a < 16; a++) {
+          const j = r.idx[a], vs = r.ws[a], vt = r.wt[a];
+          for (const [off, d] of [[iA, 0], [iB, 1], [iZ, 2]]) { ids.push(off + j); j1.push(2 * Xs[d] * vs); j2.push(2 * Xt[d] * vt); j3.push(Xt[d] * vs + Xs[d] * vt); }
+        }
+        const w2 = wIso * wIso, n = ids.length;
+        for (let a = 0; a < n; a++) {
+          const ia = ids[a]; g[ia] += w2 * (j1[a] * e1 + j2[a] * e2 + j3[a] * e3);
+          const row = ia * G; for (let b = 0; b < n; b++) S[row + ids[b]] += w2 * (j1[a] * j1[b] + j2[a] * j2[b] + j3[a] * j3[b]);
+        }
+      }
+      // smoothness (second differences) on the three control grids
+      const l2 = lam * lam;
+      for (const off of [iA, iB, iZ]) addSmooth(S, g, G, off, off === iA ? model.A : off === iB ? model.B : model.Z, model.nu, model.nv, l2);
+      // eliminate the per-point coordinates: S - sum e e^T / c,  g - sum e d / c
+      for (let i = 0; i < obs.length; i++) {
+        const e = eI[i], c = cI[i], d = dI[i], ks = [...e.keys()], vs = ks.map((k) => e.get(k));
+        for (let a = 0; a < ks.length; a++) { const ia = ks[a], va = vs[a] / c; g[ia] -= va * d; const row = ia * G; for (let b = 0; b < ks.length; b++) S[row + ks[b]] -= va * vs[b]; }
+      }
+      let accepted = false;
+      for (let tries = 0; tries < 6 && !accepted; tries++) {
+        const A2 = Float64Array.from(S); for (let i = 0; i < G; i++) A2[i * G + i] += mu * (S[i * G + i] + 1e-6) + 1e-9;
+        const dg = cholSolve(A2, g.map((v) => -v), G);
+        const m2 = model.clone(); m2.R = mm3(model.R, rod([dg[0], dg[1], dg[2]])); m2.T = [model.T[0] + dg[3], model.T[1] + dg[4], model.T[2] + dg[5]];
+        for (let j = 0; j < nc; j++) { m2.A[j] += dg[iA + j]; m2.B[j] += dg[iB + j]; m2.Z[j] += dg[iZ + j]; }
+        m2.Hp = model.Hp + dg[iH];
+        const kv2 = kv.map((v, k) => v + dg[iK + k]);
+        const q2 = Float64Array.from(q, (v, i) => { const e = eI[i]; let s = dI[i]; for (const [k, val] of e) s += val * dg[k]; return v - s / cI[i]; });
+        const c2 = cost(m2, kv2, q2);
+        if (c2 < cur) { Object.assign(model, { R: m2.R, T: m2.T, A: m2.A, B: m2.B, Z: m2.Z, Hp: m2.Hp }); kv.set(kv2); q.set(q2); mu = Math.max(1e-7, mu / 3); accepted = true; lastGood = c2; }
+        else mu *= 5;
+      }
+      if (!accepted) break;
+      if (it > 2 && (cur - lastGood) / cur < tol) break;
+    }
+    const res = obs.map((o, i) => { const s = o.hor ? q[i] : kv[o.k], t = o.hor ? kv[o.k] : q[i]; const p = model.proj(model.surf(s, t).X); return Math.hypot(p[0] - o.px, p[1] - o.py); });
+    S3.log.push({ its: S3._its, fitMs: Math.round(performance.now() - t0), G, n: obs.length, medRes: +median(res).toFixed(2), p90: +percentile(res, 90).toFixed(2), Hp: +model.Hp.toFixed(1), zMax: +Math.max(...model.Z.map(Math.abs)).toFixed(1) });
+    return { kv, q };
+  }
+  function jac(model, r, pr, iA, iB, iZ) {
+    const f = model.f, x = pr[2], y = pr[3], z = pr[4], R = model.R;
+    const P = [f / z, 0, -f * x / (z * z), 0, f / z, -f * y / (z * z)];
+    const Q = [P[0] * R[0] + P[2] * R[6], P[0] * R[1] + P[2] * R[7], P[0] * R[2] + P[2] * R[8], P[4] * R[3] + P[5] * R[6], P[4] * R[4] + P[5] * R[7], P[4] * R[5] + P[5] * R[8]];
+    const X = r.X;                                            // d/dw of R exp(w) X = -Q [X]x
+    const cx = (q0, q1, q2) => [-(q1 * X[2] - q2 * X[1]), -(q2 * X[0] - q0 * X[2]), -(q0 * X[1] - q1 * X[0])];
+    const wx = cx(Q[0], Q[1], Q[2]), wy = cx(Q[3], Q[4], Q[5]);
+    const ids = [0, 1, 2, 3, 4, 5], jx = [wx[0], wx[1], wx[2], P[0], P[1], P[2]], jy = [wy[0], wy[1], wy[2], P[3], P[4], P[5]];
+    for (let a = 0; a < 16; a++) {
+      const j = r.idx[a], v = r.w[a];
+      ids.push(iA + j, iB + j, iZ + j); jx.push(Q[0] * v, Q[1] * v, Q[2] * v); jy.push(Q[3] * v, Q[4] * v, Q[5] * v);
+    }
+    return { ids, jx, jy, Q };
+  }
+  function smooth2(Arr, nu, nv) {
+    let e = 0;
+    for (let c = 0; c < nv; c++) for (let a = 1; a < nu - 1; a++) { const j = c * nu + a; e += (Arr[j - 1] - 2 * Arr[j] + Arr[j + 1]) ** 2; }
+    for (let c = 1; c < nv - 1; c++) for (let a = 0; a < nu; a++) { const j = c * nu + a; e += (Arr[j - nu] - 2 * Arr[j] + Arr[j + nu]) ** 2; }
+    return e;
+  }
+  function addSmooth(S, g, G, off, Arr, nu, nv, l2) {
+    const term = (js) => { const v = [1, -2, 1], r = v[0] * Arr[js[0]] + v[1] * Arr[js[1]] + v[2] * Arr[js[2]]; for (let a = 0; a < 3; a++) { g[off + js[a]] += l2 * v[a] * r; for (let b = 0; b < 3; b++) S[(off + js[a]) * G + off + js[b]] += l2 * v[a] * v[b]; } };
+    for (let c = 0; c < nv; c++) for (let a = 1; a < nu - 1; a++) { const j = c * nu + a; term([j - 1, j, j + 1]); }
+    for (let c = 1; c < nv - 1; c++) for (let a = 0; a < nu; a++) { const j = c * nu + a; term([j - nu, j, j + nu]); }
+  }
+
+  /* guides (in some image) -> observations in photo coordinates; toPhoto maps image (x,y) -> photo (x,y) */
+  function observations(d, toPhoto, pageOf, maxPts) {
+    const obs = [], kInit = []; let K = 0;
+    const all = [...d.rulesH.map((g) => [g, true, 1]), ...d.tlines.map((g) => [g, true, 0.5]), ...d.rulesV.map((g) => [g, false, 1])];
+    const total = all.reduce((a, [g]) => a + g.p.length, 0), stride = Math.max(1, Math.ceil(total / maxPts));
+    for (const [g, hor, w] of all) {
+      const pts = [];
+      for (let i = 0; i < g.p.length; i += stride) { const x = hor ? g.p[i] : g.c[i], y = hor ? g.c[i] : g.p[i], ph = toPhoto(x, y); if (ph) pts.push([x, y, ph]); }
+      if (pts.length < 4) continue;
+      const pg = pts.map(([x, y]) => pageOf(x, y));
+      kInit.push(median(pg.map((p) => hor ? p[1] : p[0])));
+      for (let i = 0; i < pts.length; i++) obs.push({ hor, k: K, q: hor ? pg[i][0] : pg[i][1], px: pts[i][2][0], py: pts[i][2][1], w });
+      K++;
+    }
+    return { obs, kInit, K };
+  }
+
+  /* flat page -> photo coordinates for every output pixel (computed on a 4 px grid, interpolated) */
+  function pageMaps(model, W, H, sx, sy, off) {
+    const g = 4, gw = Math.ceil((W - 1) / g) + 1, gh = Math.ceil((H - 1) / g) + 1, GX = new Float32Array(gw * gh), GY = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const p = model.proj(model.surf((i * g + off) * sx, (j * g + off) * sy).X); GX[j * gw + i] = p[0]; GY[j * gw + i] = p[1]; }
+    const MX = new CV.Mat(H, W, CV.CV_32F), MY = new CV.Mat(H, W, CV.CV_32F), X = MX.data32F, Y = MY.data32F;
+    for (let y = 0; y < H; y++) {
+      const fy = y / g, j = Math.min(gh - 2, fy | 0), ty = fy - j;
+      for (let x = 0; x < W; x++) {
+        const fx = x / g, i = Math.min(gw - 2, fx | 0), tx = fx - i, a = j * gw + i;
+        const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty, o = y * W + x;
+        X[o] = GX[a] * w00 + GX[a + 1] * w10 + GX[a + gw] * w01 + GX[a + gw + 1] * w11;
+        Y[o] = GY[a] * w00 + GY[a + 1] * w10 + GY[a + gw] * w01 + GY[a + gw + 1] * w11;
+      }
+    }
+    return { MX, MY };
+  }
+  const bil = (A, W, H, x, y) => { if (x < 0 || y < 0 || x > W - 1 || y > H - 1) return null; const i = Math.min(W - 2, x | 0), j = Math.min(H - 2, y | 0), tx = x - i, ty = y - j, o = j * W + i; return A[o] * (1 - tx) * (1 - ty) + A[o + 1] * tx * (1 - ty) + A[o + W] * (1 - tx) * ty + A[o + W + 1] * tx * ty; };
+
+  self.runScan3D = async function (srcCanvas, corners, longSide, progress) {
+    S3.log = []; const T0 = performance.now(), tm = {};
+    const rgba = CV.imread(srcCanvas), photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete();
+    // focal length: from the photo's EXIF (35 mm equivalent) when present, else a typical phone main camera (~26 mm)
+    const PW = photo.cols, PH = photo.rows, cx = PW / 2, cy = PH / 2;
+    const f = self.F3_FOCAL ? self.F3_FOCAL * Math.max(PW, PH) : ST.f35 ? ST.f35 / 43.27 * Math.hypot(PW, PH) : 0.72 * Math.max(PW, PH);
+    S3.focal = { f: Math.round(f), f35: ST.f35 || null };
+    progress(8, "원근 보정"); await nextFrame();
+    const [tl, tr, br, bl] = corners, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2, sc = longSide / Math.max(w0, h0);
+    let W = Math.round(w0 * sc), H = Math.round(h0 * sc);
+    const sp = CV.matFromArray(4, 1, CV.CV_32FC2, corners.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+    const Mp = CV.getPerspectiveTransform(sp, dp), Mi = CV.getPerspectiveTransform(dp, sp), M = Array.from(Mp.data64F), Minv = Array.from(Mi.data64F);
+    const warped = new CV.Mat(); CV.warpPerspective(photo, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
+    del(sp, dp, Mp, Mi);
+    // paper colour
+    const BD = warped.data, gs = []; for (let i = 0; i < W * H; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
+    const g60 = percentile(gs, 60), pr = [], pgc = [], pb = [];
+    for (let i = 0, j = 0; i < W * H; i += 13, j++) if (gs[j] > g60) { pr.push(BD[3 * i]); pgc.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
+    const paper = new CV.Scalar(median(pr), median(pgc), median(pb), 255);
+    progress(18, "표선·글자줄 찾는 중"); await nextFrame();
+    let t = performance.now(); let d = detect(warped); tm.detect0 = performance.now() - t; warped.delete();
+    const rows = [stageRow(d)], xh = d.xh;
+    const toPhoto0 = (x, y) => { const z = Minv[6] * x + Minv[7] * y + Minv[8]; return [(Minv[0] * x + Minv[1] * y + Minv[2]) / z, (Minv[3] * x + Minv[4] * y + Minv[5]) / z]; };
+    // model, initial pose from the corner homography (page units = warped pixels)
+    const Wp = W - 1, Hp = H - 1, gd = self.F3_GRID || 4.5, cap = Math.sqrt(Math.min(1, (self.F3_NCMAX || 280) / ((W / (gd * xh)) * (H / (gd * xh))))),
+      nu = self.F3_NU || Math.round(clamp(cap * W / (gd * xh), 6, 16)), nv = self.F3_NV || Math.round(clamp(cap * H / (gd * xh), 7, 22));
+    const model = new Model(Wp, Hp, nu, nv, f, cx, cy); model.Lt = Hp * 1.04;
+    const pose = poseFromH(Minv, f, cx, cy); model.R = pose.R; model.T = pose.T;
+    const cw = self.F3_CW ?? 4;
+    const cornersObs = [{ s: 0, tb: false, px: tl[0], py: tl[1], w: cw }, { s: Wp, tb: false, px: tr[0], py: tr[1], w: cw }, { s: Wp, tb: true, px: br[0], py: br[1], w: cw }, { s: 0, tb: true, px: bl[0], py: bl[1], w: cw }];
+    const opt = { wIso: self.F3_WISO ?? 20, lam: self.F3_LAM ?? 0.05, iters: self.F3_IT ?? 25, tol: self.F3_TOL ?? 1e-3 };
+    progress(35, "종이 모양 계산 중 (1/2)"); await nextFrame();
+    let o = observations(d, toPhoto0, (x, y) => [x, y], self.F3_PTS || 3000);
+    t = performance.now(); fit(model, o.obs, cornersObs, o.K, o.kInit, opt); tm.fit1 = performance.now() - t;
+    // render, detect again on the (nearly) flat page, refit
+    const render = () => { const Wo = Math.round(model.Wp) + 1, Ho = Math.round(model.Hp) + 1; const m = pageMaps(model, Wo, Ho, 1, 1, 0); const out = new CV.Mat(); CV.remap(photo, out, m.MX, m.MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); return { out, ...m, Wo, Ho }; };
+    t = performance.now(); let rd = render(); tm.render1 = performance.now() - t;
+    for (let round = 2; round <= (self.F3_ROUNDS ?? 2); round++) {
+      progress(55, `종이 모양 계산 중 (${round}/2)`); await nextFrame();
+      t = performance.now(); d = detect(rd.out); tm['detect' + round] = performance.now() - t; rows.push(stageRow(d));
+      const mx = rd.MX.data32F, my = rd.MY.data32F, Wo = rd.Wo, Ho = rd.Ho;
+      o = observations(d, (x, y) => { const a = bil(mx, Wo, Ho, x, y), b = bil(my, Wo, Ho, x, y); return a == null ? null : [a, b]; }, (x, y) => [x, y], self.F3_PTS || 3000);
+      t = performance.now(); fit(model, o.obs, cornersObs, o.K, o.kInit, opt); tm['fit' + round] = performance.now() - t;
+      del(rd.out, rd.MX, rd.MY); t = performance.now(); rd = render(); tm['render' + round] = performance.now() - t;
+    }
+    let cur = rd.out; W = rd.Wo; H = rd.Ho; let MX = rd.MX, MY = rd.MY;
+    t = performance.now(); d = detect(cur); tm.detectF = performance.now() - t; rows.push(stageRow(d));
+    // polish with the v2 passes (line straightening on the flat page), then the v2 finishing pass
+    const apply = (dy, dx) => {
+      const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + (dx ? dx[i] : 0); RY[i] = y + (dy ? dy[i] : 0); }
+      const A2 = new CV.Mat(), B2 = new CV.Mat();
+      CV.remap(MX, A2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); CV.remap(MY, B2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+      del(rx, ry, MX, MY, cur); MX = A2; MY = B2; cur = new CV.Mat(); CV.remap(photo, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
+      const t1 = performance.now(); d = detect(cur); tm.detectP = (tm.detectP || 0) + performance.now() - t1; rows.push(stageRow(d));
+    };
+    const worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
+    const P = self.F3_POLISH ?? 4; let np = 0;
+    for (let it = 0; it < P; it++) {
+      const b = worst(rows[rows.length - 1]), a = rows.length > 1 ? worst(rows[rows.length - 2]) : Infinity;
+      if (b <= (self.F3_STOPB ?? 3) || (it >= 2 && b > 0.8 * a)) break;
+      progress(Math.min(78, 62 + it * 5), `굴곡 다듬는 중 (${it + 1}회차)`); await nextFrame();
+      const dy = fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = fitSurface(d.rulesV, false, d.xh, W, H);
+      if (!dy && !dx) break; apply(dy, dx); np++;
+    }
+    tm.polishPasses = np;
+    if (self.F3_FINISH ?? 1) {
+      progress(79, "세부 굴곡 다듬는 중"); await nextFrame();
+      const dy = localField(d.rulesH.concat(d.tlines, d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
+      if (dy || dx) apply(dy, dx);
+    }
+    rd = { MX, MY };
+    del(rd.MX, rd.MY, photo);
+    // trim the outer 0.4 % like v2
+    const trim = (0.004 * Math.max(W, H)) | 0, base = cur.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); cur.delete(); cur = base;
+    W = cur.cols; H = cur.rows; const N = W * H;
+    d = { ...d, rulesH: d.rulesH.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })), rulesV: d.rulesV.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })), tlines: d.tlines.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })) };
+    progress(82, "그림자·얼룩 지우는 중"); await nextFrame();
+    const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
+    const bgg = background(gray, xh), G0 = gray.data, ng = new Float32Array(N);
+    for (let i = 0; i < N; i++) ng[i] = clamp(G0[i] / Math.max(bgg[i], 1), 0, 1.2);
+    gray.delete();
+    const chans = new CV.MatVector(); CV.split(cur, chans); const nc = [];
+    for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xh), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
+    chans.delete(); cur.delete();
+    const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
+    S3.times = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); S3.times.total = Math.round(performance.now() - T0);
+    return { W, H, ng, nc, black, xh, rows, guides: d };
+  };
+  S3.Model = Model; S3.jac = jac; S3.rod = rod; S3.mm3 = mm3;
+  /* EXIF: FocalLengthIn35mmFilm (0xA405) from a JPEG, or null */
+  S3.exifF35 = function (buf) {
+    try {
+      const v = new DataView(buf); if (v.getUint16(0) !== 0xFFD8) return null;
+      let o = 2;
+      while (o + 4 < v.byteLength) {
+        const m = v.getUint16(o), len = v.getUint16(o + 2);
+        if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {
+          const t = o + 10, le = v.getUint16(t) === 0x4949, u16 = (p) => v.getUint16(t + p, le), u32 = (p) => v.getUint32(t + p, le);
+          const ifd = (p, want) => { const n = u16(p); for (let i = 0; i < n; i++) { const e = p + 2 + 12 * i; if (u16(e) === want) return e; } return -1; };
+          const e0 = ifd(u32(4), 0x8769); if (e0 < 0) return null;
+          const e1 = ifd(u32(e0 + 8), 0xA405); if (e1 < 0) return null;
+          const val = u16(e1 + 8); return val > 5 && val < 400 ? val : null;
+        }
+        if ((m & 0xFF00) !== 0xFF00) break; o += 2 + len;
+      }
+    } catch (e) {}
+    return null;
+  };
+  if (self.openPhoto) { const op = self.openPhoto; self.openPhoto = async (file) => { try { ST.f35 = S3.exifF35(await file.arrayBuffer()); } catch (e) { ST.f35 = null; } return op(file); }; }
+  if (self.MODE3D) self.runScan = self.runScan3D;
+})();
+
 </script>
 
 </body>

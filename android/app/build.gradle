@@ -11,7 +11,7 @@ android {
         minSdkVersion 24
         targetSdkVersion 36
         versionCode envInt('VERSION_CODE', 200)
-        versionName System.getenv('VERSION_NAME') ?: '2.0.0'
+        versionName System.getenv('VERSION_NAME') ?: '2.1.0'
     }
 
     signingConfigs {

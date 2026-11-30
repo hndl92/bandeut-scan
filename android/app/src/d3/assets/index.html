@@ -149,6 +149,16 @@ td.after { color: var(--good); font-weight: 600; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
 .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
 .actions { display: flex; flex-direction: column; gap: 8px; }
+/* the four result buttons: one size, two per row */
+.agrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.agrid > .btn { width: 100%; min-height: 50px; padding: 10px 8px; white-space: nowrap; font-size: .93rem; }
+.agrid.noshare #bSave { grid-column: 1 / -1; }
+/* while the scan runs the result view is shown with its controls off and a message over the photo */
+#vResult.working .agrid > .btn, #vResult.working .seg, #vResult.working .chk { opacity: .45; pointer-events: none; }
+.workmsg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: rgba(255, 255, 255, .72); }
+.workmsg .stage-txt { font-weight: 600; font-size: 1.02rem; color: var(--fg); }
+.workmsg .note { max-width: 260px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .workmsg { background: rgba(24, 32, 29, .78); } }
 .toast { font-size: .88rem; color: var(--good); min-height: 1.3em; }
 .toast.err { color: #c0392b; }
 .foot { max-width: 640px; margin: -20px auto 0; padding: 0 16px 28px; text-align: center; font-size: .78rem; line-height: 1.7; color: var(--muted); }
@@ -223,11 +233,6 @@ td.after { color: var(--good); font-weight: 600; }
   </section>
 
   <!-- 3. working -->
-  <section class="panel" id="vWork" hidden>
-    <p class="stage-txt" id="stageTxt">준비 중</p>
-    <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="progBar"><i id="prog"></i></div>
-    <p class="note">단순한 서류는 빨리 끝나고, 표선이 많고 많이 휜 사진은 더 걸립니다 (보통 5~30초).</p>
-  </section>
 
   <!-- 4. result -->
   <section class="panel" id="vResult" hidden>
@@ -248,6 +253,10 @@ td.after { color: var(--good); font-weight: 600; }
       <div class="zoomview" id="zoomView">
         <div class="zoomwrap" id="zoomWrap">
           <img id="outImg" alt="스캔 결과">
+          <div class="workmsg" id="workMsg" hidden>
+            <p class="stage-txt" id="stageTxt">준비 중</p>
+            <p class="note">단순한 서류는 빨리 끝나고, 표선이 많고 많이 휜 사진은 더 걸립니다 (보통 5~30초).</p>
+          </div>
           <canvas id="guideCv" hidden></canvas>
         </div>
       </div>
@@ -255,15 +264,13 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <p class="note zoomhint">두 손가락으로 벌려 확대하고, 두 번 톡 치면 확대·원래 크기로 바뀝니다.</p>
     <div class="actions">
-      <div class="row" id="saveRow">
+      <div class="agrid" id="actGrid">
         <button class="btn primary" id="bSave" type="button">컬러본 저장</button>
         <button class="btn" id="bShare" type="button" hidden>공유</button>
+        <button class="btn" id="bBack2" type="button">모서리 다시 맞추기</button>
+        <label class="btn" for="file" id="bNew">새 사진</label>
       </div>
       <p class="note" id="saveHint">저장이 안 되면 이미지를 길게 눌러 저장하세요.</p>
-      <div class="row">
-        <button class="btn" id="bBack2" type="button">모서리 다시 맞추기</button>
-        <label class="btn" for="file">새 사진</label>
-      </div>
       <p class="toast" id="toast" aria-live="polite"></p>
     </div>
 
@@ -1325,6 +1332,14 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   progress(18, "표선·글자줄 찾는 중");
   await nextFrame();
   let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh;
+  // strongly bent or curled sheets (lines bowed by more than ~1.2 % of the page) go to the 3D page model,
+  // which also restores letter size where the paper tilted away; everything else stays on this path
+  { const r0 = rows[0], w0 = Math.max(r0.h ? r0.h.max : 0, r0.v ? r0.v.max : 0);
+    self.LAST_W0 = w0 / Math.max(W, H);
+    if (!self.NO_HYB && self.runScan3D && w0 > (self.HYB_T || 0.012) * Math.max(W, H)) {
+      base.delete();
+      const res = await self.runScan3D(srcCanvas, corners, longSide, progress); res.engine = "3d"; return res;
+    } }
   let MX = new CV.Mat(H, W, CV.CV_32F), MY = new CV.Mat(H, W, CV.CV_32F);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { MX.data32F[y * W + x] = x; MY.data32F[y * W + x] = y; }
   let cur = base;
@@ -1380,7 +1395,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
 }
 
 /* ------------------------------------------------------------ UI: views */
-function show(v) { for (const id of ["vStart", "vAdjust", "vWork", "vResult"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); }
+function show(v) { for (const id of ["vStart", "vAdjust", "vResult"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); }
 function loadImage(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), im = new Image();
@@ -1576,7 +1591,7 @@ async function openPhoto(f) {
 window.openSharedImage = async (dataUrl) => { try { openPhoto(await (await fetch(dataUrl)).blob()); } catch (e) { console.error(e); } };
 /* Android back button: step back through the views; false = leave the app */
 window.appBack = () => {
-  if (!$("vWork").hidden) return true;
+  if (ST.working) return true;
   if (!$("vResult").hidden) { show("vAdjust"); requestAnimationFrame(drawPreview); return true; }
   if (!$("vAdjust").hidden) { show("vStart"); return true; }
   return false;
@@ -1589,22 +1604,39 @@ $("bBack2").onclick = () => { show("vAdjust"); requestAnimationFrame(drawPreview
 for (const b of document.querySelectorAll("#q1,#q2")) b.onclick = () => { for (const o of document.querySelectorAll("#q1,#q2")) o.setAttribute("aria-pressed", o === b); ST.long = +b.dataset.long; };
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
-function setProg(p, txt) { $("prog").style.width = p + "%"; $("progBar").setAttribute("aria-valuenow", p); $("stageTxt").textContent = txt; }
+function setProg(p, txt) { busy(true, p); $("stageTxt").textContent = txt; }
+/* the result view doubles as the progress view: the photo (dimmed) with the stage over it,
+   the slim bar above it, every control off until the scan is done */
+function setWorking(on) {
+  ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on;
+  for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bShare, #bBack2, #showGuides")) b.disabled = on;
+  $("bNew").setAttribute("aria-disabled", on);
+}
+async function previewSrc() {                          // the chosen part of the photo, straightened, as a placeholder
+  const q = orderQuad(ST.corners), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const w0 = (d(q[0], q[1]) + d(q[3], q[2])) / 2, h0 = (d(q[0], q[3]) + d(q[1], q[2])) / 2, k = 900 / Math.max(w0, h0), W = Math.round(w0 * k), H = Math.round(h0 * k);
+  const rgba = CV.imread(ST.src), sp = CV.matFromArray(4, 1, CV.CV_32FC2, q.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+  const M = CV.getPerspectiveTransform(sp, dp), out = new CV.Mat(); CV.warpPerspective(rgba, out, M, new CV.Size(W, H), CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+  const c = document.createElement("canvas"); CV.imshow(c, out); del(rgba, sp, dp, M, out);
+  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+}
 $("bScan").onclick = async () => {
-  if (!CV || !ST.corners) return;
-  show("vWork"); setProg(2, "준비 중");
+  if (!CV || !ST.corners || ST.working) return;
+  zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("toast").textContent = "";
+  try { const pb = await previewSrc(); if (ST.prevUrl) URL.revokeObjectURL(ST.prevUrl); ST.prevUrl = URL.createObjectURL(pb); $("outImg").src = ST.prevUrl; } catch (e) { $("outImg").removeAttribute("src"); }
+  setWorking(true); show("vResult"); setProg(2, "준비 중");
   await nextFrame();
   const t0 = performance.now();
   try {
     ST.res = await runScan(ST.src, orderQuad(ST.corners), ST.long, setProg);
     setProg(92, "선명하게 다듬는 중"); await nextFrame();
-    await buildOutputs();
+    ST.view = ST.view === "orig" ? "color" : ST.view;
+    await buildOutputs(true);
     const sec = (performance.now() - t0) / 1000;
     $("ptime").innerHTML = `처리시간 <b>${sec < 10 ? sec.toFixed(1) : Math.round(sec)}초</b>`;
-    ST.view = ST.view === "orig" ? "color" : ST.view; makeOrig();
-    setProg(100, "완료"); fillTable(); zoomReset(); show("vResult"); requestAnimationFrame(drawGuides);
+    makeOrig(); fillTable(); setWorking(false); busy(false); requestAnimationFrame(drawGuides);
   } catch (err) {
-    console.error(err); show("vAdjust"); requestAnimationFrame(drawPreview);
+    console.error(err); setWorking(false); busy(false); show("vAdjust"); requestAnimationFrame(drawPreview);
     $("adjNote").textContent = "처리 중 문제가 생겼습니다. 화질을 표준으로 두거나 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn";
   }
 };
@@ -1614,12 +1646,12 @@ function busy(on, pct) {
   sh.classList.toggle("busy", on);
   if (on) { bar.hidden = false; bar.firstElementChild.style.width = pct + "%"; }
   else { bar.firstElementChild.style.width = "100%"; setTimeout(() => { if (!sh.classList.contains("busy")) bar.hidden = true; }, 250); }
-  for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
+  if (!ST.working) for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
 }
 /* 흑백본/컬러본 for the current strength: the one on screen first, the other right after */
-async function buildOutputs() {
+async function buildOutputs(fromScan) {
   const id = ++BUILD, r = ST.res, { W, H } = r, strength = ST.strength;
-  busy(true, 12); await nextFrame();
+  if (!fromScan) { busy(true, 12); await nextFrame(); }
   toneCache(r); if (id !== BUILD) return;
   if (ST.urls) { if (ST.urls.bw) URL.revokeObjectURL(ST.urls.bw); if (ST.urls.color) URL.revokeObjectURL(ST.urls.color); }
   const orig = ST.blobs && ST.blobs.orig;
@@ -1633,9 +1665,9 @@ async function buildOutputs() {
   }));
   ST.encode = encode;
   const first = ST.view === "bw" ? "bw" : "color", second = first === "bw" ? "color" : "bw";
-  busy(true, 55); await nextFrame();
+  busy(true, fromScan ? 96 : 55); await nextFrame();
   await encode(first); if (id !== BUILD) return;
-  busy(false); showView();
+  if (!fromScan) busy(false); showView();
   await nextFrame(); encode(second);
 }
 /* the blob of a view, waiting for it if it is still being made */
@@ -1783,7 +1815,7 @@ async function saveCurrent() {
 }
 $("bSave").onclick = saveCurrent;
 const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "t.jpg", { type: "image/jpeg" })] }); } catch (e) { return false; } };
-if (canShareFiles() || APP) $("bShare").hidden = false;
+if (canShareFiles() || APP) $("bShare").hidden = false; else $("actGrid").classList.add("noshare");
 if (APP) $("saveHint").hidden = true;
 $("bShare").onclick = async () => {
   if (!ST.blobs) return;
