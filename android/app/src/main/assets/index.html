@@ -147,6 +147,7 @@ td.after { color: var(--good); font-weight: 600; }
 .toast { font-size: .88rem; color: var(--good); min-height: 1.3em; }
 .toast.err { color: #c0392b; }
 .foot { max-width: 640px; margin: -20px auto 0; padding: 0 16px 28px; text-align: center; font-size: .78rem; line-height: 1.7; color: var(--muted); }
+.foot-in { display: inline-block; text-align: left; }   /* block centred, lines start together */
 .foot p { margin: 0; }
 .foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .prog > i { transition: none; } }
@@ -274,8 +275,10 @@ td.after { color: var(--good); font-weight: 600; }
 </div>
 
 <footer class="foot" id="foot">
-  <p><span id="appVer">반듯 스캔</span> by njaykim</p>
-  <p>문의·제안 <a href="mailto:njaykim@naver.com">njaykim@naver.com</a></p>
+  <div class="foot-in">
+    <p id="appVer">반듯 스캔</p>
+    <p>문의·제안 <a href="mailto:njaykim@naver.com">njaykim@naver.com</a></p>
+  </div>
 </footer>
 
 <script async src="opencv.js"></script>
