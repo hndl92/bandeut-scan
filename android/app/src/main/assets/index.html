@@ -224,9 +224,9 @@ td.after { color: var(--good); font-weight: 600; }
         <button type="button" id="tBw" aria-pressed="false">흑백</button>
       </div>
       <div class="seg" role="group" aria-label="글자 진하기" id="toneSeg">
-        <button type="button" data-s="0.8" aria-pressed="false">연하게</button>
+        <button type="button" data-s="0.6" aria-pressed="false">연하게</button>
         <button type="button" data-s="1" aria-pressed="true">보통</button>
-        <button type="button" data-s="1.25" aria-pressed="false">진하게</button>
+        <button type="button" data-s="1.8" aria-pressed="false">진하게</button>
       </div>
     </div>
     <div class="sheet" id="sheet">
@@ -1110,10 +1110,15 @@ function histPercentile(vals, mask, q) {               // percentile of vals[mas
 }
 function blurF(arr, W, H, sigma) { const m = f32Mat(arr, H, W), o = new CV.Mat(); CV.GaussianBlur(m, o, new CV.Size(0, 0), sigma); const r = Float32Array.from(o.data32F); del(m, o); return r; }
 function renderTone(res, strength) {
-  const { W, H, ng, nc, black, xh } = res, N = W * H, white = 0.9, gam = 1 / (0.55 + 0.45 / strength);
+  // strength = gamma on the ink tones (연하게 0.6 / 보통 1 / 진하게 1.8); near-white paper (> 0.85) is
+  // blended back to the 보통 curve so stains and shadows never turn grey. No thickening of strokes.
+  const { W, H, ng, nc, black, xh } = res, N = W * H, white = 0.9, gam = strength;
   const bw = new Float32Array(N), col = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
   for (let i = 0; i < N; i++) {
-    const y = Math.pow(clamp((ng[i] - black) / (white - black), 0, 1), gam); bw[i] = y;
+    const y0 = clamp((ng[i] - black) / (white - black), 0, 1);
+    let y = y0;
+    if (gam !== 1) { const t = clamp((y0 - 0.85) / 0.15, 0, 1), w = t * t * (3 - 2 * t); y = (1 - w) * Math.pow(y0, gam) + w * y0; }
+    bw[i] = y;
     const lum = Math.max(ng[i], 1e-3);
     for (let c = 0; c < 3; c++) col[c][i] = y > 0.995 ? 1 : clamp(nc[c][i] / lum * y, 0, 1);
   }
