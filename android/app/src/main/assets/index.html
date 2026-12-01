@@ -1311,8 +1311,20 @@ function localField(guides, horizontal, xh, W, H) {
     // a row-label guide never moves a ruled line or a full text line: near one of those it is dropped
     pts = pts.filter((q) => !q[2] || !pts.some((o) => !o[2] && Math.abs(o[0] - q[0]) < q[2] * xh));
     const mg = [];                                               // lines closer than half a letter: one line
-    for (const q of pts) { const l = mg[mg.length - 1]; if (l && q[0] - l[0] < 0.5 * xh) { l[0] = (l[0] * l[2] + q[0]) / (l[2] + 1); l[1] = (l[1] * l[2] + q[1]) / (l[2] + 1); l[2]++; } else mg.push([q[0], q[1], 1]); }
+    for (const q of pts) { const l = mg[mg.length - 1]; if (l && q[0] - l[0] < 0.5 * xh) { l[0] = (l[0] * l[2] + q[0]) / (l[2] + 1); l[1] = (l[1] * l[2] + q[1]) / (l[2] + 1); l[2]++; if (!q[2]) l[3] = 0; } else mg.push([q[0], q[1], 1, q[2] ? 1 : 0]); }
     pts = mg; if (!pts.length) continue;
+    // a text line's own reading can be thrown by a stretch of small raised or lowered letters (subscripts,
+    // a smaller font): paper bends the same way under neighbouring lines, so each text line takes the
+    // median of itself and up to two lines on either side (within a few lines' distance). Ruled lines keep their own.
+    if (!self.TUNE_NOMED && pts.length >= 3) {
+      const v0 = pts.map((q) => q[1]);
+      for (let i = 0; i < pts.length; i++) {
+        if (pts[i][3] === 0) continue;
+        const near = [];
+        for (let k = Math.max(0, i - 2); k <= Math.min(pts.length - 1, i + 2); k++) if (Math.abs(pts[k][0] - pts[i][0]) < 8 * xh) near.push(v0[k]);
+        if (near.length >= 3) pts[i][1] = median(near);
+      }
+    }
     const o = j * M; let k = 0;
     for (let y = 0; y < M; y++) {
       let v;
