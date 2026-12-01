@@ -277,6 +277,7 @@ td.after { color: var(--good); font-weight: 600; }
       <div class="seg" role="group" aria-label="결과 종류">
         <button type="button" id="tOrig" aria-pressed="false">원본</button>
         <button type="button" id="tCol" aria-pressed="true">컬러</button>
+        <button type="button" id="tTrue" aria-pressed="false">원색</button>
         <button type="button" id="tBw" aria-pressed="false">흑백</button>
       </div>
       <div class="seg" role="group" aria-label="글자 진하기" id="toneSeg">
@@ -1303,12 +1304,86 @@ function background(ch, xh) {                          // ch: CV_8U single chann
   const out = new CV.Mat(); CV.resize(fl, out, new CV.Size(ch.cols, ch.rows), 0, 0, CV.INTER_CUBIC);
   const a = Float32Array.from(out.data32F); del(sm, fl, out); return a;
 }
+/* 원색본: every colour kept as printed; only the light is divided out, and the light is measured on bare
+   paper alone (the 컬러본 divides each spot by its own surroundings, which bleaches big colour fills).
+   Returns RGBA bytes, or null on failure. */
+function trueColor(cur, xh, black) {
+  const W = cur.cols, H = cur.rows, N = W * H, f = Math.min(1, 512 / Math.max(W, H));
+  const mats = [];
+  try {
+    const sm = new CV.Mat(); mats.push(sm); CV.resize(cur, sm, new CV.Size(0, 0), f, f, CV.INTER_AREA);
+    const w = sm.cols, h = sm.rows, n = w * h, S = sm.data;
+    const g = new CV.Mat(); mats.push(g); CV.cvtColor(sm, g, CV.COLOR_RGB2GRAY);
+    const g3 = new CV.Mat(); mats.push(g3); let se = CV.getStructuringElement(CV.MORPH_RECT, new CV.Size(3, 3)); CV.erode(g, g3, se); se.delete();   // thin lines are not paper
+    // bright envelope at ~1/12 page: where the paper would be under this light
+    const kb = (Math.max(9, Math.max(w, h) / 12) | 0) | 1, env = new CV.Mat(); mats.push(env);
+    se = CV.getStructuringElement(CV.MORPH_RECT, new CV.Size(kb, kb)); CV.dilate(g3, env, se); se.delete();
+    CV.blur(env, env, new CV.Size(kb, kb));
+    const G = g3.data, E = env.data, M = new Float32Array(n); let cnt = 0;
+    // overall tint of the light (warm lamp, blue shade): paper is judged colourless after taking it out
+    const tint = [0, 0, 0]; let tn = 0;
+    for (let i = 0, j = 0; i < n; i++, j += 3) {
+      const r = S[j], gg = S[j + 1], b = S[j + 2], mx = Math.max(r, gg, b);
+      if (G[i] >= 0.9 * E[i] && G[i] > 40 && mx - Math.min(r, gg, b) <= 0.3 * mx + 10) { tint[0] += r; tint[1] += gg; tint[2] += b; tn++; }
+    }
+    const tm = tn ? Math.max(...tint) : 1, ti = tint.map((v) => (tn && v > 0 ? tm / v : 1));
+    for (let i = 0, j = 0; i < n; i++, j += 3) {
+      const r = S[j] * ti[0], gg = S[j + 1] * ti[1], b = S[j + 2] * ti[2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      if (G[i] >= 0.9 * E[i] && G[i] > 40 && mx - mn <= 0.1 * mx + 10) { M[i] = 1; cnt++; }
+    }
+    if (cnt >= 0.02 * n) {
+      // a light grey fill can pass as paper next to brighter fills; drop candidates clearly darker than the
+      // paper around them (measured coarsely, so a small patch cannot vouch for itself)
+      const gm = new Float32Array(n); for (let i = 0; i < n; i++) gm[i] = M[i] * G[i];
+      const sgc = Math.max(w, h) / 16, a1 = blurWide(gm, w, h, sgc), b1 = blurWide(M, w, h, sgc);
+      for (let i = 0; i < n; i++) if (M[i] && b1[i] > 1e-4 && G[i] < 0.9 * a1[i] / b1[i]) { M[i] = 0; cnt--; }
+    }
+    const L = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+    if (cnt < 0.02 * n) {                              // hardly any bare paper: fall back to the envelope
+      for (let i = 0; i < n; i++) L[0][i] = L[1][i] = L[2][i] = Math.max(E[i], 1);
+    } else {
+      // normalised convolution, coarse to fine: each finer scale takes over only where it sees enough paper
+      const big = Math.max(w, h), sg = [big / 4, big / 16, big / 60], need = [0, 0.25, 0.3];
+      const ms = M.map((v, i) => v * S[3 * i]), msg = M.map((v, i) => v * S[3 * i + 1]), msb = M.map((v, i) => v * S[3 * i + 2]), MC = [ms, msg, msb];
+      for (let s = 0; s < 3; s++) {
+        const d = blurWide(M, w, h, sg[s]), q = MC.map((a) => blurWide(a, w, h, sg[s]));
+        for (let i = 0; i < n; i++) {
+          if (d[i] < 1e-6) { if (!s) L[0][i] = L[1][i] = L[2][i] = Math.max(E[i], 1); continue; }
+          const t = s ? clamp((d[i] - need[s]) / need[s], 0, 1) : 1, k = t * t * (3 - 2 * t);
+          for (let c = 0; c < 3; c++) L[c][i] += k * (Math.max(q[c][i] / d[i], 1) - L[c][i]);
+        }
+      }
+    }
+    // light sharpening of the full picture (the warp softens a little)
+    const sh = new CV.Mat(), a = 0.2, kr = CV.matFromArray(3, 3, CV.CV_32F, [0, -a, 0, -a, 1 + 4 * a, -a, 0, -a, 0]); mats.push(sh, kr);
+    CV.filter2D(cur, sh, -1, kr, new CV.Point(-1, -1), 0, CV.BORDER_REPLICATE);
+    const D = sh.data, out = new Uint8ClampedArray(4 * N), lo = self.TC_LO ?? 0.04, hi = self.TC_HI ?? 0.96, sc = 255 / (hi - lo);
+    for (let c = 0; c < 3; c++) {
+      const lm = f32Mat(L[c], h, w), up = new CV.Mat(); CV.resize(lm, up, new CV.Size(W, H), 0, 0, CV.INTER_LINEAR); lm.delete();
+      const U = up.data32F; for (let i = 0; i < N; i++) out[4 * i + c] = (D[3 * i + c] / U[i] - lo) * sc;
+      up.delete();
+    }
+    // near-white, colourless specks of paper texture -> white
+    for (let i = 0, j = 0; i < N; i++, j += 4) {
+      out[j + 3] = 255; const r = out[j], gg = out[j + 1], b = out[j + 2], mn = Math.min(r, gg, b);
+      if (mn > 225 && Math.max(r, gg, b) - mn < 22) { const t = Math.min(1, (mn - 225) / 15); out[j] += (255 - r) * t; out[j + 1] += (255 - gg) * t; out[j + 2] += (255 - b) * t; }
+    }
+    return out;
+  } catch (e) { console.warn("trueColor", e); return null; } finally { del(...mats); }
+}
 function histPercentile(vals, mask, q) {               // percentile of vals[mask] on [0,1.2] via histogram
   const NB = 4096, h = new Uint32Array(NB); let n = 0;
   for (let i = 0; i < vals.length; i++) if (mask(vals[i])) { h[Math.min(NB - 1, (vals[i] / 1.2 * NB) | 0)]++; n++; }
   if (!n) return null; const t = n * q / 100; let s = 0;
   for (let b = 0; b < NB; b++) { s += h[b]; if (s >= t) return (b + 0.5) / NB * 1.2; }
   return 1.2;
+}
+function blurWide(arr, W, H, sigma) {                  // smooth fields only: blur a shrunken copy
+  if (sigma <= 4) return blurF(arr, W, H, sigma);
+  const f = 3 / sigma, w = Math.max(2, Math.round(W * f)), h = Math.max(2, Math.round(H * f));
+  const m = f32Mat(arr, H, W), s = new CV.Mat(), o = new CV.Mat();
+  CV.resize(m, s, new CV.Size(w, h), 0, 0, CV.INTER_AREA); CV.GaussianBlur(s, s, new CV.Size(0, 0), sigma * w / W);
+  CV.resize(s, o, new CV.Size(W, H), 0, 0, CV.INTER_LINEAR); const r = Float32Array.from(o.data32F); del(m, s, o); return r;
 }
 function blurF(arr, W, H, sigma) { const m = f32Mat(arr, H, W), o = new CV.Mat(); CV.GaussianBlur(m, o, new CV.Size(0, 0), sigma); const r = Float32Array.from(o.data32F); del(m, o); return r; }
 function renderToneFull(res, strength) {   // reference implementation (strength applied before sharpening)
@@ -1331,7 +1406,8 @@ function renderToneFull(res, strength) {   // reference implementation (strength
   const m = new CV.Mat(H, W, CV.CV_8U); const MD = m.data; for (let i = 0; i < N; i++) MD[i] = bw[i] < 0.6 ? 255 : 0;
   let cc = ccStats(m); const amin = Math.max(4, (0.004 * xh * xh) | 0), kill = new Uint8Array(cc.n);
   for (let k = 1; k < cc.n; k++) if (cc.S[5 * k + 4] < amin) kill[k] = 1;
-  let LB = cc.lab.data32S; for (let i = 0; i < N; i++) if (kill[LB[i]]) { bw[i] = 1; col[0][i] = col[1][i] = col[2][i] = 1; }
+  const T = res.tru, tw = (i) => { if (T) T[4 * i] = T[4 * i + 1] = T[4 * i + 2] = 255; };
+  let LB = cc.lab.data32S; for (let i = 0; i < N; i++) if (kill[LB[i]]) { bw[i] = 1; col[0][i] = col[1][i] = col[2][i] = 1; tw(i); }
   del(cc.lab, cc.st);
   // border leftovers (desk, frame, shadow strips) inside a thin outer band
   for (let i = 0; i < N; i++) MD[i] = bw[i] < 0.85 ? 255 : 0;
@@ -1347,7 +1423,7 @@ function renderToneFull(res, strength) {   // reference implementation (strength
   LB = cc.lab.data32S; const e = Math.max(2, (0.004 * Math.max(W, H)) | 0);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x;
-    if (kill2[LB[i]] || x < e || y < e || x >= W - e || y >= H - e) { bw[i] = 1; col[0][i] = col[1][i] = col[2][i] = 1; }
+    if (kill2[LB[i]] || x < e || y < e || x >= W - e || y >= H - e) { bw[i] = 1; col[0][i] = col[1][i] = col[2][i] = 1; tw(i); }
   }
   del(cc.lab, cc.st, m);
   return { bw, col };
@@ -1473,9 +1549,11 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   gray.delete();
   const chans = new CV.MatVector(); CV.split(cur, chans); const nc = [];
   for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xh), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
-  chans.delete(); if (cur !== base) cur.delete(); base.delete();
+  chans.delete();
   const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
-  return { W, H, ng, nc, black, xh, rows, guides: d };
+  const tru = self.NO_TRUE ? null : trueColor(cur, xh, black);
+  if (cur !== base) cur.delete(); base.delete();
+  return { W, H, ng, nc, black, xh, rows, guides: d, tru };
 }
 
 /* ------------------------------------------------------------ UI: views */
@@ -1790,7 +1868,9 @@ async function processPage(P, k, n) {
     const tc = toneCache(r), N = r.W * r.H, bw8 = new Uint8Array(N);
     for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257;
     P.bw8 = bw8; P.cache = {}; P.origP = null;
-    P.base = { color: await toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D)) };
+    const pc = toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D)), T = r.tru;
+    P.base = { true: T ? toBlob(r.W, r.H, (D) => D.set(T)) : null };    // encoded beside the 컬러본, not waited for
+    r.tru = null; P.base.color = await pc;
     r.tc = null; r.ng = r.nc = null;
     P.res = r; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
   } catch (err) { console.error(err); P.err = true; P.res = null; }
@@ -1829,17 +1909,23 @@ function busy(on, pct) {
   if (!ST.working) for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
 }
 /* outputs of a page: 보통 컬러본 is kept as JPEG, 흑백 as an 8-bit plane; the rest is made when needed */
-async function decodedColor(P) {
-  if (!PG.dec || PG.dec.P !== P) {
-    const bmp = await createImageBitmap(P.base.color), c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+async function decodedColor(P, kind = "color") {
+  if (!PG.dec || PG.dec.P !== P || PG.dec.kind !== kind) {
+    const bmp = await createImageBitmap(await P.base[kind]), c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
     const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
-    PG.dec = { P, C: x.getImageData(0, 0, c.width, c.height).data };
+    PG.dec = { P, kind, C: x.getImageData(0, 0, c.width, c.height).data };
   }
   return PG.dec.C;
 }
 async function toneFromBase(P, st, kind) {
   const B = P.bw8, W = P.res.W, H = P.res.H, L = toneLUT(st), N = W * H;
   if (kind === "bw") return toBlob(W, H, (D) => { for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L.bw[B[i] * 257]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } });
+  if (kind === "true") {
+    // the 흑백 curve on the brightness of dark strokes only; colour fills (brighter than ~half) keep their colour
+    const C = await decodedColor(P, "true"), R = new Float32Array(256);
+    for (let v = 1; v < 256; v++) { const x = v / 255, t = clamp((x - 0.45) / 0.35, 0, 1), k = 1 - t * t * (3 - 2 * t); R[v] = (x + (L.bw[v * 257] / 255 - x) * k) / x; }
+    return toBlob(W, H, (D) => { for (let j = 0; j < 4 * N; j += 4) { const r = R[Math.max(C[j], C[j + 1], C[j + 2])]; D[j] = C[j] * r; D[j + 1] = C[j + 1] * r; D[j + 2] = C[j + 2] * r; D[j + 3] = 255; } });
+  }
   const C = await decodedColor(P);
   return toBlob(W, H, (D) => { for (let i = 0, j = 0; i < N; i++, j += 4) { const r = L.ratio[B[i] * 257]; D[j] = C[j] * r; D[j + 1] = C[j + 1] * r; D[j + 2] = C[j + 2] * r; D[j + 3] = 255; } });
 }
@@ -1858,6 +1944,7 @@ function pageBlob(P, kind) {
   if (kind === "orig") return origBlob(P);
   if (!P.base) return Promise.resolve(null);
   if (kind === "color" && P.strength === 1) return Promise.resolve(P.base.color);
+  if (kind === "true" && (P.strength === 1 || !P.base.true)) return Promise.resolve(P.base.true || P.base.color);
   const key = kind + P.strength;
   return P.cache[key] || (P.cache[key] = toneFromBase(P, P.strength, kind));
 }
@@ -1870,14 +1957,14 @@ function showResultPage(k) {
   $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>`;
   fillTable(); show("vResult"); showView(); renderPager();
 }
-const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
+const VIEW_LABEL = { orig: "원본", color: "컬러본", true: "원색본", bw: "흑백본" };
 function showView() {
   const P = curPage(), v = ST.view; if (!P) return; P.view = v;
   $("bSave").textContent = PG.list.length > 1 ? "이 장 저장" : `${VIEW_LABEL[v]} 저장`;
-  for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
+  for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tTrue", "true"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
   if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); return; }
-  const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
+  const id = ++BUILD, quick = v === "orig" || ((v === "color" || v === "true") && P.strength === 1) || !!P.cache[v + P.strength];
   if (!quick) busy(true, 45);
   pageBlob(P, v).then((b) => {
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
@@ -1887,11 +1974,12 @@ function showView() {
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
 $("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; showView(); };
 $("tCol").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "color"; showView(); };
+$("tTrue").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "true"; showView(); };
 for (const b of document.querySelectorAll("#toneSeg [data-s]")) b.onclick = () => {
   const P = curPage(); if (!P || !P.res || b.getAttribute("aria-pressed") === "true") return;
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", o === b);
   P.strength = ST.strength = +b.dataset.s; $("toast").textContent = "";
-  for (const kk of ["color", "bw"]) if (ST.urls[kk]) { URL.revokeObjectURL(ST.urls[kk]); ST.urls[kk] = null; }
+  for (const kk of ["color", "true", "bw"]) if (ST.urls[kk]) { URL.revokeObjectURL(ST.urls[kk]); ST.urls[kk] = null; }
   showView();
 };
 const fmt = (r) => r ? `${r.med.toFixed(2)} / ${r.max.toFixed(2)}` : "—";
@@ -2345,10 +2433,11 @@ $("bShare").onclick = async () => {
     gray.delete();
     const chans = new CV.MatVector(); CV.split(cur, chans); const nc = [];
     for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xh), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
-    chans.delete(); cur.delete();
+    chans.delete();
     const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
+    const tru = self.NO_TRUE || typeof trueColor !== "function" ? null : trueColor(cur, xh, black); cur.delete();
     S3.times = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); S3.times.total = Math.round(performance.now() - T0);
-    return { W, H, ng, nc, black, xh, rows, guides: d };
+    return { W, H, ng, nc, black, xh, rows, guides: d, tru };
   };
   S3.Model = Model; S3.jac = jac; S3.rod = rod; S3.mm3 = mm3;
   /* EXIF: FocalLengthIn35mmFilm (0xA405) from a JPEG, or null */
