@@ -1338,6 +1338,14 @@ function toneFill(res, strength, kind, D) {              // RGBA bytes of the �
   for (let i = 0, j = 0; i < N; i++, j += 4) { const r = L.ratio[B[i]] * k; D[j] = C0[i] * r; D[j + 1] = C1[i] * r; D[j + 2] = C2[i] * r; D[j + 3] = 255; }
 }
 function toBlob(W, H, fill) {
+  // OffscreenCanvas.convertToBlob does not wait for idle time on the page (canvas.toBlob can, on phones)
+  if (typeof OffscreenCanvas !== "undefined" && !self.NO_OFFSCREEN) {
+    try {
+      const oc = new OffscreenCanvas(W, H), ctx = oc.getContext("2d"), im = ctx.createImageData(W, H); fill(im.data);
+      ctx.putImageData(im, 0, 0);
+      return oc.convertToBlob({ type: "image/jpeg", quality: 0.95 });
+    } catch (e) { /* fall back */ }
+  }
   const cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H;
   const ctx = cvs.getContext("2d"), im = ctx.createImageData(W, H), D = im.data; fill(D);
   ctx.putImageData(im, 0, 0);
@@ -1616,7 +1624,7 @@ function autoCorners(silent) {
 /* ------------------------------------------------------------ UI: events */
 /* ------------------------------------------------------------ pages: several photos in one go */
 const PG = { list: [], cur: 0, incoming: [] };
-const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, out: null, orig: null, sec: 0, err: false });
+const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
 const curPage = () => PG.list[PG.cur];
 const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long]);
 function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain }); }
@@ -1649,7 +1657,7 @@ function goPage(k) {
   else if (!$("vResult").hidden) { if (PG.list[k].res) showResultPage(k); else { stash(); enterAdjust(k); show("vAdjust"); } }
 }
 for (const el of document.querySelectorAll(".pager .pg-btn")) el.onclick = () => goPage(PG.cur + +el.dataset.d);
-async function loadPageSrc(P) { ST.img = await loadImage(P.file); ST.rot = P.rot; makeSrc(); }
+async function loadPageSrc(P) { ST.img = await loadImage(P.file); ST.imgPage = P; ST.rot = P.rot; makeSrc(); }
 async function enterAdjust(k) {
   const P = PG.list[k]; PG.cur = k; P.seen = true;
   await loadPageSrc(P); ST.res = null;
@@ -1714,7 +1722,7 @@ async function previewSrc() {                          // the chosen part of the
   const rgba = CV.imread(ST.src), sp = CV.matFromArray(4, 1, CV.CV_32FC2, q.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
   const M = CV.getPerspectiveTransform(sp, dp), out = new CV.Mat(); CV.warpPerspective(rgba, out, M, new CV.Size(W, H), CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
   const c = document.createElement("canvas"); CV.imshow(c, out); del(rgba, sp, dp, M, out);
-  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+  return c.toDataURL("image/jpeg", 0.8);
 }
 /* one page: corners (auto if never looked at), the scan, then the 보통 컬러본/흑백본 and the photo as kept blobs;
    the big working arrays are dropped so many pages fit in memory */
@@ -1722,19 +1730,20 @@ async function processPage(P, k, n) {
   PG.cur = k; P.working = true; P.err = false; renderPager();
   const tag = n > 1 ? `${k + 1}/${n}장 · ` : "", prog = (p, txt) => setProg(p, tag + txt);
   prog(1, "사진 여는 중"); await nextFrame();
-  await loadPageSrc(P);
+  if (ST.imgPage !== P || ST.rot !== P.rot || !ST.src) await loadPageSrc(P);      // already open: no second decode
   if (!P.corners) { autoCorners(true); stash(); }
   ST.corners = P.corners;
-  try { const pb = await previewSrc(); if (ST.prevUrl) URL.revokeObjectURL(ST.prevUrl); ST.prevUrl = URL.createObjectURL(pb); $("outImg").src = ST.prevUrl; } catch (e) { $("outImg").removeAttribute("src"); }
+  try { $("outImg").src = await previewSrc(); } catch (e) { $("outImg").removeAttribute("src"); }
   const t0 = performance.now();
   try {
     const r = await runScan(ST.src, orderQuad(P.corners), ST.long, prog);
     prog(92, "선명하게 다듬는 중"); await nextFrame();
-    const tc = toneCache(r), enc = (kind) => toBlob(r.W, r.H, (D) => toneFill(r, 1, kind, D));
-    P.base = { color: await enc("color"), bw: await enc("bw") };
-    P.orig = await new Promise((res) => ST.src.toBlob(res, "image/jpeg", 0.92));
+    const tc = toneCache(r), N = r.W * r.H, bw8 = new Uint8Array(N);
+    for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257;
+    P.bw8 = bw8; P.cache = {}; P.origP = null;
+    P.base = { color: await toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D)) };
     r.tc = null; r.ng = r.nc = null;
-    P.res = r; P.out = null; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
+    P.res = r; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
   } catch (err) { console.error(err); P.err = true; P.res = null; }
   P.working = false; if (PG.dec && PG.dec.P === P) PG.dec = null;
   renderPager();
@@ -1770,29 +1779,38 @@ function busy(on, pct) {
   else { bar.firstElementChild.style.width = "100%"; setTimeout(() => { if (!sh.classList.contains("busy")) bar.hidden = true; }, 250); }
   if (!ST.working) for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
 }
-/* outputs of a page: 보통 is kept as JPEG blobs; another strength is made from them with the tone table */
-async function decoded(P, kind) {
-  if (!PG.dec || PG.dec.P !== P) PG.dec = { P };
-  if (!PG.dec[kind]) {
-    const bmp = await createImageBitmap(P.base[kind]), c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+/* outputs of a page: 보통 컬러본 is kept as JPEG, 흑백 as an 8-bit plane; the rest is made when needed */
+async function decodedColor(P) {
+  if (!PG.dec || PG.dec.P !== P) {
+    const bmp = await createImageBitmap(P.base.color), c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
     const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
-    PG.dec[kind] = x.getImageData(0, 0, c.width, c.height).data; PG.dec.W = c.width; PG.dec.H = c.height;
+    PG.dec = { P, C: x.getImageData(0, 0, c.width, c.height).data };
   }
-  return PG.dec[kind];
+  return PG.dec.C;
 }
 async function toneFromBase(P, st, kind) {
-  const B = await decoded(P, "bw"), C = kind === "color" ? await decoded(P, "color") : null, W = PG.dec.W, H = PG.dec.H, L = toneLUT(st), N = W * H;
-  return toBlob(W, H, (D) => {
-    if (!C) for (let j = 0; j < 4 * N; j += 4) { const v = L.bw[B[j] * 257]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; }
-    else for (let j = 0; j < 4 * N; j += 4) { const r = L.ratio[B[j] * 257]; D[j] = C[j] * r; D[j + 1] = C[j + 1] * r; D[j + 2] = C[j + 2] * r; D[j + 3] = 255; }
-  });
+  const B = P.bw8, W = P.res.W, H = P.res.H, L = toneLUT(st), N = W * H;
+  if (kind === "bw") return toBlob(W, H, (D) => { for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L.bw[B[i] * 257]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } });
+  const C = await decodedColor(P);
+  return toBlob(W, H, (D) => { for (let i = 0, j = 0; i < N; i++, j += 4) { const r = L.ratio[B[i] * 257]; D[j] = C[j] * r; D[j + 1] = C[j + 1] * r; D[j + 2] = C[j + 2] * r; D[j + 3] = 255; } });
+}
+/* 원본: the photo file itself when it was not turned; otherwise the turned copy, made once when asked for */
+function origBlob(P) {
+  if (!P.rot && /jpe?g/i.test(P.file.type || "image/jpeg")) return Promise.resolve(P.file);
+  return P.origP || (P.origP = (async () => {
+    const im = await loadImage(P.file), s = Math.min(1, 2600 / Math.max(im.naturalWidth, im.naturalHeight));
+    const w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s), r = P.rot % 360;
+    const W = (r % 180) ? h : w, H = (r % 180) ? w : h, oc = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(W, H) : Object.assign(document.createElement("canvas"), { width: W, height: H });
+    const ctx = oc.getContext("2d"); ctx.translate(W / 2, H / 2); ctx.rotate(r * Math.PI / 180); ctx.drawImage(im, -w / 2, -h / 2, w, h);
+    return oc.convertToBlob ? oc.convertToBlob({ type: "image/jpeg", quality: 0.92 }) : new Promise((res) => oc.toBlob(res, "image/jpeg", 0.92));
+  })());
 }
 function pageBlob(P, kind) {
-  if (kind === "orig") return Promise.resolve(P.orig);
+  if (kind === "orig") return origBlob(P);
   if (!P.base) return Promise.resolve(null);
-  if (P.strength === 1) return Promise.resolve(P.base[kind]);
-  if (!P.out || P.out.s !== P.strength) P.out = { s: P.strength };
-  return P.out[kind] || (P.out[kind] = toneFromBase(P, P.strength, kind));
+  if (kind === "color" && P.strength === 1) return Promise.resolve(P.base.color);
+  const key = kind + P.strength;
+  return P.cache[key] || (P.cache[key] = toneFromBase(P, P.strength, kind));
 }
 async function viewBlob(kind) { const P = curPage(); return P ? pageBlob(P, kind) : null; }
 function setUrls() { if (ST.urls) for (const k in ST.urls) if (ST.urls[k]) URL.revokeObjectURL(ST.urls[k]); ST.urls = {}; ST.blobs = {}; }
@@ -1810,7 +1828,7 @@ function showView() {
   for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
   if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); return; }
-  const id = ++BUILD, quick = v === "orig" || P.strength === 1;
+  const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
   if (!quick) busy(true, 45);
   pageBlob(P, v).then((b) => {
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
