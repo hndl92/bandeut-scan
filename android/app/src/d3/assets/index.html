@@ -240,6 +240,7 @@ td.after { color: var(--good); font-weight: 600; }
       <svg id="ov" preserveAspectRatio="none"></svg>
       <canvas id="loupe" width="236" height="236" hidden></canvas>
     </div>
+    <p class="note pg-hint" id="pgHintA" hidden>사진을 옆으로 밀면 다음·이전 장으로 넘어갑니다. 모서리 점이나 막대 위에서 밀면 모서리가 움직이니 빈 곳을 밀어 주세요.</p>
     <p class="note" id="adjNote">모서리 점을 끌어서 종이 귀퉁이에 맞추세요. 변 가운데 막대를 끌면 변이 통째로 움직이고, 표선·종이 끝·글자줄 시작선에 가까이 가면 자석처럼 붙습니다.</p>
     <div class="row">
       <button class="btn" id="bRotate" type="button">↻ 90° 회전</button>
@@ -945,7 +946,7 @@ function curvesFromMask(arr, W, H, horizontal, minlen, maxthick) {
         if (lf >= 0) { pos.push(cy); cen.push((lf + rt) / 2); ths.push(rt - lf + 1); }
       }
     }
-    if (pos.length >= 10) out.push({ p: pos, c: cen, th: median(ths) });
+    if (pos.length >= 10) out.push({ p: pos, c: cen, th: median(ths), t: ths });
   }
   del(lab, st); return out;
 }
@@ -1034,6 +1035,15 @@ function robustFit(p, y, deg, xh) {
   }
   return { f, resid: median(Array.from(c, (v, i) => Math.abs(v - f(p[i])))) };
 }
+/* the foot of a text line (bottom of the letters; descenders are outliers of the robust fit): unlike the
+   middle of the band it does not rise where a capital or a tall letter starts the line */
+function textBase(cv_, s, xh) {
+  if (!cv_.t) return null;
+  const p = cv_.p, L = p[p.length - 1] - p[0], deg = clamp((L / (10 * xh)) | 0, 1, 4);
+  const f = robustFit(p, cv_.c.map((v, i) => v + (cv_.t[i] - 1) / 2), deg, xh);
+  if (f.resid > 0.2 * xh) return null;
+  return s.p.map((x) => f.f(x));
+}
 function smoothText(cv_, xh) {
   const p = cv_.p, L = p[p.length - 1] - p[0], deg = clamp((L / (10 * xh)) | 0, 1, 4);
   const c = medianFilter(cv_.c, (Math.max(9, 2 * xh) | 0) | 1);
@@ -1074,7 +1084,9 @@ function detect(rgb) {
   const vd = dilateR(vt, W, H, ((0.3 * xh) | 0) | 1, 3);
   for (let i = 0; i < blob.length; i++) if (vd[i]) blob[i] = 0;
   const tlines = [];
-  for (const c of curvesFromMask(blob, W, H, true, 7 * xh, 2.6 * xh)) { const s = smoothText(c, xh); if (s.resid < 0.35 * xh) tlines.push({ p: s.p, c: s.c }); }
+  for (const c of curvesFromMask(blob, W, H, true, 7 * xh, 2.6 * xh)) {
+    const s = smoothText(c, xh); if (s.resid < 0.35 * xh) tlines.push({ p: s.p, c: s.c, base: textBase(c, s, xh) });
+  }
   const rowlines = self.TUNE_NOROWS ? [] : rowLines(blob, ink, rgb, W, H, xh, rulesH);
   return { xh, rulesH, rulesV, tlines, rowlines };
 }
@@ -1232,6 +1244,8 @@ function fitSurface(guides, horizontal, xh, W, H) {
 /* finishing pass: the smooth surface cannot bend fast enough for a sharply curled corner or a last
    line right at a bent paper edge, so each remaining line is straightened exactly where it is and the
    correction is interpolated between neighbouring lines (faded out beyond the first and last line) */
+// text lines enter the finishing pass by their foot, and give way to a ruled line close by
+const finishText = (tl) => self.TUNE_MIDTEXT ? tl : tl.filter((g) => g.base).map((g) => ({ p: g.p, c: g.base, weak: "foot" }));
 function localField(guides, horizontal, xh, W, H) {
   const L = horizontal ? W : H, M = horizontal ? H : W, step = 4, NC = Math.ceil(L / step) + 1;
   const ext = 1.0 * xh, fadeLen = 1.5 * xh, maxR = (self.TUNE_LMAX || 0.6) * xh, G = [];
@@ -1247,7 +1261,7 @@ function localField(guides, horizontal, xh, W, H) {
       const a = g.p[k], b = g.p[k + 1], t = b > a ? clamp((xc - a) / (b - a), 0, 1) : 0;
       arr[j] = res[k] * (1 - t) + res[k + 1] * t;
     }
-    G.push({ T, arr, weak: !!g.weak });
+    G.push({ T, arr, weak: g.weak ? (g.weak === "foot" ? (self.TUNE_FOOTD || 1.0) : 0.6) : 0 });
   }
   if (!G.length) return null;
   G.sort((a, b) => a.T - b.T);
@@ -1256,7 +1270,7 @@ function localField(guides, horizontal, xh, W, H) {
     let pts = [];
     for (const g of G) if (!Number.isNaN(g.arr[j])) pts.push([g.T, g.arr[j], g.weak]);
     // a row-label guide never moves a ruled line or a full text line: near one of those it is dropped
-    pts = pts.filter((q) => !q[2] || !pts.some((o) => !o[2] && Math.abs(o[0] - q[0]) < 0.6 * xh));
+    pts = pts.filter((q) => !q[2] || !pts.some((o) => !o[2] && Math.abs(o[0] - q[0]) < q[2] * xh));
     const mg = [];                                               // lines closer than half a letter: one line
     for (const q of pts) { const l = mg[mg.length - 1]; if (l && q[0] - l[0] < 0.5 * xh) { l[0] = (l[0] * l[2] + q[0]) / (l[2] + 1); l[1] = (l[1] * l[2] + q[1]) / (l[2] + 1); l[2]++; } else mg.push([q[0], q[1], 1]); }
     pts = mg; if (!pts.length) continue;
@@ -1437,7 +1451,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   }
   if (!self.TUNE_NOLOCAL) {
     progress(79, "세부 굴곡 다듬는 중"); await nextFrame();
-    const dy = localField(d.rulesH.concat(d.tlines, d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
+    const dy = localField(d.rulesH.concat(finishText(d.tlines), d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
     if (dy || dx) {
       const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + (dx ? dx[i] : 0); RY[i] = y + (dy ? dy[i] : 0); }
@@ -1574,7 +1588,7 @@ function autoCorners(silent) {
 
 /* corner dragging with a magnifier */
 (function setupDrag() {
-  const ov = $("ov"), loupe = $("loupe"); let drag = -1, side = -1, start = null, q0 = null;
+  const ov = $("ov"), loupe = $("loupe"); let drag = -1, side = -1, start = null, q0 = null, swipe = null;
   const lineX = (a1, a2, b1, b2) => {                       // intersection of lines a1-a2 and b1-b2
     const d = (a2[0] - a1[0]) * (b2[1] - b1[1]) - (a2[1] - a1[1]) * (b2[0] - b1[0]);
     if (Math.abs(d) < 1e-9) return null;
@@ -1630,7 +1644,10 @@ function autoCorners(silent) {
     }
     let i = t ? +t.dataset.i : -1;
     if (i < 0) { const p = toImg(e); let bd = Infinity; ST.corners.forEach((c, k) => { const dd = Math.hypot(c[0] - p[0], c[1] - p[1]); if (dd < bd) { bd = dd; i = k; } }); if (bd > 60 * ST.src.width / ov.getBoundingClientRect().width) i = -1; }
-    if (i < 0) return;
+    if (i < 0) {                                              // not on a handle: maybe a swipe to the next / previous page
+      if (PG.list.length > 1) { swipe = { x: e.clientX, y: e.clientY, id: e.pointerId }; ov.setPointerCapture(e.pointerId); }
+      return;
+    }
     drag = i; ov.setPointerCapture(e.pointerId); e.preventDefault(); loupe.hidden = false; drawLoupe(ST.corners[i], e);
   });
   ov.addEventListener("pointermove", (e) => {
@@ -1642,7 +1659,14 @@ function autoCorners(silent) {
     ST.corners[drag] = [clamp(p[0], 0, ST.src.width - 1), clamp(p[1], 0, ST.src.height - 1)];
     drawHandles(); drawLoupe(ST.corners[drag], e);
   });
-  const end = () => { if (drag >= 0 || side >= 0) { drag = -1; side = -1; loupe.hidden = true; ST.snapHit = null; ST.snapSide = -1; drawHandles(); } };
+  const end = (e) => {
+    if (swipe && e && e.type === "pointerup") {
+      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
+      if (Math.abs(dx) > 50 && Math.abs(dy) < 0.6 * Math.abs(dx)) { stash(); goPage(PG.cur + (dx < 0 ? 1 : -1)); }
+    }
+    swipe = null;
+    if (drag >= 0 || side >= 0) { drag = -1; side = -1; loupe.hidden = true; ST.snapHit = null; ST.snapSide = -1; drawHandles(); stash(); renderPager(); }
+  };
   ov.addEventListener("pointerup", end); ov.addEventListener("pointercancel", end);
 })();
 
@@ -1671,7 +1695,7 @@ function renderPager() {
   // scan button: how many pages still need scanning
   const todo = PG.list.filter((P) => P.key !== keyOf(P) || !P.res).length;
   $("bScan").textContent = n < 2 ? "스캔하기" : todo === n ? `${n}장 모두 스캔` : todo ? `${todo}장 스캔` : "결과 보기";
-  $("bDrop").hidden = n < 2;
+  $("bDrop").hidden = n < 2; $("pgHintA").hidden = n < 2;
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = `모두 저장 (${done}장)`;
   $("actGrid").classList.toggle("multi", n > 1);
   if (n > 1) $("bSave").textContent = "이 장 저장";
@@ -2305,7 +2329,7 @@ $("bShare").onclick = async () => {
     tm.polishPasses = np;
     if (self.F3_FINISH ?? 1) {
       progress(79, "세부 굴곡 다듬는 중"); await nextFrame();
-      const dy = localField(d.rulesH.concat(d.tlines, d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
+      const dy = localField(d.rulesH.concat(finishText(d.tlines), d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
       if (dy || dx) apply(dy, dx);
     }
     rd = { MX, MY };
