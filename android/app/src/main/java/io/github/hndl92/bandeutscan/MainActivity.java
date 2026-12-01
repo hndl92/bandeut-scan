@@ -13,7 +13,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
-import android.os.Parcelable;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
@@ -120,7 +119,8 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (pendingPick != null) pendingPick.onReceiveValue(null);
                 pendingPick = callback;
-                openPicker(params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                if (params != null && params.isCaptureEnabled()) openCamera();
+                else openPicker(params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 return true;
             }
         });
@@ -168,12 +168,31 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------ photo picking (gallery + camera)
+    /** The gallery: ACTION_PICK goes to the gallery apps themselves (Samsung Gallery, Google Photos ...).
+     *  Started without a chooser, Android asks once which app to use, with "한 번만 / 항상".
+     *  (GET_CONTENT for images is now taken over by the system photo picker.) */
     private void openPicker(boolean multiple) {
-        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
-        pick.setType("image/*");
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        cameraUri = null;
+        Intent pick = new Intent(Intent.ACTION_PICK);
+        pick.setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
         if (multiple) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        Intent chooser = Intent.createChooser(pick, getString(R.string.pick_title));
+        try {
+            startActivityForResult(pick, REQ_PICK);
+            return;
+        } catch (ActivityNotFoundException ignored) { }
+        Intent get = new Intent(Intent.ACTION_GET_CONTENT);          // no gallery app: the system picker
+        get.setType("image/*");
+        get.addCategory(Intent.CATEGORY_OPENABLE);
+        if (multiple) get.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(get, REQ_PICK);
+        } catch (ActivityNotFoundException e) {
+            pendingPick.onReceiveValue(null);
+            pendingPick = null;
+        }
+    }
+
+    private void openCamera() {
         cameraUri = null;
         try {
             File dir = new File(getCacheDir(), "camera");
@@ -184,12 +203,9 @@ public class MainActivity extends Activity {
             Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
             cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
             cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if (cam.resolveActivity(getPackageManager()) != null)
-                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Parcelable[]{cam});
-        } catch (Exception ignored) { cameraUri = null; }
-        try {
-            startActivityForResult(chooser, REQ_PICK);
-        } catch (ActivityNotFoundException e) {
+            startActivityForResult(cam, REQ_PICK);
+        } catch (Exception e) {
+            cameraUri = null;
             pendingPick.onReceiveValue(null);
             pendingPick = null;
         }

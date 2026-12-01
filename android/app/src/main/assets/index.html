@@ -89,6 +89,7 @@ p { margin: 0; }
 .btn:focus-visible, .seg button:focus-visible, label.btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .btn.big { width: 100%; min-height: 58px; font-size: 1.08rem; }
+.pickrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .row > .btn { flex: 1 1 auto; }
@@ -221,13 +222,17 @@ td.after { color: var(--good); font-weight: 600; }
       </svg>
     </div>
     <ol class="steps">
-      <li>서류·표·노트를 찍거나 갤러리에서 고릅니다.</li>
+      <li>서류·표·노트를 갤러리에서 고르거나 카메라로 찍습니다. 처음 고를 때 쓸 갤러리 앱을 정하면 (항상) 다음부터 바로 열립니다.</li>
       <li>주황색 모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
       <li>스캔하면 원근과 표선·글자줄의 굴곡을 펴고, 그림자·얼룩을 지운 흑백본과 컬러본이 나옵니다.</li>
       <li>사진을 여러 장 고르면 한 장씩 넘겨 가며 모서리를 맞춘 뒤 한꺼번에 스캔합니다.</li>
     </ol>
-    <label class="btn primary big" for="file" id="pickLbl">사진 찍기 · 고르기</label>
+    <div class="pickrow">
+      <label class="btn primary big" for="file" id="pickLbl">갤러리에서 고르기</label>
+      <label class="btn big" for="cam" id="camLbl">카메라로 찍기</label>
+    </div>
     <input id="file" type="file" accept="image/*" multiple hidden>
+    <input id="cam" type="file" accept="image/*" capture="environment" hidden>
     <p class="note">사진은 이 휴대폰 안에서만 처리되고 어디에도 올라가지 않습니다. 인터넷 연결 없이 작동합니다.</p>
   </section>
 
@@ -1883,7 +1888,7 @@ async function enterAdjust(k) {
   if (PG.list.length > 1 && PG.list.some((Q) => !Q.seen)) { $("adjNote").textContent += " 넘겨 보지 않은 장은 자동으로 맞춘 모서리로 스캔합니다."; }
   renderPager();
 }
-$("file").addEventListener("change", async (e) => {
+for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => {
   const fs = Array.from(e.target.files || []); e.target.value = ""; if (!fs.length) return;
   openPhotos(fs);
 });
