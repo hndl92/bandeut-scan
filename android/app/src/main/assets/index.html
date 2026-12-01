@@ -1064,6 +1064,32 @@ function straightish(r, xh) {
   const f = polyfit(r.p, r.c, 3);
   return percentile(r.c.map((v, i) => Math.abs(v - f(r.p[i]))), 90) < (self.TUNE_STRAIGHT || 0.25) * xh;
 }
+/* the outline of a filled shape (a pie slice, a bar, a coloured box) looks like a ruled line; made straight,
+   it bends the round shape. A ruled line has paper on both sides (letters allowed): reject a line with a
+   colour or a dark fill along one side. */
+function edgeOfFill(rgb, W, H, r, hor, xh) {
+  const D = rgb.data, d0 = Math.round((r.th || 3) / 2 + 0.3 * xh), d1 = Math.round(d0 + 0.6 * xh), d2 = Math.round(d1 + 2 * xh);
+  const ds = Math.max(1, Math.round((d1 - d0) / 5)), dsf = Math.max(1, Math.round((d2 - d1) / 6)), step = Math.max(3, Math.round(xh / 3));
+  const hist = new Uint32Array(256), sg = [], sc = [], sd = [];      // side samples: gray, chroma, which side
+  let tot = 0;
+  for (let i = 0; i < r.p.length; i += step) {
+    const p = r.p[i], c = r.c[i];
+    for (let d = d0; d <= d2; d += d <= d1 ? ds : dsf) for (let sgn = 0; sgn < 2; sgn++) {
+      const q = Math.round(sgn ? c + d : c - d), x = hor ? p : q, y = hor ? q : p;
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const k = 3 * (y * W + x), R = D[k], G = D[k + 1], B = D[k + 2], g = (77 * R + 150 * G + 29 * B) >> 8;
+      hist[g]++; tot++;
+      if (d <= d1) { sg.push(g); sc.push(Math.max(R, G, B) - Math.min(R, G, B)); sd.push(sgn); }
+    }
+  }
+  if (tot < 20) return false;
+  let ref = 255; for (let b = 255, acc = 0; b >= 0; b--) { acc += hist[b]; if (acc >= 0.1 * tot) { ref = b; break; } }
+  const n = [0, 0], bad = [0, 0];
+  for (let k = 0; k < sg.length; k++) { n[sd[k]]++; if (sg[k] < 0.7 * ref || sc[k] > 90) bad[sd[k]]++; }
+  const f0 = n[0] ? bad[0] / n[0] : 0, f1 = n[1] ? bad[1] / n[1] : 0;
+  if (self.DBG_SIDE) self.DBG_SIDE.push([hor ? "H" : "V", Math.round(median(r.c)), r.p[0], r.p[r.p.length - 1], +f0.toFixed(2), +f1.toFixed(2)]);
+  return Math.max(f0, f1) > (self.TUNE_SOLID || 0.6);
+}
 function detect(rgb) {
   const W = rgb.cols, H = rgb.rows, gray = new CV.Mat(); CV.cvtColor(rgb, gray, CV.COLOR_RGB2GRAY);
   const xh = textHeight(inkMask(gray), W, H); const ink = inkMask(gray, xh); gray.delete();
@@ -1073,6 +1099,7 @@ function detect(rgb) {
   const rules = (mask, hor, minlen) => {
     const CL = hor ? H : W, edge = Math.max(6, 0.4 * xh);       // lines hugging the photo border are its edge, not content
     let rs = curvesFromMask(mask, W, H, hor, minlen, 0.9 * xh).filter((c) => { const m = median(c.c); return m > edge && m < CL - 1 - edge; }).filter((c) => straightish(smoothRule(c, xh), xh));
+    if (!self.TUNE_NOSOLID) rs = rs.filter((c) => !edgeOfFill(rgb, W, H, c, hor, xh));
     if (!self.TUNE_NOTRACE) rs = dedupeRules(rs.map((c) => traceRule(ink, W, H, c, hor, xh)), xh);
     return rs.map((c) => smoothRule(c, xh));
   };
@@ -1467,6 +1494,20 @@ function toBlob(W, H, fill) {
   return new Promise((r) => cvs.toBlob(r, "image/jpeg", 0.95));
 }
 
+/* true width : height of the sheet from its four corners, for a phone camera of known focal length
+   (EXIF 35 mm equivalent, else a typical main camera, 25 mm; principal point at the photo centre).
+   The plain average of the side lengths stretches a sheet photographed at a slant: circles come out oval. */
+function metricAspect(corners, PW, PH, f35) {
+  const [tl, tr, br, bl] = corners, h3 = (p) => [p[0], p[1], 1];
+  const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const m1 = h3(tl), m2 = h3(tr), m3 = h3(bl), m4 = h3(br);
+  const k2 = dt(cr(m1, m4), m3) / dt(cr(m2, m4), m3), k3 = dt(cr(m1, m4), m2) / dt(cr(m3, m4), m2);
+  const n2 = m2.map((v, i) => k2 * v - m1[i]), n3 = m3.map((v, i) => k3 * v - m1[i]);
+  const f = (f35 > 8 && f35 < 300 ? f35 : 25) / 43.27 * Math.hypot(PW, PH), u0 = PW / 2, v0 = PH / 2;
+  const q = (n) => { const x = (n[0] - u0 * n[2]) / f, y = (n[1] - v0 * n[2]) / f; return x * x + y * y + n[2] * n[2]; };
+  const r = Math.sqrt(q(n2) / q(n3)); return Number.isFinite(r) && r > 0 ? r : null;
+}
+
 /* ------------------------------------------------------------ full pipeline */
 const TIMES = {}; const tick = (k, t0) => { TIMES[k] = (TIMES[k] || 0) + performance.now() - t0; };
 async function runScan(srcCanvas, corners, longSide, progress) {
@@ -1474,7 +1515,13 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   progress(8, "원근 보정");
   await nextFrame();
   const [tl, tr, br, bl] = corners, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2, sc = longSide / Math.max(w0, h0);
+  let w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2;
+  if (!self.TUNE_NAIVEASP) {
+    const a = metricAspect(corners, srcCanvas.width, srcCanvas.height, ST.f35), n = w0 / h0;
+    if (a && a / n > 0.85 && a / n < 1.18) { const s = Math.sqrt(w0 * h0); w0 = s * Math.sqrt(a); h0 = s / Math.sqrt(a); }
+  }
+  if (self.TUNE_ASPJIT) h0 *= 1 + self.TUNE_ASPJIT;
+  const sc = longSide / Math.max(w0, h0);
   let W = Math.round(w0 * sc), H = Math.round(h0 * sc);
   const sp = CV.matFromArray(4, 1, CV.CV_32FC2, corners.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
   const Mp = CV.getPerspectiveTransform(sp, dp), warped = new CV.Mat();
@@ -1861,6 +1908,8 @@ async function processPage(P, k, n) {
   if (!P.corners) { autoCorners(true); stash(); }
   ST.corners = P.corners;
   try { $("outImg").src = await previewSrc(); } catch (e) { $("outImg").removeAttribute("src"); }
+  if (P.f35 === undefined) { try { P.f35 = self.S3 && S3.exifF35 ? S3.exifF35(await P.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { P.f35 = null; } }
+  ST.f35 = P.f35;
   const t0 = performance.now();
   try {
     const r = await runScan(ST.src, orderQuad(P.corners), ST.long, prog);
