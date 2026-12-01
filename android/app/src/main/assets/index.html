@@ -179,6 +179,12 @@ td.after { color: var(--good); font-weight: 600; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .workmsg { background: rgba(24, 32, 29, .78); } }
 .toast { font-size: .88rem; color: var(--good); min-height: 1.3em; }
 .toast.err { color: #c0392b; }
+.snack { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); transform: translate(-50%, 12px); max-width: min(92vw, 440px); width: max-content;
+  background: #1d2a26; color: #fff; font: 600 .95rem var(--font-ui); padding: 12px 18px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25);
+  opacity: 0; transition: opacity .18s, transform .18s; z-index: 50; pointer-events: none; display: flex; gap: 8px; align-items: center; }
+.snack.on { opacity: 1; transform: translate(-50%, 0); }
+.snack::before { content: "✓"; color: #6fe0b4; font-weight: 700; }
+.snack.err::before { content: "!"; color: #ff9b8a; }
 .foot { max-width: 640px; margin: -20px auto 0; padding: 0 16px 28px; text-align: center; font-size: .78rem; line-height: 1.7; color: var(--muted); }
 .foot-in { display: block; text-align: center; }   /* each line centred on its own */
 .foot p { margin: 0; }
@@ -277,7 +283,6 @@ td.after { color: var(--good); font-weight: 600; }
       <div class="seg" role="group" aria-label="결과 종류">
         <button type="button" id="tOrig" aria-pressed="false">원본</button>
         <button type="button" id="tCol" aria-pressed="true">컬러</button>
-        <button type="button" id="tTrue" aria-pressed="false">원색</button>
         <button type="button" id="tBw" aria-pressed="false">흑백</button>
       </div>
       <div class="seg" role="group" aria-label="글자 진하기" id="toneSeg">
@@ -311,6 +316,7 @@ td.after { color: var(--good); font-weight: 600; }
       </div>
       <p class="note" id="saveHint">저장이 안 되면 이미지를 길게 눌러 저장하세요.</p>
       <p class="toast" id="toast" aria-live="polite"></p>
+      <div class="snack" id="snack" role="status" hidden></div>
     </div>
 
     <div class="bar">
@@ -1331,7 +1337,7 @@ function background(ch, xh) {                          // ch: CV_8U single chann
   const out = new CV.Mat(); CV.resize(fl, out, new CV.Size(ch.cols, ch.rows), 0, 0, CV.INTER_CUBIC);
   const a = Float32Array.from(out.data32F); del(sm, fl, out); return a;
 }
-/* 원색본: every colour kept as printed; only the light is divided out, and the light is measured on bare
+/* 컬러본: every colour kept as printed; only the light is divided out, and the light is measured on bare
    paper alone (the 컬러본 divides each spot by its own surroundings, which bleaches big colour fills).
    Returns RGBA bytes, or null on failure. */
 function trueColor(cur, xh, black) {
@@ -1364,6 +1370,21 @@ function trueColor(cur, xh, black) {
       const gm = new Float32Array(n); for (let i = 0; i < n; i++) gm[i] = M[i] * G[i];
       const sgc = Math.max(w, h) / 16, a1 = blurWide(gm, w, h, sgc), b1 = blurWide(M, w, h, sgc);
       for (let i = 0; i < n; i++) if (M[i] && b1[i] > 1e-4 && G[i] < 0.9 * a1[i] / b1[i]) { M[i] = 0; cnt--; }
+      // shadows: paper that darkens gradually is still paper. Grow from the sure paper into colourless
+      // neighbours whose brightness changes only a little per step; a printed grey area or a picture
+      // starts with a sharp edge and is not entered.
+      if (!self.TUNE_NOGROW) {
+        const Q = new Int32Array(n); let qh = 0, qt = 0;
+        for (let i = 0; i < n; i++) if (M[i]) Q[qt++] = i;
+        const ok = (i) => { const j = 3 * i, r = S[j] * ti[0], gg = S[j + 1] * ti[1], b = S[j + 2] * ti[2], mx = Math.max(r, gg, b); return G[i] > 40 && mx - Math.min(r, gg, b) <= 0.1 * mx + 10; };
+        while (qh < qt) {
+          const i = Q[qh++], x = i % w, gi = G[i], tol = Math.max(2, 0.025 * gi);
+          for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+            if (j < 0 || j >= n || M[j]) continue;
+            if (Math.abs(G[j] - gi) <= tol && ok(j)) { M[j] = 1; cnt++; Q[qt++] = j; }
+          }
+        }
+      }
     }
     const L = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
     if (cnt < 0.02 * n) {                              // hardly any bare paper: fall back to the envelope
@@ -1390,10 +1411,21 @@ function trueColor(cur, xh, black) {
       const U = up.data32F; for (let i = 0; i < N; i++) out[4 * i + c] = (D[3 * i + c] / U[i] - lo) * sc;
       up.delete();
     }
+    // ink as dark as on the 흑백/컬러 scans: the page's ink level becomes black (brightness only, hue kept);
+    // strongly coloured areas take a quarter of it, so fills keep their printed shade
+    const bk = self.TC_INK === 0 ? 0 : clamp(0.85 * black, 0, 0.6), R = new Float32Array(256 * 8);
+    for (let y = 0; y < 256; y++) for (let c = 0; c < 8; c++) {
+      const yy = Math.max(y, 1) / 255, y2 = clamp((yy - bk) / (1 - bk), 0, 1), k = c < 2 ? 1 : Math.max(0.25, 1 - (c - 1) / 3);
+      R[y * 8 + c] = (yy + (y2 - yy) * k) / yy;
+    }
+    for (let j = 0; j < 4 * N; j += 4) {
+      const r = out[j], gg = out[j + 1], b = out[j + 2], y = (77 * r + 150 * gg + 29 * b) >> 8, ch = Math.min(7, (Math.max(r, gg, b) - Math.min(r, gg, b)) / 20 | 0), f = R[y * 8 + ch];
+      if (f < 0.999) { out[j] = r * f; out[j + 1] = gg * f; out[j + 2] = b * f; }
+    }
     // near-white, colourless specks of paper texture -> white
     for (let i = 0, j = 0; i < N; i++, j += 4) {
       out[j + 3] = 255; const r = out[j], gg = out[j + 1], b = out[j + 2], mn = Math.min(r, gg, b);
-      if (mn > 225 && Math.max(r, gg, b) - mn < 22) { const t = Math.min(1, (mn - 225) / 15); out[j] += (255 - r) * t; out[j + 1] += (255 - gg) * t; out[j + 2] += (255 - b) * t; }
+      if (mn > 212 && Math.max(r, gg, b) - mn < 22) { const t = Math.min(1, (mn - 212) / 28); out[j] += (255 - r) * t; out[j + 1] += (255 - gg) * t; out[j + 2] += (255 - b) * t; }
     }
     return out;
   } catch (e) { console.warn("trueColor", e); return null; } finally { del(...mats); }
@@ -1417,24 +1449,23 @@ function renderToneFull(res, strength) {   // reference implementation (strength
   // strength = gamma on the ink tones (연하게 0.6 / 보통 1 / 진하게 1.8); near-white paper (> 0.85) is
   // blended back to the 보통 curve so stains and shadows never turn grey. No thickening of strokes.
   const { W, H, ng, nc, black, xh } = res, N = W * H, white = 0.9, gam = strength;
-  const bw = new Float32Array(N), col = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
+  const bw = new Float32Array(N), col = nc ? [new Float32Array(N), new Float32Array(N), new Float32Array(N)] : null;
   for (let i = 0; i < N; i++) {
     const y0 = clamp((ng[i] - black) / (white - black), 0, 1);
     let y = y0;
     if (gam !== 1) { const t = clamp((y0 - 0.85) / 0.15, 0, 1), w = t * t * (3 - 2 * t); y = (1 - w) * Math.pow(y0, gam) + w * y0; }
     bw[i] = y;
-    const lum = Math.max(ng[i], 1e-3);
-    for (let c = 0; c < 3; c++) col[c][i] = y > 0.995 ? 1 : clamp(nc[c][i] / lum * y, 0, 1);
+    if (col) { const lum = Math.max(ng[i], 1e-3); for (let c = 0; c < 3; c++) col[c][i] = y > 0.995 ? 1 : clamp(nc[c][i] / lum * y, 0, 1); }
   }
   const sig = Math.max(0.8, xh * 0.06);
   const sharpen = (x) => { const b = blurF(x, W, H, sig); for (let i = 0; i < N; i++) x[i] = clamp(x[i] + 0.6 * (x[i] - b[i]), 0, 1); };
-  sharpen(bw); col.forEach(sharpen);
+  sharpen(bw); if (col) col.forEach(sharpen);
   // despeckle: tiny isolated dark dots
   const m = new CV.Mat(H, W, CV.CV_8U); const MD = m.data; for (let i = 0; i < N; i++) MD[i] = bw[i] < 0.6 ? 255 : 0;
   let cc = ccStats(m); const amin = Math.max(4, (0.004 * xh * xh) | 0), kill = new Uint8Array(cc.n);
   for (let k = 1; k < cc.n; k++) if (cc.S[5 * k + 4] < amin) kill[k] = 1;
   const T = res.tru, tw = (i) => { if (T) T[4 * i] = T[4 * i + 1] = T[4 * i + 2] = 255; };
-  let LB = cc.lab.data32S; for (let i = 0; i < N; i++) if (kill[LB[i]]) { bw[i] = 1; col[0][i] = col[1][i] = col[2][i] = 1; tw(i); }
+  let LB = cc.lab.data32S; for (let i = 0; i < N; i++) if (kill[LB[i]]) { bw[i] = 1; if (col) col[0][i] = col[1][i] = col[2][i] = 1; tw(i); }
   del(cc.lab, cc.st);
   // border leftovers (desk, frame, shadow strips) inside a thin outer band
   for (let i = 0; i < N; i++) MD[i] = bw[i] < 0.85 ? 255 : 0;
@@ -1450,7 +1481,7 @@ function renderToneFull(res, strength) {   // reference implementation (strength
   LB = cc.lab.data32S; const e = Math.max(2, (0.004 * Math.max(W, H)) | 0);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x;
-    if (kill2[LB[i]] || x < e || y < e || x >= W - e || y >= H - e) { bw[i] = 1; col[0][i] = col[1][i] = col[2][i] = 1; tw(i); }
+    if (kill2[LB[i]] || x < e || y < e || x >= W - e || y >= H - e) { bw[i] = 1; if (col) col[0][i] = col[1][i] = col[2][i] = 1; tw(i); }
   }
   del(cc.lab, cc.st, m);
   return { bw, col };
@@ -1460,7 +1491,7 @@ function renderToneFull(res, strength) {   // reference implementation (strength
 function toneCache(res) {
   if (res.tc) return res.tc;
   const t = renderToneFull(res, 1), N = res.W * res.H, q = (a) => { const u = new Uint16Array(N); for (let i = 0; i < N; i++) u[i] = Math.round(a[i] * 65535); return u; };
-  res.tc = { bw: q(t.bw), col: t.col.map(q) };
+  res.tc = { bw: q(t.bw), col: t.col ? t.col.map(q) : null };
   res.ng = res.nc = null;                               // no longer needed: free ~85 MB
   return res.tc;
 }
@@ -1476,6 +1507,7 @@ function toneLUT(gam) {
 function toneFill(res, strength, kind, D) {              // RGBA bytes of the 흑백본 or 컬러본
   const tc = toneCache(res), L = toneLUT(strength), N = res.W * res.H, B = tc.bw;
   if (kind === "bw") { for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L.bw[B[i]]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } return; }
+  if (!tc.col) { for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L.bw[B[i]]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } return; }
   const [C0, C1, C2] = tc.col, k = 255 / 65535;
   for (let i = 0, j = 0; i < N; i++, j += 4) { const r = L.ratio[B[i]] * k; D[j] = C0[i] * r; D[j + 1] = C1[i] * r; D[j + 2] = C2[i] * r; D[j + 3] = 255; }
 }
@@ -1594,9 +1626,10 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   const bgg = background(gray, xh), G = gray.data, ng = new Float32Array(N);
   for (let i = 0; i < N; i++) ng[i] = clamp(G[i] / Math.max(bgg[i], 1), 0, 1.2);
   gray.delete();
-  const chans = new CV.MatVector(); CV.split(cur, chans); const nc = [];
-  for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xh), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
-  chans.delete();
+  let nc = null;                                         // the old 컬러본 (each channel over its own background): test only
+  if (self.OLD_COLOR) { const chans = new CV.MatVector(); CV.split(cur, chans); nc = [];
+    for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xh), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
+    chans.delete(); }
   const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
   const tru = self.NO_TRUE ? null : trueColor(cur, xh, black);
   if (cur !== base) cur.delete(); base.delete();
@@ -1714,7 +1747,7 @@ function autoCorners(silent) {
 
 /* corner dragging with a magnifier */
 (function setupDrag() {
-  const ov = $("ov"), loupe = $("loupe"); let drag = -1, side = -1, start = null, q0 = null, swipe = null;
+  const ov = $("ov"), loupe = $("loupe"); let drag = -1, side = -1, start = null, q0 = null, swipe = null, lastDir = null;
   const lineX = (a1, a2, b1, b2) => {                       // intersection of lines a1-a2 and b1-b2
     const d = (a2[0] - a1[0]) * (b2[1] - b1[1]) - (a2[1] - a1[1]) * (b2[0] - b1[0]);
     if (Math.abs(d) < 1e-9) return null;
@@ -1725,13 +1758,13 @@ function autoCorners(silent) {
     const a = q0[i], b = q0[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
     const d = (p[0] - start[0]) * nx + (p[1] - start[1]) * ny, a2 = [a[0] + nx * d, a[1] + ny * d], b2 = [b[0] + nx * d, b[1] + ny * d];
     // magnet: a printed line / sheet edge / text margin close to the dragged side and nearly parallel takes over
-    const pxImg = ST.src.width / (ov.getBoundingClientRect().width || 1), grab = 14 * pxImg;
+    const pxImg = ST.src.width / (ov.getBoundingClientRect().width || 1), grab = 6 * pxImg;
     const mid = [(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2], tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L;
     let hit = null, hd = Infinity;
     for (const c of ST.snap || []) {
       if (Math.abs(c.nx * nx + c.ny * ny) < Math.cos(6 * Math.PI / 180)) continue;           // not parallel enough
       const dm = Math.abs(c.nx * mid[0] + c.ny * mid[1] - c.rho);
-      const keep = ST.snapHit === c ? 1.8 : 1;                                                 // hysteresis
+      const keep = ST.snapHit === c ? 1.3 : 1;                                                 // hysteresis
       if (dm > grab * keep) continue;
       const s1 = (c.p1[0] - a2[0]) * tx + (c.p1[1] - a2[1]) * ty, s2 = (c.p2[0] - a2[0]) * tx + (c.p2[1] - a2[1]) * ty;
       const ov_ = Math.min(L, Math.max(s1, s2)) - Math.max(0, Math.min(s1, s2));
@@ -1740,7 +1773,13 @@ function autoCorners(silent) {
       if (score < hd) { hd = score; hit = c; }
     }
     let la = a2, lb = b2;
-    if (hit) { la = hit.p1; lb = hit.p2; if (ST.snapHit !== hit && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} } }
+    if (hit) {
+      la = hit.p1; lb = hit.p2; if (ST.snapHit !== hit) haptic();
+      const dl = Math.hypot(lb[0] - la[0], lb[1] - la[1]) || 1; lastDir = [(lb[0] - la[0]) / dl, (lb[1] - la[1]) / dl];
+    } else if (lastDir) {                                       // off the magnet: keep the slope it gave, move freely
+      const m = [(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2], sg = lastDir[0] * tx + lastDir[1] * ty >= 0 ? 1 : -1;
+      la = [m[0] - sg * lastDir[0] * L / 2, m[1] - sg * lastDir[1] * L / 2]; lb = [m[0] + sg * lastDir[0] * L / 2, m[1] + sg * lastDir[1] * L / 2];
+    }
     ST.snapHit = hit; ST.snapSide = hit ? i : -1;
     let na = lineX(la, lb, q0[(i + 3) % 4], a), nb = lineX(la, lb, b, q0[(i + 2) % 4]);
     const lim = 4 * Math.abs(d) + 40 + (hit ? grab * 3 : 0);
@@ -1764,7 +1803,7 @@ function autoCorners(silent) {
     if (!ST.corners) return;
     const t = e.target.closest(".hit");
     if (t && t.dataset.s !== undefined) {
-      side = +t.dataset.s; start = toImg(e); q0 = ST.corners.map((c) => c.slice());
+      side = +t.dataset.s; start = toImg(e); q0 = ST.corners.map((c) => c.slice()); lastDir = null;
       ov.setPointerCapture(e.pointerId); e.preventDefault(); loupe.hidden = false;
       const a = ST.corners[side], b = ST.corners[(side + 1) % 4]; drawLoupe([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], e); return;
     }
@@ -1918,9 +1957,11 @@ async function processPage(P, k, n) {
     const tc = toneCache(r), N = r.W * r.H, bw8 = new Uint8Array(N);
     for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257;
     P.bw8 = bw8; P.cache = {}; P.origP = null;
-    const pc = toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D)), T = r.tru;
-    P.base = { true: T ? toBlob(r.W, r.H, (D) => D.set(T)) : null };    // encoded beside the 컬러본, not waited for
-    r.tru = null; P.base.color = await pc;
+    // 원본 for viewing: the working copy already decoded and turned (the photo file itself is kept for saving)
+    try { const oc = new OffscreenCanvas(ST.src.width, ST.src.height); oc.getContext("2d").drawImage(ST.src, 0, 0); P.origView = oc.convertToBlob({ type: "image/jpeg", quality: 0.9 }); } catch (e) { P.origView = null; }
+    const T = r.tru;
+    P.base = { color: await toBlob(r.W, r.H, T ? (D) => D.set(T) : (D) => toneFill(r, 1, "color", D)) };
+    r.tru = null;
     r.tc = null; r.ng = r.nc = null;
     P.res = r; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
   } catch (err) { console.error(err); P.err = true; P.res = null; }
@@ -1970,14 +2011,12 @@ async function decodedColor(P, kind = "color") {
 async function toneFromBase(P, st, kind) {
   const B = P.bw8, W = P.res.W, H = P.res.H, L = toneLUT(st), N = W * H;
   if (kind === "bw") return toBlob(W, H, (D) => { for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L.bw[B[i] * 257]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } });
-  if (kind === "true") {
-    // the 흑백 curve on the brightness of dark strokes only; colour fills (brighter than ~half) keep their colour
-    const C = await decodedColor(P, "true"), R = new Float32Array(256);
+  {
+    // 컬러: the 흑백 curve on the brightness of dark strokes only; colour fills (brighter than ~half) keep their colour
+    const C = await decodedColor(P), R = new Float32Array(256);
     for (let v = 1; v < 256; v++) { const x = v / 255, t = clamp((x - 0.45) / 0.35, 0, 1), k = 1 - t * t * (3 - 2 * t); R[v] = (x + (L.bw[v * 257] / 255 - x) * k) / x; }
     return toBlob(W, H, (D) => { for (let j = 0; j < 4 * N; j += 4) { const r = R[Math.max(C[j], C[j + 1], C[j + 2])]; D[j] = C[j] * r; D[j + 1] = C[j + 1] * r; D[j + 2] = C[j + 2] * r; D[j + 3] = 255; } });
   }
-  const C = await decodedColor(P);
-  return toBlob(W, H, (D) => { for (let i = 0, j = 0; i < N; i++, j += 4) { const r = L.ratio[B[i] * 257]; D[j] = C[j] * r; D[j + 1] = C[j + 1] * r; D[j + 2] = C[j + 2] * r; D[j + 3] = 255; } });
 }
 /* 원본: the photo file itself when it was not turned; otherwise the turned copy, made once when asked for */
 function origBlob(P) {
@@ -1990,11 +2029,10 @@ function origBlob(P) {
     return oc.convertToBlob ? oc.convertToBlob({ type: "image/jpeg", quality: 0.92 }) : new Promise((res) => oc.toBlob(res, "image/jpeg", 0.92));
   })());
 }
-function pageBlob(P, kind) {
-  if (kind === "orig") return origBlob(P);
+function pageBlob(P, kind, forView) {
+  if (kind === "orig") return forView && P.origView ? P.origView.then((b) => b || origBlob(P), () => origBlob(P)) : origBlob(P);
   if (!P.base) return Promise.resolve(null);
   if (kind === "color" && P.strength === 1) return Promise.resolve(P.base.color);
-  if (kind === "true" && (P.strength === 1 || !P.base.true)) return Promise.resolve(P.base.true || P.base.color);
   const key = kind + P.strength;
   return P.cache[key] || (P.cache[key] = toneFromBase(P, P.strength, kind));
 }
@@ -2007,16 +2045,16 @@ function showResultPage(k) {
   $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>`;
   fillTable(); show("vResult"); showView(); renderPager();
 }
-const VIEW_LABEL = { orig: "원본", color: "컬러본", true: "원색본", bw: "흑백본" };
+const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
 function showView() {
   const P = curPage(), v = ST.view; if (!P) return; P.view = v;
   $("bSave").textContent = PG.list.length > 1 ? "이 장 저장" : `${VIEW_LABEL[v]} 저장`;
-  for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tTrue", "true"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
+  for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
   if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); return; }
-  const id = ++BUILD, quick = v === "orig" || ((v === "color" || v === "true") && P.strength === 1) || !!P.cache[v + P.strength];
+  const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
   if (!quick) busy(true, 45);
-  pageBlob(P, v).then((b) => {
+  pageBlob(P, v, true).then((b) => {
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
     ST.blobs[v] = b; ST.urls[v] = URL.createObjectURL(b); $("outImg").src = ST.urls[v]; if (!quick) busy(false); drawGuides();
   });
@@ -2024,12 +2062,11 @@ function showView() {
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
 $("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; showView(); };
 $("tCol").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "color"; showView(); };
-$("tTrue").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "true"; showView(); };
 for (const b of document.querySelectorAll("#toneSeg [data-s]")) b.onclick = () => {
   const P = curPage(); if (!P || !P.res || b.getAttribute("aria-pressed") === "true") return;
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", o === b);
   P.strength = ST.strength = +b.dataset.s; $("toast").textContent = "";
-  for (const kk of ["color", "true", "bw"]) if (ST.urls[kk]) { URL.revokeObjectURL(ST.urls[kk]); ST.urls[kk] = null; }
+  for (const kk of ["color", "bw"]) if (ST.urls[kk]) { URL.revokeObjectURL(ST.urls[kk]); ST.urls[kk] = null; }
   showView();
 };
 const fmt = (r) => r ? `${r.med.toFixed(2)} / ${r.max.toFixed(2)}` : "—";
@@ -2123,6 +2160,13 @@ if (IN_CLAUDE) window.claude.use("downloads").then((d) => (DL = d)).catch(() => 
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; }
 const fileName = (kind) => `scan_${stamp()}_${kind}.jpg`;
 function toast(msg, err) { const t = $("toast"); t.className = err ? "toast err" : "toast"; t.textContent = msg; }
+function haptic() { try { if (APP && APP.haptic) APP.haptic(); else if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
+let SNACK = 0;
+function pop(msg, err) {                                  // a short notice over the screen, where it is seen
+  toast(msg, err); const s = $("snack"); s.textContent = msg; s.className = err ? "snack err" : "snack"; s.hidden = false;
+  requestAnimationFrame(() => s.classList.add("on")); if (!err) haptic();
+  clearTimeout(SNACK); SNACK = setTimeout(() => { s.classList.remove("on"); setTimeout(() => { if (!s.classList.contains("on")) s.hidden = true; }, 250); }, err ? 3600 : 2400);
+}
 const APP = window.AndroidBridge || null;                 // running inside the Android app
 try { const v = APP && String(APP.version()); if (v && /^[\d.]+$/.test(v)) $("appVer").textContent = `반듯 스캔 v${v}`; } catch (e) {}
 const blobB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
@@ -2146,8 +2190,8 @@ async function saveCurrent() {
   const P = curPage(); if (!P || !P.res || ST.working) return;
   const kind = ST.view, blob = await pageBlob(P, kind); if (!blob) return;
   const r = await saveBlob(blob, pageName(PG.cur, kind)), label = (PG.list.length > 1 ? `${PG.cur + 1}장 ` : "") + VIEW_LABEL[kind];
-  if (r === "ok") toast(`${label}을 ${WHERE()} 저장했습니다.`.replace("을  저장", "을 저장"));
-  else toast(SAVE_MSG[r] || "저장하지 못했습니다. " + r, true);
+  if (r === "ok") pop(`${label}을 ${WHERE()} 저장했습니다.`.replace("을  저장", "을 저장"));
+  else pop(SAVE_MSG[r] || "저장하지 못했습니다. " + r, true);
 }
 /* every scanned page, each with its own 원본/컬러/흑백 and 연하게/보통/진하게 */
 async function saveAll() {
@@ -2161,8 +2205,8 @@ async function saveAll() {
     await new Promise((res) => setTimeout(res, APP ? 30 : 400));      // browsers drop downloads fired too fast
   }
   $("bSaveAll").disabled = false;
-  if (ok === pages.length) toast(`${ok}장을 ${WHERE()} 저장했습니다.`.replace("을  저장", "을 저장"));
-  else toast(`${ok}/${pages.length}장 저장했습니다. ` + (SAVE_MSG[last] || ""), true);
+  if (ok === pages.length) pop(`${ok}장을 ${WHERE()} 저장했습니다.`.replace("을  저장", "을 저장"));
+  else pop(`${ok}/${pages.length}장 저장했습니다. ` + (SAVE_MSG[last] || ""), true);
 }
 $("bSaveAll").onclick = saveAll;
 $("bSave").onclick = saveCurrent;
@@ -2171,7 +2215,7 @@ if (canShareFiles() || APP) $("bShare").hidden = false; else $("actGrid").classL
 if (APP) $("saveHint").hidden = true;
 $("bShare").onclick = async () => {
   if (ST.working) return;
-  const blob = await viewBlob(ST.view); if (!blob) return;
+  const P = curPage(); if (!P) return; const blob = await pageBlob(P, ST.view); if (!blob) return;
   const name = pageName(PG.cur, ST.view);
   if (APP) { const r = String(APP.shareImage(await blobB64(blob), name)); if (!r.startsWith("ok")) toast("공유하지 못했습니다.", true); return; }
   const file = new File([blob], name, { type: "image/jpeg" });
@@ -2480,9 +2524,10 @@ $("bShare").onclick = async () => {
     const bgg = background(gray, xh), G0 = gray.data, ng = new Float32Array(N);
     for (let i = 0; i < N; i++) ng[i] = clamp(G0[i] / Math.max(bgg[i], 1), 0, 1.2);
     gray.delete();
-    const chans = new CV.MatVector(); CV.split(cur, chans); const nc = [];
-    for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xh), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
-    chans.delete();
+    let nc = null;
+    if (self.OLD_COLOR) { const chans = new CV.MatVector(); CV.split(cur, chans); nc = [];
+      for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xh), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
+      chans.delete(); }
     const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
     const tru = self.NO_TRUE || typeof trueColor !== "function" ? null : trueColor(cur, xh, black); cur.delete();
     S3.times = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); S3.times.total = Math.round(performance.now() - T0);

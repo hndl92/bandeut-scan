@@ -19,6 +19,7 @@ import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.HapticFeedbackConstants;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -345,6 +346,12 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "err:" + e.getMessage();
             }
+        }
+
+        @JavascriptInterface
+        public void haptic() {                                   // a light tap, as the system keyboard gives
+            runOnUiThread(() -> web.performHapticFeedback(Build.VERSION.SDK_INT >= 30
+                    ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY));
         }
 
         @JavascriptInterface
