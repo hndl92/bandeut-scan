@@ -45,7 +45,7 @@ jobs:
         run: |
           echo "$KS" | base64 -d > "$RUNNER_TEMP/release.keystore"
           export KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
-          export VERSION_CODE=$((200 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.2.$((GITHUB_RUN_NUMBER - 14))"   # 2.2.0 = build 14
+          export VERSION_CODE=$((200 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.3.$((GITHUB_RUN_NUMBER - 19))"   # 2.3.0 = build 19
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease
           rm -f "$KEYSTORE_FILE"
@@ -55,8 +55,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.2.$((GITHUB_RUN_NUMBER - 14))"
+          TAG="v2.3.$((GITHUB_RUN_NUMBER - 19))"
           cp android/app/build/outputs/apk/standard/release/app-standard-release.apk "bandeut-scan-${TAG}.apk"
           gh release create "$TAG" "bandeut-scan-${TAG}.apk" \
             --title "반듯 스캔 ${TAG} (Android)" \
-            --notes "Android 설치 파일 (인터넷 연결 없이 작동). 기존 앱 위에 덮어 설치하면 됩니다."
+            --notes "Android 설치 파일 (인터넷 연결 없이 작동). 기존 앱 위에 덮어 설치하면 됩니다. v2.3: 결과 화면에 [원색] 추가 — 도표·그림의 색을 사진 그대로 살리고 그림자·종이색만 정리."
