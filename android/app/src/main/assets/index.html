@@ -55,7 +55,7 @@ body { font-family: var(--font-ui); font-size: 15px; line-height: 1.55; }
   display: flex; flex-direction: column; gap: 16px;
 }
 /* title bar: full-width band, the phone's status bar above it takes the same colour */
-.appbar { background: var(--bar); color: var(--bar-fg); }
+.appbar { background: var(--bar); color: var(--bar-fg); position: sticky; top: 0; z-index: 40; }   /* the title bar stays; only what is under it scrolls */
 .appbar-in {
   max-width: 640px; margin: 0 auto; min-height: 92px;
   padding: 22px max(20px, env(safe-area-inset-right, 0px)) 22px max(20px, env(safe-area-inset-left, 0px));
@@ -235,13 +235,13 @@ td.after { color: var(--good); font-weight: 600; }
       <button type="button" id="mBook" aria-pressed="false">책스캔</button>
     </div>
     <ol class="steps" id="stepsBook" hidden>
-      <li>펼친 책을 위에서 찍거나 갤러리에서 고릅니다. 한 쪽씩 찍어도, 양쪽 페이지를 한 번에 찍어도 됩니다.</li>
-      <li>양쪽 페이지가 함께 찍히면 두 장으로 나눕니다. 페이지 끝선과 제본선, 글자줄의 시작·끝 정렬로 모서리를 잡습니다.</li>
-      <li>휜 페이지를 한 장의 종이로 보고 펴서 글자줄을 고르게 맞추고, 책을 잡은 손가락은 지웁니다.</li>
+      <li>펼친 책을 위에서 찍거나 갤러리에서 고릅니다.</li>
+      <li>양쪽 페이지가 함께 찍히면 두 장으로 나눕니다.</li>
+      <li>휘어 있는 페이지를 펴서 글자줄을 고르게 맞추고, 책을 고정한 손가락, 물체 등은 지웁니다.</li>
       <li>여러 쪽을 고르면 넘겨 가며 확인한 뒤 한꺼번에 스캔합니다.</li>
     </ol>
     <ol class="steps" id="stepsDoc">
-      <li>서류·표·노트를 갤러리에서 고르거나 카메라로 찍습니다. 처음 고를 때 쓸 갤러리 앱을 정하면 (항상) 다음부터 바로 열립니다.</li>
+      <li>서류·표·노트를 갤러리에서 고르거나 카메라로 찍습니다.</li>
       <li>주황색 모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
       <li>스캔하면 원근과 표선·글자줄의 굴곡을 펴고, 그림자·얼룩을 지운 흑백본과 컬러본이 나옵니다.</li>
       <li>사진을 여러 장 고르면 한 장씩 넘겨 가며 모서리를 맞춘 뒤 한꺼번에 스캔합니다.</li>
@@ -273,17 +273,10 @@ td.after { color: var(--good); font-weight: 600; }
     <p class="note pg-hint" id="pgHintA" hidden>사진을 옆으로 밀면 다음·이전 장으로 넘어갑니다. 모서리 점과 변 막대만 피해서 밀어 주세요.</p>
     <p class="note" id="adjNote">모서리 점을 끌어서 종이 귀퉁이에 맞추세요. 변 가운데 막대를 끌면 변이 통째로 움직이고, 표선·종이 끝·글자줄 시작선에 가까이 가면 자석처럼 붙습니다.</p>
     <div class="row">
-      <button class="btn" id="bRotate" type="button">↻ 90° 회전</button>
+      <button class="btn" id="bRotL" type="button" aria-label="왼쪽으로 90도 회전">↺ 왼쪽</button>
       <button class="btn" id="bAuto" type="button">자동 맞춤</button>
-      <button class="btn" id="bFull" type="button">사진 전체</button>
+      <button class="btn" id="bRotate" type="button" aria-label="오른쪽으로 90도 회전">오른쪽 ↻</button>
       <button class="btn" id="bDrop" type="button" hidden>이 장 빼기</button>
-    </div>
-    <div class="opts">
-      <span>화질</span>
-      <div class="seg" role="group" aria-label="화질">
-        <button type="button" id="q1" aria-pressed="false" data-long="2000">표준</button>
-        <button type="button" id="q2" aria-pressed="true" data-long="2800">고화질</button>
-      </div>
     </div>
     <div class="row">
       <button class="btn" id="bBack1" type="button">다른 사진</button>
@@ -1835,7 +1828,8 @@ async function runScan(srcCanvas, corners, longSide, progress) {
           cur = new CV.Mat(); CV.remap(base, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
         }
       }
-      d = detect(cur); rows.push(stageRow(d)); bookDone = !self.BOOK_PASSES;
+      if (self.BOOK_PASSES) d = detect(cur); else d = { xh, rulesH: [], rulesV: [], tlines: [], rowlines: [] };   // the page is unrolled as one sheet: no line passes follow
+      rows.push(stageRow(d)); bookDone = !self.BOOK_PASSES;
     }
   }
   if (!MX) {
@@ -1879,8 +1873,14 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       d = detect(cur); rows.push(stageRow(d));
     }
   }
-  for (let gi = 0; gi < (self.TUNE_NOGUT ? 0 : 2); gi++) {          // a second look takes what the first left
-    let sx = null; try { sx = gutterStretch(cur, xh); } catch (e) { console.warn("gutter", e); }
+  for (let gi = 0; gi < (self.TUNE_NOGUT || BOOKM ? 0 : 2); gi++) {   // a second look takes what the first left (책스캔 unrolls the page itself)
+    let sx = null;
+    try {                                                   // measured on a half-size copy: letter widths are plenty there
+      const k = Math.min(1, 1500 / Math.max(W, H));
+      if (k < 1) { const sm = new CV.Mat(); CV.resize(cur, sm, new CV.Size(0, 0), k, k, CV.INTER_AREA); const s2 = gutterStretch(sm, xh * k), w2 = sm.cols; sm.delete();
+        if (s2) { sx = new Float32Array(W); for (let x = 0; x < W; x++) { const u = clamp((x + 0.5) * k - 0.5, 0, w2 - 1), i = Math.min(w2 - 2, Math.floor(u)), t = u - i; sx[x] = ((s2[i] * (1 - t) + s2[i + 1] * t) + 0.5) / k - 0.5; } } }
+      else sx = gutterStretch(cur, xh);
+    } catch (e) { console.warn("gutter", e); }
     if (!sx) break;
     {
       const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
@@ -2364,13 +2364,19 @@ function autoCorners(silent) {
     }
     let i = t ? +t.dataset.i : -1;
     if (i < 0) { const p = toImg(e); let bd = Infinity; ST.corners.forEach((c, k) => { const dd = Math.hypot(c[0] - p[0], c[1] - p[1]); if (dd < bd) { bd = dd; i = k; } }); if (bd > 34 * ST.src.width / ov.getBoundingClientRect().width) i = -1; }
-    if (i < 0) {                                              // not on a handle: maybe a swipe to the next / previous page
-      if (PG.list.length > 1) { swipe = { x: e.clientX, y: e.clientY, id: e.pointerId }; ov.setPointerCapture(e.pointerId); }
+    if (i < 0) {                                              // not on a handle: scroll up/down, or swipe to the next / previous page
+      swipe = { x: e.clientX, y: e.clientY, ly: e.clientY, id: e.pointerId, mode: null }; ov.setPointerCapture(e.pointerId);
       return;
     }
     drag = i; ov.setPointerCapture(e.pointerId); e.preventDefault(); loupe.hidden = false; drawLoupe(ST.corners[i], e);
   });
   ov.addEventListener("pointermove", (e) => {
+    if (swipe && e.pointerId === swipe.id) {
+      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+      if (!swipe.mode && Math.hypot(dx, dy) > 8) swipe.mode = Math.abs(dy) > Math.abs(dx) ? "scroll" : "swipe";
+      if (swipe.mode === "scroll") window.scrollBy(0, swipe.ly - e.clientY);
+      swipe.ly = e.clientY; return;
+    }
     if (side >= 0) {
       moveSide(side, toImg(e)); drawHandles();
       const a = ST.corners[side], b = ST.corners[(side + 1) % 4]; drawLoupe([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], e); return;
@@ -2380,7 +2386,7 @@ function autoCorners(silent) {
     drawHandles(); drawLoupe(ST.corners[drag], e);
   });
   const end = (e) => {
-    if (swipe && e && e.type === "pointerup") {
+    if (swipe && e && e.type === "pointerup" && swipe.mode !== "scroll" && PG.list.length > 1) {
       const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
       if (Math.abs(dx) > 50 && Math.abs(dy) < 0.6 * Math.abs(dx)) { stash(); goPage(PG.cur + (dx < 0 ? 1 : -1)); }
     }
@@ -2463,11 +2469,10 @@ function setBookMode(on) {
   ST.book = !!on;
   $("mDoc").setAttribute("aria-pressed", !ST.book); $("mBook").setAttribute("aria-pressed", ST.book);
   $("stepsBook").hidden = !ST.book; $("stepsDoc").hidden = ST.book; $("bookTag").hidden = !ST.book; $("demoBook").hidden = !ST.book; $("demoDoc").hidden = ST.book;
-  try { localStorage.setItem("bandeut.book", ST.book ? "1" : "0"); } catch (e) { /* private mode */ }
 }
 $("mDoc").onclick = () => setBookMode(false);
 $("mBook").onclick = () => setBookMode(true);
-try { setBookMode(localStorage.getItem("bandeut.book") === "1"); } catch (e) { setBookMode(false); }
+setBookMode(false);                                        // the app always opens in 문서
 async function openPhotos(files) {
   if (ST.working) return;
   try {
@@ -2495,12 +2500,12 @@ window.appBack = () => {
   if (!$("vAdjust").hidden) { show("vStart"); return true; }
   return false;
 };
-$("bRotate").onclick = () => { ST.rot = (ST.rot + 90) % 360; makeSrc(); drawPreview(); autoCorners(); stash(); takeSpread(PG.cur); renderPager(); };
+const turn = (deg) => { ST.rot = (ST.rot + deg + 360) % 360; makeSrc(); drawPreview(); autoCorners(); stash(); takeSpread(PG.cur); renderPager(); };
+$("bRotate").onclick = () => turn(90);
+$("bRotL").onclick = () => turn(-90);
 $("bAuto").onclick = () => { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); };
-$("bFull").onclick = () => { const W = ST.src.width, H = ST.src.height; ST.corners = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; drawHandles(); stash(); renderPager(); };
 $("bBack1").onclick = () => $("file").click();
 $("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdjust(PG.cur); };
-for (const b of document.querySelectorAll("#q1,#q2")) b.onclick = () => { for (const o of document.querySelectorAll("#q1,#q2")) o.setAttribute("aria-pressed", o === b); ST.long = +b.dataset.long; };
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
 function setProg(p, txt) { busy(true, p); $("stageTxt").textContent = txt; }
@@ -2564,7 +2569,7 @@ $("bScan").onclick = async () => {
   const ok = PG.list.filter((P) => P.res), bad = PG.list.filter((P) => P.err).length;
   if (!ok.length) {
     show("vAdjust"); enterAdjust(back);
-    $("adjNote").textContent = "처리 중 문제가 생겼습니다. 화질을 표준으로 두거나 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn"; return;
+    $("adjNote").textContent = "처리 중 문제가 생겼습니다. 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn"; return;
   }
   const land = done.length === 1 && done[0].res ? PG.list.indexOf(done[0]) : PG.list.findIndex((P) => P.res);
   showResultPage(land);
