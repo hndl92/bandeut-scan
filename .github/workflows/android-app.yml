@@ -57,7 +57,6 @@ jobs:
         run: |
           TAG="v2.2.$((GITHUB_RUN_NUMBER - 14))"
           cp android/app/build/outputs/apk/standard/release/app-standard-release.apk "bandeut-scan-${TAG}.apk"
-          cp android/app/build/outputs/apk/d3/release/app-d3-release.apk "bandeut-scan-3d-${TAG}.apk"
-          gh release create "$TAG" "bandeut-scan-${TAG}.apk" "bandeut-scan-3d-${TAG}.apk" \
+          gh release create "$TAG" "bandeut-scan-${TAG}.apk" \
             --title "반듯 스캔 ${TAG} (Android)" \
-            --notes "Android 설치 파일 (인터넷 연결 없이 작동). bandeut-scan-${TAG}.apk = 반듯스캔 (기존 앱 위에 덮어 설치). bandeut-scan-3d-${TAG}.apk = 반듯스캔3D 시험판 (따로 설치되어 둘 다 쓸 수 있음)."
+            --notes "Android 설치 파일 (인터넷 연결 없이 작동). 기존 앱 위에 덮어 설치하면 됩니다."

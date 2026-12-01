@@ -23,11 +23,10 @@ android {
         }
     }
 
-    // standard = 반듯스캔 (v2 engine); d3 = 반듯스캔3D (camera + paper-surface model), installs next to it
+    // one app: 반듯스캔 (v2 engine, with the 3D model for strongly bent sheets)
     flavorDimensions 'engine'
     productFlavors {
         standard { dimension 'engine' }
-        d3 { dimension 'engine'; applicationIdSuffix '.d3' }
     }
 
     buildTypes {
