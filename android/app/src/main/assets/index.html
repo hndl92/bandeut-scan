@@ -240,7 +240,7 @@ td.after { color: var(--good); font-weight: 600; }
       <svg id="ov" preserveAspectRatio="none"></svg>
       <canvas id="loupe" width="236" height="236" hidden></canvas>
     </div>
-    <p class="note pg-hint" id="pgHintA" hidden>사진을 옆으로 밀면 다음·이전 장으로 넘어갑니다. 모서리 점이나 막대 위에서 밀면 모서리가 움직이니 빈 곳을 밀어 주세요.</p>
+    <p class="note pg-hint" id="pgHintA" hidden>사진을 옆으로 밀면 다음·이전 장으로 넘어갑니다. 모서리 점과 변 막대만 피해서 밀어 주세요.</p>
     <p class="note" id="adjNote">모서리 점을 끌어서 종이 귀퉁이에 맞추세요. 변 가운데 막대를 끌면 변이 통째로 움직이고, 표선·종이 끝·글자줄 시작선에 가까이 가면 자석처럼 붙습니다.</p>
     <div class="row">
       <button class="btn" id="bRotate" type="button">↻ 90° 회전</button>
@@ -1622,7 +1622,8 @@ function makeSrc() {                                   // rotated, downscaled wo
 }
 function drawPreview() {
   const c = $("pv"), src = ST.src, bed = $("bed");
-  const maxW = bed.clientWidth || 600, maxH = Math.max(320, window.innerHeight * 0.62);
+  const par = bed.parentElement, cs = getComputedStyle(par);          // the room, not the previous photo's width
+  const maxW = (par.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) || Math.min(600, window.innerWidth - 48), maxH = Math.max(320, window.innerHeight * 0.62);
   const s = Math.min(maxW / src.width, maxH / src.height);
   const dw = Math.round(src.width * s), dh = Math.round(src.height * s), dpr = window.devicePixelRatio || 1;
   c.width = Math.round(dw * dpr); c.height = Math.round(dh * dpr); c.style.width = dw + "px"; c.style.height = dh + "px";
@@ -1768,7 +1769,7 @@ function autoCorners(silent) {
       const a = ST.corners[side], b = ST.corners[(side + 1) % 4]; drawLoupe([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], e); return;
     }
     let i = t ? +t.dataset.i : -1;
-    if (i < 0) { const p = toImg(e); let bd = Infinity; ST.corners.forEach((c, k) => { const dd = Math.hypot(c[0] - p[0], c[1] - p[1]); if (dd < bd) { bd = dd; i = k; } }); if (bd > 60 * ST.src.width / ov.getBoundingClientRect().width) i = -1; }
+    if (i < 0) { const p = toImg(e); let bd = Infinity; ST.corners.forEach((c, k) => { const dd = Math.hypot(c[0] - p[0], c[1] - p[1]); if (dd < bd) { bd = dd; i = k; } }); if (bd > 34 * ST.src.width / ov.getBoundingClientRect().width) i = -1; }
     if (i < 0) {                                              // not on a handle: maybe a swipe to the next / previous page
       if (PG.list.length > 1) { swipe = { x: e.clientX, y: e.clientY, id: e.pointerId }; ov.setPointerCapture(e.pointerId); }
       return;
