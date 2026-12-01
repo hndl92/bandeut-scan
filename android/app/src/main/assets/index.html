@@ -1557,6 +1557,49 @@ function metricAspect(corners, PW, PH, f35) {
   const r = Math.sqrt(q(n2) / q(n3)); return Number.isFinite(r) && r > 0 ? r : null;
 }
 
+/* A book page curls down into the binding: there the letters are seen at a slant and come out narrower
+   even after the lines are straight. Hangul syllables are all set at one width, so their measured width
+   across the page shows the squeeze directly; letter HEIGHT stays even (a different font size would change
+   both). Returns, for each output column, the column to take it from (null when nothing to correct). */
+function gutterStretch(rgb, xh) {
+  const W = rgb.cols, H = rgb.rows, g = new CV.Mat(); CV.cvtColor(rgb, g, CV.COLOR_RGB2GRAY);
+  const ink = inkMask(g, xh); g.delete();
+  const k = Math.max(3, Math.round(0.12 * xh)), m = u8Mat(closeR(ink, W, H, k, k), W, H), cc = ccStats(m); m.delete();
+  const C = []; for (let i = 1; i < cc.n; i++) { const w = cc.S[5 * i + 2], h = cc.S[5 * i + 3]; if (h > 0.6 * xh && h < 2.2 * xh && w > 0.4 * h && w < 1.6 * h) C.push([cc.S[5 * i] + w / 2, w, h]); }
+  del(cc.lab, cc.st);
+  if (C.length < 150) return null;
+  const hm = median(C.map((c) => c[2])), S = C.filter((c) => c[2] > 0.8 * hm && c[2] < 1.25 * hm && c[1] > 0.7 * hm && c[1] < 1.3 * hm);
+  if (S.length < 100) return null;
+  const xs = S.map((c) => c[0]), X0 = percentile(xs, 2), X1 = percentile(xs, 98), BW = (X1 - X0) / 20;     // bins over the text, not the margins
+  const NB = 20, wAll = median(S.map((c) => c[1])), hAll = median(S.map((c) => c[2])), wr = [], hr = [];
+  for (let b = 0; b < NB; b++) {
+    const mid = X0 + (b + 0.5) * BW, half = Math.max(BW * 0.5, 0.06 * (X1 - X0)), in_ = S.filter((c) => Math.abs(c[0] - mid) <= half);   // overlapping windows
+    wr.push(in_.length >= 12 ? median(in_.map((c) => c[1])) / wAll : NaN); hr.push(in_.length >= 12 ? median(in_.map((c) => c[2])) / hAll : NaN);
+  }
+  self.GUT_LOG = { wr: wr.map((v) => +v.toFixed(3)), hr: hr.map((v) => +v.toFixed(3)), n: S.length };
+  const valid = wr.map((v, i) => Number.isFinite(v) ? i : -1).filter((i) => i >= 0);
+  if (valid.length < 6) return null;
+  const c = wr.map((v) => Number.isFinite(v) ? clamp(v, 0.75, 1) : NaN);
+  const edgeOk = (ids) => { const [a, b, d] = ids; return c[a] < 0.93 && c[a] <= c[b] + 0.02 && c[b] <= c[d] + 0.03; };    // narrowest at the edge, widening inward
+  // where letters are narrower but not shorter, the page turns away; a smaller font would be shorter too
+  const flatH = (lo, hi) => valid.filter((i) => i >= lo && i < hi).every((i) => Math.abs(hr[i] - 1) <= 0.06);
+  const L = edgeOk(valid.slice(0, 3)) && flatH(0, NB * 0.35), R = edgeOk(valid.slice(-3).reverse()) && flatH(NB * 0.65, NB);
+  if (!L && !R) return null;
+  for (let i = 0; i < NB; i++) {                                // only the outer third on the squeezed side(s)
+    const nearL = L && i < NB * 0.35, nearR = R && i >= NB * 0.65;
+    if (!Number.isFinite(c[i]) || (!nearL && !nearR) || c[i] > 0.96) c[i] = 1;
+  }
+  if (c.every((v) => v === 1)) return null;
+  // density 1/c over the source columns; output position F(x) = cumulative density, scaled to keep the width
+  const F = new Float64Array(W + 1), cx = (i) => X0 + (i + 0.5) * BW;
+  const cAt = (x) => { if (x <= cx(0)) return c[0]; if (x >= cx(NB - 1)) return c[NB - 1]; const i = Math.min(NB - 2, Math.floor((x - X0) / BW - 0.5)), t = clamp((x - cx(i)) / BW, 0, 1); return c[i] * (1 - t) + c[i + 1] * t; };
+  for (let x = 0; x < W; x++) F[x + 1] = F[x] + 1 / cAt(x + 0.5);
+  const sc = W / F[W], src = new Float32Array(W); let j = 0;
+  for (let xo = 0; xo < W; xo++) { const tgt = xo + 0.5; while (j < W - 1 && F[j + 1] * sc < tgt) j++; const a = F[j] * sc, b = F[j + 1] * sc; src[xo] = j + clamp((tgt - a) / Math.max(b - a, 1e-6), 0, 1) - 0.5; }
+  self.GUT_LOG.c = c.map((v) => +v.toFixed(3));
+  return src;
+}
+
 /* ------------------------------------------------------------ full pipeline */
 const TIMES = {}; const tick = (k, t0) => { TIMES[k] = (TIMES[k] || 0) + performance.now() - t0; };
 async function runScan(srcCanvas, corners, longSide, progress) {
@@ -1634,6 +1677,20 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       const nxt = new CV.Mat(); CV.remap(base, nxt, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
       if (cur !== base) cur.delete(); cur = nxt;
       d = detect(cur); rows.push(stageRow(d));
+    }
+  }
+  for (let gi = 0; gi < (self.TUNE_NOGUT ? 0 : 2); gi++) {          // a second look takes what the first left
+    let sx = null; try { sx = gutterStretch(cur, xh); } catch (e) { console.warn("gutter", e); }
+    if (!sx) break;
+    {
+      const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = sx[x]; RY[i] = y; }
+      const MX2 = new CV.Mat(), MY2 = new CV.Mat();
+      CV.remap(MX, MX2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+      CV.remap(MY, MY2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+      del(MX, MY, rx, ry); MX = MX2; MY = MY2;
+      const nxt = new CV.Mat(); CV.remap(base, nxt, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
+      if (cur !== base) cur.delete(); cur = nxt;
     }
   }
   del(MX, MY);
