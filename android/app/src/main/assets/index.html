@@ -394,7 +394,7 @@ function waitCV() {
 }
 waitCV().then(() => {
   $("engineDot").className = "dot ok"; $("engineTxt").textContent = "스캔 엔진 준비됨";
-  if (ST.src) { autoCorners(); $("bScan").disabled = false; }
+  if (ST.src && !$("vAdjust").hidden) { autoCorners(); if (typeof stash === "function") { stash(); takeSpread(PG.cur); } $("bScan").disabled = false; }
 }).catch(() => {
   $("engineDot").className = "dot err"; $("engineTxt").textContent = "엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요";
 });
@@ -2116,8 +2116,8 @@ function refineBookQuad(rgb, q, loose) {
   // a side of the sheet found close to the text is the page edge: keep it. Only a side far out (the stack of
   // pages, the desk, the other page) is brought in, to the first edge near the text or else a small margin.
   const nX = 0.13 * Wt, nY = 0.12 * Ht;
-  const L = xL(ym0) - pad <= nX ? { a: pad, b: 0 } : { a: lm.a - (dl != null && dl <= mX ? dl : defM), b: lm.b };
-  const R = pad + Wt - xR(ym0) <= nX ? { a: pad + Wt, b: 0 } : { a: rm.a + (dr != null && dr <= mX ? dr : defM), b: rm.b };
+  const L = dl != null && dl <= mX ? { a: lm.a - dl, b: lm.b } : xL(ym0) - pad <= nX ? { a: pad, b: 0 } : { a: lm.a - defM, b: lm.b };
+  const R = dr != null && dr <= mX ? { a: rm.a + dr, b: rm.b } : pad + Wt - xR(ym0) <= nX ? { a: pad + Wt, b: 0 } : { a: rm.a + defM, b: rm.b };
   // page number, running head: small print just above or below the text block belongs to the page
   let top2 = top, bot2 = bot;
   for (const c of tr.comps) { const cx = c[0] + c[2] / 2; if (c[3] < 0.4 * hm || cx < xL(c[1]) - hm || cx > xR(c[1]) + hm) continue;
@@ -2444,7 +2444,12 @@ for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => 
 });
 /* 책스캔: a photo of two facing pages becomes two pages in the list (same photo, a quad each) */
 function takeSpread(k) {
-  const P = PG.list[k]; if (!ST.spread || !P || P.split) { ST.spread = null; return; }
+  const P = PG.list[k]; if (!P) { ST.spread = null; return; }
+  if (P.split) {                                           // already one of a pair: take its own half again
+    if (ST.spread) { const q = ST.spread[P.split - 1]; P.corners = q; P.auto = q.map((p) => p.slice()); ST.corners = P.corners; ST.auto = P.auto; if (typeof drawHandles === "function") drawHandles(); }
+    ST.spread = null; return;
+  }
+  if (!ST.spread) return;
   const [a, b] = ST.spread; ST.spread = null;
   P.corners = a; P.auto = a.map((p) => p.slice()); P.split = 1; ST.corners = P.corners; ST.auto = P.auto;
   const Q = Object.assign(newPage(P.file), { rot: P.rot, corners: b, auto: b.map((p) => p.slice()), split: 2, f35: P.f35 });
@@ -2490,8 +2495,8 @@ window.appBack = () => {
   if (!$("vAdjust").hidden) { show("vStart"); return true; }
   return false;
 };
-$("bRotate").onclick = () => { ST.rot = (ST.rot + 90) % 360; makeSrc(); drawPreview(); autoCorners(); stash(); renderPager(); };
-$("bAuto").onclick = () => { autoCorners(); stash(); renderPager(); };
+$("bRotate").onclick = () => { ST.rot = (ST.rot + 90) % 360; makeSrc(); drawPreview(); autoCorners(); stash(); takeSpread(PG.cur); renderPager(); };
+$("bAuto").onclick = () => { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); };
 $("bFull").onclick = () => { const W = ST.src.width, H = ST.src.height; ST.corners = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; drawHandles(); stash(); renderPager(); };
 $("bBack1").onclick = () => $("file").click();
 $("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdjust(PG.cur); };
