@@ -110,9 +110,25 @@ p { margin: 0; }
 .seg button { appearance: none; border: 0; background: transparent; color: var(--muted); font: 600 .88rem var(--font-ui); padding: 8px 12px; border-radius: 8px; min-height: 38px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .seg.off { opacity: .45; pointer-events: none; }
-#vResult > .bar:first-child { gap: 8px; }
-#vResult > .bar:first-child .seg button { padding: 8px 10px; }
-@media (max-width: 400px) { #vResult > .bar:first-child .seg button { padding: 8px 8px; font-size: .84rem; } }
+/* pages: ‹  2 / 5장  ›  with one segment per page */
+.pager { display: flex; align-items: center; gap: 10px; }
+.pg-btn { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.pg-btn:disabled { opacity: .35; cursor: default; }
+.pg-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.pg-txt { text-align: center; font-size: .92rem; color: var(--muted); }
+.pg-txt b { color: var(--fg); font-family: var(--font-num); font-size: 1.05rem; }
+.pg-sub { margin-left: 6px; }
+.pg-bar { display: flex; gap: 3px; height: 8px; }
+.pg-bar i { flex: 1; min-width: 3px; border-radius: 99px; background: var(--line); cursor: pointer; transition: background .15s; }
+.pg-bar i.ok { background: #9cc9bd; }
+.pg-bar i.work { background: #f0b44c; }
+.pg-bar i.err { background: #e07b70; }
+.pg-bar i.cur { background: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+#vResult.working .pager { pointer-events: none; }
+#vResult.working .pager .pg-btn { opacity: .35; }
+#viewBar { gap: 8px; }
+#viewBar .seg button { padding: 8px 10px; }
+@media (max-width: 400px) { #viewBar .seg button { padding: 8px 8px; font-size: .84rem; } }
 .chk { display: inline-flex; align-items: center; gap: 8px; font-size: .92rem; font-weight: 600; cursor: pointer; }
 .chk input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
 .ptime { font-size: .86rem; color: var(--muted); }
@@ -153,6 +169,8 @@ td.after { color: var(--good); font-weight: 600; }
 .agrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .agrid > .btn { width: 100%; min-height: 50px; padding: 10px 8px; white-space: nowrap; font-size: .93rem; }
 .agrid.noshare #bSave { grid-column: 1 / -1; }
+.agrid #bSaveAll { grid-column: 1 / -1; }
+.agrid.multi #bSave { background: var(--surface); color: var(--fg); border-color: var(--line); }
 /* while the scan runs the result view is shown with its controls off and a message over the photo */
 #vResult.working .agrid > .btn, #vResult.working .seg, #vResult.working .chk { opacity: .45; pointer-events: none; }
 .workmsg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: rgba(255, 255, 255, .72); }
@@ -200,14 +218,23 @@ td.after { color: var(--good); font-weight: 600; }
       <li>서류·표·노트를 찍거나 갤러리에서 고릅니다.</li>
       <li>주황색 모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
       <li>스캔하면 원근과 표선·글자줄의 굴곡을 펴고, 그림자·얼룩을 지운 흑백본과 컬러본이 나옵니다.</li>
+      <li>사진을 여러 장 고르면 한 장씩 넘겨 가며 모서리를 맞춘 뒤 한꺼번에 스캔합니다.</li>
     </ol>
     <label class="btn primary big" for="file" id="pickLbl">사진 찍기 · 고르기</label>
-    <input id="file" type="file" accept="image/*" hidden>
+    <input id="file" type="file" accept="image/*" multiple hidden>
     <p class="note">사진은 이 휴대폰 안에서만 처리되고 어디에도 올라가지 않습니다. 인터넷 연결 없이 작동합니다.</p>
   </section>
 
   <!-- 2. adjust corners -->
   <section class="panel" id="vAdjust" hidden>
+    <div class="pager" id="pagerA" hidden>
+      <button class="pg-btn" type="button" data-d="-1" aria-label="이전 장">‹</button>
+      <div class="pg-mid">
+        <div class="pg-txt"><b class="pg-n">1</b> / <span class="pg-t">1</span>장<span class="pg-sub"></span></div>
+        <div class="pg-bar"></div>
+      </div>
+      <button class="pg-btn" type="button" data-d="1" aria-label="다음 장">›</button>
+    </div>
     <div class="bed" id="bed">
       <canvas id="pv"></canvas>
       <svg id="ov" preserveAspectRatio="none"></svg>
@@ -218,6 +245,7 @@ td.after { color: var(--good); font-weight: 600; }
       <button class="btn" id="bRotate" type="button">↻ 90° 회전</button>
       <button class="btn" id="bAuto" type="button">자동 맞춤</button>
       <button class="btn" id="bFull" type="button">사진 전체</button>
+      <button class="btn" id="bDrop" type="button" hidden>이 장 빼기</button>
     </div>
     <div class="opts">
       <span>화질</span>
@@ -236,7 +264,15 @@ td.after { color: var(--good); font-weight: 600; }
 
   <!-- 4. result -->
   <section class="panel" id="vResult" hidden>
-    <div class="bar">
+    <div class="pager" id="pagerR" hidden>
+      <button class="pg-btn" type="button" data-d="-1" aria-label="이전 장">‹</button>
+      <div class="pg-mid">
+        <div class="pg-txt"><b class="pg-n">1</b> / <span class="pg-t">1</span>장<span class="pg-sub"></span></div>
+        <div class="pg-bar"></div>
+      </div>
+      <button class="pg-btn" type="button" data-d="1" aria-label="다음 장">›</button>
+    </div>
+    <div class="bar" id="viewBar">
       <div class="seg" role="group" aria-label="결과 종류">
         <button type="button" id="tOrig" aria-pressed="false">원본</button>
         <button type="button" id="tCol" aria-pressed="true">컬러</button>
@@ -265,6 +301,7 @@ td.after { color: var(--good); font-weight: 600; }
     <p class="note zoomhint">두 손가락으로 벌려 확대하고, 두 번 톡 치면 확대·원래 크기로 바뀝니다.</p>
     <div class="actions">
       <div class="agrid" id="actGrid">
+        <button class="btn primary" id="bSaveAll" type="button" hidden>모두 저장</button>
         <button class="btn primary" id="bSave" type="button">컬러본 저장</button>
         <button class="btn" id="bShare" type="button" hidden>공유</button>
         <button class="btn" id="bBack2" type="button">모서리 다시 맞추기</button>
@@ -1487,7 +1524,7 @@ function computeSnapLines() {
     return { p1, p2, nx, ny, rho: nx * p1[0] + ny * p1[1], len: L, kind: l.kind };
   });
 }
-function autoCorners() {
+function autoCorners(silent) {
   if (!CV || !ST.src) return;
   const rgba = CV.imread(ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
   const W = rgb.cols, H = rgb.rows; let q, msg;
@@ -1496,6 +1533,7 @@ function autoCorners() {
   if (!q) { q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; msg = "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요."; }
   else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다. 모서리 점이나 변 가운데 막대를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다. 모서리 점이나 변 가운데 막대를 끌어서 고칠 수 있습니다. 막대는 표선·종이 끝·글자줄 시작선에 자석처럼 붙습니다.";
   ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice());
+  if (silent) return;
   $("adjNote").textContent = msg; $("adjNote").className = ST.uncertain ? "note warn" : "note";
   try { computeSnapLines(); } catch (e) { console.error(e); ST.snap = []; }
   drawHandles();
@@ -1576,31 +1614,89 @@ function autoCorners() {
 })();
 
 /* ------------------------------------------------------------ UI: events */
-$("file").addEventListener("change", async (e) => {
-  const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
-  openPhoto(f);
-});
-async function openPhoto(f) {
-  try {
-    ST.img = await loadImage(f); ST.rot = 0; ST.corners = null; ST.res = null;
-    makeSrc(); show("vAdjust"); await nextFrame(); drawPreview();
-    if (CV) { autoCorners(); $("bScan").disabled = false; } else { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; }
-  } catch (err) { show("vStart"); }
+/* ------------------------------------------------------------ pages: several photos in one go */
+const PG = { list: [], cur: 0, incoming: [] };
+const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, out: null, orig: null, sec: 0, err: false });
+const curPage = () => PG.list[PG.cur];
+const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long]);
+function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain }); }
+function renderPager() {
+  const n = PG.list.length, inAdj = !$("vAdjust").hidden, done = PG.list.filter((P) => P.res).length;
+  for (const id of ["pagerA", "pagerR"]) {
+    const el = $(id); el.hidden = n < 2; if (n < 2) continue;
+    el.querySelector(".pg-n").textContent = PG.cur + 1; el.querySelector(".pg-t").textContent = n;
+    const bar = el.querySelector(".pg-bar");
+    if (bar.children.length !== n) { bar.textContent = ""; for (let k = 0; k < n; k++) { const c = document.createElement("i"); c.title = `${k + 1}장`; c.onclick = () => goPage(k); bar.appendChild(c); } }
+    PG.list.forEach((P, k) => {
+      const ok = id === "pagerA" ? P.seen : !!P.res;
+      bar.children[k].className = (k === PG.cur ? "cur " : "") + (P.err ? "err" : P.working ? "work" : ok ? "ok" : "");
+    });
+    el.querySelector(".pg-btn[data-d='-1']").disabled = PG.cur === 0;
+    el.querySelector(".pg-btn[data-d='1']").disabled = PG.cur === n - 1;
+    el.querySelector(".pg-sub").textContent = id === "pagerA" ? ` · 확인 ${PG.list.filter((P) => P.seen).length}장` : ST.working ? ` · 완료 ${done}장` : "";
+  }
+  // scan button: how many pages still need scanning
+  const todo = PG.list.filter((P) => P.key !== keyOf(P) || !P.res).length;
+  $("bScan").textContent = n < 2 ? "스캔하기" : todo === n ? `${n}장 모두 스캔` : todo ? `${todo}장 스캔` : "결과 보기";
+  $("bDrop").hidden = n < 2;
+  $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = `모두 저장 (${done}장)`;
+  $("actGrid").classList.toggle("multi", n > 1);
+  if (n > 1) $("bSave").textContent = "이 장 저장";
 }
-/* Android app: a photo shared into the app ("공유 → 반듯스캔") arrives as a data: URL */
-window.openSharedImage = async (dataUrl) => { try { openPhoto(await (await fetch(dataUrl)).blob()); } catch (e) { console.error(e); } };
-/* Android back button: step back through the views; false = leave the app */
+function goPage(k) {
+  if (k < 0 || k >= PG.list.length || k === PG.cur || ST.working) return;
+  if (!$("vAdjust").hidden) { stash(); enterAdjust(k); }
+  else if (!$("vResult").hidden) { if (PG.list[k].res) showResultPage(k); else { stash(); enterAdjust(k); show("vAdjust"); } }
+}
+for (const el of document.querySelectorAll(".pager .pg-btn")) el.onclick = () => goPage(PG.cur + +el.dataset.d);
+async function loadPageSrc(P) { ST.img = await loadImage(P.file); ST.rot = P.rot; makeSrc(); }
+async function enterAdjust(k) {
+  const P = PG.list[k]; PG.cur = k; P.seen = true;
+  await loadPageSrc(P); ST.res = null;
+  ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain;
+  await nextFrame(); drawPreview();
+  if (!CV) { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; }
+  else if (!ST.corners) { autoCorners(); stash(); $("bScan").disabled = false; }
+  else { try { computeSnapLines(); } catch (e) { ST.snap = []; } drawHandles(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 변 가운데 막대를 끌어서 고칠 수 있습니다."; $("adjNote").className = "note"; }
+  if (PG.list.length > 1 && PG.list.some((Q) => !Q.seen)) { $("adjNote").textContent += " 넘겨 보지 않은 장은 자동으로 맞춘 모서리로 스캔합니다."; }
+  renderPager();
+}
+$("file").addEventListener("change", async (e) => {
+  const fs = Array.from(e.target.files || []); e.target.value = ""; if (!fs.length) return;
+  openPhotos(fs);
+});
+async function openPhotos(files) {
+  if (ST.working) return;
+  try {
+    PG.list = files.map(newPage); PG.cur = 0; ST.res = null;
+    show("vAdjust"); await enterAdjust(0);
+  } catch (err) { console.error(err); show("vStart"); }
+}
+const openPhoto = (f) => openPhotos([f]);
+/* Android app: photos shared into the app ("공유 → 반듯스캔") arrive one by one as data: URLs */
+window.openSharedImage = async (dataUrl) => { try { openPhotos([await (await fetch(dataUrl)).blob()]); } catch (e) { console.error(e); } };
+window.addSharedImage = async (dataUrl, i, n) => {
+  try {
+    if (i === 0) PG.incoming = [];
+    PG.incoming[i] = await (await fetch(dataUrl)).blob();
+    if (PG.incoming.filter(Boolean).length === n) { const fs = PG.incoming; PG.incoming = []; openPhotos(fs); }
+  } catch (e) { console.error(e); }
+};
+$("bDrop").onclick = () => {
+  if (PG.list.length < 2) return;
+  PG.list.splice(PG.cur, 1); enterAdjust(Math.min(PG.cur, PG.list.length - 1));
+};
 window.appBack = () => {
   if (ST.working) return true;
-  if (!$("vResult").hidden) { show("vAdjust"); requestAnimationFrame(drawPreview); return true; }
+  if (!$("vResult").hidden) { show("vAdjust"); enterAdjust(PG.cur); return true; }
   if (!$("vAdjust").hidden) { show("vStart"); return true; }
   return false;
 };
-$("bRotate").onclick = () => { ST.rot = (ST.rot + 90) % 360; makeSrc(); drawPreview(); autoCorners(); };
-$("bAuto").onclick = () => autoCorners();
-$("bFull").onclick = () => { const W = ST.src.width, H = ST.src.height; ST.corners = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; drawHandles(); };
+$("bRotate").onclick = () => { ST.rot = (ST.rot + 90) % 360; makeSrc(); drawPreview(); autoCorners(); stash(); renderPager(); };
+$("bAuto").onclick = () => { autoCorners(); stash(); renderPager(); };
+$("bFull").onclick = () => { const W = ST.src.width, H = ST.src.height; ST.corners = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; drawHandles(); stash(); renderPager(); };
 $("bBack1").onclick = () => $("file").click();
-$("bBack2").onclick = () => { show("vAdjust"); requestAnimationFrame(drawPreview); };
+$("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdjust(PG.cur); };
 for (const b of document.querySelectorAll("#q1,#q2")) b.onclick = () => { for (const o of document.querySelectorAll("#q1,#q2")) o.setAttribute("aria-pressed", o === b); ST.long = +b.dataset.long; };
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
@@ -1609,7 +1705,7 @@ function setProg(p, txt) { busy(true, p); $("stageTxt").textContent = txt; }
    the slim bar above it, every control off until the scan is done */
 function setWorking(on) {
   ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on;
-  for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bShare, #bBack2, #showGuides")) b.disabled = on;
+  for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bSaveAll, #bShare, #bBack2, #showGuides")) b.disabled = on;
   $("bNew").setAttribute("aria-disabled", on);
 }
 async function previewSrc() {                          // the chosen part of the photo, straightened, as a placeholder
@@ -1620,24 +1716,50 @@ async function previewSrc() {                          // the chosen part of the
   const c = document.createElement("canvas"); CV.imshow(c, out); del(rgba, sp, dp, M, out);
   return new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
 }
-$("bScan").onclick = async () => {
-  if (!CV || !ST.corners || ST.working) return;
-  zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("toast").textContent = "";
+/* one page: corners (auto if never looked at), the scan, then the 보통 컬러본/흑백본 and the photo as kept blobs;
+   the big working arrays are dropped so many pages fit in memory */
+async function processPage(P, k, n) {
+  PG.cur = k; P.working = true; P.err = false; renderPager();
+  const tag = n > 1 ? `${k + 1}/${n}장 · ` : "", prog = (p, txt) => setProg(p, tag + txt);
+  prog(1, "사진 여는 중"); await nextFrame();
+  await loadPageSrc(P);
+  if (!P.corners) { autoCorners(true); stash(); }
+  ST.corners = P.corners;
   try { const pb = await previewSrc(); if (ST.prevUrl) URL.revokeObjectURL(ST.prevUrl); ST.prevUrl = URL.createObjectURL(pb); $("outImg").src = ST.prevUrl; } catch (e) { $("outImg").removeAttribute("src"); }
-  setWorking(true); show("vResult"); setProg(2, "준비 중");
-  await nextFrame();
   const t0 = performance.now();
   try {
-    ST.res = await runScan(ST.src, orderQuad(ST.corners), ST.long, setProg);
-    setProg(92, "선명하게 다듬는 중"); await nextFrame();
-    ST.view = ST.view === "orig" ? "color" : ST.view;
-    await buildOutputs(true);
-    const sec = (performance.now() - t0) / 1000;
-    $("ptime").innerHTML = `처리시간 <b>${sec < 10 ? sec.toFixed(1) : Math.round(sec)}초</b>`;
-    makeOrig(); fillTable(); setWorking(false); busy(false); requestAnimationFrame(drawGuides);
-  } catch (err) {
-    console.error(err); setWorking(false); busy(false); show("vAdjust"); requestAnimationFrame(drawPreview);
-    $("adjNote").textContent = "처리 중 문제가 생겼습니다. 화질을 표준으로 두거나 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn";
+    const r = await runScan(ST.src, orderQuad(P.corners), ST.long, prog);
+    prog(92, "선명하게 다듬는 중"); await nextFrame();
+    const tc = toneCache(r), enc = (kind) => toBlob(r.W, r.H, (D) => toneFill(r, 1, kind, D));
+    P.base = { color: await enc("color"), bw: await enc("bw") };
+    P.orig = await new Promise((res) => ST.src.toBlob(res, "image/jpeg", 0.92));
+    r.tc = null; r.ng = r.nc = null;
+    P.res = r; P.out = null; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
+  } catch (err) { console.error(err); P.err = true; P.res = null; }
+  P.working = false; if (PG.dec && PG.dec.P === P) PG.dec = null;
+  renderPager();
+}
+$("bScan").onclick = async () => {
+  if (!CV || ST.working || !PG.list.length) return;
+  stash();
+  const todo = PG.list.map((P, k) => k).filter((k) => { const P = PG.list[k]; return !P.res || P.key !== keyOf(P); });
+  const back = PG.cur;
+  if (!todo.length) { show("vResult"); showResultPage(back); return; }
+  zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("toast").textContent = "";
+  setWorking(true); show("vResult");
+  const T0 = performance.now();
+  for (const k of todo) await processPage(PG.list[k], k, PG.list.length);
+  setWorking(false); busy(false);
+  const ok = PG.list.filter((P) => P.res), bad = PG.list.filter((P) => P.err).length;
+  if (!ok.length) {
+    show("vAdjust"); enterAdjust(back);
+    $("adjNote").textContent = "처리 중 문제가 생겼습니다. 화질을 표준으로 두거나 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn"; return;
+  }
+  const land = todo.length === 1 && PG.list[todo[0]].res ? todo[0] : PG.list.findIndex((P) => P.res);
+  showResultPage(land);
+  if (PG.list.length > 1) {
+    const sec = (performance.now() - T0) / 1000;
+    toast(`${todo.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (bad ? ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)` : ""), !!bad);
   }
 };
 let BUILD = 0;
@@ -1648,53 +1770,62 @@ function busy(on, pct) {
   else { bar.firstElementChild.style.width = "100%"; setTimeout(() => { if (!sh.classList.contains("busy")) bar.hidden = true; }, 250); }
   if (!ST.working) for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
 }
-/* 흑백본/컬러본 for the current strength: the one on screen first, the other right after */
-async function buildOutputs(fromScan) {
-  const id = ++BUILD, r = ST.res, { W, H } = r, strength = ST.strength;
-  if (!fromScan) { busy(true, 12); await nextFrame(); }
-  toneCache(r); if (id !== BUILD) return;
-  if (ST.urls) { if (ST.urls.bw) URL.revokeObjectURL(ST.urls.bw); if (ST.urls.color) URL.revokeObjectURL(ST.urls.color); }
-  const orig = ST.blobs && ST.blobs.orig;
-  ST.blobs = { bw: null, color: null, orig }; ST.urls = { bw: null, color: null, orig: ST.urls && ST.urls.orig };
-  ST.pending = {};
-  const encode = (kind) => ST.pending[kind] || (ST.pending[kind] = toBlob(W, H, (D) => toneFill(r, strength, kind, D)).then((blob) => {
-    if (id !== BUILD) return null;
-    ST.blobs[kind] = blob; ST.urls[kind] = URL.createObjectURL(blob);
-    if (ST.view === kind) showView();
-    return blob;
-  }));
-  ST.encode = encode;
-  const first = ST.view === "bw" ? "bw" : "color", second = first === "bw" ? "color" : "bw";
-  busy(true, fromScan ? 96 : 55); await nextFrame();
-  await encode(first); if (id !== BUILD) return;
-  if (!fromScan) busy(false); showView();
-  await nextFrame(); encode(second);
+/* outputs of a page: 보통 is kept as JPEG blobs; another strength is made from them with the tone table */
+async function decoded(P, kind) {
+  if (!PG.dec || PG.dec.P !== P) PG.dec = { P };
+  if (!PG.dec[kind]) {
+    const bmp = await createImageBitmap(P.base[kind]), c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+    const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
+    PG.dec[kind] = x.getImageData(0, 0, c.width, c.height).data; PG.dec.W = c.width; PG.dec.H = c.height;
+  }
+  return PG.dec[kind];
 }
-/* the blob of a view, waiting for it if it is still being made */
-async function viewBlob(kind) { return ST.blobs[kind] || (ST.encode && kind !== "orig" ? await ST.encode(kind) : null); }
-/* the photo as it was before processing (rotated like the scan), for the 원본 tab */
-function makeOrig() {
-  if (ST.urls && ST.urls.orig) URL.revokeObjectURL(ST.urls.orig);
-  ST.urls.orig = null; ST.blobs.orig = null;
-  ST.src.toBlob((b) => { ST.blobs.orig = b; ST.urls.orig = URL.createObjectURL(b); if (ST.view === "orig") showView(); }, "image/jpeg", 0.92);
+async function toneFromBase(P, st, kind) {
+  const B = await decoded(P, "bw"), C = kind === "color" ? await decoded(P, "color") : null, W = PG.dec.W, H = PG.dec.H, L = toneLUT(st), N = W * H;
+  return toBlob(W, H, (D) => {
+    if (!C) for (let j = 0; j < 4 * N; j += 4) { const v = L.bw[B[j] * 257]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; }
+    else for (let j = 0; j < 4 * N; j += 4) { const r = L.ratio[B[j] * 257]; D[j] = C[j] * r; D[j + 1] = C[j + 1] * r; D[j + 2] = C[j + 2] * r; D[j + 3] = 255; }
+  });
+}
+function pageBlob(P, kind) {
+  if (kind === "orig") return Promise.resolve(P.orig);
+  if (!P.base) return Promise.resolve(null);
+  if (P.strength === 1) return Promise.resolve(P.base[kind]);
+  if (!P.out || P.out.s !== P.strength) P.out = { s: P.strength };
+  return P.out[kind] || (P.out[kind] = toneFromBase(P, P.strength, kind));
+}
+async function viewBlob(kind) { const P = curPage(); return P ? pageBlob(P, kind) : null; }
+function setUrls() { if (ST.urls) for (const k in ST.urls) if (ST.urls[k]) URL.revokeObjectURL(ST.urls[k]); ST.urls = {}; ST.blobs = {}; }
+function showResultPage(k) {
+  const P = PG.list[k]; if (!P || !P.res) return;
+  PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
+  for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", +o.dataset.s === P.strength);
+  $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>`;
+  fillTable(); show("vResult"); showView(); renderPager();
 }
 const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
 function showView() {
-  const v = ST.view, url = ST.urls[v];
-  $("bSave").textContent = `${VIEW_LABEL[v]} 저장`;
-  if (url) $("outImg").src = url; else if (v !== "orig" && ST.encode) ST.encode(v);
-  for (const [id, k] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === k);
+  const P = curPage(), v = ST.view; if (!P) return; P.view = v;
+  $("bSave").textContent = PG.list.length > 1 ? "이 장 저장" : `${VIEW_LABEL[v]} 저장`;
+  for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
-  drawGuides();
+  if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); return; }
+  const id = ++BUILD, quick = v === "orig" || P.strength === 1;
+  if (!quick) busy(true, 45);
+  pageBlob(P, v).then((b) => {
+    if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
+    ST.blobs[v] = b; ST.urls[v] = URL.createObjectURL(b); $("outImg").src = ST.urls[v]; if (!quick) busy(false); drawGuides();
+  });
 }
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
 $("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; showView(); };
 $("tCol").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "color"; showView(); };
-for (const b of document.querySelectorAll("[data-s]")) b.onclick = async () => {
-  if (!ST.res || b.getAttribute("aria-pressed") === "true") return;
-  for (const o of document.querySelectorAll("[data-s]")) o.setAttribute("aria-pressed", o === b);
-  ST.strength = +b.dataset.s; $("toast").textContent = "";
-  await buildOutputs();
+for (const b of document.querySelectorAll("#toneSeg [data-s]")) b.onclick = () => {
+  const P = curPage(); if (!P || !P.res || b.getAttribute("aria-pressed") === "true") return;
+  for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", o === b);
+  P.strength = ST.strength = +b.dataset.s; $("toast").textContent = "";
+  for (const kk of ["color", "bw"]) if (ST.urls[kk]) { URL.revokeObjectURL(ST.urls[kk]); ST.urls[kk] = null; }
+  showView();
 };
 const fmt = (r) => r ? `${r.med.toFixed(2)} / ${r.max.toFixed(2)}` : "—";
 function fillTable() {
@@ -1735,8 +1866,9 @@ $("zoomReset").onclick = zoomReset;
 (function setupZoom() {
   const v = $("zoomView"); let pinch = null, pan = null, lastTap = 0, tapPos = null, moved = false;
   const rel = (t) => { const r = v.getBoundingClientRect(); return [t.clientX - r.left, t.clientY - r.top]; };
+  let sw = null;
   v.addEventListener("touchstart", (e) => {
-    moved = false;
+    moved = false; sw = e.touches.length === 1 && ZM.s === 1 ? rel(e.touches[0]) : null;
     if (e.touches.length === 2) {
       const a = rel(e.touches[0]), b = rel(e.touches[1]);
       pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: ZM.s, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], x: ZM.x, y: ZM.y }; pan = null;
@@ -1760,6 +1892,10 @@ $("zoomReset").onclick = zoomReset;
     if (e.touches.length === 0) {
       pan = null;
       const t = e.changedTouches[0], p = rel(t), now = Date.now();
+      if (sw && ZM.s === 1 && PG.list.length > 1) {                 // swipe: next / previous page
+        const dx = p[0] - sw[0], dy = p[1] - sw[1]; sw = null;
+        if (Math.abs(dx) > 60 && Math.abs(dy) < 0.6 * Math.abs(dx)) { goPage(PG.cur + (dx < 0 ? 1 : -1)); return; }
+      }
       if (!moved && now - lastTap < 320 && tapPos && Math.hypot(p[0] - tapPos[0], p[1] - tapPos[1]) < 30) {   // double tap
         if (ZM.s > 1) zoomReset(); else zoomAt(p[0], p[1], 2.5);
         lastTap = 0; e.preventDefault();
@@ -1786,42 +1922,54 @@ const APP = window.AndroidBridge || null;                 // running inside the 
 try { const v = APP && String(APP.version()); if (v && /^[\d.]+$/.test(v)) $("appVer").textContent = `반듯 스캔 3D v${v}`; } catch (e) {}
 const blobB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
 window.onStoragePermission = (ok) => toast(ok ? "저장 권한을 허용했습니다. 저장 버튼을 다시 눌러 주세요." : "저장 권한이 없어 저장하지 못했습니다.", !ok);
-async function saveCurrent() {
-  if (!ST.blobs) return;
-  const kind = ST.view, blob = await viewBlob(kind), name = fileName(kind), label = VIEW_LABEL[kind];
-  if (!blob) return;
-  if (APP) {
-    const r = String(APP.saveImage(await blobB64(blob), name));
-    if (r.startsWith("ok")) toast(`${label}을 갤러리의 반듯스캔 앨범에 저장했습니다.`);
-    else if (r === "perm") toast("저장 권한을 묻는 창에서 허용을 누른 뒤 다시 저장해 주세요.", true);
-    else toast("저장하지 못했습니다. " + r.slice(4), true);
-    return;
-  }
+const pageName = (k, kind) => PG.list.length > 1 ? `scan_${stamp()}_p${String(k + 1).padStart(2, "0")}_${kind}.jpg` : fileName(kind);
+async function saveBlob(blob, name) {                    // -> "ok" | "perm" | "declined" | "rate" | "no" | error text
+  if (APP) { const r = String(APP.saveImage(await blobB64(blob), name)); return r.startsWith("ok") ? "ok" : r === "perm" ? "perm" : r.slice(4) || "err"; }
   if (DL) {
-    try { await DL.save({ filename: name, data: blob }); toast(`${label}을 저장했습니다.`); }
-    catch (e) {
-      const code = e && e.code;
-      if (code === "declined") toast("저장을 취소했습니다.", true);
-      else if (code === "rate_limited") toast("저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요.", true);
-      else toast("저장하지 못했습니다. 이미지를 길게 눌러 저장해 보세요.", true);
-    }
-    return;
+    try { await DL.save({ filename: name, data: blob }); return "ok"; }
+    catch (e) { const code = e && e.code; return code === "declined" ? "declined" : code === "rate_limited" ? "rate" : "err"; }
   }
-  if (IN_CLAUDE) { toast("이 화면에서는 저장 버튼을 쓸 수 없습니다. 이미지를 길게 눌러 저장하세요.", true); return; }
+  if (IN_CLAUDE) return "no";
   const url = URL.createObjectURL(blob), a = document.createElement("a");   // plain browser / installed app
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
-  toast(`${label}을 다운로드 폴더에 저장했습니다. (${name})`);
+  return "ok";
 }
+const SAVE_MSG = { perm: "저장 권한을 묻는 창에서 허용을 누른 뒤 다시 저장해 주세요.", declined: "저장을 취소했습니다.", rate: "저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요.", no: "이 화면에서는 저장 버튼을 쓸 수 없습니다. 이미지를 길게 눌러 저장하세요." };
+const WHERE = () => APP ? "갤러리의 반듯스캔 앨범에" : DL ? "" : "다운로드 폴더에";
+async function saveCurrent() {
+  const P = curPage(); if (!P || !P.res || ST.working) return;
+  const kind = ST.view, blob = await pageBlob(P, kind); if (!blob) return;
+  const r = await saveBlob(blob, pageName(PG.cur, kind)), label = (PG.list.length > 1 ? `${PG.cur + 1}장 ` : "") + VIEW_LABEL[kind];
+  if (r === "ok") toast(`${label}을 ${WHERE()} 저장했습니다.`.replace("을  저장", "을 저장"));
+  else toast(SAVE_MSG[r] || "저장하지 못했습니다. " + r, true);
+}
+/* every scanned page, each with its own 원본/컬러/흑백 and 연하게/보통/진하게 */
+async function saveAll() {
+  if (ST.working) return;
+  const pages = PG.list.map((P, k) => [P, k]).filter(([P]) => P.res); if (!pages.length) return;
+  $("bSaveAll").disabled = true; let ok = 0, last = "";
+  for (const [P, k] of pages) {
+    toast(`저장하는 중… ${ok + 1}/${pages.length}`);
+    const blob = await pageBlob(P, P.view); if (!blob) continue;
+    const r = await saveBlob(blob, pageName(k, P.view)); if (r === "ok") ok++; else { last = r; if (r === "perm" || r === "no" || r === "declined") break; }
+    await new Promise((res) => setTimeout(res, APP ? 30 : 400));      // browsers drop downloads fired too fast
+  }
+  $("bSaveAll").disabled = false;
+  if (ok === pages.length) toast(`${ok}장을 ${WHERE()} 저장했습니다.`.replace("을  저장", "을 저장"));
+  else toast(`${ok}/${pages.length}장 저장했습니다. ` + (SAVE_MSG[last] || ""), true);
+}
+$("bSaveAll").onclick = saveAll;
 $("bSave").onclick = saveCurrent;
 const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "t.jpg", { type: "image/jpeg" })] }); } catch (e) { return false; } };
 if (canShareFiles() || APP) $("bShare").hidden = false; else $("actGrid").classList.add("noshare");
 if (APP) $("saveHint").hidden = true;
 $("bShare").onclick = async () => {
-  if (!ST.blobs) return;
+  if (ST.working) return;
   const blob = await viewBlob(ST.view); if (!blob) return;
-  if (APP) { const r = String(APP.shareImage(await blobB64(blob), fileName(ST.view))); if (!r.startsWith("ok")) toast("공유하지 못했습니다.", true); return; }
-  const file = new File([blob], fileName(ST.view), { type: "image/jpeg" });
+  const name = pageName(PG.cur, ST.view);
+  if (APP) { const r = String(APP.shareImage(await blobB64(blob), name)); if (!r.startsWith("ok")) toast("공유하지 못했습니다.", true); return; }
+  const file = new File([blob], name, { type: "image/jpeg" });
   try { await navigator.share({ files: [file], title: "스캔본" }); } catch (e) { if (e && e.name !== "AbortError") toast("공유하지 못했습니다.", true); }
 };
 </script>

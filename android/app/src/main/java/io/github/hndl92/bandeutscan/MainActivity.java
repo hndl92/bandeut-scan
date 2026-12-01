@@ -33,7 +33,10 @@ import android.window.OnBackInvokedDispatcher;
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
 
+import android.content.ClipData;
+
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -57,7 +60,7 @@ public class MainActivity extends Activity {
     private View statusSpace, navSpace;
     private ValueCallback<Uri[]> pendingPick;
     private Uri cameraUri;
-    private Uri pendingShared;
+    private ArrayList<Uri> pendingShared;
     private boolean pageReady = false;
 
     @Override
@@ -116,7 +119,7 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (pendingPick != null) pendingPick.onReceiveValue(null);
                 pendingPick = callback;
-                openPicker();
+                openPicker(params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 return true;
             }
         });
@@ -164,10 +167,11 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------ photo picking (gallery + camera)
-    private void openPicker() {
+    private void openPicker(boolean multiple) {
         Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
         pick.setType("image/*");
         pick.addCategory(Intent.CATEGORY_OPENABLE);
+        if (multiple) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         Intent chooser = Intent.createChooser(pick, getString(R.string.pick_title));
         cameraUri = null;
         try {
@@ -196,7 +200,11 @@ public class MainActivity extends Activity {
         if (requestCode != REQ_PICK || pendingPick == null) return;
         Uri[] result = null;
         if (resultCode == RESULT_OK) {
-            if (data != null && data.getData() != null) result = new Uri[]{data.getData()};
+            ClipData clip = data != null ? data.getClipData() : null;
+            if (clip != null && clip.getItemCount() > 0) {          // several photos picked
+                result = new Uri[clip.getItemCount()];
+                for (int i = 0; i < clip.getItemCount(); i++) result[i] = clip.getItemAt(i).getUri();
+            } else if (data != null && data.getData() != null) result = new Uri[]{data.getData()};
             else if (cameraUri != null && uriHasData(cameraUri)) result = new Uri[]{cameraUri};
         }
         pendingPick.onReceiveValue(result);
@@ -217,33 +225,47 @@ public class MainActivity extends Activity {
         handleIntent(intent);
     }
 
+    @SuppressWarnings("deprecation")
     private void handleIntent(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
-        Uri u;
-        if (Build.VERSION.SDK_INT >= 33) u = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
-        else u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (u == null) return;
-        pendingShared = u;
+        if (intent == null) return;
+        ArrayList<Uri> list = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            Uri u;
+            if (Build.VERSION.SDK_INT >= 33) u = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+            else u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) list.add(u);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+            ArrayList<Uri> us;
+            if (Build.VERSION.SDK_INT >= 33) us = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
+            else us = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (us != null) for (Uri u : us) if (u != null) list.add(u);
+        }
+        if (list.isEmpty()) return;
+        pendingShared = list;
         deliverShared();
     }
 
+    /** photos shared into the app go to the page one by one: addSharedImage(dataUrl, index, count) */
     private void deliverShared() {
         if (!pageReady || pendingShared == null) return;
-        final Uri u = pendingShared;
+        final ArrayList<Uri> us = pendingShared;
         pendingShared = null;
         new Thread(() -> {
-            try (InputStream in = getContentResolver().openInputStream(u)) {
-                if (in == null) return;
-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-                String type = getContentResolver().getType(u);
-                if (type == null) type = "image/jpeg";
-                final String js = "window.openSharedImage && window.openSharedImage('data:" + type + ";base64,"
-                        + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP) + "')";
-                runOnUiThread(() -> web.evaluateJavascript(js, null));
-            } catch (Exception ignored) { }
+            for (int i = 0; i < us.size(); i++) {
+                final Uri u = us.get(i);
+                try (InputStream in = getContentResolver().openInputStream(u)) {
+                    if (in == null) continue;
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                    String type = getContentResolver().getType(u);
+                    if (type == null) type = "image/jpeg";
+                    final String js = "window.addSharedImage && window.addSharedImage('data:" + type + ";base64,"
+                            + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP) + "'," + i + "," + us.size() + ")";
+                    runOnUiThread(() -> web.evaluateJavascript(js, null));
+                } catch (Exception ignored) { }
+            }
         }).start();
     }
 

@@ -45,7 +45,7 @@ jobs:
         run: |
           echo "$KS" | base64 -d > "$RUNNER_TEMP/release.keystore"
           export KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
-          export VERSION_CODE=$((200 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.1.$((GITHUB_RUN_NUMBER - 12))"   # 2.1.0 = build 12
+          export VERSION_CODE=$((200 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.2.$((GITHUB_RUN_NUMBER - 14))"   # 2.2.0 = build 14
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease
           rm -f "$KEYSTORE_FILE"
@@ -55,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.1.$((GITHUB_RUN_NUMBER - 12))"
+          TAG="v2.2.$((GITHUB_RUN_NUMBER - 14))"
           cp android/app/build/outputs/apk/standard/release/app-standard-release.apk "bandeut-scan-${TAG}.apk"
           cp android/app/build/outputs/apk/d3/release/app-d3-release.apk "bandeut-scan-3d-${TAG}.apk"
           gh release create "$TAG" "bandeut-scan-${TAG}.apk" "bandeut-scan-3d-${TAG}.apk" \
