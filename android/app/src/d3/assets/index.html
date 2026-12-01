@@ -896,8 +896,33 @@ function ccStats(mask) {
 }
 function textHeight(inkArr, W, H) {
   const ink = u8Mat(inkArr, W, H); const { n, lab, st, S } = ccStats(ink), hs = []; ink.delete();
-  for (let k = 1; k < n; k++) { const ww = S[5 * k + 2], hh = S[5 * k + 3], ar = S[5 * k + 4]; if (hh > 6 && hh < H / 15 && ww < W / 10 && ar > 20) hs.push(hh); }
+  const cs = [];
+  for (let k = 1; k < n; k++) { const ww = S[5 * k + 2], hh = S[5 * k + 3], ar = S[5 * k + 4]; if (hh > 6 && hh < H / 15 && ww < W / 10 && ar > 20) cs.push([S[5 * k], S[5 * k + 1], ww, hh]); }
   del(lab, st);
+  // letters stand in rows next to letters of about the same size; specks and grain on a textured sheet
+  // (metal foil labels, recycled paper) are scattered: keep only shapes with such a neighbour
+  if (!self.TUNE_NONB && cs.length >= 20) {
+    cs.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < cs.length; i++) {
+      const [x, y, w, h] = cs[i], cy = y + h / 2; let nb = false;
+      for (let j = i + 1; j < cs.length && cs[j][0] <= x + w + 1.2 * h && !nb; j++) {
+        const [, y2, , h2] = cs[j];
+        if (h2 > 0.65 * h && h2 < 1.55 * h && Math.abs(y2 + h2 / 2 - cy) < 0.35 * Math.max(h, h2)) nb = true;
+      }
+      for (let j = i - 1; j >= 0 && cs[j][0] + cs[j][2] >= x - 1.2 * h && !nb; j--) {
+        const [x2, y2, w2, h2] = cs[j];
+        if (x2 + w2 <= x + w && h2 > 0.65 * h && h2 < 1.55 * h && Math.abs(y2 + h2 / 2 - cy) < 0.35 * Math.max(h, h2)) nb = true;
+      }
+      if (nb) hs.push(h);
+    }
+    // used only when the specks clearly dominate (all shapes: 12 px, letters in rows: 72 px on a foil label);
+    // on ordinary pages both agree within ~2.6x and the plain estimate is kept as before
+    const plain = percentile(cs.map((c) => c[3]), 60), rowed = hs.length >= 20 ? percentile(hs, 60) : 0;
+    self.XH_LOG = [hs.length / cs.length, Math.round(plain), Math.round(rowed)];
+    if (rowed >= (self.TUNE_XHR || 3) * plain) return rowed;
+    hs.length = 0;
+  }
+  for (const c of cs) hs.push(c[3]);
   return hs.length < 20 ? Math.max(12, H / 80) : percentile(hs, 60);
 }
 function curvesFromMask(arr, W, H, horizontal, minlen, maxthick) {
