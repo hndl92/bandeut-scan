@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.4.20";</script>
+<script>self.WEB_VER = "2.4.21";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -115,12 +115,14 @@ p { margin: 0; }
 /* adjust view */
 .bed { position: relative; background: #2b302d; border-radius: 10px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 .bed canvas#pv { display: block; width: 100%; height: auto; }
+.bedwrap { position: relative; transform-origin: 0 0; }
+#bed .zoomreset { right: 10px; top: 10px; }
 .bed svg#ov { position: absolute; inset: 0; width: 100%; height: 100%; }
-#ov .quad { fill: rgba(255, 90, 31, .10); stroke: var(--handle); stroke-width: 2; vector-effect: non-scaling-stroke; }
-#ov .h { fill: rgba(255,255,255,.25); stroke: var(--handle); stroke-width: 3; vector-effect: non-scaling-stroke; cursor: grab; }
+#ov .quad { fill: rgba(255, 90, 31, .10); stroke: var(--handle); stroke-width: calc(2px / var(--zs, 1)); vector-effect: non-scaling-stroke; }
+#ov .h { fill: rgba(255,255,255,.25); stroke: var(--handle); stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; cursor: grab; }
 #ov .hit { fill: transparent; cursor: grab; }
-#ov .sh { fill: var(--handle); fill-opacity: .9; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-#ov .snapl { stroke: #19c37d; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-dasharray: 8 5; }
+#ov .sh { fill: var(--handle); fill-opacity: .9; stroke: #fff; stroke-width: calc(1.5px / var(--zs, 1)); vector-effect: non-scaling-stroke; }
+#ov .snapl { stroke: #19c37d; stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; stroke-dasharray: 8 5; }
 #loupe { position: absolute; width: 118px; height: 118px; border-radius: 50%; border: 3px solid var(--handle); box-shadow: 0 4px 14px rgba(0,0,0,.35); pointer-events: none; background: #000; }
 .note { font-size: .86rem; color: var(--muted); }
 .note.warn { color: var(--warn); font-weight: 500; }
@@ -164,13 +166,14 @@ p { margin: 0; }
 .sheet { position: relative; background: var(--surface-2); border-radius: 10px; padding: 10px; }
 .sheet img { display: block; width: 100%; height: auto; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
 .sheet canvas { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 4px; }
-#outCv { width: 100%; height: 100%; }   /* a fresh 연하게 / 진하게 copy shown straight from its pixels until its JPEG is ready */
+.sheet #outCv { position: static; display: block; width: 100%; height: auto; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }   /* a picture shown straight from its pixels until its JPEG is ready; the <img> steps aside meanwhile */
+.sheet #outCv[hidden] { display: none; }
 /* pinch zoom on the result: the view clips, the wrap (image + line overlay) is scaled and moved */
 .zoomview { position: relative; overflow: hidden; border-radius: 4px; }
 .zoomwrap { position: relative; transform-origin: 0 0; }
 .zoomwrap.moving { will-change: transform; }   /* only while the fingers move: a layer kept for transforms is drawn at its first size and blurs when enlarged */
 .zoomreset { position: absolute; right: 18px; top: 18px; appearance: none; border: 0; border-radius: 99px; padding: 6px 12px; font: 600 .8rem var(--font-ui); color: #fff; background: rgba(23, 32, 28, .72); cursor: pointer; }
-.zoomhint { margin-top: -6px; font-size: .78rem; }
+.zoomhint { margin-top: -6px; font-size: .78rem; word-break: keep-all; }
 .sheet img { transition: opacity .15s ease; }
 .sheet.busy img { opacity: .82; }
 /* slim progress line along the top edge of the result while it is redrawn */
@@ -303,10 +306,14 @@ td.after { color: var(--good); font-weight: 600; }
       <button class="pg-btn" type="button" data-d="1" aria-label="다음 장">›</button>
     </div>
     <div class="bed" id="bed">
-      <canvas id="pv"></canvas>
-      <svg id="ov" preserveAspectRatio="none"></svg>
+      <div class="bedwrap" id="bedWrap">
+        <canvas id="pv"></canvas>
+        <svg id="ov" preserveAspectRatio="none"></svg>
+      </div>
       <canvas id="loupe" width="236" height="236" hidden></canvas>
+      <button class="zoomreset" id="adjZoomReset" type="button" hidden>원래 크기</button>
     </div>
+    <p class="note zoomhint">두 손가락으로 확대·축소하고, 툭툭 치면 확대·원래 크기로 바뀝니다.</p>
     <p class="note" id="adjNote">모서리 점을 끌어서 종이 귀퉁이에 맞추세요. 변 가운데 막대를 끌면 변이 통째로 움직이고, 표선·종이 끝·글자줄 시작선에 가까이 가면 자석처럼 붙습니다.</p>
     <p class="note" id="adjUnseen" hidden>넘겨 보지 않은 장은 자동 모서리로 스캔합니다.</p>
     <p class="note pg-hint" id="pgHintA" hidden>화면을 옆으로 밀면 다음·이전 장으로 넘어갑니다.</p>
@@ -2305,12 +2312,31 @@ function drawPreview() {
   c.width = Math.round(dw * dpr); c.height = Math.round(dh * dpr); c.style.width = dw + "px"; c.style.height = dh + "px";
   bed.style.width = dw + "px"; bed.style.margin = "0 auto";
   c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  AZ.s = 1; AZ.x = AZ.y = 0; $("bedWrap").style.transform = ""; $("adjZoomReset").hidden = true;   // a new photo / turn: full view
   $("ov").setAttribute("viewBox", `0 0 ${src.width} ${src.height}`);
   drawHandles();
 }
+/* zoom on the corner screen: the photo with its corners and lines, like the result picture */
+const AZ = { s: 1, x: 0, y: 0 };
+function adjZoomApply() {
+  const b = $("bed"), W = b.clientWidth, H = b.clientHeight;
+  AZ.s = clamp(AZ.s, 1, 8); AZ.x = clamp(AZ.x, W - W * AZ.s, 0); AZ.y = clamp(AZ.y, H - H * AZ.s, 0);
+  $("bedWrap").style.transform = AZ.s === 1 ? "" : `translate(${AZ.x}px, ${AZ.y}px) scale(${AZ.s})`;
+  $("adjZoomReset").hidden = AZ.s === 1; drawHandles();
+  clearTimeout(AZ.t); AZ.t = setTimeout(sharpPv, 150);
+}
+function adjZoomReset() { AZ.s = 1; AZ.x = 0; AZ.y = 0; adjZoomApply(); }
+function adjZoomAt(px, py, s2) { const s1 = AZ.s; s2 = clamp(s2, 1, 8); AZ.x = px - (px - AZ.x) * s2 / s1; AZ.y = py - (py - AZ.y) * s2 / s1; AZ.s = s2; adjZoomApply(); }
+function sharpPv() {                                       // zoomed in: the photo drawn again with more of its pixels (up to all)
+  const c = $("pv"), src = ST.src; if (!src || $("vAdjust").hidden) return;
+  const dw = c.clientWidth || 1, dpr = window.devicePixelRatio || 1, k = Math.max(dpr, Math.min(dpr * AZ.s, src.width / dw));
+  const w = Math.round(dw * k), h = Math.round(c.clientHeight * k); if (w === c.width) return;
+  c.width = w; c.height = h; c.getContext("2d").drawImage(src, 0, 0, w, h);
+}
+$("adjZoomReset").onclick = () => { adjZoomReset(); haptic(); };
 function drawHandles() {
   const ov = $("ov"), q = ST.corners; if (!q) { ov.innerHTML = ""; return; }
-  const s = ST.src.width / ($("pv").clientWidth || 1), r = 11 * s, hr = 26 * s;
+  const s = ST.src.width / ($("pv").clientWidth || 1) / AZ.s, r = 11 * s, hr = 26 * s;   // the same size on screen when zoomed in
   let html = `<polygon class="quad" points="${q.map((p) => p.join(",")).join(" ")}"/>`;
   q.forEach((p, i) => {                                    // side bars: drag to move a whole side, keeping it parallel
     const n = q[(i + 1) % 4], mx = (p[0] + n[0]) / 2, my = (p[1] + n[1]) / 2, deg = Math.atan2(n[1] - p[1], n[0] - p[0]) * 180 / Math.PI;
@@ -2324,7 +2350,7 @@ function drawHandles() {
     html += `<line class="snapl" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
   }
   q.forEach((p, i) => { html += `<circle class="h" cx="${p[0]}" cy="${p[1]}" r="${r}"/><circle class="hit" data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="${hr}"/>`; });
-  ov.innerHTML = html;
+  ov.style.setProperty("--zs", AZ.s); ov.innerHTML = html;   // lines stay as thin on screen when zoomed in
 }
 /* lines a dragged side can snap to: printed rules, sheet edges, and the margins where text lines start or end */
 function computeSnapLines() {
@@ -2720,7 +2746,7 @@ function scheduleSnap() {
   };
   const toImg = (e) => { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * ST.src.width, (e.clientY - r.top) / r.height * ST.src.height]; };
   const drawLoupe = (p, e) => {
-    const r = ov.getBoundingClientRect(), bedR = $("bed").getBoundingClientRect(), ctx = loupe.getContext("2d"), z = 3 * (r.width / ST.src.width), half = loupe.width / 2;
+    const r = ov.getBoundingClientRect(), bedR = $("bed").getBoundingClientRect(), ctx = loupe.getContext("2d"), z = Math.max(3 * r.width / AZ.s, 1.5 * r.width) / ST.src.width, half = loupe.width / 2;
     const span = loupe.width / z * (window.devicePixelRatio || 1) / 2;
     ctx.clearRect(0, 0, loupe.width, loupe.height); ctx.save(); ctx.beginPath(); ctx.arc(half, half, half, 0, Math.PI * 2); ctx.clip();
     ctx.drawImage(ST.src, p[0] - span, p[1] - span, span * 2, span * 2, 0, 0, loupe.width, loupe.height);
@@ -2729,23 +2755,51 @@ function scheduleSnap() {
     if (ly < 4) ly = e.clientY - bedR.top + 40;
     loupe.style.left = clamp(lx, 4, bedR.width - 122) + "px"; loupe.style.top = ly + "px";
   };
+  // fingers on the photo: one finger drags a corner or a side bar (or scrolls / turns the page, or pans when
+  // zoomed in); two fingers zoom; a double tap zooms in there or back to the full photo
+  const pts = new Map(); let pinch = null, multi = false, pan = null, q1 = null, t0 = null, moved = false, lastTap = 0, tapPos = null, tapQ = null;
+  const bedPt = (e) => { const r = $("bed").getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const quiet = () => { drag = -1; side = -1; loupe.hidden = true; ST.snapHit = null; ST.snapSide = -1; };
   ov.addEventListener("pointerdown", (e) => {
-    if (!ST.corners) return;
-    const t = e.target.closest(".hit");
+    pts.set(e.pointerId, bedPt(e)); ov.setPointerCapture(e.pointerId);
+    if (pts.size >= 2) {                                      // a second finger: zoom, and the drag begun is undone
+      if ((drag >= 0 || side >= 0) && q1) ST.corners = q1;
+      quiet(); swipe = null; pan = null; multi = true; drawHandles();
+      const [a, b] = [...pts.values()];
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: AZ.s, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], x: AZ.x, y: AZ.y };
+      e.preventDefault(); return;
+    }
+    multi = false; moved = false; t0 = [e.clientX, e.clientY]; q1 = ST.corners ? ST.corners.map((c) => c.slice()) : null;
+    const t = ST.corners ? e.target.closest(".hit") : null;
     if (t && t.dataset.s !== undefined) {
       side = +t.dataset.s; start = toImg(e); q0 = ST.corners.map((c) => c.slice()); lastDir = null;
-      ov.setPointerCapture(e.pointerId); e.preventDefault(); loupe.hidden = false;
+      e.preventDefault(); loupe.hidden = false;
       const a = ST.corners[side], b = ST.corners[(side + 1) % 4]; drawLoupe([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], e); return;
     }
     let i = t ? +t.dataset.i : -1;
-    if (i < 0) { const p = toImg(e); let bd = Infinity; ST.corners.forEach((c, k) => { const dd = Math.hypot(c[0] - p[0], c[1] - p[1]); if (dd < bd) { bd = dd; i = k; } }); if (bd > 34 * ST.src.width / ov.getBoundingClientRect().width) i = -1; }
-    if (i < 0) {                                              // not on a handle: scroll up/down, or swipe to the next / previous page
-      swipe = { x: e.clientX, y: e.clientY, ly: e.clientY, id: e.pointerId, mode: null }; ov.setPointerCapture(e.pointerId);
+    if (i < 0 && ST.corners) { const p = toImg(e); let bd = Infinity; ST.corners.forEach((c, k) => { const dd = Math.hypot(c[0] - p[0], c[1] - p[1]); if (dd < bd) { bd = dd; i = k; } }); if (bd > 34 * ST.src.width / ov.getBoundingClientRect().width) i = -1; }
+    if (i < 0) {                                              // not on a handle: pan when zoomed in, else scroll up/down or swipe to the next / previous page
+      if (AZ.s > 1) { pan = { a: bedPt(e), x: AZ.x, y: AZ.y }; e.preventDefault(); }
+      else swipe = { x: e.clientX, y: e.clientY, ly: e.clientY, id: e.pointerId, mode: null };
       return;
     }
-    drag = i; ov.setPointerCapture(e.pointerId); e.preventDefault(); loupe.hidden = false; drawLoupe(ST.corners[i], e);
+    // the corner moves with the finger from where it was (no jump to the finger), so a small push is a small move
+    drag = i; start = toImg(e); q0 = ST.corners.map((c) => c.slice()); e.preventDefault(); loupe.hidden = false; drawLoupe(ST.corners[i], e);
   });
   ov.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, bedPt(e));
+    if (pinch) {
+      if (pts.size >= 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const s2 = clamp(pinch.s * d / Math.max(1, pinch.d), 1, 8);
+        AZ.s = s2; AZ.x = m[0] - (pinch.m[0] - pinch.x) * s2 / pinch.s; AZ.y = m[1] - (pinch.m[1] - pinch.y) * s2 / pinch.s; adjZoomApply();
+      }
+      return;
+    }
+    if (multi) return;
+    if (t0 && Math.hypot(e.clientX - t0[0], e.clientY - t0[1]) > 6) moved = true;
+    if (pan) { const a = bedPt(e); AZ.x = pan.x + a[0] - pan.a[0]; AZ.y = pan.y + a[1] - pan.a[1]; adjZoomApply(); return; }
     if (swipe && e.pointerId === swipe.id) {
       const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
       if (!swipe.mode && Math.hypot(dx, dy) > 8) swipe.mode = Math.abs(dy) > Math.abs(dx) ? "scroll" : "swipe";
@@ -2756,19 +2810,36 @@ function scheduleSnap() {
       moveSide(side, toImg(e)); drawHandles();
       const a = ST.corners[side], b = ST.corners[(side + 1) % 4]; drawLoupe([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], e); return;
     }
-    if (drag < 0) return; const p = toImg(e);
-    ST.corners[drag] = [clamp(p[0], 0, ST.src.width - 1), clamp(p[1], 0, ST.src.height - 1)];
+    if (drag < 0) return; const p = toImg(e), c = q0[drag];
+    ST.corners[drag] = [clamp(c[0] + p[0] - start[0], 0, ST.src.width - 1), clamp(c[1] + p[1] - start[1], 0, ST.src.height - 1)];
     drawHandles(); drawLoupe(ST.corners[drag], e);
   });
   const end = (e) => {
-    if (swipe && e && e.type === "pointerup" && swipe.mode !== "scroll" && PG.list.length > 1) {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (multi) {                                              // after a pinch nothing happens until every finger is up
+      if (pts.size < 2) pinch = null;
+      if (!pts.size) { multi = false; clearTimeout(AZ.t); AZ.t = setTimeout(sharpPv, 60); }
+      return;
+    }
+    const tap = e.type === "pointerup" && !moved, now = Date.now(), p = bedPt(e);
+    if (tap && now - lastTap < 320 && tapPos && Math.hypot(p[0] - tapPos[0], p[1] - tapPos[1]) < 30) {   // double tap
+      if (tapQ) ST.corners = tapQ;                            // the two taps move nothing
+      quiet(); swipe = null; pan = null; lastTap = 0;
+      if (AZ.s > 1) adjZoomReset(); else adjZoomAt(p[0], p[1], 2.5);
+      drawHandles(); stash(); return;
+    }
+    if (tap) { lastTap = now; tapPos = p; tapQ = q1; } else lastTap = 0;
+    pan = null;
+    if (swipe && e.type === "pointerup" && swipe.mode !== "scroll" && PG.list.length > 1) {
       const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
       if (Math.abs(dx) > 50 && Math.abs(dy) < 0.6 * Math.abs(dx)) { stash(); goPage(PG.cur + (dx < 0 ? 1 : -1)); }
     }
     swipe = null;
-    if (drag >= 0 || side >= 0) { drag = -1; side = -1; loupe.hidden = true; ST.snapHit = null; ST.snapSide = -1; drawHandles(); stash(); renderPager(); }
+    if (drag >= 0 || side >= 0) { quiet(); drawHandles(); stash(); renderPager(); }
   };
   ov.addEventListener("pointerup", end); ov.addEventListener("pointercancel", end);
+  $("bed").addEventListener("wheel", (e) => { if (!e.ctrlKey && AZ.s === 1 && e.deltaY > 0) return; e.preventDefault(); const p = bedPt(e); adjZoomAt(p[0], p[1], AZ.s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 })();
 
 /* ------------------------------------------------------------ UI: events */
@@ -2784,7 +2855,7 @@ function renderPager() {
     const el = $(id); el.hidden = n < 2; if (n < 2) continue;
     el.querySelector(".pg-n").textContent = PG.cur + 1; el.querySelector(".pg-t").textContent = n;
     const bar = el.querySelector(".pg-bar");
-    if (bar.children.length !== n) { bar.textContent = ""; for (let k = 0; k < n; k++) { const c = document.createElement("i"); c.title = `${k + 1}장`; c.onclick = () => goPage(k); bar.appendChild(c); } }
+    if (bar.children.length !== n) { bar.textContent = ""; for (let k = 0; k < n; k++) { const c = document.createElement("i"); c.title = `${k + 1}장`; c.onclick = () => goPage(k, true); bar.appendChild(c); } }
     PG.list.forEach((P, k) => {
       const ok = id === "pagerA" ? P.seen : !!P.res;
       bar.children[k].className = (k === PG.cur ? "cur " : "") + (P.err ? "err" : P.working ? "work" : ok ? "ok" : "");
@@ -2801,12 +2872,12 @@ function renderPager() {
   $("actGrid").classList.toggle("multi", n > 1); dockRoom();
   if (n > 1) $("bSave").textContent = "이 스캔 저장";
 }
-function goPage(k) {
+function goPage(k, buzz) {
   if (k < 0 || k >= PG.list.length || k === PG.cur || ST.working) return;
-  if (!$("vAdjust").hidden) { stash(); enterAdjust(k); }
-  else if (!$("vResult").hidden) { if (PG.list[k].res) showResultPage(k); else { stash(); enterAdjust(k); show("vAdjust"); } }
+  if (!$("vAdjust").hidden) { stash(); enterAdjust(k, buzz); }
+  else if (!$("vResult").hidden) { if (PG.list[k].res) showResultPage(k, buzz); else { stash(); enterAdjust(k, buzz); show("vAdjust"); } }
 }
-for (const el of document.querySelectorAll(".pager .pg-btn")) el.onclick = () => goPage(PG.cur + +el.dataset.d);
+for (const el of document.querySelectorAll(".pager .pg-btn")) el.onclick = () => goPage(PG.cur + +el.dataset.d, true);
 // a sideways swipe anywhere on the corner / result screen turns the page, not only on the photo: the text
 // and the space under the photo count too. The photo keeps its own handling (corners, zoom); buttons, the
 // bottom bar and anything that scrolls sideways are left alone.
@@ -2821,21 +2892,23 @@ for (const id of ["vAdjust", "vResult"]) {
     if (Math.abs(dx) > 60 && Math.abs(dy) < 0.6 * Math.abs(dx) && ms < 900) goPage(PG.cur + (dx < 0 ? 1 : -1));
   }, { passive: true });
 }
-async function loadPageSrc(P) { ST.img = await loadImage(P.file); ST.imgPage = P; ST.rot = P.rot; makeSrc(); }
+async function loadPageSrc(P) { ST.img = await pumped(loadImage(P.file));   // the photo file opened with the screen kept awake (an idle phone was slow to hand it over)
+  ST.imgPage = P; ST.rot = P.rot; makeSrc(); }
 let ADJ_ID = 0;
-async function enterAdjust(k) {
+async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light buzz once it is done
   const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++;
   await loadPageSrc(P); if (id !== ADJ_ID) return; ST.res = null;
   ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.snap = [];
   drawPreview(); drawHandles();                                     // the photo first (with its corners if known)
   $("adjUnseen").hidden = !(PG.list.length > 1 && PG.list.some((Q) => !Q.seen));
   renderPager(); kickPaint();
-  if (!CV) { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; return; }
+  if (!CV) { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; if (buzz) haptic(); return; }
   if (!ST.corners) {                                                 // then the corners, once the photo is on screen
     $("adjNote").textContent = "모서리를 찾는 중입니다…"; $("adjNote").className = "note"; $("bScan").disabled = true;
     await nextFrame(); await nextFrame(); if (id !== ADJ_ID) return;
     autoCorners(); stash(); takeSpread(k); $("bScan").disabled = false; renderPager();
   } else { drawHandles(); scheduleSnap(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다."; $("adjNote").className = "note"; }
+  if (buzz) haptic();
 }
 for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => {
   const fs = Array.from(e.target.files || []); e.target.value = ""; if (!fs.length) return;
@@ -2870,7 +2943,7 @@ async function openPhotos(files) {
   if (ST.working) return;
   try {
     PG.list = files.map(newPage); PG.cur = 0; ST.res = null;
-    show("vAdjust"); await enterAdjust(0);
+    show("vAdjust"); await enterAdjust(0, true);                      // a light buzz once the corners are found
   } catch (err) { console.error(err); show("vStart"); }
 }
 const openPhoto = (f) => openPhotos([f]);
@@ -2885,7 +2958,7 @@ window.addSharedImage = async (dataUrl, i, n) => {
 };
 $("bDrop").onclick = () => {
   if (PG.list.length < 2) return;
-  PG.list.splice(PG.cur, 1); enterAdjust(Math.min(PG.cur, PG.list.length - 1));
+  PG.list.splice(PG.cur, 1); enterAdjust(Math.min(PG.cur, PG.list.length - 1), true);
 };
 window.appBack = () => {
   if (ST.working) return true;
@@ -2899,23 +2972,23 @@ window.appBack = () => {
 const turn = (deg) => {
   const W0 = ST.src ? ST.src.width : 0, H0 = ST.src ? ST.src.height : 0, old = ST.corners, oldAuto = ST.auto;
   ST.rot = (ST.rot + deg + 360) % 360; makeSrc(); drawPreview();
-  if (self.TURN_REDETECT) { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); return; }
+  if (self.TURN_REDETECT) { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); haptic(); return; }
   if (ST.book || self.BOOK || !old || !CV) {                         // looks again: the turned photo first, then its corners
     const id = ++ADJ_ID; ST.corners = null; drawHandles(); $("adjNote").textContent = "모서리를 찾는 중입니다…"; $("adjNote").className = "note"; $("bScan").disabled = true; kickPaint();
-    (async () => { await nextFrame(); await nextFrame(); if (id !== ADJ_ID || !CV) return; autoCorners(); stash(); takeSpread(PG.cur); $("bScan").disabled = false; renderPager(); })();
+    (async () => { await nextFrame(); await nextFrame(); if (id !== ADJ_ID || !CV) return; autoCorners(); stash(); takeSpread(PG.cur); $("bScan").disabled = false; renderPager(); haptic(); })();
     return;
   }
   const rot = (p) => deg > 0 ? [H0 - 1 - p[1], p[0]] : [p[1], W0 - 1 - p[0]];
   ST.corners = orderQuad(old.map(rot)); ST.auto = oldAuto ? orderQuad(oldAuto.map(rot)) : null; ST.snap = [];
-  drawHandles(); stash(); renderPager();
+  drawHandles(); stash(); renderPager(); haptic();
   scheduleSnap();
 };
 let TURN_ID = 0;
 $("bRotate").onclick = () => turn(90);
 $("bRotL").onclick = () => turn(-90);
-$("bAuto").onclick = () => { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); };
+$("bAuto").onclick = () => { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); haptic(); };
 $("bBack1").onclick = () => $("file").click();
-$("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdjust(PG.cur); };
+$("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdjust(PG.cur, true); };
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
 (function barh() { const f = () => { const a = document.querySelector(".appbar"); if (a) document.documentElement.style.setProperty("--barh", a.offsetHeight + "px"); }; addEventListener("resize", f); addEventListener("load", f); f(); })();
@@ -2935,7 +3008,7 @@ addEventListener("scroll", placeWorkBox, { passive: true }); addEventListener("r
 /* the result view doubles as the progress view: the photo (dimmed) with the stage over it,
    the slim bar above it, every control off until the scan is done */
 function setWorking(on) {
-  ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on; if (on) { $("tChip").hidden = true; $("outCv").hidden = true; requestAnimationFrame(placeWorkBox); }
+  ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on; if (on) { $("tChip").hidden = true; $("outCv").hidden = true; $("outImg").style.display = ""; requestAnimationFrame(placeWorkBox); }
   for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bSaveAll, #bShare, #bBack2, #showGuides")) b.disabled = on;
   $("bNew").setAttribute("aria-disabled", on);
 }
@@ -2969,10 +3042,13 @@ async function processPage(P, k, n) {
       const B = renderToneFull(r, 1).bw; r.ng = r.nc = null;
       for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5;
     } else { const tc = toneCache(r); for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257; }
-    P.bw8 = bw8; P.cache = {}; P.origP = null;
+    P.bw8 = bw8; P.cache = {}; P.ready = {}; P.origP = null;
     P.colorful = T ? colourShare(T, r.W, r.H) >= 0.06 : false;   // covers, cards, charts: 진하게 deepens their colour
     prog(97, "마무리하는 중"); await nextFrame();
-    P.base = { color: await (T ? rgbaBlob(T, r.W, r.H) : toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D))) };
+    // the 컬러본 JPEG is made in the background: the result shows at once from its pixels (kept as the page's
+    // decoded colour too, so the first 진하게 / 연하게 needs no decoding either)
+    P.base = { color: T ? rgbaBlob(T, r.W, r.H) : toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D)) };
+    if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
     // 원본 for viewing: the working copy already decoded and turned (the photo file itself is kept for saving);
     // encoded after the scan so it no longer holds up the result
     try { const oc = new OffscreenCanvas(ST.src.width, ST.src.height); oc.getContext("2d").drawImage(ST.src, 0, 0); P.origView = jpeg(oc, 0.9); } catch (e) { P.origView = null; }
@@ -2980,7 +3056,7 @@ async function processPage(P, k, n) {
     r.tc = null; r.ng = r.nc = null;
     P.res = r; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
   } catch (err) { console.error(err); P.err = true; P.res = null; }
-  P.working = false; if (PG.dec && PG.dec.P === P) PG.dec = null;
+  P.working = false; if (PG.dec && PG.dec.P === P) PG.dec = null; if (P.pix) PG.dec = { P, kind: "color", C: P.pix };
   renderPager();
 }
 $("bScan").onclick = async () => {
@@ -2988,7 +3064,7 @@ $("bScan").onclick = async () => {
   stash();
   const todo = PG.list.map((P, k) => k).filter((k) => { const P = PG.list[k]; return !P.res || P.key !== keyOf(P); });
   const back = PG.cur;
-  if (!todo.length) { show("vResult"); showResultPage(back); return; }
+  if (!todo.length) { show("vResult"); showResultPage(back, true); return; }
   zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("toast").textContent = "";
   setWorking(true); show("vResult");
   const T0 = performance.now();
@@ -2997,11 +3073,11 @@ $("bScan").onclick = async () => {
   setWorking(false); busy(false);
   const ok = PG.list.filter((P) => P.res), bad = PG.list.filter((P) => P.err).length;
   if (!ok.length) {
-    show("vAdjust"); enterAdjust(back);
+    show("vAdjust"); enterAdjust(back); haptic(true);
     $("adjNote").textContent = "처리 중 문제가 생겼습니다. 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn"; return;
   }
   const land = done.length === 1 && done[0].res ? PG.list.indexOf(done[0]) : PG.list.findIndex((P) => P.res);
-  showResultPage(land);
+  showResultPage(land, !bad); if (bad) haptic(true);          // some pages failed: two taps
   if (PG.list.length > 1) {
     const sec = (performance.now() - T0) / 1000;
     toast(`${done.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (bad ? ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)` : ""), !!bad);
@@ -3083,25 +3159,35 @@ function pageBlob(P, kind, forView) {
   if (!P.base) return Promise.resolve(null);
   if (kind === "color" && P.strength === 1) return Promise.resolve(P.base.color);
   const key = kind + P.strength;
-  return P.cache[key] || (P.cache[key] = toneFromBase(P, P.strength, kind));
+  if (!P.cache[key]) { P.cache[key] = toneFromBase(P, P.strength, kind); P.cache[key].then(() => { (P.ready = P.ready || {})[key] = true; }, () => {}); }
+  return P.cache[key];
 }
 async function viewBlob(kind) { const P = curPage(); return P ? pageBlob(P, kind) : null; }
 function setUrls() { if (ST.urls) for (const k in ST.urls) if (ST.urls[k]) URL.revokeObjectURL(ST.urls[k]); ST.urls = {}; ST.blobs = {}; }
-function showResultPage(k) {
+function showResultPage(k, buzz) {
   const P = PG.list[k]; if (!P || !P.res) return;
   PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", +o.dataset.s === P.strength);
   $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>`;
-  fillTable(); show("vResult"); showView(); renderPager(); prefetchBw(P);
+  fillTable(); show("vResult"); showView(buzz); renderPager(); prefetchBw(P);
 }
 const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
+/* the result picture is an <img> (a JPEG: zoom, long-press save); a picture just made is first put on a canvas
+   in its place, straight from its pixels, and the <img> comes back once its JPEG is ready and decoded */
+function showCanvas() { $("outCv").hidden = false; $("outImg").style.display = "none"; }
+function showImgNow(url) { const img = $("outImg"); img.src = url; img.style.display = ""; $("outCv").hidden = true; }
+function swapToImg(url, still) {
+  const pre = new Image(); pre.src = url;
+  const go = () => { if (still()) { showImgNow(url); drawGuides(); kickPaint(); } };
+  (pre.decode ? pumped(pre.decode()) : Promise.resolve()).then(go, go);
+}
 function showView(buzz) {
   const P = curPage(), v = ST.view; if (!P) return; P.view = v;
   $("bSave").textContent = PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
   for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
-  if (ST.urls[v]) { $("outCv").hidden = true; $("outImg").src = ST.urls[v]; drawGuides(); kickPaint(); if (buzz) haptic(); if (self.SHOW_TIMING) { $("tChip").textContent = "이미 만든 그림 · 바로 표시"; $("tChip").hidden = false; } return; }
-  const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
+  if (ST.urls[v]) { showImgNow(ST.urls[v]); drawGuides(); kickPaint(); if (buzz) haptic(); if (self.SHOW_TIMING) { $("tChip").textContent = "이미 만든 그림 · 바로 표시"; $("tChip").hidden = false; } return; }
+  const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!(P.ready && P.ready[v + P.strength]);   // a JPEG still being made counts as not ready: drawn from pixels
   // 진하게 / 연하게 take about a second: no bar, the picture is swapped when ready (a light buzz says so); it is
   // decoded before it is put in place and the page is then asked to redraw
   const t0 = performance.now(), what = v === "orig" ? "원본" : (v === "bw" ? "흑백 " : "컬러 ") + ({ 0.6: "연하게", 1: "보통", 1.8: "진하게" }[P.strength] || "") + (v === "color" && P.strength > 1 && P.colorful ? "(진득)" : "");
@@ -3113,20 +3199,34 @@ function showView(buzz) {
     (v === "color" ? decodedColor(P) : Promise.resolve(null)).then((C) => {
       if (id !== BUILD || curPage() !== P || ST.view !== v || P.strength !== st) return;
       const cv = $("outCv"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d"), im = ctx.createImageData(W, H);
-      tonePixels(P, st, v, im.data, C); ctx.putImageData(im, 0, 0); cv.hidden = false;
+      tonePixels(P, st, v, im.data, C); ctx.putImageData(im, 0, 0); showCanvas();
       t1 = performance.now(); drawGuides(); kickPaint(); setTimeout(kickPaint, 120); if (buzz) haptic();
       showTiming(what, t1 - t0, $("outImg"), t1);
-      if (!P.cache[key]) P.cache[key] = pumped(new Promise((res) => cv.toBlob(res, "image/jpeg", 0.95)));
+      if (!P.cache[key]) { P.cache[key] = pumped(new Promise((res) => cv.toBlob(res, "image/jpeg", 0.95))); P.cache[key].then(() => { (P.ready = P.ready || {})[key] = true; }, () => {}); }
       P.cache[key].then((b) => {
         if (!b || id !== BUILD || curPage() !== P || ST.view !== v || P.strength !== st) return;
         const url = URL.createObjectURL(b); ST.blobs[v] = b; ST.urls[v] = url;
-        const img = $("outImg"); img.onload = () => { img.onload = null; if (id === BUILD) cv.hidden = true; }; img.src = url;
+        swapToImg(url, () => id === BUILD);
         prefetchBw(P);
       });
     });
     return;
   }
-  $("outCv").hidden = true;
+  // a fresh scan's 컬러본 (pixels still in hand) or the 원본 (the photo's working copy open): drawn at once, the
+  // JPEG takes over when ready
+  const direct = v === "color" && P.strength === 1 && P.pix ? "pix" : v === "orig" && ST.imgPage === P && ST.src && ST.rot === P.rot ? "src" : null;
+  if (direct && !self.NO_DIRECT) {
+    const cv = $("outCv"), ctx = cv.getContext("2d");
+    if (direct === "pix") { cv.width = P.res.W; cv.height = P.res.H; ctx.putImageData(new ImageData(P.pix, P.res.W, P.res.H), 0, 0); }
+    else { cv.width = ST.src.width; cv.height = ST.src.height; ctx.drawImage(ST.src, 0, 0); }
+    showCanvas(); drawGuides(); kickPaint(); setTimeout(kickPaint, 120); if (buzz) haptic();
+    pageBlob(P, v, true).then((b) => {
+      if (!b || id !== BUILD || curPage() !== P || ST.view !== v) return;
+      const url = URL.createObjectURL(b); ST.blobs[v] = b; ST.urls[v] = url; swapToImg(url, () => id === BUILD); prefetchBw(P);
+    });
+    return;
+  }
+  $("outCv").hidden = true; $("outImg").style.display = "";
   Promise.resolve().then(() => pageBlob(P, v, true)).then(async (b) => {
     t1 = performance.now();
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
@@ -3158,9 +3258,9 @@ function prefetchBw(P) {
     if (curPage() === P && !ST.working && !P.cache["bw" + P.strength]) pageBlob(P, "bw");
   }, 400);
 }
-$("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
-$("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; showView(); };
-$("tCol").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "color"; showView(); };
+$("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(true); };
+$("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; showView(true); };
+$("tCol").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "color"; showView(true); };
 for (const b of document.querySelectorAll("#toneSeg [data-s]")) b.onclick = () => {
   const P = curPage(); if (!P || !P.res || b.getAttribute("aria-pressed") === "true") return;
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", o === b);
@@ -3179,7 +3279,7 @@ function fillTable() {
   }
 }
 function drawGuides() {
-  const cvs = $("guideCv"), img = $("outImg");
+  const cvs = $("guideCv"), img = $("outCv").hidden ? $("outImg") : $("outCv");
   $("curvBox").hidden = !$("showGuides").checked;
   if (!$("showGuides").checked || !ST.res || ST.view === "orig") { cvs.hidden = true; return; }
   const z = (typeof ZM !== "undefined" && ZM.s) || 1;                      // zoomed: draw sharper and thinner
@@ -3189,7 +3289,7 @@ function drawGuides() {
   const line = (pts, color, vert) => { ctx.strokeStyle = color; ctx.beginPath(); pts.p.forEach((p, i) => { const x = (vert ? pts.c[i] : p) * s, y = (vert ? p : pts.c[i]) * s; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); };
   const g = ST.res.guides; g.rulesH.forEach((p) => line(p, "#e0312b")); g.tlines.forEach((p) => line(p, "#1f9d3a")); g.rulesV.forEach((p) => line(p, "#2457d6", true));
 }
-$("showGuides").onchange = drawGuides;
+$("showGuides").onchange = () => { drawGuides(); haptic(); };
 
 /* pinch / double-tap zoom and drag on the result image */
 const ZM = { s: 1, x: 0, y: 0 };
@@ -3203,7 +3303,7 @@ function zoomApply() {
 }
 function zoomReset() { ZM.s = 1; ZM.x = 0; ZM.y = 0; zoomApply(); }
 function zoomAt(px, py, s2) { const s1 = ZM.s; s2 = clamp(s2, 1, 8); ZM.x = px - (px - ZM.x) * s2 / s1; ZM.y = py - (py - ZM.y) * s2 / s1; ZM.s = s2; zoomApply(); }
-$("zoomReset").onclick = zoomReset;
+$("zoomReset").onclick = () => { zoomReset(); haptic(); };
 (function setupZoom() {
   const v = $("zoomView"); let pinch = null, pan = null, lastTap = 0, tapPos = null, moved = false;
   const rel = (t) => { const r = v.getBoundingClientRect(); return [t.clientX - r.left, t.clientY - r.top]; };
@@ -3261,11 +3361,14 @@ if (IN_CLAUDE) window.claude.use("downloads").then((d) => (DL = d)).catch(() => 
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; }
 const fileName = (kind) => `scan_${stamp()}_${kind}.jpg`;
 function toast(msg, err) { const t = $("toast"); t.className = err ? "toast err" : "toast"; t.textContent = msg; }
-function haptic() { try { if (APP && APP.haptic) APP.haptic(); else if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
+function haptic(fail) {                                  // done: one light tap; failed: two
+  const one = () => { try { if (APP && APP.haptic) APP.haptic(); else if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} };
+  one(); if (fail) setTimeout(one, 160);
+}
 let SNACK = 0;
 function pop(msg, err) {                                  // a short notice over the screen, where it is seen
   toast(msg, err); const s = $("snack"); s.textContent = msg; s.className = err ? "snack err" : "snack"; s.hidden = false;
-  requestAnimationFrame(() => s.classList.add("on")); if (!err) haptic();
+  requestAnimationFrame(() => s.classList.add("on")); haptic(!!err);
   clearTimeout(SNACK); SNACK = setTimeout(() => { s.classList.remove("on"); setTimeout(() => { if (!s.classList.contains("on")) s.hidden = true; }, 250); }, err ? 3600 : 2400);
 }
 const APP = window.AndroidBridge || null;                 // running inside the Android app
@@ -3345,9 +3448,10 @@ $("bShare").onclick = async () => {
   if (ST.working) return;
   const P = curPage(); if (!P) return; const blob = await pageBlob(P, ST.view); if (!blob) return;
   const name = pageName(PG.cur, ST.view);
-  if (APP) { const r = String(APP.shareImage(await blobB64(blob), name)); if (!r.startsWith("ok")) toast("공유하지 못했습니다.", true); return; }
+  if (APP) { const r = String(APP.shareImage(await blobB64(blob), name)); haptic(!r.startsWith("ok")); if (!r.startsWith("ok")) toast("공유하지 못했습니다.", true); return; }
   const file = new File([blob], name, { type: "image/jpeg" });
-  try { await navigator.share({ files: [file], title: "스캔본" }); } catch (e) { if (e && e.name !== "AbortError") toast("공유하지 못했습니다.", true); }
+  haptic();                                                 // the image is ready: the share sheet opens
+  try { await navigator.share({ files: [file], title: "스캔본" }); } catch (e) { if (e && e.name !== "AbortError") { toast("공유하지 못했습니다.", true); haptic(true); } }
 };
 </script>
 
