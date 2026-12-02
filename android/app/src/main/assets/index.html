@@ -179,6 +179,11 @@ td.after { color: var(--good); font-weight: 600; }
   border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); box-shadow: 0 -8px 20px rgba(0, 0, 0, .07); }
 .agrid > .btn { width: 100%; min-height: 44px; padding: 8px 4px; white-space: nowrap; font-size: .88rem; grid-column: span 4; }
 .agrid.noshare > .btn { grid-column: span 6; }
+/* corner screen: turn / auto-fit (and drop, with several photos) on one row of equal buttons, then the two main ones */
+.adock { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; }
+.adock > .btn { width: 100%; min-width: 0; min-height: 50px; padding: 8px 4px; white-space: nowrap; grid-column: span 6; }
+.adock > .tool { min-height: 42px; font-size: .88rem; grid-column: span 4; }
+.adock.multi > .tool { grid-column: span 3; }
 .agrid.multi > .btn { grid-column: span 3; }
 .agrid.multi.noshare > .btn { grid-column: span 4; }
 .agrid > #bSaveAll, .agrid:not(.multi) > #bSave { grid-column: 1 / -1; min-height: 50px; font-size: .95rem; }
@@ -279,13 +284,11 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <p class="note pg-hint" id="pgHintA" hidden>사진을 옆으로 밀면 다음·이전 장으로 넘어갑니다. 모서리 점과 변 막대만 피해서 밀어 주세요.</p>
     <p class="note" id="adjNote">모서리 점을 끌어서 종이 귀퉁이에 맞추세요. 변 가운데 막대를 끌면 변이 통째로 움직이고, 표선·종이 끝·글자줄 시작선에 가까이 가면 자석처럼 붙습니다.</p>
-    <div class="row">
-      <button class="btn" id="bRotL" type="button" aria-label="왼쪽으로 90도 회전">↺ 왼쪽</button>
-      <button class="btn" id="bAuto" type="button">자동 맞춤</button>
-      <button class="btn" id="bRotate" type="button" aria-label="오른쪽으로 90도 회전">오른쪽 ↻</button>
-      <button class="btn" id="bDrop" type="button" hidden>이 장 빼기</button>
-    </div>
-    <div class="row dock">
+    <div class="adock dock" id="adjDock">
+      <button class="btn tool" id="bRotL" type="button" aria-label="왼쪽으로 90도 회전">↺ 왼쪽</button>
+      <button class="btn tool" id="bAuto" type="button">자동 맞춤</button>
+      <button class="btn tool" id="bRotate" type="button" aria-label="오른쪽으로 90도 회전">오른쪽 ↻</button>
+      <button class="btn tool" id="bDrop" type="button" hidden>이 장 빼기</button>
       <button class="btn" id="bBack1" type="button">다른 사진</button>
       <button class="btn primary" id="bScan" type="button" disabled>스캔하기</button>
     </div>
@@ -1837,7 +1840,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   for (let i = 0, j = 0; i < N; i += 13, j++) if (gs[j] >= g60) { pr.push(BD[3 * i]); pg.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
   const paperRGB = [median(pr), median(pg), median(pb)], paper = new CV.Scalar(paperRGB[0], paperRGB[1], paperRGB[2], 255);
 
-  progress(18, "표선·글자줄 찾는 중");
+  progress(BOOKM ? 12 : 18, BOOKM ? "글자줄 찾는 중" : "표선·글자줄 찾는 중");
   await nextFrame();
   let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh;
   // strongly bent or curled sheets (lines bowed by more than ~1.2 % of the page) go to the 3D page model,
@@ -1855,6 +1858,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   let bookDone = false;
   if (BOOKM) {                                            // 책스캔: unroll the bent page as one sheet (no line-by-line passes)
     let bk = null;
+    progress(48, "페이지 굴곡 계산 중"); await nextFrame();
     try {
       const Hm = mul3(inv3(MpA), [1, 0, trim, 0, 1, trim, 0, 0, 1]), PW = PW0, PH = PH0;
       const letters = self.BOOK_NOLL ? null : letterLines(base);
@@ -1866,6 +1870,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       // the two edges of the text block are straight on the flat page: where they still bend (a page pressed
       // down at one corner bends as a tilted cylinder), stretch each row so both edges come out straight
       if (!self.NO_EDGES) {
+        progress(58, "글자줄 맞추는 중"); await nextFrame();
         let me = null; try { me = marginWarp(cur); } catch (e) { console.warn("edges", e); }
         if (me) {
           const MX2 = new CV.Mat(), MY2 = new CV.Mat();
@@ -1941,6 +1946,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     }
   }
   if (cur !== base && !self.NO_ONESTEP) {
+    if (BOOKM) { progress(64, "페이지 펴는 중"); await nextFrame(); }
     // one resampling from the photo instead of two (photo -> straightened page -> flattened page)
     const B0 = base.cols, B1 = base.rows, Wc = cur.cols, Hc = cur.rows, PX = new CV.Mat(Hc, Wc, CV.CV_32F), PY = new CV.Mat(Hc, Wc, CV.CV_32F), A = PX.data32F, Bv = PY.data32F, X0 = MX.data32F, Y0 = MY.data32F, h = HiA;
     for (let i = 0; i < Wc * Hc; i++) {
@@ -1953,8 +1959,8 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   }
   photo.delete();
   del(MX, MY);
-  if (BOOKM && !self.NO_FINGER) { try { const nf = removeFingers(cur, xh, paperRGB); (self.FINGER_LOG = self.FINGER_LOG || []).push(nf); } catch (e) { console.warn("finger", e); } }
-  progress(84, "그림자·얼룩 지우는 중");
+  if (BOOKM && !self.NO_FINGER) { progress(70, "손가락 지우는 중"); await nextFrame(); try { const nf = removeFingers(cur, xh, paperRGB); (self.FINGER_LOG = self.FINGER_LOG || []).push(nf); } catch (e) { console.warn("finger", e); } }
+  progress(BOOKM ? 74 : 84, "그림자·얼룩 지우는 중");
   await nextFrame();
   const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
   const bgg = background(gray, xh), G = gray.data, ng = new Float32Array(N);
@@ -2480,7 +2486,7 @@ function renderPager() {
   // scan button: how many pages still need scanning
   const todo = PG.list.filter((P) => P.key !== keyOf(P) || !P.res).length;
   $("bScan").textContent = n < 2 ? "스캔하기" : todo === n ? `${n}장 모두 스캔` : todo ? `${todo}장 스캔` : "결과 보기";
-  $("bDrop").hidden = n < 2; $("pgHintA").hidden = n < 2;
+  $("bDrop").hidden = n < 2; $("pgHintA").hidden = n < 2; $("adjDock").classList.toggle("multi", n > 1);
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = `모두 저장 (${done}장)`;
   $("actGrid").classList.toggle("multi", n > 1);
   if (n > 1) $("bSave").textContent = "이 장 저장";
@@ -2598,7 +2604,7 @@ async function processPage(P, k, n) {
   const t0 = performance.now();
   try {
     const r = await runScan(ST.src, orderQuad(P.corners), ST.long, prog);
-    prog(93, "선명하게 다듬는 중"); await nextFrame();
+    prog(ST.book ? 90 : 93, "선명하게 다듬는 중"); await nextFrame();
     const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
     if (T) {                                              // usual case: the 흑백 plane straight to 8 bits, no 16-bit copy
       const B = renderToneFull(r, 1).bw; r.ng = r.nc = null;
