@@ -152,6 +152,7 @@ p { margin: 0; }
 .sheet { position: relative; background: var(--surface-2); border-radius: 10px; padding: 10px; }
 .sheet img { display: block; width: 100%; height: auto; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
 .sheet canvas { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 4px; }
+#outCv { width: 100%; height: 100%; }   /* a fresh 연하게 / 진하게 copy shown straight from its pixels until its JPEG is ready */
 /* pinch zoom on the result: the view clips, the wrap (image + line overlay) is scaled and moved */
 .zoomview { position: relative; overflow: hidden; border-radius: 4px; }
 .zoomwrap { position: relative; transform-origin: 0 0; }
@@ -337,10 +338,11 @@ td.after { color: var(--good); font-weight: 600; }
       <div class="zoomview" id="zoomView">
         <div class="zoomwrap" id="zoomWrap">
           <img id="outImg" alt="스캔 결과">
+          <canvas id="outCv" hidden></canvas>
           <div class="workmsg" id="workMsg" hidden>
             <div class="workbox" id="workBox">
               <p class="stage-txt" id="stageTxt">준비 중</p>
-              <p class="note">단순하고 반듯하게 찍은 문서는 빨리 끝나고,<br>선이 많고 휘어진 사진은 더 걸립니다.<br>(보통 한 장에 3~20초)</p>
+              <p class="note">단순하고 반듯하게 찍은 문서는 빨리 끝나고,<br>선이 많고 휘어진 사진은 더 걸립니다.</p>
             </div>
           </div>
           <canvas id="guideCv" hidden></canvas>
@@ -630,7 +632,10 @@ function paperMap(rgb, longSide) {
   const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
   const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab);
   const W = sm.cols, H = sm.rows, N = W * H, LB = lab.data, P = new CV.Mat(H, W, CV.CV_8U), PD = P.data;
-  for (let i = 0; i < N; i++) { const L = LB[3 * i], a = LB[3 * i + 1] - 128, b = LB[3 * i + 2] - 128; PD[i] = clamp(L - 2.5 * Math.hypot(a, b), 0, 255); }
+  // colour distance from grey looked up by (a, b): the same numbers as computing it per pixel, several times faster
+  if (!self.CHROMA_LUT) { const T = new Float32Array(65536); for (let a = 0; a < 256; a++) for (let b = 0; b < 256; b++) T[a * 256 + b] = 2.5 * Math.hypot(a - 128, b - 128); self.CHROMA_LUT = T; }
+  const CT = self.CHROMA_LUT;
+  for (let i = 0, j = 0; i < N; i++, j += 3) { const v = LB[j] - CT[(LB[j + 1] << 8) | LB[j + 2]]; PD[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
   const k = (Math.max(5, Math.round(0.011 * Math.max(W, H))) | 1);
   const se = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(k, k));
   CV.morphologyEx(P, P, CV.MORPH_CLOSE, se); se.delete();             // erase text, grid lines, thin dark strokes
@@ -1027,7 +1032,7 @@ function detectPaper(rgb) {
   if (!cands.length) return { corners: null, info: { reason: 'none' } };
   const best = cands[0];
   // refine on a sharper paper map
-  const pm2 = paperMap(rgb, 1400), f = pm2.sc / pm.sc;
+  const pm2 = paperMap(rgb, self.PM2 || 1400), f = pm2.sc / pm.sc;
   let q = best.q.map(([x, y]) => [clamp(x * f, 0, pm2.W - 1), clamp(y * f, 0, pm2.H - 1)]);
   q = refineOnMap(pm2, q);
   const out = q.map(([x, y]) => [x / pm2.sc, y / pm2.sc]);
@@ -2647,8 +2652,15 @@ function autoCorners(silent) {
   ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice());
   if (silent) return;
   $("adjNote").textContent = msg; $("adjNote").className = ST.uncertain ? "note warn" : "note";
-  try { computeSnapLines(); } catch (e) { console.error(e); ST.snap = []; }
-  drawHandles();
+  drawHandles(); scheduleSnap();
+}
+/* the magnet lines (paper edges, rules, text-line ends) are found once the page is on screen: the photo and
+   its corners show first, the magnet joins a moment later */
+let SNAP_ID = 0;
+function scheduleSnap() {
+  ST.snap = []; const id = ++SNAP_ID, src = ST.src;
+  kickPaint();
+  setTimeout(() => { if (id !== SNAP_ID || ST.src !== src || $("vAdjust").hidden) return; try { computeSnapLines(); } catch (e) { ST.snap = []; } if (id === SNAP_ID) drawHandles(); }, 120);
 }
 
 /* corner dragging with a magnifier */
@@ -2798,16 +2810,20 @@ for (const id of ["vAdjust", "vResult"]) {
   }, { passive: true });
 }
 async function loadPageSrc(P) { ST.img = await loadImage(P.file); ST.imgPage = P; ST.rot = P.rot; makeSrc(); }
+let ADJ_ID = 0;
 async function enterAdjust(k) {
-  const P = PG.list[k]; PG.cur = k; P.seen = true;
-  await loadPageSrc(P); ST.res = null;
-  ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain;
-  await nextFrame(); drawPreview();
-  if (!CV) { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; }
-  else if (!ST.corners) { autoCorners(); stash(); takeSpread(k); $("bScan").disabled = false; }
-  else { try { computeSnapLines(); } catch (e) { ST.snap = []; } drawHandles(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다."; $("adjNote").className = "note"; }
+  const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++;
+  await loadPageSrc(P); if (id !== ADJ_ID) return; ST.res = null;
+  ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.snap = [];
+  drawPreview(); drawHandles();                                     // the photo first (with its corners if known)
   $("adjUnseen").hidden = !(PG.list.length > 1 && PG.list.some((Q) => !Q.seen));
-  renderPager();
+  renderPager(); kickPaint();
+  if (!CV) { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; return; }
+  if (!ST.corners) {                                                 // then the corners, once the photo is on screen
+    $("adjNote").textContent = "모서리를 찾는 중입니다…"; $("adjNote").className = "note"; $("bScan").disabled = true;
+    await nextFrame(); await nextFrame(); if (id !== ADJ_ID) return;
+    autoCorners(); stash(); takeSpread(k); $("bScan").disabled = false; renderPager();
+  } else { drawHandles(); scheduleSnap(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다."; $("adjNote").className = "note"; }
 }
 for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => {
   const fs = Array.from(e.target.files || []); e.target.value = ""; if (!fs.length) return;
@@ -2871,12 +2887,16 @@ window.appBack = () => {
 const turn = (deg) => {
   const W0 = ST.src ? ST.src.width : 0, H0 = ST.src ? ST.src.height : 0, old = ST.corners, oldAuto = ST.auto;
   ST.rot = (ST.rot + deg + 360) % 360; makeSrc(); drawPreview();
-  if (ST.book || self.BOOK || !old || !CV || self.TURN_REDETECT) { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); return; }
+  if (self.TURN_REDETECT) { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); return; }
+  if (ST.book || self.BOOK || !old || !CV) {                         // looks again: the turned photo first, then its corners
+    const id = ++ADJ_ID; ST.corners = null; drawHandles(); $("adjNote").textContent = "모서리를 찾는 중입니다…"; $("adjNote").className = "note"; $("bScan").disabled = true; kickPaint();
+    (async () => { await nextFrame(); await nextFrame(); if (id !== ADJ_ID || !CV) return; autoCorners(); stash(); takeSpread(PG.cur); $("bScan").disabled = false; renderPager(); })();
+    return;
+  }
   const rot = (p) => deg > 0 ? [H0 - 1 - p[1], p[0]] : [p[1], W0 - 1 - p[0]];
   ST.corners = orderQuad(old.map(rot)); ST.auto = oldAuto ? orderQuad(oldAuto.map(rot)) : null; ST.snap = [];
   drawHandles(); stash(); renderPager();
-  const id = ++TURN_ID;
-  setTimeout(() => { if (id !== TURN_ID) return; try { computeSnapLines(); } catch (e) { ST.snap = []; } drawHandles(); }, 60);
+  scheduleSnap();
 };
 let TURN_ID = 0;
 $("bRotate").onclick = () => turn(90);
@@ -2903,7 +2923,7 @@ addEventListener("scroll", placeWorkBox, { passive: true }); addEventListener("r
 /* the result view doubles as the progress view: the photo (dimmed) with the stage over it,
    the slim bar above it, every control off until the scan is done */
 function setWorking(on) {
-  ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on; if (on) { $("tChip").hidden = true; requestAnimationFrame(placeWorkBox); }
+  ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on; if (on) { $("tChip").hidden = true; $("outCv").hidden = true; requestAnimationFrame(placeWorkBox); }
   for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bSaveAll, #bShare, #bBack2, #showGuides")) b.disabled = on;
   $("bNew").setAttribute("aria-disabled", on);
 }
@@ -3016,16 +3036,24 @@ function richFill(C, D, N) {
     D[j] = V2 - M * (V - r); D[j + 1] = V2 - M * (V - g); D[j + 2] = V2 - M * (V - b); D[j + 3] = 255;
   }
 }
-async function toneFromBase(P, st, kind) {
-  const B = P.bw8, W = P.res.W, H = P.res.H, L = toneLUT(st), N = W * H;
-  if (kind === "bw") return toBlob(W, H, (D) => { for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L.bw[B[i] * 257]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } });
-  {
-    // 컬러: the 흑백 curve on the brightness of dark strokes only; colour fills (brighter than ~half) keep their colour
-    const C = await decodedColor(P), R = new Float32Array(256);
-    for (let v = 1; v < 256; v++) { const x = v / 255, t = clamp((x - 0.45) / 0.35, 0, 1), k = 1 - t * t * (3 - 2 * t); R[v] = (x + (L.bw[v * 257] / 255 - x) * k) / x; }
-    if (st > 1 && P.colorful && !self.NO_RICH) return toBlob(W, H, (D) => richFill(C, D, N));
-    return toBlob(W, H, (D) => { for (let j = 0; j < 4 * N; j += 4) { const r = R[Math.max(C[j], C[j + 1], C[j + 2])]; D[j] = C[j] * r; D[j + 1] = C[j + 1] * r; D[j + 2] = C[j + 2] * r; D[j + 3] = 255; } });
+/* the pixels of a 연하게 / 진하게 copy into D (RGBA). Per pixel only table look-ups: the 흑백 curve, and for
+   컬러 the darkening factor of the stroke brightness folded into a (brightest channel, channel) table - the
+   same rounding as multiplying, without the arithmetic */
+function tonePixels(P, st, kind, D, C) {
+  const B = P.bw8, N = P.res.W * P.res.H, L = toneLUT(st);
+  if (kind === "bw") { const T = new Uint8Array(256); for (let v = 0; v < 256; v++) T[v] = L.bw[v * 257]; for (let i = 0, j = 0; i < N; i++, j += 4) { const v = T[B[i]]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } return; }
+  if (st > 1 && P.colorful && !self.NO_RICH) { richFill(C, D, N); return; }
+  // 컬러: the 흑백 curve on the brightness of dark strokes only; colour fills (brighter than ~half) keep their colour
+  const T = new Uint8ClampedArray(65536);
+  for (let v = 1; v < 256; v++) { const x = v / 255, t = clamp((x - 0.45) / 0.35, 0, 1), k = 1 - t * t * (3 - 2 * t), r = Math.fround((x + (L.bw[v * 257] / 255 - x) * k) / x); for (let c = 0; c <= v; c++) T[(v << 8) | c] = c * r; }
+  for (let j = 0; j < 4 * N; j += 4) {
+    const r = C[j], g = C[j + 1], b = C[j + 2], m = (r > g ? (r > b ? r : b) : (g > b ? g : b)) << 8;
+    D[j] = T[m | r]; D[j + 1] = T[m | g]; D[j + 2] = T[m | b]; D[j + 3] = 255;
   }
+}
+async function toneFromBase(P, st, kind) {
+  const C = kind === "color" ? await decodedColor(P) : null;
+  return toBlob(P.res.W, P.res.H, (D) => tonePixels(P, st, kind, D, C));
 }
 /* 원본: the photo file itself when it was not turned; otherwise the turned copy, made once when asked for */
 function origBlob(P) {
@@ -3060,12 +3088,33 @@ function showView(buzz) {
   $("bSave").textContent = PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
   for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
-  if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); kickPaint(); if (buzz) haptic(); if (self.SHOW_TIMING) { $("tChip").textContent = "이미 만든 그림 · 바로 표시"; $("tChip").hidden = false; } return; }
+  if (ST.urls[v]) { $("outCv").hidden = true; $("outImg").src = ST.urls[v]; drawGuides(); kickPaint(); if (buzz) haptic(); if (self.SHOW_TIMING) { $("tChip").textContent = "이미 만든 그림 · 바로 표시"; $("tChip").hidden = false; } return; }
   const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
   // 진하게 / 연하게 take about a second: no bar, the picture is swapped when ready (a light buzz says so); it is
   // decoded before it is put in place and the page is then asked to redraw
   const t0 = performance.now(), what = v === "orig" ? "원본" : (v === "bw" ? "흑백 " : "컬러 ") + ({ 0.6: "연하게", 1: "보통", 1.8: "진하게" }[P.strength] || "") + (v === "color" && P.strength > 1 && P.colorful ? "(진득)" : "");
   let t1 = 0;
+  // a new 연하게 / 진하게 copy: its pixels go straight onto a canvas over the picture (no JPEG to make and read
+  // back first); the JPEG for saving is made after, off the main thread, and then takes the canvas's place
+  if (!quick && v !== "orig" && !self.NO_DIRECT) {
+    const st = P.strength, key = v + st, W = P.res.W, H = P.res.H;
+    (v === "color" ? decodedColor(P) : Promise.resolve(null)).then((C) => {
+      if (id !== BUILD || curPage() !== P || ST.view !== v || P.strength !== st) return;
+      const cv = $("outCv"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d"), im = ctx.createImageData(W, H);
+      tonePixels(P, st, v, im.data, C); ctx.putImageData(im, 0, 0); cv.hidden = false;
+      t1 = performance.now(); drawGuides(); kickPaint(); setTimeout(kickPaint, 120); if (buzz) haptic();
+      showTiming(what, t1 - t0, $("outImg"), t1);
+      if (!P.cache[key]) P.cache[key] = pumped(new Promise((res) => cv.toBlob(res, "image/jpeg", 0.95)));
+      P.cache[key].then((b) => {
+        if (!b || id !== BUILD || curPage() !== P || ST.view !== v || P.strength !== st) return;
+        const url = URL.createObjectURL(b); ST.blobs[v] = b; ST.urls[v] = url;
+        const img = $("outImg"); img.onload = () => { img.onload = null; if (id === BUILD) cv.hidden = true; }; img.src = url;
+        prefetchBw(P);
+      });
+    });
+    return;
+  }
+  $("outCv").hidden = true;
   Promise.resolve().then(() => pageBlob(P, v, true)).then(async (b) => {
     t1 = performance.now();
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
