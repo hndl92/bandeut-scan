@@ -2109,13 +2109,13 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       d = detect(cur); rows.push(stageRow(d));
     }
   }
-  // a page that was flat to begin with (lines within ~0.15 % of the page) and that the passes did not make
-  // measurably straighter: keep it as it was. On such pages the passes only chase noise - on a cover with big
+  // a page that was nearly flat to begin with (lines within ~0.4 % of the page) and that the passes did not make
+  // measurably straighter (a card's curved security lines, big display letters): keep it as it was. On such pages the passes only chase noise - on a cover with big
   // display letters they bend the letters themselves.
   let flatKept = false;
   if (!bookDone && rows.length > 1 && !self.TUNE_NOFLATKEEP) {
     const w0 = worst(rows[0]), w1 = worst(rows[rows.length - 1]);
-    if (w0 > 0 && w0 <= 0.0015 * Math.max(W, H) && w0 - w1 < Math.max(1, 0.3 * w0)) {   // (0: nothing measured, not flat)
+    if (w0 > 0 && w0 <= 0.004 * Math.max(W, H) && w0 - w1 < Math.max(1, 0.3 * w0)) {   // (0: nothing measured, not flat)
       flatKept = true; if (cur !== base) cur.delete(); cur = base; d = d0; rows.splice(1);
     }
     self.FLAT_LOG = { w0: +w0.toFixed(2), w1: +w1.toFixed(2), kept: flatKept };
