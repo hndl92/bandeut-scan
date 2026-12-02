@@ -164,6 +164,7 @@ p { margin: 0; }
 .redraw { position: absolute; left: 10px; right: 10px; top: 3px; height: 3px; border-radius: 99px; background: rgba(15,107,92,.15); overflow: hidden; }
 .redraw > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .2s ease; }
 /* while a 진하게 / 연하게 copy is made: a bar that keeps moving on its own (drawn by the compositor, so it does not stop while the page is busy) */
+.tchip { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5; background: rgba(0,0,0,.72); color: #fff; font-size: .8rem; padding: 4px 10px; border-radius: 99px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .redraw.run > i { width: 35% !important; transition: none; animation: redrawRun 1s linear infinite; }
 @keyframes redrawRun { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -199,6 +200,9 @@ td.after { color: var(--good); font-weight: 600; }
 /* while the scan runs the result view is shown with its controls off and a message over the photo */
 #vResult.working .agrid > .btn, #vResult.working .seg, #vResult.working .chk { opacity: .45; pointer-events: none; }
 .workmsg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: rgba(255, 255, 255, .72); }
+/* the stage text sits in the middle of the screen between the 원본/컬러 row and the bottom buttons, not in the
+   middle of the (taller) picture: placed by placeWorkBox() as the page scrolls */
+.workbox { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(300px, 90%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .workmsg .stage-txt { font-weight: 600; font-size: 1.02rem; color: var(--fg); }
 .workmsg .note { max-width: 260px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .workmsg { background: rgba(24, 32, 29, .78); } }
@@ -329,12 +333,15 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <div class="sheet" id="sheet">
       <div class="redraw" id="redrawBar" hidden><i></i></div>
+      <div class="tchip" id="tChip" hidden></div>
       <div class="zoomview" id="zoomView">
         <div class="zoomwrap" id="zoomWrap">
           <img id="outImg" alt="스캔 결과">
           <div class="workmsg" id="workMsg" hidden>
-            <p class="stage-txt" id="stageTxt">준비 중</p>
-            <p class="note">단순한 서류는 빨리 끝나고, 표선이 많고 많이 휜 사진은 더 걸립니다 (보통 5~30초).</p>
+            <div class="workbox" id="workBox">
+              <p class="stage-txt" id="stageTxt">준비 중</p>
+              <p class="note">단순한 서류는 빨리 끝나고, 표선이 많고 많이 휜 사진은 더 걸립니다 (보통 5~30초).</p>
+            </div>
           </div>
           <canvas id="guideCv" hidden></canvas>
         </div>
@@ -1758,6 +1765,7 @@ function toneFill(res, strength, kind, D) {              // RGBA bytes of the �
 /* JPEG encoding finishes on the page's drawing step. A phone's web view that has nothing moving on screen
    stops drawing, so the encode sat waiting until the screen was touched (the picture then appeared at once on
    a scroll). While an encode runs, the page is kept drawing with a 1 px scroll nudge every 80 ms. */
+self.SHOW_TIMING = self.SHOW_TIMING ?? true;              // test build: time chip over the result picture
 let PUMPS = 0, PUMP_T = 0;
 function pumped(p) {
   if (!p || typeof p.then !== "function" || self.NO_PUMP) return p;
@@ -2866,11 +2874,21 @@ $("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdju
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
 (function barh() { const f = () => { const a = document.querySelector(".appbar"); if (a) document.documentElement.style.setProperty("--barh", a.offsetHeight + "px"); }; addEventListener("resize", f); addEventListener("load", f); f(); })();
-function setProg(p, txt) { busy(true, p); $("stageTxt").textContent = txt; kickPaint(); }
+function setProg(p, txt) { busy(true, p); $("stageTxt").textContent = txt; placeWorkBox(); kickPaint(); }
+function placeWorkBox() {
+  if (!ST.working) return;
+  const wm = $("workMsg").getBoundingClientRect(), box = $("workBox"), bh = box.offsetHeight || 80;
+  const bar = document.querySelector(".appbar"), vb = $("viewBar").getBoundingClientRect(), dock = $("actGrid").getBoundingClientRect();
+  const top = Math.max(bar ? bar.getBoundingClientRect().bottom : 0, vb.bottom), bottom = dock.height ? dock.top : innerHeight;
+  let mid = (top + bottom) / 2;
+  mid = Math.min(Math.max(mid, wm.top + bh / 2 + 8), wm.bottom - bh / 2 - 8);
+  box.style.top = Math.round(mid - wm.top) + "px";
+}
+addEventListener("scroll", placeWorkBox, { passive: true }); addEventListener("resize", placeWorkBox);
 /* the result view doubles as the progress view: the photo (dimmed) with the stage over it,
    the slim bar above it, every control off until the scan is done */
 function setWorking(on) {
-  ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on;
+  ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on; if (on) { $("tChip").hidden = true; requestAnimationFrame(placeWorkBox); }
   for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bSaveAll, #bShare, #bBack2, #showGuides")) b.disabled = on;
   $("bNew").setAttribute("aria-disabled", on);
 }
@@ -2961,15 +2979,26 @@ async function decodedColor(P, kind = "color") {
 }
 /* 진하게 on a page full of colour: the colours are deepened, not only the dark strokes - mid tones a little
    darker (brightness ^ 1.3) and colours 20 % stronger; white, colourless paper stays as it is */
+let RICH = null;
 function richFill(C, D, N) {
-  const G = new Float32Array(256); for (let v = 0; v < 256; v++) G[v] = 255 * Math.pow(v / 255, 1.3);
+  // per pixel: V = brightest channel, span = V - darkest. New brightness V' and the spread M are looked up by
+  // (V, span); each channel is then V' - M * (V - channel). White, colourless paper (V >= 250, span small) stays.
+  if (!RICH) {
+    const G = new Float32Array(256); for (let v = 0; v < 256; v++) G[v] = 255 * Math.pow(v / 255, 1.3);
+    const LV = new Float32Array(65536), LM = new Float32Array(65536);
+    for (let V = 0; V < 256; V++) for (let sp = 0; sp <= V; sp++) {
+      const S = V ? sp / V : 0, pv = V >= 250 ? 1 : V < 230 ? 0 : (V - 229.5) / 20.4, ps = S >= 0.12 ? 0 : 1 - S / 0.12, w = 1 - pv * ps;
+      const V2 = V + (G[V] - V) * w, grow = 1 + 0.2 * w, k = sp === 0 ? 0 : grow * sp <= V ? grow / V : 1 / sp;
+      LV[V * 256 + sp] = V2; LM[V * 256 + sp] = V2 * k;
+    }
+    RICH = { LV, LM };
+  }
+  const { LV, LM } = RICH;
   for (let j = 0; j < 4 * N; j += 4) {
-    const r = C[j], g = C[j + 1], b = C[j + 2], V = Math.max(r, g, b), mn = Math.min(r, g, b);
-    if (V === 0) { D[j] = D[j + 1] = D[j + 2] = 0; D[j + 3] = 255; continue; }
-    const S = (V - mn) / V, paper = clamp((V / 255 - 0.9) / 0.08, 0, 1) * clamp(1 - S / 0.12, 0, 1), w = 1 - paper;
-    const V2 = V * paper + G[V] * w, S2 = Math.min(1, S * (1 + 0.2 * w)), span = V - mn;
-    for (let c = 0; c < 3; c++) { const t = span > 0 ? (V - C[j + c]) / span : 0; D[j + c] = V2 * (1 - S2 * t); }
-    D[j + 3] = 255;
+    const r = C[j], g = C[j + 1], b = C[j + 2];
+    const V = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b), i = (V << 8) | (V - mn);
+    const V2 = LV[i], M = LM[i];
+    D[j] = V2 - M * (V - r); D[j + 1] = V2 - M * (V - g); D[j + 2] = V2 - M * (V - b); D[j + 3] = 255;
   }
 }
 async function toneFromBase(P, st, kind) {
@@ -3016,25 +3045,42 @@ function showView(buzz) {
   $("bSave").textContent = PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
   for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
-  if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); kickPaint(); if (buzz) haptic(); return; }
+  if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); kickPaint(); if (buzz) haptic(); if (self.SHOW_TIMING) { $("tChip").textContent = "이미 만든 그림 · 바로 표시"; $("tChip").hidden = false; } return; }
   const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
   // 진하게 / 연하게 take about a second: no bar, the picture is swapped when ready (a light buzz says so); it is
   // decoded before it is put in place and the page is then asked to redraw
+  const t0 = performance.now(), what = v === "orig" ? "원본" : (v === "bw" ? "흑백 " : "컬러 ") + ({ 0.6: "연하게", 1: "보통", 1.8: "진하게" }[P.strength] || "") + (v === "color" && P.strength > 1 && P.colorful ? "(진득)" : "");
+  let t1 = 0;
   Promise.resolve().then(() => pageBlob(P, v, true)).then(async (b) => {
+    t1 = performance.now();
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
     const url = URL.createObjectURL(b); ST.blobs[v] = b; ST.urls[v] = url;
     try { const pre = new Image(); pre.src = url; if (pre.decode) await Promise.race([pumped(pre.decode()), new Promise((r) => setTimeout(r, 500))]); } catch (e) { /* shown anyway */ }
     if (id !== BUILD || curPage() !== P || ST.view !== v) return;
     const img = $("outImg"); img.src = url;
     drawGuides(); kickPaint(); setTimeout(kickPaint, 120); if (buzz) haptic();
+    showTiming(what, t1 - t0, img, t1);
     prefetchBw(P);
   });
 }
 /* the 흑백 copy of the page shown is made in the background once the page is on screen, so the 흑백 button
    shows it at once */
+/* test builds: how long a view took, shown over the picture so a screen recording carries it -
+   계산: making the picture, 표시: from then until the phone has drawn it */
+function showTiming(what, calc, img, t1) {
+  if (!self.SHOW_TIMING) return;
+  const chip = $("tChip"), put = (shown) => { chip.textContent = `${what} · 계산 ${(calc / 1000).toFixed(2)}초 · 표시 ${shown}`; chip.hidden = false; };
+  put("…");
+  const done = () => requestAnimationFrame(() => put(((performance.now() - t1) / 1000).toFixed(2) + "초"));
+  if (img.complete) done(); else img.addEventListener("load", done, { once: true });
+}
 function prefetchBw(P) {
-  if (!P || !P.base || P.cache["bw" + P.strength] || self.NO_PREFETCH) return;
-  setTimeout(() => { if (curPage() === P && !ST.working) pageBlob(P, "bw"); }, 400);
+  if (!P || !P.base || self.NO_PREFETCH) return;
+  setTimeout(async () => {
+    if (curPage() !== P || ST.working) return;
+    try { await decodedColor(P); } catch (e) {}                 // the first 진하게 / 연하게 then skips this step
+    if (curPage() === P && !ST.working && !P.cache["bw" + P.strength]) pageBlob(P, "bw");
+  }, 400);
 }
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
 $("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; showView(); };
