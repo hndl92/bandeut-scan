@@ -2115,10 +2115,18 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   let flatKept = false;
   if (!bookDone && rows.length > 1 && !self.TUNE_NOFLATKEEP) {
     const w0 = worst(rows[0]), w1 = worst(rows[rows.length - 1]);
-    if (w0 > 0 && w0 <= 0.004 * Math.max(W, H) && w0 - w1 < Math.max(1, 0.3 * w0)) {   // (0: nothing measured, not flat)
+    // or: only a handful of lines to go by at all (a business card: two sides of a small box, a few short text
+    // lines). Their few px of noise point every which way, and the passes bend the page to fit the noise.
+    // Only when those lines already lie level: a few lines that are tilted mean the page still needs work.
+    const nG = d0.rulesH.length + d0.rulesV.length + d0.tlines.length;
+    const tiltOf = (L) => L.filter((g) => g.p.length >= 10).map((g) => { const f = polyfit(g.p, g.c, 1), a = g.p[0], b = g.p[g.p.length - 1]; return Math.abs(f(b) - f(a)); });
+    const tH = tiltOf(d0.rulesH.concat(d0.tlines)), tV = tiltOf(d0.rulesV), lim = 0.004 * Math.max(W, H);
+    const level = (!tH.length || median(tH) <= lim) && (!tV.length || median(tV) <= lim);
+    const few = nG <= 15 && level && !self.TUNE_NOFEW;
+    if (w0 > 0 && w0 <= lim && (w0 - w1 < Math.max(1, 0.3 * w0) || few)) {   // (0: nothing measured, not flat)
       flatKept = true; if (cur !== base) cur.delete(); cur = base; d = d0; rows.splice(1);
     }
-    self.FLAT_LOG = { w0: +w0.toFixed(2), w1: +w1.toFixed(2), kept: flatKept };
+    self.FLAT_LOG = { w0: +w0.toFixed(2), w1: +w1.toFixed(2), nG, few, kept: flatKept };
   }
   for (let gi = 0; gi < (self.TUNE_NOGUT || BOOKM || flatKept ? 0 : 2); gi++) {   // a second look takes what the first left (책스캔 unrolls the page itself)
     let sx = null;
