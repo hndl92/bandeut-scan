@@ -171,11 +171,17 @@ td.after { color: var(--good); font-weight: 600; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
 .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
 .actions { display: flex; flex-direction: column; gap: 8px; }
-/* the four result buttons: one size, two per row */
-.agrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.agrid > .btn { width: 100%; min-height: 50px; padding: 10px 8px; white-space: nowrap; font-size: .93rem; }
-.agrid.noshare #bSave { grid-column: 1 / -1; }
-.agrid #bSaveAll { grid-column: 1 / -1; }
+/* result buttons: the main save button on its own row, the rest in one row of equal buttons */
+.agrid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; }
+/* main buttons float at the bottom of the screen while the page scrolls, and settle in place at the end */
+.dock { position: sticky; bottom: 0; z-index: 30; margin: 0 -16px -16px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); box-shadow: 0 -8px 20px rgba(0, 0, 0, .07); }
+.agrid > .btn { width: 100%; min-height: 44px; padding: 8px 4px; white-space: nowrap; font-size: .88rem; grid-column: span 4; }
+.agrid.noshare > .btn { grid-column: span 6; }
+.agrid.multi > .btn { grid-column: span 3; }
+.agrid.multi.noshare > .btn { grid-column: span 4; }
+.agrid > #bSaveAll, .agrid:not(.multi) > #bSave { grid-column: 1 / -1; min-height: 50px; font-size: .95rem; }
 .agrid.multi #bSave { background: var(--surface); color: var(--fg); border-color: var(--line); }
 /* while the scan runs the result view is shown with its controls off and a message over the photo */
 #vResult.working .agrid > .btn, #vResult.working .seg, #vResult.working .chk { opacity: .45; pointer-events: none; }
@@ -185,7 +191,7 @@ td.after { color: var(--good); font-weight: 600; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .workmsg { background: rgba(24, 32, 29, .78); } }
 .toast { font-size: .88rem; color: var(--good); min-height: 1.3em; }
 .toast.err { color: #c0392b; }
-.snack { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); transform: translate(-50%, 12px); max-width: min(92vw, 440px); width: max-content;
+.snack { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); transform: translate(-50%, 12px); max-width: min(92vw, 440px); width: max-content;
   background: #1d2a26; color: #fff; font: 600 .95rem var(--font-ui); padding: 12px 18px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25);
   opacity: 0; transition: opacity .18s, transform .18s; z-index: 50; pointer-events: none; display: flex; gap: 8px; align-items: center; }
 .snack.on { opacity: 1; transform: translate(-50%, 0); }
@@ -279,7 +285,7 @@ td.after { color: var(--good); font-weight: 600; }
       <button class="btn" id="bRotate" type="button" aria-label="오른쪽으로 90도 회전">오른쪽 ↻</button>
       <button class="btn" id="bDrop" type="button" hidden>이 장 빼기</button>
     </div>
-    <div class="row">
+    <div class="row dock">
       <button class="btn" id="bBack1" type="button">다른 사진</button>
       <button class="btn primary" id="bScan" type="button" disabled>스캔하기</button>
     </div>
@@ -325,13 +331,6 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <p class="note zoomhint">두 손가락으로 벌려 확대하고, 두 번 톡 치면 확대·원래 크기로 바뀝니다.</p>
     <div class="actions">
-      <div class="agrid" id="actGrid">
-        <button class="btn primary" id="bSaveAll" type="button" hidden>모두 저장</button>
-        <button class="btn primary" id="bSave" type="button">컬러본 저장</button>
-        <button class="btn" id="bShare" type="button" hidden>공유</button>
-        <button class="btn" id="bBack2" type="button">모서리 다시 맞추기</button>
-        <label class="btn" for="file" id="bNew">새 사진</label>
-      </div>
       <p class="note" id="saveHint">저장이 안 되면 이미지를 길게 눌러 저장하세요.</p>
       <p class="toast" id="toast" aria-live="polite"></p>
       <div class="snack" id="snack" role="status" hidden></div>
@@ -352,6 +351,13 @@ td.after { color: var(--good); font-weight: 600; }
       </div>
       <p class="note">각 선이 곧은 직선에서 벗어난 폭입니다. 1px 안팎이면 눈으로 구분되지 않습니다. 글자줄 값은 글자 모양 때문에 오차가 있는 참고값입니다.</p>
     </div>
+    <div class="agrid dock" id="actGrid">
+        <button class="btn primary" id="bSaveAll" type="button" hidden>모두 저장</button>
+        <button class="btn primary" id="bSave" type="button">컬러본 저장</button>
+        <button class="btn" id="bShare" type="button" hidden>공유</button>
+        <button class="btn" id="bBack2" type="button">모서리 조정</button>
+        <label class="btn" for="file" id="bNew">새 사진</label>
+      </div>
   </section>
 </div>
 
@@ -1488,32 +1494,50 @@ function renderToneFull(res, strength) {   // reference implementation (strength
     if (col) { const lum = Math.max(ng[i], 1e-3); for (let c = 0; c < 3; c++) col[c][i] = y > 0.995 ? 1 : clamp(nc[c][i] / lum * y, 0, 1); }
   }
   const sig = Math.max(0.8, xh * 0.06);
-  const sharpen = (x) => { const b = blurF(x, W, H, sig); for (let i = 0; i < N; i++) x[i] = clamp(x[i] + 0.6 * (x[i] - b[i]), 0, 1); };
-  sharpen(bw); if (col) col.forEach(sharpen);
+  // unsharp mask done inside OpenCV (1.6·x − 0.6·blur), no extra JS copies of the plane
+  const m = new CV.Mat(H, W, CV.CV_8U), MD = m.data;
+  const sharpen = (x, mask) => {
+    const a = f32Mat(x, H, W), b = new CV.Mat(); CV.GaussianBlur(a, b, new CV.Size(0, 0), sig); CV.addWeighted(a, 1.6, b, -0.6, 0, b);
+    const B = b.data32F;
+    if (mask) for (let i = 0; i < N; i++) { const v = B[i] < 0 ? 0 : B[i] > 1 ? 1 : B[i]; x[i] = v; MD[i] = v < 0.6 ? 255 : 0; }
+    else for (let i = 0; i < N; i++) x[i] = B[i] < 0 ? 0 : B[i] > 1 ? 1 : B[i];
+    del(a, b);
+  };
+  sharpen(bw, true); if (col) col.forEach((c) => sharpen(c, false));
   // despeckle: tiny isolated dark dots
-  const m = new CV.Mat(H, W, CV.CV_8U); const MD = m.data; for (let i = 0; i < N; i++) MD[i] = bw[i] < 0.6 ? 255 : 0;
   let cc = ccStats(m); const amin = Math.max(4, (0.004 * xh * xh) | 0), kill = new Uint8Array(cc.n);
   for (let k = 1; k < cc.n; k++) if (cc.S[5 * k + 4] < amin) kill[k] = 1;
-  const T = res.tru, tw = (i) => { if (T) T[4 * i] = T[4 * i + 1] = T[4 * i + 2] = 255; };
-  let LB = cc.lab.data32S; for (let i = 0; i < N; i++) if (kill[LB[i]]) { bw[i] = 1; if (col) col[0][i] = col[1][i] = col[2][i] = 1; tw(i); }
-  del(cc.lab, cc.st);
-  // border leftovers (desk, frame, shadow strips) inside a thin outer band
-  for (let i = 0; i < N; i++) MD[i] = bw[i] < 0.85 ? 255 : 0;
-  cc = ccStats(m); const band = (0.035 * Math.max(W, H)) | 0, kill2 = new Uint8Array(cc.n);
-  for (let k = 1; k < cc.n; k++) {
-    const x0 = cc.S[5 * k], y0 = cc.S[5 * k + 1], x1 = x0 + cc.S[5 * k + 2], y1 = y0 + cc.S[5 * k + 3];
-    const tTop = y0 <= 1, tBot = y1 >= H - 1, tL = x0 <= 1, tR = x1 >= W - 1;
-    const inband = y1 <= band || y0 >= H - band || x1 <= band || x0 >= W - band;
-    // only strips that run along the border (desk, frame, shadow) - not letters cut by the paper edge
-    const along = Math.max((tTop || tBot) ? x1 - x0 : 0, (tL || tR) ? y1 - y0 : 0);
-    if ((tTop || tBot || tL || tR) && inband && (self.TUNE_OLDJUNK || along >= 3 * xh)) kill2[k] = 1;
-  }
-  LB = cc.lab.data32S; const e = Math.max(2, (0.004 * Math.max(W, H)) | 0);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x;
-    if (kill2[LB[i]] || x < e || y < e || x >= W - e || y >= H - e) { bw[i] = 1; if (col) col[0][i] = col[1][i] = col[2][i] = 1; tw(i); }
-  }
+  const T = res.tru, white1 = (i) => { bw[i] = 1; if (col) col[0][i] = col[1][i] = col[2][i] = 1; if (T) T[4 * i] = T[4 * i + 1] = T[4 * i + 2] = 255; };
+  let LB = cc.lab.data32S; for (let i = 0; i < N; i++) if (kill[LB[i]]) white1(i);
   del(cc.lab, cc.st, m);
+  // border leftovers (desk, frame, shadow strips) inside a thin outer band. Such a blob lies wholly in one
+  // band strip, so each strip is labelled on its own (a strip blob that does not reach the strip's inner
+  // edge is a whole blob of the page) - the same result as labelling the whole page, at a seventh of the work
+  const band = (0.035 * Math.max(W, H)) | 0, e = Math.max(2, (0.004 * Math.max(W, H)) | 0);
+  const strips = [[0, 0, W, Math.min(H, band + 1), "b"], [0, Math.max(0, H - band - 1), W, H, "t"], [0, 0, Math.min(W, band + 1), H, "r"], [Math.max(0, W - band - 1), 0, W, H, "l"]];
+  for (const [sx0, sy0, sx1, sy1, cut] of strips) {
+    const w = sx1 - sx0, h = sy1 - sy0, sm = new CV.Mat(h, w, CV.CV_8U), SD = sm.data;
+    for (let y = 0; y < h; y++) { const o = (sy0 + y) * W + sx0, q = y * w; for (let x = 0; x < w; x++) SD[q + x] = bw[o + x] < 0.85 ? 255 : 0; }
+    const c2 = ccStats(sm); sm.delete(); const kill2 = new Uint8Array(c2.n); let any = false;
+    for (let k = 1; k < c2.n; k++) {
+      const lx = c2.S[5 * k], ly = c2.S[5 * k + 1], lw = c2.S[5 * k + 2], lh = c2.S[5 * k + 3];
+      // reaching the strip's inner edge: may run on past the strip, judged by another strip or not at all
+      if ((cut === "b" && ly + lh >= h && sy1 < H) || (cut === "t" && ly <= 0 && sy0 > 0) || (cut === "r" && lx + lw >= w && sx1 < W) || (cut === "l" && lx <= 0 && sx0 > 0)) continue;
+      const x0 = sx0 + lx, y0 = sy0 + ly, x1 = x0 + lw, y1 = y0 + lh;
+      const tTop = y0 <= 1, tBot = y1 >= H - 1, tL = x0 <= 1, tR = x1 >= W - 1;
+      const inband = y1 <= band || y0 >= H - band || x1 <= band || x0 >= W - band;
+      // only strips that run along the border (desk, frame, shadow) - not letters cut by the paper edge
+      const along = Math.max((tTop || tBot) ? x1 - x0 : 0, (tL || tR) ? y1 - y0 : 0);
+      if ((tTop || tBot || tL || tR) && inband && (self.TUNE_OLDJUNK || along >= 3 * xh)) { kill2[k] = 1; any = true; }
+    }
+    if (any) { const L2 = c2.lab.data32S; for (let y = 0; y < h; y++) { const o = (sy0 + y) * W + sx0, q = y * w; for (let x = 0; x < w; x++) if (kill2[L2[q + x]]) white1(o + x); } }
+    del(c2.lab, c2.st);
+  }
+  for (let y = 0; y < H; y++) {                          // a thin frame all round
+    const o = y * W;
+    if (y < e || y >= H - e) { for (let x = 0; x < W; x++) white1(o + x); continue; }
+    for (let x = 0; x < e; x++) { white1(o + x); white1(o + W - 1 - x); }
+  }
   return { bw, col };
 }
 /* Tone without redoing the heavy work: sharpening and the speck / border clean-up are done once at
@@ -1540,6 +1564,12 @@ function toneFill(res, strength, kind, D) {              // RGBA bytes of the �
   if (!tc.col) { for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L.bw[B[i]]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } return; }
   const [C0, C1, C2] = tc.col, k = 255 / 65535;
   for (let i = 0, j = 0; i < N; i++, j += 4) { const r = L.ratio[B[i]] * k; D[j] = C0[i] * r; D[j + 1] = C1[i] * r; D[j + 2] = C2[i] * r; D[j + 3] = 255; }
+}
+function rgbaBlob(T, W, H) {                             // RGBA bytes already in hand: no second copy
+  if (typeof OffscreenCanvas !== "undefined" && !self.NO_OFFSCREEN) {
+    try { const oc = new OffscreenCanvas(W, H); oc.getContext("2d").putImageData(new ImageData(T, W, H), 0, 0); return oc.convertToBlob({ type: "image/jpeg", quality: 0.95 }); } catch (e) { /* fall back */ }
+  }
+  return toBlob(W, H, (D) => D.set(T));
 }
 function toBlob(W, H, fill) {
   // OffscreenCanvas.convertToBlob does not wait for idle time on the page (canvas.toBlob can, on phones)
@@ -1861,7 +1891,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       const a = worst(rows[rows.length - 2]), b = worst(rows[rows.length - 1]);
       if (b <= 3 || (it >= 3 && b > 0.8 * a)) break;
     }
-    progress(Math.min(78, 25 + it * 9), `굴곡 펴는 중 (${it + 1}회차)`);
+    progress(Math.round(70 - 45 * Math.pow(0.6, it)), `굴곡 펴는 중 (${it + 1}회차)`);
     await nextFrame();
     t0 = performance.now(); const dy = fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = fitSurface(d.rulesV, false, d.xh, W, H); tick('fit', t0); t0 = performance.now();
     if (!dy && !dx) break;
@@ -1876,7 +1906,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     tick('remap', t0); t0 = performance.now(); d = detect(cur); tick('detect', t0); rows.push(stageRow(d));
   }
   if (!self.TUNE_NOLOCAL && !bookDone) {
-    progress(79, "세부 굴곡 다듬는 중"); await nextFrame();
+    progress(72, "세부 굴곡 다듬는 중"); await nextFrame();
     const dy = localField(d.rulesH.concat(finishText(d.tlines), d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
     if (dy || dx) {
       const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
@@ -1924,7 +1954,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   photo.delete();
   del(MX, MY);
   if (BOOKM && !self.NO_FINGER) { try { const nf = removeFingers(cur, xh, paperRGB); (self.FINGER_LOG = self.FINGER_LOG || []).push(nf); } catch (e) { console.warn("finger", e); } }
-  progress(82, "그림자·얼룩 지우는 중");
+  progress(84, "그림자·얼룩 지우는 중");
   await nextFrame();
   const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
   const bgg = background(gray, xh), G = gray.data, ng = new Float32Array(N);
@@ -2568,14 +2598,18 @@ async function processPage(P, k, n) {
   const t0 = performance.now();
   try {
     const r = await runScan(ST.src, orderQuad(P.corners), ST.long, prog);
-    prog(92, "선명하게 다듬는 중"); await nextFrame();
-    const tc = toneCache(r), N = r.W * r.H, bw8 = new Uint8Array(N);
-    for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257;
+    prog(93, "선명하게 다듬는 중"); await nextFrame();
+    const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
+    if (T) {                                              // usual case: the 흑백 plane straight to 8 bits, no 16-bit copy
+      const B = renderToneFull(r, 1).bw; r.ng = r.nc = null;
+      for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5;
+    } else { const tc = toneCache(r); for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257; }
     P.bw8 = bw8; P.cache = {}; P.origP = null;
-    // 원본 for viewing: the working copy already decoded and turned (the photo file itself is kept for saving)
+    prog(97, "마무리하는 중"); await nextFrame();
+    P.base = { color: await (T ? rgbaBlob(T, r.W, r.H) : toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D))) };
+    // 원본 for viewing: the working copy already decoded and turned (the photo file itself is kept for saving);
+    // encoded after the scan so it no longer holds up the result
     try { const oc = new OffscreenCanvas(ST.src.width, ST.src.height); oc.getContext("2d").drawImage(ST.src, 0, 0); P.origView = oc.convertToBlob({ type: "image/jpeg", quality: 0.9 }); } catch (e) { P.origView = null; }
-    const T = r.tru;
-    P.base = { color: await toBlob(r.W, r.H, T ? (D) => D.set(T) : (D) => toneFill(r, 1, "color", D)) };
     r.tru = null;
     r.tc = null; r.ng = r.nc = null;
     P.res = r; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
@@ -3137,7 +3171,7 @@ $("bShare").onclick = async () => {
     const trim = (0.004 * Math.max(W, H)) | 0, base = cur.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); cur.delete(); cur = base;
     W = cur.cols; H = cur.rows; const N = W * H;
     d = { ...d, rulesH: d.rulesH.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })), rulesV: d.rulesV.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })), tlines: d.tlines.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })) };
-    progress(82, "그림자·얼룩 지우는 중"); await nextFrame();
+    progress(84, "그림자·얼룩 지우는 중"); await nextFrame();
     const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
     const bgg = background(gray, xh), G0 = gray.data, ng = new Float32Array(N);
     for (let i = 0; i < N; i++) ng[i] = clamp(G0[i] / Math.max(bgg[i], 1), 0, 1.2);
