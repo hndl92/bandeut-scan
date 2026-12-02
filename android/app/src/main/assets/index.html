@@ -457,7 +457,14 @@ function polyfit(x, y, deg, w) {
   const co = solveSmall(A, b, m);
   return (xx) => { const t = (xx - mx) / sx; let v = 0, p = 1; for (let k = 0; k < m; k++) { v += co[k] * p; p *= t; } return v; };
 }
-const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+// a pause that lets the screen show the progress so far. A phone's web view may hold back animation frames
+// until the screen is touched, so a frame is not waited for longer than 60 ms.
+const nextFrame = () => new Promise((r) => { let done = false; const go = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 60); });
+// ask the web view to draw now: a 1 px scroll and back, the same nudge a finger gives it
+function kickPaint() {
+  const el = document.scrollingElement || document.documentElement, y = el.scrollTop;
+  el.scrollTop = y + 1; el.scrollTop = y; if (el.scrollTop !== y) el.scrollTop = y;
+}
 
 /* ------------------------------------------------------------ cv helpers */
 const del = (...ms) => ms.forEach((m) => { try { m && !m.isDeleted() && m.delete(); } catch (e) {} });
@@ -2815,7 +2822,7 @@ $("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdju
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
 (function barh() { const f = () => { const a = document.querySelector(".appbar"); if (a) document.documentElement.style.setProperty("--barh", a.offsetHeight + "px"); }; addEventListener("resize", f); addEventListener("load", f); f(); })();
-function setProg(p, txt) { busy(true, p); $("stageTxt").textContent = txt; }
+function setProg(p, txt) { busy(true, p); $("stageTxt").textContent = txt; kickPaint(); }
 /* the result view doubles as the progress view: the photo (dimmed) with the stage over it,
    the slim bar above it, every control off until the scan is done */
 function setWorking(on) {
@@ -2891,10 +2898,10 @@ $("bScan").onclick = async () => {
   }
 };
 let BUILD = 0;
-function busy(on, pct) {
+function busy(on, pct, spin) {
   const sh = $("sheet"), bar = $("redrawBar");
   sh.classList.toggle("busy", on);
-  if (on) { bar.hidden = false; bar.classList.add("run"); bar.firstElementChild.style.width = pct + "%"; }
+  if (on) { bar.hidden = false; bar.classList.toggle("run", !!spin); bar.firstElementChild.style.width = pct + "%"; }
   else { bar.classList.remove("run"); bar.firstElementChild.style.width = "100%"; setTimeout(() => { if (!sh.classList.contains("busy")) bar.hidden = true; }, 250); }
   if (!ST.working) for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
 }
@@ -2950,21 +2957,18 @@ function showView() {
   $("bSave").textContent = PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
   for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
-  if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); return; }
+  if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); kickPaint(); return; }
   const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
-  if (!quick) busy(true, 45);
+  if (!quick) busy(true, 45, true);
   // the bar is drawn before the work starts; the new picture is decoded before it is put in place and the
   // page is then asked to redraw (a phone's web view otherwise may keep showing the old one until it is scrolled)
   (quick ? Promise.resolve() : nextFrame().then(nextFrame)).then(() => pageBlob(P, v, true)).then(async (b) => {
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
     const url = URL.createObjectURL(b); ST.blobs[v] = b; ST.urls[v] = url;
-    try { const pre = new Image(); pre.src = url; if (pre.decode) await pre.decode(); } catch (e) { /* shown anyway */ }
+    try { const pre = new Image(); pre.src = url; if (pre.decode) await Promise.race([pre.decode(), new Promise((r) => setTimeout(r, 500))]); } catch (e) { /* shown anyway */ }
     if (id !== BUILD || curPage() !== P || ST.view !== v) return;
     const img = $("outImg"); img.src = url;
-    requestAnimationFrame(() => {
-      if (!quick) busy(false); drawGuides();
-      img.style.transform = "translateZ(0)"; requestAnimationFrame(() => { img.style.transform = ""; });
-    });
+    if (!quick) busy(false); drawGuides(); kickPaint(); setTimeout(kickPaint, 120);
   });
 }
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
