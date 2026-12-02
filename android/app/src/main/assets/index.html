@@ -55,7 +55,7 @@ body { font-family: var(--font-ui); font-size: 15px; line-height: 1.55; }
   display: flex; flex-direction: column; gap: 16px;
 }
 /* title bar: full-width band, the phone's status bar above it takes the same colour */
-.appbar { background: var(--bar); color: var(--bar-fg); position: sticky; top: 0; z-index: 40; }   /* the title bar stays; only what is under it scrolls */
+.appbar { background: var(--bar); color: var(--bar-fg); position: sticky; top: 0; z-index: 40; padding-top: env(safe-area-inset-top, 0px); }   /* the title bar stays; only what is under it scrolls */
 .appbar-in {
   max-width: 640px; margin: 0 auto; min-height: 92px;
   padding: 22px max(20px, env(safe-area-inset-right, 0px)) 22px max(20px, env(safe-area-inset-left, 0px));
@@ -809,6 +809,140 @@ function refineOnMap(pm, q) {
   });
 }
 
+/* the object lying on the table, whatever its colour: the table is what the photo's border shows, so every
+   colour seen along the border and connected to it is background, the rest is the object. Finds dark or
+   two-tone covers that the "white paper" scoring above does not see as one sheet. */
+function objectQuad(rgb, W, H) {
+  const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(W, H), 0, 0, CV.INTER_AREA); CV.GaussianBlur(sm, sm, new CV.Size(5, 5), 0);
+  const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); sm.delete();
+  const LB = Float32Array.from(lab.data), N = W * H, D = Math.max(W, H); lab.delete();
+  // colours along the border: a small k-means (table, its shadow, whatever else reaches the edge)
+  const fw = Math.max(3, Math.round(0.02 * D)), smp = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x < fw || y < fw || x >= W - fw || y >= H - fw) { if (((x * 7 + y * 13) & 3) === 0) smp.push(y * W + x); }
+  const K = 4, C = []; for (let k = 0; k < K; k++) { const i = smp[Math.floor((k + 0.5) * smp.length / K)]; C.push([LB[3 * i], LB[3 * i + 1], LB[3 * i + 2]]); }
+  const lab3 = (i) => [LB[3 * i], LB[3 * i + 1], LB[3 * i + 2]], d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  let asg = new Int8Array(smp.length);
+  for (let it = 0; it < 12; it++) {
+    const S = C.map(() => [0, 0, 0, 0]);
+    smp.forEach((i, j) => { const v = lab3(i); let bk = 0, bd = 1e18; for (let k = 0; k < K; k++) { const d = d2(v, C[k]); if (d < bd) { bd = d; bk = k; } } asg[j] = bk; const s = S[bk]; s[0] += v[0]; s[1] += v[1]; s[2] += v[2]; s[3]++; });
+    S.forEach((s, k) => { if (s[3]) C[k] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
+  }
+  const rms = C.map(() => [0, 0]); smp.forEach((i, j) => { const r = rms[asg[j]]; r[0] += d2(lab3(i), C[asg[j]]); r[1]++; });
+  const T2 = rms.map(([s, n]) => n < smp.length * 0.03 ? -1 : clamp(2.5 * Math.sqrt(s / Math.max(n, 1)), 12, 28) ** 2);   // stray specks are no background
+  // background = pixels of one border colour joined to the border through that same colour (a dark cover is not
+  // background just because a dark shadow reaches some other part of the border)
+  const fg = new CV.Mat(H, W, CV.CV_8U), F = fg.data; F.fill(255);
+  const bgl = new CV.Mat(H, W, CV.CV_8U), BG = bgl.data;
+  for (let kk = 0; kk < K; kk++) {
+    if (T2[kk] < 0) continue;
+    const ck = C[kk], t2 = T2[kk];
+    for (let i = 0; i < N; i++) BG[i] = d2(lab3(i), ck) < t2 ? 255 : 0;
+    const cc = ccStats(bgl), L = cc.lab.data32S, edgeLab = new Uint8Array(cc.n);
+    for (let x = 0; x < W; x++) { edgeLab[L[x]] = 1; edgeLab[L[(H - 1) * W + x]] = 1; }
+    for (let y = 0; y < H; y++) { edgeLab[L[y * W]] = 1; edgeLab[L[y * W + W - 1]] = 1; }
+    edgeLab[0] = 0;
+    for (let i = 0; i < N; i++) if (edgeLab[L[i]]) F[i] = 0;
+    del(cc.lab, cc.st);
+  }
+  bgl.delete();
+  const k = Math.max(3, Math.round(0.012 * D)) | 1, se = CV.getStructuringElement(CV.MORPH_RECT, new CV.Size(k, k));
+  CV.morphologyEx(fg, fg, CV.MORPH_OPEN, se); se.delete();
+  if (self.OBJ_DBG) self.OBJ_MASK = { W, H, F: Array.from(fg.data), BG: Array.from(fg.data), C, T2 };
+  const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(fg, cs, hi, CV.RETR_EXTERNAL, CV.CHAIN_APPROX_NONE);
+  let best = null, ba = 0; for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), a = CV.contourArea(c); if (a > ba) { ba = a; best = c; } }
+  let out = null;
+  if (best && ba / N > 0.08 && ba / N < 0.95) {
+    let q = orderQuad(quadFromContour(best));
+    { // each side fitted to the outline points along it: a chipped corner or a bump does not tilt the side
+      const pts = matPts(best), lines = [];
+      for (let i = 0; i < 4; i++) {
+        const p0 = q[i], p1 = q[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], Ls = Math.hypot(dx, dy) + 1e-9;
+        const near = pts.filter(([x, y]) => { const t = ((x - p0[0]) * dx + (y - p0[1]) * dy) / (Ls * Ls), d = Math.abs((x - p0[0]) * dy - (y - p0[1]) * dx) / Ls; return t > 0.1 && t < 0.9 && d < 0.03 * D; });
+        lines.push(near.length > 20 ? fitLineRobust(near) : [p0, [dx / Ls, dy / Ls]]);
+      }
+      q = [0, 1, 2, 3].map((i) => {
+        const [pa, da] = lines[(i + 3) % 4], [pb, db] = lines[i], det = da[0] * (-db[1]) - (-db[0]) * da[1];
+        if (Math.abs(det) < 1e-9) return q[i];
+        const s = ((pb[0] - pa[0]) * (-db[1]) - (-db[0]) * (pb[1] - pa[1])) / det;
+        return [pa[0] + s * da[0], pa[1] + s * da[1]];
+      });
+    }
+    const qa = Math.abs(polyArea(q)), F2 = fg.data;
+    const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4, dd = Math.max(3, Math.round(0.012 * D));
+    const sides = [0, 1, 2, 3].map((i) => {                 // object just inside, background just outside, all along the side
+      const p0 = q[i], p1 = q[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], Ls = Math.hypot(dx, dy) + 1e-9; let nx = -dy / Ls, ny = dx / Ls;
+      if ((cx - p0[0]) * nx + (cy - p0[1]) * ny < 0) { nx = -nx; ny = -ny; }
+      let ok = 0; const n = 30;
+      for (let j = 0; j < n; j++) {
+        const t = 0.08 + 0.84 * j / (n - 1), x = p0[0] + dx * t, y = p0[1] + dy * t;
+        const xi = Math.round(x + nx * dd), yi = Math.round(y + ny * dd), xo = Math.round(x - nx * dd), yo = Math.round(y - ny * dd);
+        if (xo < 0 || yo < 0 || xo >= W || yo >= H || xi < 0 || yi < 0 || xi >= W || yi >= H) continue;
+        if (F2[yi * W + xi] && !F2[yo * W + xo]) ok++;
+      }
+      return ok / n;
+    });
+    out = { q, area: qa / N, fill: ba / Math.max(qa, 1), sides };
+  }
+  for (let i = 0; i < cs.size(); i++) cs.get(i).delete();
+  del(cs, hi, fg);
+  return out;
+}
+/* sides of a found object: snap to the sharpest straight edge just inside, when that edge is clearly sharper
+   than the outline (a book's cast shadow joins it to the cover in the colour mask, but its edge is soft) */
+function snapObjectSides(rgb, q) {
+  const g = new CV.Mat(), gx = new CV.Mat(), gy = new CV.Mat();
+  CV.cvtColor(rgb, g, CV.COLOR_RGB2GRAY); CV.GaussianBlur(g, g, new CV.Size(5, 5), 0);
+  CV.Sobel(g, gx, CV.CV_32F, 1, 0, 3); CV.Sobel(g, gy, CV.CV_32F, 0, 1, 3);
+  const W = rgb.cols, H = rgb.rows, D = Math.max(W, H), GX = gx.data32F, GY = gy.data32F, GV = g.data;
+  const near = Math.max(4, Math.round(0.01 * D)), deep = Math.round(0.12 * D), tol = 0.004 * D, k0 = Math.max(2, Math.round(0.002 * D)), k1 = Math.max(4, Math.round(0.005 * D));
+  const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4, lines = [], LOG = [];
+  for (let i = 0; i < 4; i++) {
+    const p0 = q[i], p1 = q[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) + 1e-9, tx = dx / L, ty = dy / L;
+    let nx = -ty, ny = tx; if ((cx - p0[0]) * nx + (cy - p0[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    const at = (x, y) => { const xi = Math.round(x), yi = Math.round(y); return xi < 0 || yi < 0 || xi >= W || yi >= H ? 0 : Math.abs(GX[yi * W + xi] * nx + GY[yi * W + xi] * ny); };
+    const gv = (x, y) => GV[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)];
+    const ptsOut = [], ptsIn = [], g0s = [], g1s = [];
+    for (let j = 0; j < 60; j++) {
+      const t = 0.1 + 0.8 * j / 59, x = p0[0] + dx * t, y = p0[1] + dy * t;
+      let b0 = -1, o0 = 0, b1 = -1, o1 = 0, mx = 0; const vs = [];
+      for (let o = -near; o <= deep; o++) { const v = at(x + o * nx, y + o * ny); vs.push(v); if (o <= near) { if (v > b0) { b0 = v; o0 = o; } } else mx = Math.max(mx, v); }
+      for (let o = near + 1; o <= deep; o++) {                // the first sharp step inward (not a thin crease line, not lines further in)
+        const v = vs[o + near]; if (v < 0.6 * mx || v < 100) continue;
+        let a = 0, b = 0; for (let k = k0; k <= k1; k++) { a += gv(x + (o + k) * nx, y + (o + k) * ny); b += gv(x + (o - k) * nx, y + (o - k) * ny); }
+        if (Math.abs(a - b) / (k1 - k0 + 1) >= 35) { b1 = v; o1 = o; break; }
+      }
+      if (b1 < 0) { b1 = 0; o1 = 0; }
+      ptsOut.push([x + o0 * nx, y + o0 * ny]); ptsIn.push([x + o1 * nx, y + o1 * ny]); g0s.push(b0); g1s.push(b1);
+    }
+    const fit = (pts) => {                                 // the line through most points (two thirds may lie on it, the rest elsewhere)
+      const on = (c, d) => pts.filter((p) => Math.abs((p[0] - c[0]) * d[1] - (p[1] - c[1]) * d[0]) < tol);
+      let best = pts;
+      for (let a = 0; a < pts.length; a += 2) for (let b = a + 6; b < pts.length; b += 2) {
+        const dx2 = pts[b][0] - pts[a][0], dy2 = pts[b][1] - pts[a][1], l = Math.hypot(dx2, dy2); if (l < 1) continue;
+        const sel = on(pts[a], [dx2 / l, dy2 / l]); if (sel.length > (best === pts ? 0 : best.length)) best = sel;
+      }
+      const [c, d] = fitLineRobust(best.length >= 6 ? best : pts); return [c, d, on(c, d).length / pts.length];
+    };
+    const [c0, d0] = fit(ptsOut), [c1, d1, in1] = fit(ptsIn), m0 = median(g0s), m1 = median(g1s);
+    const ang = Math.acos(Math.min(1, Math.abs(d1[0] * tx + d1[1] * ty))) * 180 / Math.PI;
+    const take = in1 >= 0.6 && m1 > 1.6 * m0 && ang < 8;
+    LOG.push({ in1: +in1.toFixed(2), m0: Math.round(m0), m1: Math.round(m1), ang: +ang.toFixed(1), take });
+    lines.push(take ? [c1, d1] : [c0, d0]);
+  }
+  del(g, gx, gy); self.SNAP_LOG = LOG;
+  return [0, 1, 2, 3].map((i) => {
+    const [pa, da] = lines[(i + 3) % 4], [pb, db] = lines[i], det = da[0] * (-db[1]) - (-db[0]) * da[1];
+    if (Math.abs(det) < 1e-9) return q[i];
+    const s = ((pb[0] - pa[0]) * (-db[1]) - (-db[0]) * (pb[1] - pa[1])) / det;
+    return [pa[0] + s * da[0], pa[1] + s * da[1]];
+  });
+}
+const inQuad = (q, p, tol) => {                         // p inside quad q, or within tol of it
+  let inside = true;
+  for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]) + 1e-9;
+    if (((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / L < -tol) inside = false; }
+  return inside;
+};
 function detectPaper(rgb) {
   const pm = paperMap(rgb, 640), { horiz, vert } = lineCandidates(pm), { W, H } = pm;
   const cands = [];
@@ -849,8 +983,21 @@ function detectPaper(rgb) {
     if (r) cands.push({ q, ...r, mask: true });
   }
   del(pm.mat, pm.matA, pm.matB);
-  if (!cands.length) return { corners: null, info: { reason: 'none' } };
   cands.sort((x, y) => y.score - x.score);
+  // the whole object on the table, when it is clearly bounded on all four sides and holds the best "sheet" found
+  // (a dark cover, a white cover with a coloured band): the sheet scoring only sees its light, even part
+  let obj = null; try { obj = self.NO_OBJQ ? null : objectQuad(rgb, W, H); } catch (e) { console.warn("objq", e); }
+  self.OBJ_LOG = obj && { sides: obj.sides.map((v) => +v.toFixed(2)), fill: +obj.fill.toFixed(2), area: +obj.area.toFixed(2) };
+  if (obj && Math.min(...obj.sides) >= 0.45 && obj.sides.reduce((a, b) => a + b, 0) / 4 >= 0.8 && obj.fill >= 0.85) {
+    const top = cands[0], weak = !top || top.score < 0.1 || top.sides.filter((v) => v <= 0.06).length >= 2;
+    const holds = top && top.q.every((p) => inQuad(obj.q, p, 0.02 * Math.max(W, H)));
+    if (weak || (holds && obj.area > top.area * 1.08)) {
+      self.OBJ_LOG.used = true;
+      const q = snapObjectSides(rgb, orderQuad(obj.q.map(([x, y]) => [x / pm.sc, y / pm.sc])));
+      return { corners: orderQuad(q), info: { object: true, sides: obj.sides, uncertain: false } };
+    }
+  }
+  if (!cands.length) return { corners: null, info: { reason: 'none' } };
   const best = cands[0];
   // refine on a sharper paper map
   const pm2 = paperMap(rgb, 1400), f = pm2.sc / pm.sc;
@@ -1800,6 +1947,27 @@ function gutterStretch(rgb, xh) {
   return src;
 }
 
+/* a cover or picture page: levels and a mild white balance over the whole page, a light sharpening; no local changes */
+function photoFinish(rgb) {
+  const W = rgb.cols, H = rgb.rows, N = W * H, D = rgb.data, sample = [[], [], []];
+  for (let i = 0; i < N; i += 7) for (let c = 0; c < 3; c++) sample[c].push(D[3 * i + c]);
+  const lo = Math.min(50, ...sample.map((a) => percentile(a, 0.5))), hi = sample.map((a) => percentile(a, 99.5)), top = Math.max(...hi);
+  const gain = clamp(250 / Math.max(top - lo, 1), 1, 1.6);
+  // white balance only where the page has a near-white part to balance on, and never more than 20 % per channel
+  const wb = hi.map((h) => Math.min(...hi) > 150 ? clamp(top / Math.max(h, 1), 1, 1.2) : 1);
+  const m = new CV.Mat(H, W, CV.CV_8UC3), O = m.data;
+  for (let i = 0; i < 3 * N; i += 3) for (let c = 0; c < 3; c++) { const v = (D[i + c] - lo) * gain * wb[c]; O[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
+  const b = new CV.Mat(); CV.GaussianBlur(m, b, new CV.Size(0, 0), Math.max(0.8, Math.max(W, H) / 2800));
+  CV.addWeighted(m, 1.35, b, -0.35, 0, m); b.delete();
+  const S = m.data, rgba = new Uint8ClampedArray(4 * N), bw8 = new Uint8Array(N);
+  for (let i = 0, j = 0, k = 0; i < N; i++, j += 3, k += 4) {
+    rgba[k] = S[j]; rgba[k + 1] = S[j + 1]; rgba[k + 2] = S[j + 2]; rgba[k + 3] = 255;
+    bw8[i] = (77 * S[j] + 150 * S[j + 1] + 29 * S[j + 2]) >> 8;
+  }
+  m.delete();
+  return { rgba, bw8 };
+}
+
 /* ------------------------------------------------------------ full pipeline */
 const TIMES = {}; const tick = (k, t0) => { TIMES[k] = (TIMES[k] || 0) + performance.now() - t0; };
 async function runScan(srcCanvas, corners, longSide, progress) {
@@ -1842,6 +2010,19 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   const g60 = percentile(gs, 60), pr = [], pg = [], pb = [];
   for (let i = 0, j = 0; i < N; i += 13, j++) if (gs[j] >= g60) { pr.push(BD[3 * i]); pg.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
   const paperRGB = [median(pr), median(pg), median(pb)], paper = new CV.Scalar(paperRGB[0], paperRGB[1], paperRGB[2], 255);
+  // not a sheet of paper with print on it (a book cover, a poster, a photo): the commonest tone of the page is far
+  // darker than its light parts. Such pages are only cut out and straightened, with a light overall colour
+  // correction - no paper whitening, no ink darkening. Documents, white or coloured paper, measure 0.83-0.98, a dark cover 0.28.
+  { const hb = new Float32Array(64); for (const v of gs) hb[Math.min(63, v >> 2)]++;
+    let mb = 0, best = -1; for (let b = 0; b < 64; b++) { let t = 0; for (let k = -2; k <= 2; k++) { const j = b + k; if (j >= 0 && j < 64) t += hb[j] * (3 - Math.abs(k)); } if (t > best) { best = t; mb = b; } }
+    const p95 = percentile(gs, 95), ratio = (mb * 4 + 2) / Math.max(p95, 1);
+    self.LAST_BG = { mode: mb * 4 + 2, p95: Math.round(p95), ratio: +ratio.toFixed(2) };
+    if (!self.NO_PHOTOMODE && (self.PHOTOMODE || ratio < 0.6)) {
+      progress(BOOKM ? 74 : 84, "색 보정 중"); await nextFrame();
+      photo.delete();
+      const out = photoFinish(base); base.delete();
+      return { W, H, ng: null, nc: null, black: 0, xh: 20, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru: out.rgba, bw8: out.bw8, photo: true };
+    } }
 
   progress(BOOKM ? 12 : 18, BOOKM ? "글자줄 찾는 중" : "표선·글자줄 찾는 중");
   await nextFrame();
@@ -2610,7 +2791,8 @@ async function processPage(P, k, n) {
     const r = await runScan(ST.src, orderQuad(P.corners), ST.long, prog);
     prog(ST.book ? 90 : 93, "선명하게 다듬는 중"); await nextFrame();
     const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
-    if (T) {                                              // usual case: the 흑백 plane straight to 8 bits, no 16-bit copy
+    if (r.photo) bw8.set(r.bw8);                          // cover / picture page: the grey of the corrected photo
+    else if (T) {                                         // usual case: the 흑백 plane straight to 8 bits, no 16-bit copy
       const B = renderToneFull(r, 1).bw; r.ng = r.nc = null;
       for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5;
     } else { const tc = toneCache(r); for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257; }
@@ -2620,7 +2802,7 @@ async function processPage(P, k, n) {
     // 원본 for viewing: the working copy already decoded and turned (the photo file itself is kept for saving);
     // encoded after the scan so it no longer holds up the result
     try { const oc = new OffscreenCanvas(ST.src.width, ST.src.height); oc.getContext("2d").drawImage(ST.src, 0, 0); P.origView = oc.convertToBlob({ type: "image/jpeg", quality: 0.9 }); } catch (e) { P.origView = null; }
-    r.tru = null;
+    r.tru = null; r.bw8 = null;
     r.tc = null; r.ng = r.nc = null;
     P.res = r; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
   } catch (err) { console.error(err); P.err = true; P.res = null; }
@@ -2830,11 +3012,26 @@ function pop(msg, err) {                                  // a short notice over
   clearTimeout(SNACK); SNACK = setTimeout(() => { s.classList.remove("on"); setTimeout(() => { if (!s.classList.contains("on")) s.hidden = true; }, 250); }, err ? 3600 : 2400);
 }
 const APP = window.AndroidBridge || null;                 // running inside the Android app
-try { const v = APP && String(APP.version()); if (v && /^[\d.]+$/.test(v)) $("appVer").textContent = `반듯 스캔 v${v}`; } catch (e) {}
+try { const v = APP ? String(APP.version()) : self.WEB_VER; if (v && /^[\d.]+$/.test(v)) $("appVer").textContent = `반듯 스캔 v${v}`; } catch (e) {}
 const blobB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
 window.onStoragePermission = (ok) => toast(ok ? "저장 권한을 허용했습니다. 저장 버튼을 다시 눌러 주세요." : "저장 권한이 없어 저장하지 못했습니다.", !ok);
 const pageName = (k, kind) => PG.list.length > 1 ? `scan_${stamp()}_p${String(k + 1).padStart(2, "0")}_${kind}.jpg` : fileName(kind);
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let SHARE_READY = null;                                    // files kept ready when the share sheet needs a fresh tap
+async function shareFiles(files, from) {                   // -> "ok" | "declined" | "again" | "err"
+  try { await navigator.share({ files }); return "ok"; }
+  catch (e) {
+    if (e && e.name === "AbortError") return "declined";
+    if (e && e.name === "NotAllowedError") { SHARE_READY = { files, from, t: Date.now() }; return "again"; }   // the tap went stale while the image was made
+    return "err";
+  }
+}
+function takeReady(from) {                                 // the files made on the last tap, if that tap was for the same button and recent
+  const r = SHARE_READY; SHARE_READY = null;
+  return r && r.from === from && Date.now() - r.t < 60000 ? r.files : null;
+}
 async function saveBlob(blob, name) {                    // -> "ok" | "perm" | "declined" | "rate" | "no" | error text
+  if (!APP && IOS && canShareFiles()) return shareFiles([new File([blob], name, { type: "image/jpeg" })], "one");
   if (APP) { const r = String(APP.saveImage(await blobB64(blob), name)); return r.startsWith("ok") ? "ok" : r === "perm" ? "perm" : r.slice(4) || "err"; }
   if (DL) {
     try { await DL.save({ filename: name, data: blob }); return "ok"; }
@@ -2846,9 +3043,10 @@ async function saveBlob(blob, name) {                    // -> "ok" | "perm" | "
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   return "ok";
 }
-const SAVE_MSG = { perm: "저장 권한을 묻는 창에서 허용을 누른 뒤 다시 저장해 주세요.", declined: "저장을 취소했습니다.", rate: "저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요.", no: "이 화면에서는 저장 버튼을 쓸 수 없습니다. 이미지를 길게 눌러 저장하세요." };
-const WHERE = () => APP ? "갤러리의 반듯스캔 앨범에" : DL ? "" : "다운로드 폴더에";
+const SAVE_MSG = { again: "저장할 이미지가 준비됐습니다. 저장 버튼을 한 번 더 눌러 주세요.", perm: "저장 권한을 묻는 창에서 허용을 누른 뒤 다시 저장해 주세요.", declined: "저장을 취소했습니다.", rate: "저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요.", no: "이 화면에서는 저장 버튼을 쓸 수 없습니다. 이미지를 길게 눌러 저장하세요." };
+const WHERE = () => APP ? "갤러리의 반듯스캔 앨범에" : IOS ? "" : DL ? "" : "다운로드 폴더에";
 async function saveCurrent() {
+  const rd = takeReady("one"); if (rd) { const r = await shareFiles(rd, "one"); if (r === "ok") pop("저장했습니다."); else if (r !== "declined") pop("저장하지 못했습니다.", true); return; }
   const P = curPage(); if (!P || !P.res || ST.working) return;
   const kind = ST.view, blob = await pageBlob(P, kind); if (!blob) return;
   const r = await saveBlob(blob, pageName(PG.cur, kind)), label = (PG.list.length > 1 ? `${PG.cur + 1}장 ` : "") + VIEW_LABEL[kind];
@@ -2859,6 +3057,16 @@ async function saveCurrent() {
 async function saveAll() {
   if (ST.working) return;
   const pages = PG.list.map((P, k) => [P, k]).filter(([P]) => P.res); if (!pages.length) return;
+  if (!APP && IOS && canShareFiles()) {                   // iPhone: every page in one share sheet ("이미지 N개 저장")
+    const rd = takeReady("all"); if (rd) { const r = await shareFiles(rd, "all"); if (r === "ok") pop(`${rd.length}장을 저장했습니다.`); else if (r !== "declined") pop("저장하지 못했습니다.", true); return; }
+    $("bSaveAll").disabled = true; toast("저장할 이미지를 준비하는 중…");
+    const files = [];
+    for (const [P, k] of pages) { const b = await pageBlob(P, P.view); if (b) files.push(new File([b], pageName(k, P.view), { type: "image/jpeg" })); }
+    $("bSaveAll").disabled = false;
+    const r = await shareFiles(files, "all");
+    if (r === "ok") pop(`${files.length}장을 저장했습니다.`); else if (r === "again") pop(SAVE_MSG.again); else if (r !== "declined") pop("저장하지 못했습니다.", true);
+    return;
+  }
   $("bSaveAll").disabled = true; let ok = 0, last = "";
   for (const [P, k] of pages) {
     toast(`저장하는 중… ${ok + 1}/${pages.length}`);
@@ -2875,6 +3083,7 @@ $("bSave").onclick = saveCurrent;
 const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "t.jpg", { type: "image/jpeg" })] }); } catch (e) { return false; } };
 if (canShareFiles() || APP) $("bShare").hidden = false; else $("actGrid").classList.add("noshare");
 if (APP) $("saveHint").hidden = true;
+else if (IOS) $("saveHint").textContent = "저장을 누르고 공유창에서 '이미지 저장'을 고르면 사진 앱에 들어갑니다.";
 $("bShare").onclick = async () => {
   if (ST.working) return;
   const P = curPage(); if (!P) return; const blob = await pageBlob(P, ST.view); if (!blob) return;
