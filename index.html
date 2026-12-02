@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.4.11";</script>
+<script>self.WEB_VER = "2.4.12";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -86,7 +86,7 @@ h1 { font-size: 1.42rem; font-weight: 700; letter-spacing: -0.01em; line-height:
 p { margin: 0; }
 .lede { color: var(--muted); font-size: .92rem; }
 
-#vAdjust, #vResult { min-height: calc(100vh - var(--barh, 92px) - 20px); min-height: calc(100dvh - var(--barh, 92px) - 20px); }
+[hidden] { display: none !important; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
 /* start view */
@@ -170,10 +170,13 @@ p { margin: 0; }
 .zoomreset { position: absolute; right: 18px; top: 18px; appearance: none; border: 0; border-radius: 99px; padding: 6px 12px; font: 600 .8rem var(--font-ui); color: #fff; background: rgba(23, 32, 28, .72); cursor: pointer; }
 .zoomhint { margin-top: -6px; font-size: .78rem; }
 .sheet img { transition: opacity .15s ease; }
-.sheet.busy img { opacity: .72; }
+.sheet.busy img { opacity: .82; }
 /* slim progress line along the top edge of the result while it is redrawn */
 .redraw { position: absolute; left: 10px; right: 10px; top: 3px; height: 3px; border-radius: 99px; background: rgba(15,107,92,.15); overflow: hidden; }
 .redraw > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .2s ease; }
+/* while a 진하게 / 연하게 copy is made: a bar that keeps moving on its own (drawn by the compositor, so it does not stop while the page is busy) */
+.redraw.run > i { width: 35% !important; transition: none; animation: redrawRun 1s linear infinite; }
+@keyframes redrawRun { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tablewrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .88rem; }
@@ -186,16 +189,17 @@ td.after { color: var(--good); font-weight: 600; }
 .actions { display: flex; flex-direction: column; gap: 8px; }
 /* result buttons: the main save button on its own row, the rest in one row of equal buttons */
 .agrid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; }
-/* main buttons float at the bottom of the screen while the page scrolls, and settle in place at the end */
-.dock { position: sticky; bottom: 0; z-index: 30; margin: auto -16px -16px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); box-shadow: 0 -8px 20px rgba(0, 0, 0, .07); }
+/* main buttons stay at the bottom of the screen, like the title bar at the top; the page leaves room for them */
+.dock { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(640px, 100%); box-sizing: border-box; z-index: 30;
+  margin: 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--surface) 94%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line); border-radius: var(--r) var(--r) 0 0; box-shadow: 0 -8px 20px rgba(0, 0, 0, .07); }
+#vAdjust, #vResult { padding-bottom: calc(var(--dockh, 130px) + 8px); }
 /* both screens alike: a top row of small tool buttons, then the main row - one photo: [other 1/3][main 2/3],
    several photos: three equal buttons with the main one on the right */
 .agrid > .btn { width: 100%; min-width: 0; min-height: 50px; padding: 8px 4px; white-space: nowrap; font-size: .95rem; grid-column: span 4; }
 .agrid > .tool { min-height: 42px; font-size: .88rem; grid-column: span 6; }
 .agrid:not(.multi) > #bSave { grid-column: span 8; }
-.agrid.noshare.multi > #bSave, .agrid.noshare.multi > #bSaveAll { grid-column: span 6; }
 .agrid.noshare > #bBack2 { grid-column: 1 / -1; }
 .adock { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; }
 .adock > .btn { width: 100%; min-width: 0; min-height: 50px; padding: 8px 4px; white-space: nowrap; font-size: .95rem; grid-column: span 4; }
@@ -1399,6 +1403,23 @@ function cholSolve(A, b, N) {                          // in-place Cholesky, A d
   return y;
 }
 function d2tD2(n) { const P = new Float64Array(n * n); for (let r = 0; r < n - 2; r++) { const v = [1, -2, 1]; for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) P[(r + a) * n + (r + c)] += v[a] * v[c]; } return P; }
+/* the shared slant of the across-lines of a flat page (px per px), weighted by length with outliers let go.
+   Null when there is too little to go by, the lines do not agree, or there is nothing worth correcting. */
+function flatSlant(d, W, H) {
+  const G = d.rulesH.concat(d.tlines).filter((g) => g.p.length >= 10 && g.p[g.p.length - 1] - g.p[0] >= 0.15 * W);
+  if (G.length < 3) return null;
+  const S = G.map((g) => { const f = polyfit(g.p, g.c, 1), x0 = g.p[0], x1 = g.p[g.p.length - 1]; return { s: (f(x1) - f(x0)) / (x1 - x0), w: x1 - x0 }; });
+  let a = 0, wt = S.map((q) => q.w);
+  for (let it = 0; it < 6; it++) {
+    let sw = 0, ss = 0; S.forEach((q, i) => { sw += wt[i]; ss += wt[i] * q.s; }); a = ss / sw;
+    const r = S.map((q) => Math.abs(q.s - a)), sc = 1.4826 * median(r) + 1e-4;
+    wt = S.map((q, i) => q.w / (1 + (r[i] / (2 * sc)) ** 2));
+  }
+  const tot = S.reduce((t, q) => t + q.w, 0), agree = S.reduce((t, q) => t + (Math.sign(q.s) === Math.sign(a) ? q.w : 0), 0) / tot;
+  const most = Math.abs(a) * W / 2;
+  if (agree < 0.7 || most < 1.5 || most > 0.006 * Math.max(W, H)) return null;
+  return { a: +a.toFixed(5), agree: +agree.toFixed(2), most: +most.toFixed(2) };
+}
 function fitSurface(guides, horizontal, xh, W, H) {
   if (guides.length < (horizontal ? 3 : 2)) return null;
   const X = [], Y = [], KK = [], B = [];
@@ -2137,6 +2158,19 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     const few = nG <= 15 && level && !self.TUNE_NOFEW;
     if (w0 > 0 && w0 <= lim && (w0 - w1 < Math.max(1, 0.3 * w0) || few)) {   // (0: nothing measured, not flat)
       flatKept = true; if (cur !== base) cur.delete(); cur = base; d = d0; rows.splice(1);
+      // a flat page whose print sits a hair crooked on the sheet (a business card cut a little off, corners a
+      // hair off): its lines are levelled by one shared slant - one number, so a few noisy lines cannot bend it
+      if (!self.TUNE_NODESKEW) {
+        const ks = flatSlant(d0, W, H);
+        if (ks) {
+          const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x; RY[i] = y + ks.a * (x - W / 2); }
+          del(MX, MY); MX = rx; MY = ry;
+          cur = new CV.Mat(); CV.remap(base, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
+          d = detect(cur); rows.push(stageRow(d));
+        }
+        self.FLAT_LOG_KS = ks;
+      }
     }
     self.FLAT_LOG = { w0: +w0.toFixed(2), w1: +w1.toFixed(2), nG, few, kept: flatKept };
   }
@@ -2192,7 +2226,11 @@ async function runScan(srcCanvas, corners, longSide, progress) {
 }
 
 /* ------------------------------------------------------------ UI: views */
-function show(v) { for (const id of ["vStart", "vAdjust", "vResult"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); }
+function show(v) { for (const id of ["vStart", "vAdjust", "vResult"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); dockRoom(); }
+function dockRoom() {                                     // room under the page for the bar of buttons fixed at the bottom
+  requestAnimationFrame(() => { const d = [...document.querySelectorAll(".dock")].find((e) => e.offsetParent || e.getClientRects().length); if (d) document.documentElement.style.setProperty("--dockh", d.offsetHeight + "px"); });
+}
+addEventListener("resize", dockRoom);
 function loadImage(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), im = new Image();
@@ -2701,9 +2739,9 @@ function renderPager() {
   // scan button: how many pages still need scanning
   const todo = PG.list.filter((P) => P.key !== keyOf(P) || !P.res).length;
   $("bScan").textContent = n < 2 ? "스캔하기" : todo === n ? `모두 스캔 (${n}장)` : todo ? `스캔 (${todo}장)` : "결과 보기";
-  $("bDrop").hidden = n < 2; $("pgHintA").hidden = n < 2; $("adjDock").classList.toggle("multi", n > 1);
+  $("bDrop").hidden = n < 2; $("pgHintA").hidden = n < 2; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = `모두 저장 (${done}장)`;
-  $("actGrid").classList.toggle("multi", n > 1);
+  $("actGrid").classList.toggle("multi", n > 1); dockRoom();
   if (n > 1) $("bSave").textContent = "이 스캔 저장";
 }
 function goPage(k) {
@@ -2868,8 +2906,8 @@ let BUILD = 0;
 function busy(on, pct) {
   const sh = $("sheet"), bar = $("redrawBar");
   sh.classList.toggle("busy", on);
-  if (on) { bar.hidden = false; bar.firstElementChild.style.width = pct + "%"; }
-  else { bar.firstElementChild.style.width = "100%"; setTimeout(() => { if (!sh.classList.contains("busy")) bar.hidden = true; }, 250); }
+  if (on) { bar.hidden = false; bar.classList.add("run"); bar.firstElementChild.style.width = pct + "%"; }
+  else { bar.classList.remove("run"); bar.firstElementChild.style.width = "100%"; setTimeout(() => { if (!sh.classList.contains("busy")) bar.hidden = true; }, 250); }
   if (!ST.working) for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
 }
 /* outputs of a page: 보통 컬러본 is kept as JPEG, 흑백 as an 8-bit plane; the rest is made when needed */
@@ -2927,9 +2965,18 @@ function showView() {
   if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); return; }
   const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
   if (!quick) busy(true, 45);
-  pageBlob(P, v, true).then((b) => {
+  // the bar is drawn before the work starts; the new picture is decoded before it is put in place and the
+  // page is then asked to redraw (a phone's web view otherwise may keep showing the old one until it is scrolled)
+  (quick ? Promise.resolve() : nextFrame().then(nextFrame)).then(() => pageBlob(P, v, true)).then(async (b) => {
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
-    ST.blobs[v] = b; ST.urls[v] = URL.createObjectURL(b); $("outImg").src = ST.urls[v]; if (!quick) busy(false); drawGuides();
+    const url = URL.createObjectURL(b); ST.blobs[v] = b; ST.urls[v] = url;
+    try { const pre = new Image(); pre.src = url; if (pre.decode) await pre.decode(); } catch (e) { /* shown anyway */ }
+    if (id !== BUILD || curPage() !== P || ST.view !== v) return;
+    const img = $("outImg"); img.src = url;
+    requestAnimationFrame(() => {
+      if (!quick) busy(false); drawGuides();
+      img.style.transform = "translateZ(0)"; requestAnimationFrame(() => { img.style.transform = ""; });
+    });
   });
 }
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
