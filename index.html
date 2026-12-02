@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.4.17";</script>
+<script>self.WEB_VER = "2.4.18";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -216,7 +216,7 @@ td.after { color: var(--good); font-weight: 600; }
    middle of the (taller) picture: placed by placeWorkBox() as the page scrolls */
 .workbox { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(300px, 90%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .workmsg .stage-txt { font-weight: 600; font-size: 1.02rem; color: var(--fg); }
-.workmsg .note { max-width: 260px; }
+.workmsg .note { max-width: 300px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .workmsg { background: rgba(24, 32, 29, .78); } }
 .toast { font-size: .88rem; color: var(--good); min-height: 1.3em; }
 .toast.err { color: #c0392b; }
@@ -352,7 +352,7 @@ td.after { color: var(--good); font-weight: 600; }
           <div class="workmsg" id="workMsg" hidden>
             <div class="workbox" id="workBox">
               <p class="stage-txt" id="stageTxt">준비 중</p>
-              <p class="note">단순한 서류는 빨리 끝나고, 표선이 많고 많이 휜 사진은 더 걸립니다 (보통 5~30초).</p>
+              <p class="note">단순하고 반듯하게 찍은 문서는 빨리 끝나고,<br>선이 많고 휘어진 사진은 더 걸립니다.<br>(보통 한 장에 5~20초)</p>
             </div>
           </div>
           <canvas id="guideCv" hidden></canvas>
@@ -1777,7 +1777,7 @@ function toneFill(res, strength, kind, D) {              // RGBA bytes of the �
 /* JPEG encoding finishes on the page's drawing step. A phone's web view that has nothing moving on screen
    stops drawing, so the encode sat waiting until the screen was touched (the picture then appeared at once on
    a scroll). While an encode runs, the page is kept drawing with a 1 px scroll nudge every 80 ms. */
-self.SHOW_TIMING = self.SHOW_TIMING ?? true;              // test build: time chip over the result picture
+self.SHOW_TIMING = self.SHOW_TIMING ?? false;             // test builds: time chip over the result picture
 let PUMPS = 0, PUMP_T = 0;
 function pumped(p) {
   if (!p || typeof p.then !== "function" || self.NO_PUMP) return p;
@@ -2877,7 +2877,20 @@ window.appBack = () => {
   if (!$("vAdjust").hidden) { show("vStart"); return true; }
   return false;
 };
-const turn = (deg) => { ST.rot = (ST.rot + deg + 360) % 360; makeSrc(); drawPreview(); autoCorners(); stash(); takeSpread(PG.cur); renderPager(); };
+// a quarter turn: in 문서 mode the corners already found are turned with the photo (finding them again took
+// several seconds on a phone); the magnet lines follow a moment later. 책스캔 looks again: the page split
+// depends on which way up the book is.
+const turn = (deg) => {
+  const W0 = ST.src ? ST.src.width : 0, H0 = ST.src ? ST.src.height : 0, old = ST.corners, oldAuto = ST.auto;
+  ST.rot = (ST.rot + deg + 360) % 360; makeSrc(); drawPreview();
+  if (ST.book || self.BOOK || !old || !CV || self.TURN_REDETECT) { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); return; }
+  const rot = (p) => deg > 0 ? [H0 - 1 - p[1], p[0]] : [p[1], W0 - 1 - p[0]];
+  ST.corners = orderQuad(old.map(rot)); ST.auto = oldAuto ? orderQuad(oldAuto.map(rot)) : null; ST.snap = [];
+  drawHandles(); stash(); renderPager();
+  const id = ++TURN_ID;
+  setTimeout(() => { if (id !== TURN_ID) return; try { computeSnapLines(); } catch (e) { ST.snap = []; } drawHandles(); }, 60);
+};
+let TURN_ID = 0;
 $("bRotate").onclick = () => turn(90);
 $("bRotL").onclick = () => turn(-90);
 $("bAuto").onclick = () => { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); };
@@ -2892,7 +2905,9 @@ function placeWorkBox() {
   const wm = $("workMsg").getBoundingClientRect(), box = $("workBox"), bh = box.offsetHeight || 80;
   const bar = document.querySelector(".appbar"), vb = $("viewBar").getBoundingClientRect(), dock = $("actGrid").getBoundingClientRect();
   const top = Math.max(bar ? bar.getBoundingClientRect().bottom : 0, vb.bottom), bottom = dock.height ? dock.top : innerHeight;
-  let mid = (top + bottom) / 2;
+  // the middle of the part of the picture that is on screen between them: a picture smaller than that space
+  // (a card) gets its text in its own middle, a tall one in the middle of the screen space
+  let mid = (Math.max(top, wm.top) + Math.min(bottom, wm.bottom)) / 2;
   mid = Math.min(Math.max(mid, wm.top + bh / 2 + 8), wm.bottom - bh / 2 - 8);
   box.style.top = Math.round(mid - wm.top) + "px";
 }
