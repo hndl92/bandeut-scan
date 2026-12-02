@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.4.8";</script>
+<script>self.WEB_VER = "2.4.9";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2038,7 +2038,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
 
   progress(BOOKM ? 12 : 18, BOOKM ? "글자줄 찾는 중" : "표선·글자줄 찾는 중");
   await nextFrame();
-  let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh;
+  let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh, d0 = d;
   // strongly bent or curled sheets (lines bowed by more than ~1.2 % of the page) go to the 3D page model,
   // which also restores letter size where the paper tilted away; everything else stays on this path
   { const r0 = rows[0], w0 = Math.max(r0.h ? r0.h.max : 0, r0.v ? r0.v.max : 0);
@@ -2121,7 +2121,18 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       d = detect(cur); rows.push(stageRow(d));
     }
   }
-  for (let gi = 0; gi < (self.TUNE_NOGUT || BOOKM ? 0 : 2); gi++) {   // a second look takes what the first left (책스캔 unrolls the page itself)
+  // a page that was flat to begin with (lines within ~0.15 % of the page) and that the passes did not make
+  // measurably straighter: keep it as it was. On such pages the passes only chase noise - on a cover with big
+  // display letters they bend the letters themselves.
+  let flatKept = false;
+  if (!bookDone && rows.length > 1 && !self.TUNE_NOFLATKEEP) {
+    const w0 = worst(rows[0]), w1 = worst(rows[rows.length - 1]);
+    if (w0 > 0 && w0 <= 0.0015 * Math.max(W, H) && w0 - w1 < Math.max(1, 0.3 * w0)) {   // (0: nothing measured, not flat)
+      flatKept = true; if (cur !== base) cur.delete(); cur = base; d = d0; rows.splice(1);
+    }
+    self.FLAT_LOG = { w0: +w0.toFixed(2), w1: +w1.toFixed(2), kept: flatKept };
+  }
+  for (let gi = 0; gi < (self.TUNE_NOGUT || BOOKM || flatKept ? 0 : 2); gi++) {   // a second look takes what the first left (책스캔 unrolls the page itself)
     let sx = null;
     try {                                                   // measured on a half-size copy: letter widths are plenty there
       const k = Math.min(1, 1500 / Math.max(W, H));
