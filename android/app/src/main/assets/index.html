@@ -289,8 +289,9 @@ td.after { color: var(--good); font-weight: 600; }
       <svg id="ov" preserveAspectRatio="none"></svg>
       <canvas id="loupe" width="236" height="236" hidden></canvas>
     </div>
-    <p class="note pg-hint" id="pgHintA" hidden>사진을 옆으로 밀면 다음·이전 장으로 넘어갑니다. 모서리 점과 변 막대만 피해서 밀어 주세요.</p>
     <p class="note" id="adjNote">모서리 점을 끌어서 종이 귀퉁이에 맞추세요. 변 가운데 막대를 끌면 변이 통째로 움직이고, 표선·종이 끝·글자줄 시작선에 가까이 가면 자석처럼 붙습니다.</p>
+    <p class="note" id="adjUnseen" hidden>넘겨 보지 않은 장은 자동 모서리로 스캔합니다.</p>
+    <p class="note pg-hint" id="pgHintA" hidden>화면을 옆으로 밀면 다음·이전 장으로 넘어갑니다.</p>
     <div class="adock dock" id="adjDock">
       <button class="btn tool" id="bRotL" type="button" aria-label="왼쪽으로 90도 회전">↺ 왼쪽</button>
       <button class="btn tool" id="bAuto" type="button">자동 맞춤</button>
@@ -461,7 +462,14 @@ function polyfit(x, y, deg, w) {
 // until the screen is touched, so a frame is not waited for longer than 60 ms.
 const nextFrame = () => new Promise((r) => { let done = false; const go = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 60); });
 // ask the web view to draw now: a 1 px scroll and back, the same nudge a finger gives it
+let TOUCHING = 0;                                       // a finger on the screen draws frames by itself: no nudge then
+addEventListener("touchstart", (e) => { TOUCHING = e.touches.length; }, { passive: true, capture: true });
+addEventListener("touchend", (e) => { TOUCHING = e.touches.length; }, { passive: true, capture: true });
+addEventListener("touchcancel", () => { TOUCHING = 0; }, { passive: true, capture: true });
 function kickPaint() {
+  const tick = document.getElementById("paintTick") || document.body.appendChild(Object.assign(document.createElement("i"), { id: "paintTick" }));
+  tick.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;pointer-events:none;opacity:" + (tick.style.opacity === "0.01" ? "0.02" : "0.01");
+  if (TOUCHING) return;
   const el = document.scrollingElement || document.documentElement, y = el.scrollTop;
   el.scrollTop = y + 1; el.scrollTop = y; if (el.scrollTop !== y) el.scrollTop = y;
 }
@@ -1746,9 +1754,20 @@ function toneFill(res, strength, kind, D) {              // RGBA bytes of the �
   const [C0, C1, C2] = tc.col, k = 255 / 65535;
   for (let i = 0, j = 0; i < N; i++, j += 4) { const r = L.ratio[B[i]] * k; D[j] = C0[i] * r; D[j + 1] = C1[i] * r; D[j + 2] = C2[i] * r; D[j + 3] = 255; }
 }
+/* JPEG encoding finishes on the page's drawing step. A phone's web view that has nothing moving on screen
+   stops drawing, so the encode sat waiting until the screen was touched (the picture then appeared at once on
+   a scroll). While an encode runs, the page is kept drawing with a 1 px scroll nudge every 80 ms. */
+let PUMPS = 0, PUMP_T = 0;
+function pumped(p) {
+  if (!p || typeof p.then !== "function" || self.NO_PUMP) return p;
+  if (PUMPS++ === 0) PUMP_T = setInterval(() => { try { kickPaint(); } catch (e) {} }, 80);
+  const done = () => { if (--PUMPS === 0) clearInterval(PUMP_T); };
+  p.then(done, done); return p;
+}
+const jpeg = (oc, q) => pumped(oc.convertToBlob({ type: "image/jpeg", quality: q }));
 function rgbaBlob(T, W, H) {                             // RGBA bytes already in hand: no second copy
   if (typeof OffscreenCanvas !== "undefined" && !self.NO_OFFSCREEN) {
-    try { const oc = new OffscreenCanvas(W, H); oc.getContext("2d").putImageData(new ImageData(T, W, H), 0, 0); return oc.convertToBlob({ type: "image/jpeg", quality: 0.95 }); } catch (e) { /* fall back */ }
+    try { const oc = new OffscreenCanvas(W, H); oc.getContext("2d").putImageData(new ImageData(T, W, H), 0, 0); return jpeg(oc, 0.95); } catch (e) { /* fall back */ }
   }
   return toBlob(W, H, (D) => D.set(T));
 }
@@ -1758,13 +1777,13 @@ function toBlob(W, H, fill) {
     try {
       const oc = new OffscreenCanvas(W, H), ctx = oc.getContext("2d"), im = ctx.createImageData(W, H); fill(im.data);
       ctx.putImageData(im, 0, 0);
-      return oc.convertToBlob({ type: "image/jpeg", quality: 0.95 });
+      return jpeg(oc, 0.95);
     } catch (e) { /* fall back */ }
   }
   const cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H;
   const ctx = cvs.getContext("2d"), im = ctx.createImageData(W, H), D = im.data; fill(D);
   ctx.putImageData(im, 0, 0);
-  return new Promise((r) => cvs.toBlob(r, "image/jpeg", 0.95));
+  return pumped(new Promise((r) => cvs.toBlob(r, "image/jpeg", 0.95)));
 }
 
 /* true width : height of the sheet from its four corners, for a phone camera of known focal length
@@ -2768,7 +2787,7 @@ async function enterAdjust(k) {
   if (!CV) { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; }
   else if (!ST.corners) { autoCorners(); stash(); takeSpread(k); $("bScan").disabled = false; }
   else { try { computeSnapLines(); } catch (e) { ST.snap = []; } drawHandles(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 변 가운데 막대를 끌어서 고칠 수 있습니다."; $("adjNote").className = "note"; }
-  if (PG.list.length > 1 && PG.list.some((Q) => !Q.seen)) { $("adjNote").textContent += " 넘겨 보지 않은 장은 자동으로 맞춘 모서리로 스캔합니다."; }
+  $("adjUnseen").hidden = !(PG.list.length > 1 && PG.list.some((Q) => !Q.seen));
   renderPager();
 }
 for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => {
@@ -2879,7 +2898,7 @@ async function processPage(P, k, n) {
     P.base = { color: await (T ? rgbaBlob(T, r.W, r.H) : toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D))) };
     // 원본 for viewing: the working copy already decoded and turned (the photo file itself is kept for saving);
     // encoded after the scan so it no longer holds up the result
-    try { const oc = new OffscreenCanvas(ST.src.width, ST.src.height); oc.getContext("2d").drawImage(ST.src, 0, 0); P.origView = oc.convertToBlob({ type: "image/jpeg", quality: 0.9 }); } catch (e) { P.origView = null; }
+    try { const oc = new OffscreenCanvas(ST.src.width, ST.src.height); oc.getContext("2d").drawImage(ST.src, 0, 0); P.origView = jpeg(oc, 0.9); } catch (e) { P.origView = null; }
     r.tru = null; r.bw8 = null;
     r.tc = null; r.ng = r.nc = null;
     P.res = r; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
@@ -2922,7 +2941,7 @@ function busy(on, pct, spin) {
 /* outputs of a page: 보통 컬러본 is kept as JPEG, 흑백 as an 8-bit plane; the rest is made when needed */
 async function decodedColor(P, kind = "color") {
   if (!PG.dec || PG.dec.P !== P || PG.dec.kind !== kind) {
-    const bmp = await createImageBitmap(await P.base[kind]), c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+    const bmp = await pumped(createImageBitmap(await P.base[kind])), c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
     const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
     PG.dec = { P, kind, C: x.getImageData(0, 0, c.width, c.height).data };
   }
@@ -2946,7 +2965,7 @@ function origBlob(P) {
     const w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s), r = P.rot % 360;
     const W = (r % 180) ? h : w, H = (r % 180) ? w : h, oc = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(W, H) : Object.assign(document.createElement("canvas"), { width: W, height: H });
     const ctx = oc.getContext("2d"); ctx.translate(W / 2, H / 2); ctx.rotate(r * Math.PI / 180); ctx.drawImage(im, -w / 2, -h / 2, w, h);
-    return oc.convertToBlob ? oc.convertToBlob({ type: "image/jpeg", quality: 0.92 }) : new Promise((res) => oc.toBlob(res, "image/jpeg", 0.92));
+    return oc.convertToBlob ? jpeg(oc, 0.92) : pumped(new Promise((res) => oc.toBlob(res, "image/jpeg", 0.92)));
   })());
 }
 function pageBlob(P, kind, forView) {
@@ -2973,16 +2992,16 @@ function showView() {
   $("toneSeg").classList.toggle("off", v === "orig");
   if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); kickPaint(); return; }
   const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
-  if (!quick) busy(true, 45, true);
+  // 진하게 / 연하게 take about a second: no bar, the picture is simply swapped when ready
   // the bar is drawn before the work starts; the new picture is decoded before it is put in place and the
   // page is then asked to redraw (a phone's web view otherwise may keep showing the old one until it is scrolled)
-  (quick ? Promise.resolve() : nextFrame().then(nextFrame)).then(() => pageBlob(P, v, true)).then(async (b) => {
+  Promise.resolve().then(() => pageBlob(P, v, true)).then(async (b) => {
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
     const url = URL.createObjectURL(b); ST.blobs[v] = b; ST.urls[v] = url;
-    try { const pre = new Image(); pre.src = url; if (pre.decode) await Promise.race([pre.decode(), new Promise((r) => setTimeout(r, 500))]); } catch (e) { /* shown anyway */ }
+    try { const pre = new Image(); pre.src = url; if (pre.decode) await Promise.race([pumped(pre.decode()), new Promise((r) => setTimeout(r, 500))]); } catch (e) { /* shown anyway */ }
     if (id !== BUILD || curPage() !== P || ST.view !== v) return;
     const img = $("outImg"); img.src = url;
-    if (!quick) busy(false); drawGuides(); kickPaint(); setTimeout(kickPaint, 120);
+    drawGuides(); kickPaint(); setTimeout(kickPaint, 120);
   });
 }
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
