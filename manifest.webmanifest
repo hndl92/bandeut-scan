@@ -1,0 +1,37 @@
+{
+ "name": "반듯 스캔",
+ "short_name": "반듯스캔",
+ "lang": "ko",
+ "id": "./",
+ "description": "서류·표·노트·책 사진을 반듯한 스캔본으로 (휴대폰 안에서 처리)",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#eef0ee",
+ "theme_color": "#0f6b5c",
+ "icons": [
+  {
+   "src": "icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/maskable-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icons/maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
