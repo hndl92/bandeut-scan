@@ -152,7 +152,8 @@ p { margin: 0; }
 .sheet canvas { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 4px; }
 /* pinch zoom on the result: the view clips, the wrap (image + line overlay) is scaled and moved */
 .zoomview { position: relative; overflow: hidden; border-radius: 4px; }
-.zoomwrap { position: relative; transform-origin: 0 0; will-change: transform; }
+.zoomwrap { position: relative; transform-origin: 0 0; }
+.zoomwrap.moving { will-change: transform; }   /* only while the fingers move: a layer kept for transforms is drawn at its first size and blurs when enlarged */
 .zoomreset { position: absolute; right: 18px; top: 18px; appearance: none; border: 0; border-radius: 99px; padding: 6px 12px; font: 600 .8rem var(--font-ui); color: #fff; background: rgba(23, 32, 28, .72); cursor: pointer; }
 .zoomhint { margin-top: -6px; font-size: .78rem; }
 .sheet img { transition: opacity .15s ease; }
@@ -241,10 +242,10 @@ td.after { color: var(--good); font-weight: 600; }
       <li>여러 쪽을 고르면 넘겨 가며 확인한 뒤 한꺼번에 스캔합니다.</li>
     </ol>
     <ol class="steps" id="stepsDoc">
-      <li>서류·표·노트를 갤러리에서 고르거나 카메라로 찍습니다.</li>
-      <li>주황색 모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
-      <li>스캔하면 원근과 표선·글자줄의 굴곡을 펴고, 그림자·얼룩을 지운 흑백본과 컬러본이 나옵니다.</li>
-      <li>사진을 여러 장 고르면 한 장씩 넘겨 가며 모서리를 맞춘 뒤 한꺼번에 스캔합니다.</li>
+      <li>문서를 갤러리에서 고르거나 카메라로 찍습니다.</li>
+      <li>모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
+      <li>스캔하면 굴곡을 펴고, 그림자·얼룩을 지운 흑백본과 컬러본이 나옵니다.</li>
+      <li>사진을 여러 장 골라서 한꺼번에 스캔할 수 있습니다.</li>
     </ol>
     <div class="pickrow">
       <label class="btn primary big" for="file" id="pickLbl">갤러리 열기</label>
@@ -1766,7 +1767,19 @@ function gutterStretch(rgb, xh) {
 /* ------------------------------------------------------------ full pipeline */
 const TIMES = {}; const tick = (k, t0) => { TIMES[k] = (TIMES[k] || 0) + performance.now() - t0; };
 async function runScan(srcCanvas, corners, longSide, progress) {
-  const BOOKM = !!(self.BOOK || ST.book);
+  const BOOKM = !!(self.BOOK || ST.book), src0 = srcCanvas, corners0 = corners;
+  // the page is cut from the photo at its own resolution, not from the 2600 px working copy: a 12 MP photo
+  // holds the page at ~2400-2900 px, the copy at ~1600, and enlarging that again to 2800 blurs the letters
+  const fullCanvas = (cap = 4096) => {
+    if (src0 !== ST.src || !ST.img || self.NO_FULLRES) return null;
+    const im = ST.img, f = Math.min(1, cap / Math.max(im.naturalWidth, im.naturalHeight)), r = ST.rot % 360;
+    const w = Math.round(im.naturalWidth * f), h = Math.round(im.naturalHeight * f);
+    if (Math.max(w, h) <= Math.max(src0.width, src0.height) * 1.05) return null;
+    const c = document.createElement("canvas"); c.width = (r % 180) ? h : w; c.height = (r % 180) ? w : h;
+    const ctx = c.getContext("2d"); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(r * Math.PI / 180); ctx.drawImage(im, -w / 2, -h / 2, w, h);
+    const k = c.width / src0.width; return { c, q: corners0.map((p) => [p[0] * k, p[1] * k]) };
+  };
+  { const fc = fullCanvas(); if (fc) { srcCanvas = fc.c; corners = fc.q; } }
   const rgba = CV.imread(srcCanvas), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
   progress(8, "원근 보정");
   await nextFrame();
@@ -1783,7 +1796,8 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   const Mp = CV.getPerspectiveTransform(sp, dp), warped = new CV.Mat();
   CV.warpPerspective(rgb, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
   const MpA = Array.from(Mp.data64F);
-  del(sp, dp, Mp, rgb);
+  del(sp, dp, Mp); const PW0 = srcCanvas.width, PH0 = srcCanvas.height; if (srcCanvas !== src0) { srcCanvas.width = srcCanvas.height = 1; }   // the full-size canvas is not needed again
+  const photo = rgb, HiA = inv3(MpA);                       // kept: the final picture is cut from the photo in one step
   const trim = (0.004 * Math.max(W, H)) | 0;
   const base = warped.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); warped.delete();
   W = base.cols; H = base.rows; let N = W * H;
@@ -1802,14 +1816,17 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     self.LAST_W0 = w0 / Math.max(W, H);
     if (!self.NO_HYB && !BOOKM && self.runScan3D && w0 > (self.HYB_T || 0.012) * Math.max(W, H)) {
       base.delete();
-      const res = await self.runScan3D(srcCanvas, corners, longSide, progress); res.engine = "3d"; return res;
+      photo.delete();
+      const fc = fullCanvas(self.CAP3D || 3400), res = await self.runScan3D(fc ? fc.c : src0, fc ? fc.q : corners0, longSide, progress); res.engine = "3d";
+      if (fc) fc.c.width = fc.c.height = 1;
+      return res;
     } }
   let MX = null, MY = null, cur = base;
   let bookDone = false;
   if (BOOKM) {                                            // 책스캔: unroll the bent page as one sheet (no line-by-line passes)
     let bk = null;
     try {
-      const Hm = mul3(inv3(MpA), [1, 0, trim, 0, 1, trim, 0, 0, 1]), PW = srcCanvas.width, PH = srcCanvas.height;
+      const Hm = mul3(inv3(MpA), [1, 0, trim, 0, 1, trim, 0, 0, 1]), PW = PW0, PH = PH0;
       const letters = self.BOOK_NOLL ? null : letterLines(base);
       bk = bookModel(d, W, H, xh, { force: true, letters, Hm, f: ((ST.f35 > 8 && ST.f35 < 300) ? ST.f35 : 25) / 43.27 * Math.hypot(PW, PH), pcx: PW / 2, pcy: PH / 2 });
     } catch (e) { console.warn("book", e); }
@@ -1893,6 +1910,18 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       if (cur !== base) cur.delete(); cur = nxt;
     }
   }
+  if (cur !== base && !self.NO_ONESTEP) {
+    // one resampling from the photo instead of two (photo -> straightened page -> flattened page)
+    const B0 = base.cols, B1 = base.rows, Wc = cur.cols, Hc = cur.rows, PX = new CV.Mat(Hc, Wc, CV.CV_32F), PY = new CV.Mat(Hc, Wc, CV.CV_32F), A = PX.data32F, Bv = PY.data32F, X0 = MX.data32F, Y0 = MY.data32F, h = HiA;
+    for (let i = 0; i < Wc * Hc; i++) {
+      const bx = X0[i], by = Y0[i];
+      if (bx < -0.5 || by < -0.5 || bx > B0 - 0.5 || by > B1 - 0.5) { A[i] = Bv[i] = -1e5; continue; }
+      const X = bx + trim, Y = by + trim, w = h[6] * X + h[7] * Y + h[8]; A[i] = (h[0] * X + h[1] * Y + h[2]) / w; Bv[i] = (h[3] * X + h[4] * Y + h[5]) / w;
+    }
+    const one = new CV.Mat(); CV.remap(photo, one, PX, PY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); del(PX, PY);
+    cur.delete(); cur = one;
+  }
+  photo.delete();
   del(MX, MY);
   if (BOOKM && !self.NO_FINGER) { try { const nf = removeFingers(cur, xh, paperRGB); (self.FINGER_LOG = self.FINGER_LOG || []).push(nf); } catch (e) { console.warn("finger", e); } }
   progress(82, "그림자·얼룩 지우는 중");
@@ -2701,6 +2730,7 @@ $("zoomReset").onclick = zoomReset;
     if (e.touches.length === 2) {
       const a = rel(e.touches[0]), b = rel(e.touches[1]);
       pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: ZM.s, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], x: ZM.x, y: ZM.y }; pan = null;
+      clearTimeout(ZM.rt); $("zoomWrap").classList.add("moving");
       e.preventDefault();
     } else if (e.touches.length === 1 && ZM.s > 1) { const a = rel(e.touches[0]); pan = { a, x: ZM.x, y: ZM.y }; }
   }, { passive: false });
@@ -2718,6 +2748,7 @@ $("zoomReset").onclick = zoomReset;
   }, { passive: false });
   v.addEventListener("touchend", (e) => {
     if (e.touches.length < 2) pinch = null;
+    if (e.touches.length === 0) { clearTimeout(ZM.rt); ZM.rt = setTimeout(() => $("zoomWrap").classList.remove("moving"), 120); }   // redrawn sharp at the new size
     if (e.touches.length === 0) {
       pan = null;
       const t = e.changedTouches[0], p = rel(t), now = Date.now();
