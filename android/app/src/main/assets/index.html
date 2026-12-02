@@ -75,6 +75,7 @@ p { margin: 0; }
 .lede { color: var(--muted); font-size: .92rem; }
 
 [hidden] { display: none !important; }
+#adjNote { white-space: pre-line; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
 /* start view */
@@ -340,7 +341,7 @@ td.after { color: var(--good); font-weight: 600; }
       </div>
       <button class="zoomreset" id="zoomReset" type="button" hidden>원래 크기</button>
     </div>
-    <p class="note zoomhint">두 손가락으로 벌려 확대하고, 두 번 톡 치면 확대·원래 크기로 바뀝니다.</p>
+    <p class="note zoomhint">두 손가락으로 확대·축소하고, 툭툭 치면 확대·원래 크기로 바뀝니다.</p>
     <div class="actions">
       <p class="note" id="saveHint">저장이 안 되면 이미지를 길게 눌러 저장하세요.</p>
       <p class="toast" id="toast" aria-live="polite"></p>
@@ -1765,6 +1766,16 @@ function pumped(p) {
   p.then(done, done); return p;
 }
 const jpeg = (oc, q) => pumped(oc.convertToBlob({ type: "image/jpeg", quality: q }));
+/* share of the page in clear colour (saturation > 0.3, not dark). Documents on white or tinted paper: 0-1.4 %
+   (28 test pages), a business card with a coloured name 3.6 %, an ID card 12 %, covers and charts 16-33 %. */
+function colourShare(T, W, H) {
+  let n = 0, k = 0;
+  for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) {
+    const j = 4 * (y * W + x), r = T[j], g = T[j + 1], b = T[j + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    n++; if (mx > 64 && mx - mn > 0.3 * mx) k++;
+  }
+  return n ? k / n : 0;
+}
 function rgbaBlob(T, W, H) {                             // RGBA bytes already in hand: no second copy
   if (typeof OffscreenCanvas !== "undefined" && !self.NO_OFFSCREEN) {
     try { const oc = new OffscreenCanvas(W, H); oc.getContext("2d").putImageData(new ImageData(T, W, H), 0, 0); return jpeg(oc, 0.95); } catch (e) { /* fall back */ }
@@ -2624,7 +2635,7 @@ function autoCorners(silent) {
   }
   rgb.delete();
   if (!q) { q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; msg = "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요."; }
-  else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다. 모서리 점이나 변 가운데 막대를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다. 모서리 점이나 변 가운데 막대를 끌어서 고칠 수 있습니다. 막대는 표선·종이 끝·글자줄 시작선에 자석처럼 붙습니다.";
+  else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
   ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice());
   if (silent) return;
   $("adjNote").textContent = msg; $("adjNote").className = ST.uncertain ? "note warn" : "note";
@@ -2786,7 +2797,7 @@ async function enterAdjust(k) {
   await nextFrame(); drawPreview();
   if (!CV) { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; }
   else if (!ST.corners) { autoCorners(); stash(); takeSpread(k); $("bScan").disabled = false; }
-  else { try { computeSnapLines(); } catch (e) { ST.snap = []; } drawHandles(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 변 가운데 막대를 끌어서 고칠 수 있습니다."; $("adjNote").className = "note"; }
+  else { try { computeSnapLines(); } catch (e) { ST.snap = []; } drawHandles(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다."; $("adjNote").className = "note"; }
   $("adjUnseen").hidden = !(PG.list.length > 1 && PG.list.some((Q) => !Q.seen));
   renderPager();
 }
@@ -2894,6 +2905,7 @@ async function processPage(P, k, n) {
       for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5;
     } else { const tc = toneCache(r); for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257; }
     P.bw8 = bw8; P.cache = {}; P.origP = null;
+    P.colorful = T ? colourShare(T, r.W, r.H) >= 0.06 : false;   // covers, cards, charts: 진하게 deepens their colour
     prog(97, "마무리하는 중"); await nextFrame();
     P.base = { color: await (T ? rgbaBlob(T, r.W, r.H) : toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D))) };
     // 원본 for viewing: the working copy already decoded and turned (the photo file itself is kept for saving);
@@ -2947,6 +2959,19 @@ async function decodedColor(P, kind = "color") {
   }
   return PG.dec.C;
 }
+/* 진하게 on a page full of colour: the colours are deepened, not only the dark strokes - mid tones a little
+   darker (brightness ^ 1.3) and colours 20 % stronger; white, colourless paper stays as it is */
+function richFill(C, D, N) {
+  const G = new Float32Array(256); for (let v = 0; v < 256; v++) G[v] = 255 * Math.pow(v / 255, 1.3);
+  for (let j = 0; j < 4 * N; j += 4) {
+    const r = C[j], g = C[j + 1], b = C[j + 2], V = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (V === 0) { D[j] = D[j + 1] = D[j + 2] = 0; D[j + 3] = 255; continue; }
+    const S = (V - mn) / V, paper = clamp((V / 255 - 0.9) / 0.08, 0, 1) * clamp(1 - S / 0.12, 0, 1), w = 1 - paper;
+    const V2 = V * paper + G[V] * w, S2 = Math.min(1, S * (1 + 0.2 * w)), span = V - mn;
+    for (let c = 0; c < 3; c++) { const t = span > 0 ? (V - C[j + c]) / span : 0; D[j + c] = V2 * (1 - S2 * t); }
+    D[j + 3] = 255;
+  }
+}
 async function toneFromBase(P, st, kind) {
   const B = P.bw8, W = P.res.W, H = P.res.H, L = toneLUT(st), N = W * H;
   if (kind === "bw") return toBlob(W, H, (D) => { for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L.bw[B[i] * 257]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } });
@@ -2954,6 +2979,7 @@ async function toneFromBase(P, st, kind) {
     // 컬러: the 흑백 curve on the brightness of dark strokes only; colour fills (brighter than ~half) keep their colour
     const C = await decodedColor(P), R = new Float32Array(256);
     for (let v = 1; v < 256; v++) { const x = v / 255, t = clamp((x - 0.45) / 0.35, 0, 1), k = 1 - t * t * (3 - 2 * t); R[v] = (x + (L.bw[v * 257] / 255 - x) * k) / x; }
+    if (st > 1 && P.colorful && !self.NO_RICH) return toBlob(W, H, (D) => richFill(C, D, N));
     return toBlob(W, H, (D) => { for (let j = 0; j < 4 * N; j += 4) { const r = R[Math.max(C[j], C[j + 1], C[j + 2])]; D[j] = C[j] * r; D[j + 1] = C[j + 1] * r; D[j + 2] = C[j + 2] * r; D[j + 3] = 255; } });
   }
 }
@@ -2982,27 +3008,33 @@ function showResultPage(k) {
   PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", +o.dataset.s === P.strength);
   $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>`;
-  fillTable(); show("vResult"); showView(); renderPager();
+  fillTable(); show("vResult"); showView(); renderPager(); prefetchBw(P);
 }
 const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
-function showView() {
+function showView(buzz) {
   const P = curPage(), v = ST.view; if (!P) return; P.view = v;
   $("bSave").textContent = PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
   for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
-  if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); kickPaint(); return; }
+  if (ST.urls[v]) { $("outImg").src = ST.urls[v]; drawGuides(); kickPaint(); if (buzz) haptic(); return; }
   const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!P.cache[v + P.strength];
-  // 진하게 / 연하게 take about a second: no bar, the picture is simply swapped when ready
-  // the bar is drawn before the work starts; the new picture is decoded before it is put in place and the
-  // page is then asked to redraw (a phone's web view otherwise may keep showing the old one until it is scrolled)
+  // 진하게 / 연하게 take about a second: no bar, the picture is swapped when ready (a light buzz says so); it is
+  // decoded before it is put in place and the page is then asked to redraw
   Promise.resolve().then(() => pageBlob(P, v, true)).then(async (b) => {
     if (id !== BUILD || curPage() !== P || ST.view !== v || !b) return;
     const url = URL.createObjectURL(b); ST.blobs[v] = b; ST.urls[v] = url;
     try { const pre = new Image(); pre.src = url; if (pre.decode) await Promise.race([pumped(pre.decode()), new Promise((r) => setTimeout(r, 500))]); } catch (e) { /* shown anyway */ }
     if (id !== BUILD || curPage() !== P || ST.view !== v) return;
     const img = $("outImg"); img.src = url;
-    drawGuides(); kickPaint(); setTimeout(kickPaint, 120);
+    drawGuides(); kickPaint(); setTimeout(kickPaint, 120); if (buzz) haptic();
+    prefetchBw(P);
   });
+}
+/* the 흑백 copy of the page shown is made in the background once the page is on screen, so the 흑백 button
+   shows it at once */
+function prefetchBw(P) {
+  if (!P || !P.base || P.cache["bw" + P.strength] || self.NO_PREFETCH) return;
+  setTimeout(() => { if (curPage() === P && !ST.working) pageBlob(P, "bw"); }, 400);
 }
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(); };
 $("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; showView(); };
@@ -3012,7 +3044,7 @@ for (const b of document.querySelectorAll("#toneSeg [data-s]")) b.onclick = () =
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", o === b);
   P.strength = ST.strength = +b.dataset.s; $("toast").textContent = "";
   for (const kk of ["color", "bw"]) if (ST.urls[kk]) { URL.revokeObjectURL(ST.urls[kk]); ST.urls[kk] = null; }
-  showView();
+  showView(true);
 };
 const fmt = (r) => r ? `${r.med.toFixed(2)} / ${r.max.toFixed(2)}` : "—";
 function fillTable() {
