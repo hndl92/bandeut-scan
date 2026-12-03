@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.4.32";</script>
+<script>self.WEB_VER = "2.5.0";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -122,6 +122,8 @@ p { margin: 0; }
 #ov .h { fill: rgba(255,255,255,.25); stroke: var(--handle); stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; cursor: grab; }
 #ov .hit { fill: transparent; cursor: grab; }
 #ov .sh { fill: var(--handle); fill-opacity: .9; stroke: #fff; stroke-width: calc(1.5px / var(--zs, 1)); vector-effect: non-scaling-stroke; }
+#ov .grid3 { fill: none; stroke: #2bb3ff; stroke-opacity: .55; stroke-width: calc(1px / var(--zs, 1)); vector-effect: non-scaling-stroke; }
+#ov .bh { fill: #2bb3ff; fill-opacity: .9; stroke: #fff; stroke-width: calc(1.5px / var(--zs, 1)); vector-effect: non-scaling-stroke; cursor: grab; }
 #ov .snapl { stroke: #19c37d; stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; stroke-dasharray: 8 5; }
 #loupe { position: absolute; width: 118px; height: 118px; border-radius: 50%; border: 3px solid var(--handle); box-shadow: 0 4px 14px rgba(0,0,0,.35); pointer-events: none; background: #000; }
 .note { font-size: .86rem; color: var(--muted); }
@@ -130,6 +132,8 @@ p { margin: 0; }
 .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
 .seg button { appearance: none; border: 0; background: transparent; color: var(--muted); font: 600 .88rem var(--font-ui); padding: 8px 12px; border-radius: 8px; min-height: 38px; cursor: pointer; }
 .seg.modeseg button:disabled { opacity: .45; cursor: default; }
+.seg.modeseg.adjmode { margin: 6px 0 2px; }
+.seg.modeseg.adjmode button { min-height: 38px; font-size: .92rem; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .seg.off { opacity: .45; pointer-events: none; }
 /* pages: ‹  2 / 5장  ›  with one segment per page */
@@ -268,8 +272,9 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <div class="seg modeseg" role="group" aria-label="스캔 종류">
       <button type="button" id="mDoc" aria-pressed="true">문서</button>
-      <button type="button" id="mNext" aria-pressed="false" disabled title="다음 버전에서 제공됩니다">준비 중</button>
+      <button type="button" id="m3D" aria-pressed="false">문서 3D</button>
     </div>
+    <p class="note" id="note3D" hidden>문서 3D는 책·말린 종이처럼 휜 종이를 3차원 모양으로 계산해서 펴는 새 방식입니다(시험 중). 문서보다 시간이 조금 더 걸립니다.</p>
     <ol class="steps" id="stepsDoc">
       <li>문서를 갤러리에서 고르거나 카메라로 찍습니다.</li>
       <li>모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
@@ -305,6 +310,10 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <p class="note zoomhint">두 손가락으로 확대·축소하고, 툭툭 치면 확대·원래 크기로 바뀝니다.</p>
     <p class="note" id="adjNote">모서리 점을 끌어서 종이 귀퉁이에 맞추세요. 변 가운데 막대를 끌면 변이 통째로 움직이고, 표선·종이 끝·글자줄 시작선에 가까이 가면 자석처럼 붙습니다.</p>
+    <div class="seg modeseg adjmode" role="group" aria-label="스캔 방식">
+      <button type="button" id="aDoc" aria-pressed="true">문서</button>
+      <button type="button" id="a3D" aria-pressed="false">문서 3D</button>
+    </div>
     <p class="note" id="adjUnseen" hidden>넘겨 보지 않은 장은 자동 모서리로 스캔합니다.</p>
     <p class="note pg-hint" id="pgHintA" hidden>화면을 옆으로 밀면 다음·이전 장으로 넘어갑니다.</p>
     <div class="adock dock" id="adjDock">
@@ -407,7 +416,7 @@ td.after { color: var(--good); font-weight: 600; }
    ===================================================================== */
 const $ = (id) => document.getElementById(id);
 let CV = null;                       // OpenCV namespace once ready (never await it: it is thenable)
-const ST = { img: null, src: null, rot: 0, corners: null, auto: null, uncertain: false, long: 2800, res: null, strength: 1, view: "color" };
+const ST = { img: null, src: null, rot: 0, corners: null, auto: null, uncertain: false, long: 2800, res: null, strength: 1, view: "color", mode: "doc" };
 
 /* ------------------------------------------------------------ engine */
 function waitCV() {
@@ -1155,7 +1164,9 @@ function curvesFromMask(arr, W, H, horizontal, minlen, maxthick) {
   for (let k = 1; k < n; k++) {
     const x = S[5 * k], y = S[5 * k + 1], ww = S[5 * k + 2], hh = S[5 * k + 3];
     const len = horizontal ? ww : hh, th = horizontal ? hh : ww;
-    if (len < minlen || th > maxthick) continue;
+    // (문서 3D: a long text line bowed in the photo is taller than its letters as a whole box; it is judged by its
+    // thickness along its length instead, so the bent lines by the fold of a book are kept)
+    if (len < minlen || (th > maxthick && !(self.THICK_ALONG && maxthick > 2 * minlen / 7 && th < 4 * maxthick))) continue;
     const pos = [], cen = [], ths = [];
     if (horizontal) {
       for (let cx = x; cx < x + ww; cx++) {
@@ -1170,6 +1181,7 @@ function curvesFromMask(arr, W, H, horizontal, minlen, maxthick) {
         if (lf >= 0) { pos.push(cy); cen.push((lf + rt) / 2); ths.push(rt - lf + 1); }
       }
     }
+    if (th > maxthick) { const s2 = ths.slice().sort((a, b) => a - b); if (s2[Math.floor(0.9 * (s2.length - 1))] > maxthick) continue; }
     if (pos.length >= 10) out.push({ p: pos, c: cen, th: median(ths), t: ths });
   }
   del(lab, st); return out;
@@ -2296,10 +2308,10 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   // which also restores letter size where the paper tilted away; everything else stays on this path
   { const r0 = rows[0], w0 = Math.max(r0.h ? r0.h.max : 0, r0.v ? r0.v.max : 0);
     self.LAST_W0 = w0 / Math.max(W, H);
-    if (!self.NO_HYB && self.runScan3D && w0 > (self.HYB_T || 0.012) * Math.max(W, H)) {
+    if (!self.NO_HYB && self.runScanHyb && w0 > (self.HYB_T || 0.012) * Math.max(W, H)) {
       base.delete();
       photo.delete();
-      const fc = fullCanvas(self.CAP3D || 3400), res = await self.runScan3D(fc ? fc.c : src0, fc ? fc.q : corners0, longSide, progress); res.engine = "3d";
+      const fc = fullCanvas(self.CAP3D || 3400), res = await self.runScanHyb(fc ? fc.c : src0, fc ? fc.q : corners0, longSide, progress); res.engine = "3d";
       if (fc) fc.c.width = fc.c.height = 1;
       return res;
     } }
@@ -2505,10 +2517,38 @@ function sharpPv() {                                       // zoomed in: the pho
   c.width = w; c.height = h; c.getContext("2d").drawImage(src, 0, 0, w, h);
 }
 $("adjZoomReset").onclick = () => { adjZoomReset(); haptic(); };
+/* 문서 3D: each side of the frame may bow - two handles at a third and two thirds of it, each pushing the side
+   in (+) or out (-) along its normal; the side runs through them on a cubic. The grid inside is the Coons patch of
+   the four sides: the sheet as it is set. */
+const BEND_S = [1 / 3, 2 / 3];
+function sidePt(q, bend, i, s) {
+  const a = q[i], b = q[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+  const o = bend && bend[i] ? 13.5 * s * (s - 1) * (bend[i][0] * (s - 2 / 3) - bend[i][1] * (s - 1 / 3)) : 0;
+  return [a[0] + (b[0] - a[0]) * s + nx * o, a[1] + (b[1] - a[1]) * s + ny * o];
+}
+function bent(bend) { return !!bend && bend.some((b) => b && (Math.abs(b[0]) > 0.5 || Math.abs(b[1]) > 0.5)); }
+function coons(q, bend, s, t) {          // q: TL TR BR BL; sides 0 top (TL->TR), 1 right (TR->BR), 2 bottom (BR->BL), 3 left (BL->TL)
+  const T = sidePt(q, bend, 0, s), B = sidePt(q, bend, 2, 1 - s), Lf = sidePt(q, bend, 3, 1 - t), Rt = sidePt(q, bend, 1, t);
+  return [0, 1].map((k) => (1 - t) * T[k] + t * B[k] + (1 - s) * Lf[k] + s * Rt[k] - ((1 - s) * (1 - t) * q[0][k] + s * (1 - t) * q[1][k] + s * t * q[2][k] + (1 - s) * t * q[3][k]));
+}
 function drawHandles() {
   const ov = $("ov"), q = ST.corners; if (!q) { ov.innerHTML = ""; return; }
   const s = ST.src.width / ($("pv").clientWidth || 1) / AZ.s, r = 11 * s, hr = 26 * s;   // the same size on screen when zoomed in
-  let html = `<polygon class="quad" points="${q.map((p) => p.join(",")).join(" ")}"/>`;
+  const m3 = ST.mode === "3d";
+  let html = "";
+  if (!m3) html = `<polygon class="quad" points="${q.map((p) => p.join(",")).join(" ")}"/>`;
+  else {
+    const path = []; for (let i = 0; i < 4; i++) for (let k = 0; k < 24; k++) path.push(sidePt(q, ST.bend, i, k / 24).map((v) => v.toFixed(1)).join(","));
+    html = `<polygon class="quad" points="${path.join(" ")}"/>`;
+    const P = curPage(), fitted = P && P.fit3 && P.fit3.key === keyOf(Object.assign({}, P, { rot: ST.rot, corners: q, bend: ST.bend })) ? P.fit3.lines : null;
+    let G = [];
+    if (fitted) G = fitted;                                    // the sheet as the scan found it (its border included)
+    else {
+      for (let a = 1; a < 6; a++) { const pts = []; for (let k = 0; k <= 20; k++) pts.push(coons(q, ST.bend, a / 6, k / 20)); G.push(pts); }
+      for (let a = 1; a < 8; a++) { const pts = []; for (let k = 0; k <= 20; k++) pts.push(coons(q, ST.bend, k / 20, a / 8)); G.push(pts); }
+    }
+    html += G.map((pts) => `<polyline class="grid3" points="${pts.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ")}"/>`).join("");
+  }
   q.forEach((p, i) => {                                    // side bars: drag to move a whole side, keeping it parallel
     const n = q[(i + 1) % 4], mx = (p[0] + n[0]) / 2, my = (p[1] + n[1]) / 2, deg = Math.atan2(n[1] - p[1], n[0] - p[0]) * 180 / Math.PI;
     const w = 34 * s, h = 10 * s, hw = 70 * s, hh = 40 * s;
@@ -2520,6 +2560,10 @@ function drawHandles() {
     const x1 = a[0] + (a[0] - b[0]) * ex, y1 = a[1] + (a[1] - b[1]) * ex, x2 = b[0] + (b[0] - a[0]) * ex, y2 = b[1] + (b[1] - a[1]) * ex;
     html += `<line class="snapl" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
   }
+  if (m3) for (let i = 0; i < 4; i++) BEND_S.forEach((sv, j) => {
+    const p = sidePt(q, ST.bend, i, sv), br = 7 * s, bh = 20 * s;
+    html += `<rect class="bh" x="${p[0] - br}" y="${p[1] - br}" width="${2 * br}" height="${2 * br}" transform="rotate(45 ${p[0]} ${p[1]})"/><circle class="hit" data-b="${i},${j}" cx="${p[0]}" cy="${p[1]}" r="${bh}"/>`;
+  });
   q.forEach((p, i) => { html += `<circle class="h" cx="${p[0]}" cy="${p[1]}" r="${r}"/><circle class="hit" data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="${hr}"/>`; });
   ov.style.setProperty("--zs", AZ.s); ov.innerHTML = html;   // lines stay as thin on screen when zoomed in
 }
@@ -2578,8 +2622,9 @@ function autoCorners(silent) {
   rgb.delete();
   if (!q) { q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; msg = "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요."; }
   else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
-  ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice());
+  ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice()); ST.bend = null;
   if (silent) return;
+  if (ST.mode === "3d") msg += "\n파란 마름모를 끌면 그 변이 휩니다(책 윗변처럼 휜 테두리).";
   $("adjNote").textContent = msg; $("adjNote").className = ST.uncertain ? "note warn" : "note";
   drawHandles(); scheduleSnap();
 }
@@ -2650,11 +2695,13 @@ function scheduleSnap() {
   // zoomed in); two fingers zoom; a double tap zooms in there or back to the full photo
   const pts = new Map(); let pinch = null, multi = false, pan = null, q1 = null, t0 = null, moved = false, lastTap = 0, tapPos = null, tapQ = null;
   const bedPt = (e) => { const r = $("bed").getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const quiet = () => { drag = -1; side = -1; loupe.hidden = true; ST.snapHit = null; ST.snapSide = -1; };
+  let bendDrag = null;
+  const quiet = () => { drag = -1; side = -1; bendDrag = null; loupe.hidden = true; ST.snapHit = null; ST.snapSide = -1; };
   ov.addEventListener("pointerdown", (e) => {
     pts.set(e.pointerId, bedPt(e)); ov.setPointerCapture(e.pointerId);
     if (pts.size >= 2) {                                      // a second finger: zoom, and the drag begun is undone
       if ((drag >= 0 || side >= 0) && q1) ST.corners = q1;
+      if (bendDrag) ST.bend = bendDrag.b0;
       quiet(); swipe = null; pan = null; multi = true; drawHandles();
       const [a, b] = [...pts.values()];
       pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: AZ.s, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], x: AZ.x, y: AZ.y };
@@ -2662,6 +2709,10 @@ function scheduleSnap() {
     }
     multi = false; moved = false; t0 = [e.clientX, e.clientY]; q1 = ST.corners ? ST.corners.map((c) => c.slice()) : null;
     const t = ST.corners ? e.target.closest(".hit") : null;
+    if (t && t.dataset.b !== undefined) {                     // a bend handle (문서 3D): pushes its side in or out
+      const [bi, bj] = t.dataset.b.split(",").map(Number); bendDrag = { i: bi, j: bj, b0: (ST.bend || [[0, 0], [0, 0], [0, 0], [0, 0]]).map((v) => v.slice()) };
+      start = toImg(e); e.preventDefault(); loupe.hidden = false; drawLoupe(sidePt(ST.corners, ST.bend, bi, BEND_S[bj]), e); return;
+    }
     if (t && t.dataset.s !== undefined) {
       side = +t.dataset.s; start = toImg(e); q0 = ST.corners.map((c) => c.slice()); lastDir = null;
       e.preventDefault(); loupe.hidden = false;
@@ -2697,6 +2748,11 @@ function scheduleSnap() {
       if (swipe.mode === "scroll") window.scrollBy(0, swipe.ly - e.clientY);
       swipe.ly = e.clientY; return;
     }
+    if (bendDrag) {
+      const { i, j, b0 } = bendDrag, q = ST.corners, a = q[i], b = q[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L, p = toImg(e);
+      const nb = b0.map((v) => v.slice()); nb[i][j] = clamp(b0[i][j] + (p[0] - start[0]) * nx + (p[1] - start[1]) * ny, -0.25 * L, 0.25 * L);
+      ST.bend = nb; drawHandles(); drawLoupe(sidePt(q, ST.bend, i, BEND_S[j]), e); return;
+    }
     if (side >= 0) {
       moveSide(side, toImg(e)); drawHandles();
       const a = ST.corners[side], b = ST.corners[(side + 1) % 4]; drawLoupe([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], e); return;
@@ -2727,7 +2783,7 @@ function scheduleSnap() {
       if (Math.abs(dx) > 50 && Math.abs(dy) < 0.6 * Math.abs(dx)) { stash(); goPage(PG.cur + (dx < 0 ? 1 : -1)); }
     }
     swipe = null;
-    if (drag >= 0 || side >= 0) { quiet(); drawHandles(); stash(); renderPager(); }
+    if (drag >= 0 || side >= 0 || bendDrag) { quiet(); drawHandles(); stash(); renderPager(); }
   };
   ov.addEventListener("pointerup", end); ov.addEventListener("pointercancel", end);
   $("bed").addEventListener("wheel", (e) => { if (!e.ctrlKey && AZ.s === 1 && e.deltaY > 0) return; e.preventDefault(); const p = bedPt(e); adjZoomAt(p[0], p[1], AZ.s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
@@ -2738,8 +2794,8 @@ function scheduleSnap() {
 const PG = { list: [], cur: 0, incoming: [] };
 const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
 const curPage = () => PG.list[PG.cur];
-const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long]);
-function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain }); }
+const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" && bent(P.bend) ? P.bend.map((b) => b.map(Math.round)) : 0]);
+function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, bend: ST.bend }); }
 function renderPager() {
   const n = PG.list.length, inAdj = !$("vAdjust").hidden, done = PG.list.filter((P) => P.res).length;
   for (const id of ["pagerA", "pagerR"]) {
@@ -2789,7 +2845,7 @@ let ADJ_ID = 0;
 async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light buzz once it is done
   const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++;
   await loadPageSrc(P); if (id !== ADJ_ID) return; ST.res = null;
-  ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.snap = [];
+  ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.bend = P.bend || null; ST.snap = [];
   drawPreview(); drawHandles();                                     // the photo first (with its corners if known)
   $("adjUnseen").hidden = !(PG.list.length > 1 && PG.list.some((Q) => !Q.seen));
   renderPager(); kickPaint();
@@ -2846,7 +2902,7 @@ const turn = (deg) => {
     return;
   }
   const rot = (p) => deg > 0 ? [H0 - 1 - p[1], p[0]] : [p[1], W0 - 1 - p[0]];
-  ST.corners = orderQuad(old.map(rot)); ST.auto = oldAuto ? orderQuad(oldAuto.map(rot)) : null; ST.snap = [];
+  ST.corners = orderQuad(old.map(rot)); ST.auto = oldAuto ? orderQuad(oldAuto.map(rot)) : null; ST.snap = []; ST.bend = null;
   drawHandles(); stash(); renderPager(); haptic();
   scheduleSnap();
 };
@@ -2854,6 +2910,21 @@ let TURN_ID = 0;
 $("bRotate").onclick = () => turn(90);
 $("bRotL").onclick = () => turn(-90);
 $("bAuto").onclick = () => { autoCorners(); stash(); renderPager(); haptic(); };
+/* 문서 / 문서 3D: the choice stays for the next time the app opens */
+function setMode(m) {
+  ST.mode = m === "3d" ? "3d" : "doc";
+  $("mDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("m3D").setAttribute("aria-pressed", ST.mode === "3d");
+  $("aDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("a3D").setAttribute("aria-pressed", ST.mode === "3d");
+  $("note3D").hidden = ST.mode !== "3d";
+  const an = $("adjNote"); if (an && !an.classList.contains("warn") && /자동으로 맞췄습니다/.test(an.textContent)) an.textContent = "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다." + (ST.mode === "3d" ? "\n파란 마름모를 끌면 그 변이 휩니다(책 윗변처럼 휜 테두리)." : "");
+  try { localStorage.setItem("bandeut.mode", ST.mode); } catch (e) {}
+  if (ST.corners && !$("vAdjust").hidden) drawHandles();
+}
+$("mDoc").onclick = () => setMode("doc");
+$("m3D").onclick = () => setMode("3d");
+$("aDoc").onclick = () => setMode("doc");
+$("a3D").onclick = () => setMode("3d");
+try { setMode(localStorage.getItem("bandeut.mode") || "doc"); } catch (e) { setMode("doc"); }
 $("bBack1").onclick = () => $("file").click();
 $("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdjust(PG.cur, true); };
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
@@ -2901,7 +2972,14 @@ async function processPage(P, k, n) {
   ST.f35 = P.f35;
   const t0 = performance.now();
   try {
-    const r = await runScan(ST.src, orderQuad(P.corners), ST.long, prog);
+    const oq = orderQuad(P.corners), same = oq.every((p, i) => p[0] === P.corners[i][0] && p[1] === P.corners[i][1]);   // the bends belong to the sides as they are
+    const r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, same && bent(P.bend) ? P.bend : null) : await runScan(ST.src, oq, ST.long, prog);
+    P.engine = ST.mode;
+    P.fit3 = null;
+    if (ST.mode === "3d" && self.D3 && D3.model && D3.photoSize && !r.photo) {
+      const k = ST.src.width / D3.photoSize[0];
+      P.fit3 = { key: keyOf(P), lines: D3.grid(D3.model, 6, 8).map((L) => L.map(([x, y]) => [x * k, y * k])) };
+    }
     prog(93, "선명하게 다듬는 중"); await nextFrame();
     const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
     if (r.photo) bw8.set(r.bw8);                          // cover / picture page: the grey of the corrected photo
@@ -3355,6 +3433,8 @@ $("bShare").onclick = async () => {
 
 <script>
 "use strict";
+/* ---- 1. the 3D page model that 문서 uses for strongly bent sheets (lines bowed more than ~1.2 % of the page);
+   kept exactly as released in v2.4 so 문서 does not change ---- */
 /* =====================================================================
    EXPERIMENT: 3D page model.  camera (rotation, position, focal length from the photo size)
    + paper surface X(s,t) = (s + a, t + b, z) on a B-spline grid over flat page coordinates (s,t).
@@ -3364,7 +3444,7 @@ $("bShare").onclick = async () => {
    (Schur complement).  The flat page is then rendered straight from the photo in one remap.
    ===================================================================== */
 (function () {
-  const S3 = self.S3 = { log: [] };
+  const S3 = { log: [] };            // (its own; the EXIF reader is the one below)
   const rod = (w) => {
     const th = Math.hypot(w[0], w[1], w[2]); if (th < 1e-12) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
     const k0 = w[0] / th, k1 = w[1] / th, k2 = w[2] / th, c = Math.cos(th), s = Math.sin(th), v = 1 - c;
@@ -3571,7 +3651,7 @@ $("bShare").onclick = async () => {
   }
   const bil = (A, W, H, x, y) => { if (x < 0 || y < 0 || x > W - 1 || y > H - 1) return null; const i = Math.min(W - 2, x | 0), j = Math.min(H - 2, y | 0), tx = x - i, ty = y - j, o = j * W + i; return A[o] * (1 - tx) * (1 - ty) + A[o + 1] * tx * (1 - ty) + A[o + W] * (1 - tx) * ty + A[o + W + 1] * tx * ty; };
 
-  self.runScan3D = async function (srcCanvas, corners, longSide, progress) {
+  self.runScanHyb = async function (srcCanvas, corners, longSide, progress) {
     S3.log = []; const T0 = performance.now(), tm = {};
     const rgba = CV.imread(srcCanvas), photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete();
     // focal length: from the photo's EXIF (35 mm equivalent) when present, else a typical phone main camera (~26 mm)
@@ -3683,7 +3763,422 @@ $("bShare").onclick = async () => {
     } catch (e) {}
     return null;
   };
+})();
+
+/* ---- 2. 문서 3D (v2.5) ---- */
+/* =====================================================================
+   문서 3D (v2.5): the page as a sheet of paper in front of a camera.
+   Paper bends but does not stretch, and a page lying on a table or in a book bends one way only: across
+   the page, along a curve whose tangent turns by theta(a), while the lines at right angles to it (the
+   "generators": the spine of a book, the axis of a curl) stay straight. So the sheet is
+       X(a, b) = (La * xn(t), b, La * zn(t))      t = a / La,  xn' = cos theta,  zn' = sin theta
+   (or with the two page axes swapped when it curls the other way), placed before the camera by a rotation
+   R and a shift T and seen through the lens (focal length from the photo's EXIF).  a is the length along
+   the paper itself, so unrolling the sheet at that length gives every letter its own size back - also the
+   letters that lean away in the fold of a book.
+   What is fitted to the photo: every point of every text line and ruled line found (a printed line is a
+   line of constant height on the flat page, an upright rule one of constant width), and the page corners.
+   flat / bent across / bent along is decided by the lines the fit did not see (half of them held back).
+   ===================================================================== */
+(function () {
+  const D3 = self.D3 = { log: null };
+  const S3 = self.S3 = { log: [] };                      // the EXIF reader below is also used by the 문서 mode
+  const rod = (w) => {
+    const th = Math.hypot(w[0], w[1], w[2]); if (th < 1e-12) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const k0 = w[0] / th, k1 = w[1] / th, k2 = w[2] / th, c = Math.cos(th), s = Math.sin(th), v = 1 - c;
+    return [c + k0 * k0 * v, k0 * k1 * v - k2 * s, k0 * k2 * v + k1 * s, k1 * k0 * v + k2 * s, c + k1 * k1 * v, k1 * k2 * v - k0 * s, k2 * k0 * v - k1 * s, k2 * k1 * v + k0 * s, c + k2 * k2 * v];
+  };
+  const mm3 = (A, B) => { const C = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j]; return C; };
+  const NT = 600;
+
+  /* the sheet: axis "v" = bent across the page (generators upright, a book held upright), "u" = bent along */
+  class Sheet {
+    constructor(axis, La, Lb, K, f, cx, cy) {
+      Object.assign(this, { axis, La, Lb, K, f, cx, cy });
+      this.c = new Float64Array(K); this.R = [1, 0, 0, 0, 1, 0, 0, 0, 1]; this.T = [0, 0, 1]; this.build();
+    }
+    clone() { const s = new Sheet(this.axis, this.La, this.Lb, this.K, this.f, this.cx, this.cy); s.c = Float64Array.from(this.c); s.R = this.R.slice(); s.T = this.T.slice(); s.build(); return s; }
+    phi(t, k) { const K = this.K; return K < 2 ? 0 : Math.max(0, 1 - Math.abs(t * (K - 1) - k)); }
+    build() {                                             // tables of the unrolled curve and its derivatives
+      const K = this.K, N = NT, th = new Float64Array(N + 1), xn = new Float64Array(N + 1), zn = new Float64Array(N + 1), dx = new Float64Array((N + 1) * K), dz = new Float64Array((N + 1) * K);
+      for (let j = 0; j <= N; j++) { const t = j / N; let v = 0; for (let k = 0; k < K; k++) v += this.c[k] * this.phi(t, k); th[j] = v; }
+      for (let j = 1; j <= N; j++) {
+        const h = 1 / N, c0 = Math.cos(th[j - 1]), c1 = Math.cos(th[j]), s0 = Math.sin(th[j - 1]), s1 = Math.sin(th[j]);
+        xn[j] = xn[j - 1] + (c0 + c1) / 2 * h; zn[j] = zn[j - 1] + (s0 + s1) / 2 * h;
+        for (let k = 0; k < K; k++) { const p0 = this.phi((j - 1) / N, k), p1 = this.phi(j / N, k);
+          dx[j * K + k] = dx[(j - 1) * K + k] - (s0 * p0 + s1 * p1) / 2 * h; dz[j * K + k] = dz[(j - 1) * K + k] + (c0 * p0 + c1 * p1) / 2 * h; }
+      }
+      Object.assign(this, { th, xn, zn, dx, dz });
+    }
+    // the point at (t along the bend, b along the generators) and its derivatives
+    at(t, b, need) {
+      const N = NT, K = this.K, La = this.La;
+      let xn, zn, th, j = 0, w = 0, ext = 0;
+      if (t <= 0) { th = this.th[0]; xn = t * Math.cos(th); zn = t * Math.sin(th); j = 0; w = 0; ext = t; }
+      else if (t >= 1) { th = this.th[N]; xn = this.xn[N] + (t - 1) * Math.cos(th); zn = this.zn[N] + (t - 1) * Math.sin(th); j = N; w = 0; ext = t - 1; }
+      else { const u = t * N; j = Math.min(N - 1, u | 0); w = u - j; th = this.th[j] * (1 - w) + this.th[j + 1] * w; xn = this.xn[j] * (1 - w) + this.xn[j + 1] * w; zn = this.zn[j] * (1 - w) + this.zn[j + 1] * w; }
+      const X = this.axis === "v" ? [La * xn, b, La * zn] : [b, La * xn, La * zn];
+      if (!need) return { X };
+      const ct = Math.cos(th), st = Math.sin(th), put = (p, q) => this.axis === "v" ? [p, 0, q] : [0, p, q];
+      const dt = put(La * ct, La * st), db = this.axis === "v" ? [0, 1, 0] : [1, 0, 0], dL = put(xn, zn), dc = [];
+      for (let k = 0; k < K; k++) {
+        let gx, gz;
+        if (t > 0 && t < 1) { gx = this.dx[j * K + k] * (1 - w) + this.dx[(j + 1) * K + k] * w; gz = this.dz[j * K + k] * (1 - w) + this.dz[(j + 1) * K + k] * w; }
+        else { const jj = t <= 0 ? 0 : N, ph = this.phi(t <= 0 ? 0 : 1, k); gx = this.dx[jj * K + k] - ext * st * ph; gz = this.dz[jj * K + k] + ext * ct * ph; }
+        dc.push(put(La * gx, La * gz));
+      }
+      return { X, dt, db, dL, dc };
+    }
+    proj(X) {
+      const R = this.R, T = this.T;
+      const x = R[0] * X[0] + R[1] * X[1] + R[2] * X[2] + T[0], y = R[3] * X[0] + R[4] * X[1] + R[5] * X[2] + T[1], z = R[6] * X[0] + R[7] * X[1] + R[8] * X[2] + T[2];
+      return [this.f * x / z + this.cx, this.f * y / z + this.cy, x, y, z];
+    }
+    // flat page (u, v) in page px  <->  (t, b)
+    tb(u, v) { return this.axis === "v" ? [u / this.La, v] : [v / this.La, u]; }
+    uv(t, b) { return this.axis === "v" ? [t * this.La, b] : [b, t * this.La]; }
+    size() { return this.axis === "v" ? [this.La, this.Lb] : [this.Lb, this.La]; }
+  }
+
+  /* pose from the plane homography page px -> photo (K known) */
+  function poseFromH(Hm, f, cx, cy) {
+    const Ki = [1 / f, 0, -cx / f, 0, 1 / f, -cy / f, 0, 0, 1], M = mm3(Ki, Hm);
+    const m1 = [M[0], M[3], M[6]], m2 = [M[1], M[4], M[7]], m3 = [M[2], M[5], M[8]];
+    let lam = 2 / (Math.hypot(...m1) + Math.hypot(...m2)); if (m3[2] * lam < 0) lam = -lam;
+    const r1 = m1.map((v) => v * lam), r2 = m2.map((v) => v * lam), T = m3.map((v) => v * lam);
+    const n1 = Math.hypot(...r1), a = r1.map((v) => v / n1), d = a[0] * r2[0] + a[1] * r2[1] + a[2] * r2[2];
+    let b = r2.map((v, i) => v - d * a[i]); const n2 = Math.hypot(...b); b = b.map((v) => v / n2);
+    const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    return { R: [a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]], T };
+  }
+
+  /* one point's residual and Jacobians: d/d(rotation 3, shift 3, bend K, La) and d/d(the line's constant), d/d(free) */
+  function pointJ(m, t, b, px, py) {
+    const r = m.at(t, b, true), pr = m.proj(r.X), f = m.f, x = pr[2], y = pr[3], z = pr[4], R = m.R;
+    const P = [f / z, 0, -f * x / (z * z), 0, f / z, -f * y / (z * z)];
+    const Q = [P[0] * R[0] + P[2] * R[6], P[0] * R[1] + P[2] * R[7], P[0] * R[2] + P[2] * R[8], P[4] * R[3] + P[5] * R[6], P[4] * R[4] + P[5] * R[7], P[4] * R[5] + P[5] * R[8]];
+    const X = r.X, q2 = (v) => [Q[0] * v[0] + Q[1] * v[1] + Q[2] * v[2], Q[3] * v[0] + Q[4] * v[1] + Q[5] * v[2]];
+    // rotation R exp(w): d/dw = -Q [X]x ; columns of [X]x are (0, X2, -X1), (-X2, 0, X0), (X1, -X0, 0)
+    const w0 = q2([0, X[2], -X[1]]), w1 = q2([-X[2], 0, X[0]]), w2 = q2([X[1], -X[0], 0]);
+    const jx = [-w0[0], -w1[0], -w2[0], P[0], P[1], P[2]], jy = [-w0[1], -w1[1], -w2[1], P[3], P[4], P[5]];
+    for (const v of r.dc) { const a = q2(v); jx.push(a[0]); jy.push(a[1]); }
+    const L = q2(r.dL); jx.push(L[0]); jy.push(L[1]);
+    return { rx: pr[0] - px, ry: pr[1] - py, jx, jy, Jt: q2(r.dt), Jb: q2(r.db) };
+  }
+
+  /* observations: guides found in an image -> points in the photo, with their page coordinates */
+  function observations(d, toPhoto, pageOf, m, maxPts) {
+    const lines = [], all = [...d.rulesH.map((g) => [g, true, 1]), ...d.tlines.map((g) => [g, true, 0.5]), ...d.rulesV.map((g) => [g, false, 1])];
+    const total = all.reduce((a, [g]) => a + g.p.length, 0), stride = Math.max(1, Math.ceil(total / maxPts));
+    for (const [g, hor, w] of all) {
+      const pts = [];
+      for (let i = 0; i < g.p.length; i += stride) { const x = hor ? g.p[i] : g.c[i], y = hor ? g.c[i] : g.p[i], ph = toPhoto(x, y); if (ph) pts.push({ pg: pageOf(x, y), px: ph[0], py: ph[1] }); }
+      if (pts.length < 4) continue;
+      // a horizontal line has a constant v: on the "v" sheet that is b (free t), on the "u" sheet t (free b)
+      const constT = hor ? m.axis === "u" : m.axis === "v";
+      const tbs = pts.map((p) => m.tb(p.pg[0], p.pg[1]));
+      lines.push({ hor, w, constT, k: median(tbs.map((v) => constT ? v[0] : v[1])), pts: pts.map((p, i) => ({ px: p.px, py: p.py, q: constT ? tbs[i][1] : tbs[i][0] })) });
+    }
+    return lines;
+  }
+
+  /* Levenberg-Marquardt over pose, bend, length and the line constants; the free coordinate of every point is
+     eliminated (each point slides along its own line) */
+  function fit(m, lines, corners, opt) {
+    const K = m.K, NG = 6 + K + 1, L = lines.length, G = NG + L, iters = opt.iters ?? 30;
+    const lamS = opt.smooth ?? 3, lamM = opt.mean ?? 1, cw = opt.cw ?? 20;
+    let robust = lines.map((l) => new Float64Array(l.pts.length).fill(1));
+    const evalCost = (mm, ks, qs) => {
+      let e = 0;
+      lines.forEach((l, li) => l.pts.forEach((p, i) => { const t = l.constT ? ks[li] : qs[li][i], b = l.constT ? qs[li][i] : ks[li], pr = mm.proj(mm.at(t, b).X); e += robust[li][i] * l.w * ((pr[0] - p.px) ** 2 + (pr[1] - p.py) ** 2); }));
+      for (const c of corners) { const pr = mm.proj(mm.at(c.t, c.b).X); e += cw * ((pr[0] - c.px) ** 2 + (pr[1] - c.py) ** 2); }
+      for (let k = 1; k < K - 1; k++) e += lamS * lamS * (mm.c[k - 1] - 2 * mm.c[k] + mm.c[k + 1]) ** 2 * 1e4;
+      if (K) { let s = 0; for (let k = 0; k < K; k++) s += mm.c[k]; e += lamM * lamM * (s / K) ** 2 * 1e4; }
+      return e;
+    };
+    let ks = Float64Array.from(lines.map((l) => l.k)), qs = lines.map((l) => Float64Array.from(l.pts.map((p) => p.q)));
+    let mu = 1e-3, cur = Infinity;
+    for (let it = 0; it < iters; it++) {
+      // robust weights from the residuals
+      const res = []; lines.forEach((l, li) => l.pts.forEach((p, i) => { const t = l.constT ? ks[li] : qs[li][i], b = l.constT ? qs[li][i] : ks[li], pr = m.proj(m.at(t, b).X); res.push(Math.hypot(pr[0] - p.px, pr[1] - p.py)); }));
+      const sg = 1.4826 * median(res) + 0.5; let n = 0;
+      robust = lines.map((l) => Float64Array.from(l.pts, () => { const r = res[n++]; return 1 / (1 + (r / (2.5 * sg)) ** 2); }));
+      cur = evalCost(m, ks, qs);
+      const S = new Float64Array(G * G), g = new Float64Array(G), back = [];
+      const add = (ids, jx, jy, rx, ry, w) => { for (let a = 0; a < ids.length; a++) { const ia = ids[a], ax = jx[a] * w, ay = jy[a] * w; g[ia] += ax * rx + ay * ry; const row = ia * G; for (let b = 0; b < ids.length; b++) S[row + ids[b]] += ax * jx[b] + ay * jy[b]; } };
+      const gl = Array.from({ length: NG }, (_, i) => i);
+      lines.forEach((l, li) => {
+        const bl = [];
+        l.pts.forEach((p, i) => {
+          const t = l.constT ? ks[li] : qs[li][i], b = l.constT ? qs[li][i] : ks[li], J = pointJ(m, t, b, p.px, p.py), w = robust[li][i] * l.w;
+          const Jk = l.constT ? J.Jt : J.Jb, Jq = l.constT ? J.Jb : J.Jt;
+          const ids = gl.concat([NG + li]), jx = J.jx.concat([Jk[0]]), jy = J.jy.concat([Jk[1]]);
+          add(ids, jx, jy, J.rx, J.ry, w);
+          // Schur: subtract e e^T / c with e = J^T Jq w, c = Jq.Jq w
+          const c = w * (Jq[0] * Jq[0] + Jq[1] * Jq[1]) + 1e-9, dd = w * (Jq[0] * J.rx + Jq[1] * J.ry), e = ids.map((_, a) => w * (jx[a] * Jq[0] + jy[a] * Jq[1]));
+          for (let a = 0; a < ids.length; a++) { const va = e[a] / c; g[ids[a]] -= va * dd; const row = ids[a] * G; for (let b = 0; b < ids.length; b++) S[row + ids[b]] -= va * e[b]; }
+          bl.push({ ids, e, c, dd });
+        });
+        back.push(bl);
+      });
+      for (const c of corners) { const J = pointJ(m, c.t, c.b, c.px, c.py); add(gl, J.jx, J.jy, J.rx, J.ry, cw); }
+      // priors on the bend: smooth (second differences) and no overall turn (that is the pose's)
+      const pri = (ids, vals, r, w) => { for (let a = 0; a < ids.length; a++) { g[ids[a]] += w * vals[a] * r; for (let b = 0; b < ids.length; b++) S[ids[a] * G + ids[b]] += w * vals[a] * vals[b]; } };
+      for (let k = 1; k < K - 1; k++) pri([6 + k - 1, 6 + k, 6 + k + 1], [1, -2, 1], m.c[k - 1] - 2 * m.c[k] + m.c[k + 1], lamS * lamS * 1e4);
+      if (K) { let s = 0; for (let k = 0; k < K; k++) s += m.c[k]; pri(Array.from({ length: K }, (_, k) => 6 + k), new Array(K).fill(1 / K), s / K, lamM * lamM * 1e4); }
+      if (!K) S[6 * G + 6] += 1e6;                         // a flat sheet keeps its length (the corners hold it)
+      let ok = false;
+      for (let tries = 0; tries < 8 && !ok; tries++) {
+        const A2 = Float64Array.from(S); for (let i = 0; i < G; i++) A2[i * G + i] += mu * (S[i * G + i] + 1e-6) + 1e-9;
+        const dg = cholSolve(A2, g.map((v) => -v), G);
+        const m2 = m.clone(); m2.R = mm3(m.R, rod([dg[0], dg[1], dg[2]])); m2.T = [m.T[0] + dg[3], m.T[1] + dg[4], m.T[2] + dg[5]];
+        for (let k = 0; k < K; k++) m2.c[k] += dg[6 + k];
+        m2.La = Math.max(0.5 * m.La, m.La + dg[6 + K]); m2.build();
+        const ks2 = ks.map((v, li) => v + dg[NG + li]);
+        const qs2 = qs.map((qq, li) => Float64Array.from(qq, (v, i) => { const B = back[li][i]; let s = B.dd; for (let a = 0; a < B.ids.length; a++) s += B.e[a] * dg[B.ids[a]]; return v - s / B.c; }));
+        const c2 = evalCost(m2, ks2, qs2);
+        if (c2 < cur) { Object.assign(m, { R: m2.R, T: m2.T, c: m2.c, La: m2.La }); m.build(); ks = ks2; qs = qs2; mu = Math.max(1e-7, mu / 3); ok = true; if ((cur - c2) / cur < (opt.tol ?? 1e-5)) it = iters; cur = c2; }
+        else mu *= 6;
+      }
+      if (!ok) break;
+    }
+    lines.forEach((l, li) => { l.k = ks[li]; l.pts.forEach((p, i) => { p.q = qs[li][i]; }); });
+    const res = []; lines.forEach((l) => l.pts.forEach((p) => { const t = l.constT ? l.k : p.q, b = l.constT ? p.q : l.k, pr = m.proj(m.at(t, b).X); res.push(Math.hypot(pr[0] - p.px, pr[1] - p.py)); }));
+    return { med: res.length ? median(res) : 0, n: res.length };
+  }
+
+  /* a line the fit did not see: its own constant and points slide to fit the sheet as it is; how far it stays off */
+  function heldOut(m, l) {
+    let k = l.k; const q = Float64Array.from(l.pts.map((p) => p.q));
+    for (let it = 0; it < 8; it++) {
+      let H = 0, gg = 0; const parts = [];
+      l.pts.forEach((p, i) => {
+        const t = l.constT ? k : q[i], b = l.constT ? q[i] : k, J = pointJ(m, t, b, p.px, p.py), Jk = l.constT ? J.Jt : J.Jb, Jq = l.constT ? J.Jb : J.Jt;
+        const c = Jq[0] ** 2 + Jq[1] ** 2 + 1e-9, e = Jk[0] * Jq[0] + Jk[1] * Jq[1], dd = Jq[0] * J.rx + Jq[1] * J.ry;
+        H += Jk[0] ** 2 + Jk[1] ** 2 - e * e / c; gg += Jk[0] * J.rx + Jk[1] * J.ry - e * dd / c; parts.push({ c, e, dd });
+      });
+      const dk = H > 1e-12 ? -gg / H : 0; k += dk; parts.forEach((P, i) => { q[i] -= (P.dd + P.e * dk) / P.c; });
+    }
+    const r = l.pts.map((p, i) => { const t = l.constT ? k : q[i], b = l.constT ? q[i] : k, pr = m.proj(m.at(t, b).X); return Math.hypot(pr[0] - p.px, pr[1] - p.py); });
+    return median(r);
+  }
+
+  /* flat page px -> photo for every output pixel (on a 4 px grid, interpolated) */
+  function pageMaps(m, Wo, Ho, s) {
+    const g = 4, gw = Math.ceil((Wo - 1) / g) + 1, gh = Math.ceil((Ho - 1) / g) + 1, GX = new Float32Array(gw * gh), GY = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const [t, b] = m.tb((i * g) / s, (j * g) / s), p = m.proj(m.at(t, b).X); GX[j * gw + i] = p[0]; GY[j * gw + i] = p[1]; }
+    const MX = new CV.Mat(Ho, Wo, CV.CV_32F), MY = new CV.Mat(Ho, Wo, CV.CV_32F), X = MX.data32F, Y = MY.data32F;
+    for (let y = 0; y < Ho; y++) {
+      const fy = y / g, j = Math.min(gh - 2, fy | 0), ty = fy - j;
+      for (let x = 0; x < Wo; x++) {
+        const fx = x / g, i = Math.min(gw - 2, fx | 0), tx = fx - i, a = j * gw + i, o = y * Wo + x;
+        const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+        X[o] = GX[a] * w00 + GX[a + 1] * w10 + GX[a + gw] * w01 + GX[a + gw + 1] * w11;
+        Y[o] = GY[a] * w00 + GY[a + 1] * w10 + GY[a + gw] * w01 + GY[a + gw + 1] * w11;
+      }
+    }
+    return { MX, MY };
+  }
+  const bil = (A, W, H, x, y) => { if (x < 0 || y < 0 || x > W - 1 || y > H - 1) return null; const i = Math.min(W - 2, x | 0), j = Math.min(H - 2, y | 0), tx = x - i, ty = y - j, o = j * W + i; return A[o] * (1 - tx) * (1 - ty) + A[o + 1] * tx * (1 - ty) + A[o + W] * (1 - tx) * ty + A[o + W + 1] * tx * ty; };
+
+  /* the sheet's grid in photo coordinates (for drawing over the photo) */
+  D3.grid = function (m, nu, nv) {
+    const [Wp, Hp] = m.size(), L = [];
+    for (let i = 0; i <= nu; i++) { const u = i / nu * Wp, pts = []; for (let j = 0; j <= 40; j++) { const [t, b] = m.tb(u, j / 40 * Hp), p = m.proj(m.at(t, b).X); pts.push([p[0], p[1]]); } L.push(pts); }
+    for (let j = 0; j <= nv; j++) { const v = j / nv * Hp, pts = []; for (let i = 0; i <= 40; i++) { const [t, b] = m.tb(i / 40 * Wp, v), p = m.proj(m.at(t, b).X); pts.push([p[0], p[1]]); } L.push(pts); }
+    return L;
+  };
+
+  /* fit one kind of sheet to the lines (copies of them), from the corner plane */
+  function fitSheet(kind, base, linesOf, corners, K, opt) {
+    const m = new Sheet(kind === "u" ? "u" : "v", 0, 0, kind === "flat" ? 0 : K, base.f, base.cx, base.cy);
+    const [W0, H0] = base.size0; m.La = m.axis === "v" ? W0 : H0; m.Lb = m.axis === "v" ? H0 : W0; m.R = base.R.slice(); m.T = base.T.slice(); m.build();
+    const lines = linesOf(m), cs = corners.map((c) => { const [t, b] = m.tb(c.u, c.v); return { t, b, px: c.px, py: c.py }; });
+    return { m, lines, cs };
+  }
+  // the corners slide with the sheet's length: (u at the far side) = the whole length
+  const cornerTB = (m, c) => { const [W, H] = m.size(); return m.tb(c.u > 0 ? W : 0, c.v > 0 ? H : 0); };
+
+  D3.choose = function (base, linesOf, corners, opt) {
+    const K = opt.K ?? 14, kinds = opt.kinds || ["flat", "v", "u"], out = {};
+    for (const kind of kinds) {
+      // held-out: two folds over the lines (alternate in their order down / across the page)
+      let tot = 0, n = 0;
+      for (let f = 0; f < 2; f++) {
+        const { m, lines } = fitSheet(kind, base, linesOf, corners, K, opt);
+        const ord = lines.map((l, i) => i).sort((a, b) => lines[a].k - lines[b].k), train = [], test = [];
+        ord.forEach((i, r) => (r % 2 === f ? test : train).push(lines[i]));
+        if (train.length < 3 || test.length < 2) { tot = Infinity; break; }
+        const cs = corners.map((c) => { const [t, b] = cornerTB(m, c); return { t, b, px: c.px, py: c.py }; });
+        fit(m, train, cs, opt);
+        for (const l of test) { const e = heldOut(m, l); tot += e * l.pts.length; n += l.pts.length; }
+      }
+      out[kind] = n ? tot / n : Infinity;
+    }
+    const tol = opt.tol ?? 1.05; let best = "flat";
+    for (const k of ["v", "u"]) if (out[k] < out[best] / tol - 0.03) best = k;
+    return { best, err: out };
+  };
+
+  self.runScan3D = async function (srcCanvas, corners, longSide, progress, bend) {
+    const corners0 = corners;
+    const T0 = performance.now(), tm = {}; let t;
+    const thick0 = self.THICK_ALONG; self.THICK_ALONG = self.D3_THICK ?? false;   // (measuring bowed lines by their thickness along them: tried, no gain - off)
+    try { return await scan3d(T0, tm); } finally { self.THICK_ALONG = thick0; }
+    async function scan3d(T0, tm) { let t;
+    const src0 = srcCanvas;
+    // the page from the photo at its own resolution (as in 문서)
+    if (src0 === ST.src && ST.img && !self.NO_FULLRES) {
+      const im = ST.img, fr = Math.min(1, 4096 / Math.max(im.naturalWidth, im.naturalHeight)), r = ST.rot % 360;
+      const w = Math.round(im.naturalWidth * fr), h = Math.round(im.naturalHeight * fr);
+      if (Math.max(w, h) > Math.max(src0.width, src0.height) * 1.05) {
+        const c = document.createElement("canvas"); c.width = (r % 180) ? h : w; c.height = (r % 180) ? w : h;
+        const ctx = c.getContext("2d"); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(r * Math.PI / 180); ctx.drawImage(im, -w / 2, -h / 2, w, h);
+        const k = c.width / src0.width; srcCanvas = c; corners = corners.map((p) => [p[0] * k, p[1] * k]); if (bend) bend = bend.map((b) => b.map((v) => v * k));
+      }
+    }
+    const rgba = CV.imread(srcCanvas), photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete();
+    if (srcCanvas !== src0) srcCanvas.width = srcCanvas.height = 1;
+    const PW = photo.cols, PH = photo.rows, cx = PW / 2, cy = PH / 2;
+    const f35 = ST.f35, f = self.D3_FOCAL ? self.D3_FOCAL * Math.hypot(PW, PH) : (f35 > 8 && f35 < 300 ? f35 : 25) / 43.27 * Math.hypot(PW, PH);
+    progress(8, "원근 보정"); await nextFrame();
+    const [tl, tr, br, bl] = corners, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    let w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2;
+    { const a = metricAspect(corners, PW, PH, f35), n = w0 / h0; if (a && a / n > 0.85 && a / n < 1.18) { const s = Math.sqrt(w0 * h0); w0 = s * Math.sqrt(a); h0 = s / Math.sqrt(a); } }
+    const sc = longSide / Math.max(w0, h0); let W = Math.round(w0 * sc), H = Math.round(h0 * sc);
+    const sp = CV.matFromArray(4, 1, CV.CV_32FC2, corners.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+    const Mp = CV.getPerspectiveTransform(sp, dp), Mi = CV.getPerspectiveTransform(dp, sp), Minv = Array.from(Mi.data64F);
+    const warped = new CV.Mat(); CV.warpPerspective(photo, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
+    del(sp, dp, Mp, Mi);
+    // paper colour
+    const BD = warped.data, gs = []; for (let i = 0; i < W * H; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
+    const g60 = percentile(gs, 60), pr = [], pgc = [], pb = [];
+    for (let i = 0, j = 0; i < W * H; i += 13, j++) if (gs[j] >= g60) { pr.push(BD[3 * i]); pgc.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
+    const paper = new CV.Scalar(median(pr), median(pgc), median(pb), 255);
+    // a cover / poster / photo: cut out and straightened only, as in 문서
+    { const hb = new Float32Array(64); for (const v of gs) hb[Math.min(63, v >> 2)]++;
+      let mb = 0, best = -1; for (let b = 0; b < 64; b++) { let tt = 0; for (let k = -2; k <= 2; k++) { const j = b + k; if (j >= 0 && j < 64) tt += hb[j] * (3 - Math.abs(k)); } if (tt > best) { best = tt; mb = b; } }
+      const ratio = (mb * 4 + 2) / Math.max(percentile(gs, 95), 1);
+      if (!self.NO_PHOTOMODE && (self.PHOTOMODE || ratio < 0.6)) {
+        progress(84, "색 보정 중"); await nextFrame(); photo.delete();
+        const out = photoFinish(warped); warped.delete(); D3.log = { photo: true };
+        return { W, H, ng: null, nc: null, black: 0, xh: 20, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru: out.rgba, bw8: out.bw8, photo: true };
+      } }
+    progress(18, "표선·글자줄 찾는 중"); await nextFrame();
+    t = performance.now(); let d = detect(warped); tm.detect0 = performance.now() - t; warped.delete();
+    const rows = [stageRow(d)], xh = d.xh;
+    const toPhoto0 = (x, y) => { const z = Minv[6] * x + Minv[7] * y + Minv[8]; return [(Minv[0] * x + Minv[1] * y + Minv[2]) / z, (Minv[3] * x + Minv[4] * y + Minv[5]) / z]; };
+    // the corner plane: pose and page size in page px (units of the warped page)
+    const pose = poseFromH(Minv, f, cx, cy), base = { f, cx, cy, R: pose.R, T: pose.T, size0: [W - 1, H - 1] };
+    const cornerObs = [[0, 0, tl], [1, 0, tr], [1, 1, br], [0, 1, bl]].map(([u, v, p]) => ({ u, v, px: p[0], py: p[1] }));
+    const opt = { K: self.D3_K || 24, iters: self.D3_IT || 30, smooth: self.D3_SMOOTH ?? 1, mean: 1, cw: self.D3_CW ?? 20, tol: self.D3_TOL || 1.05 };
+    const maxPts = self.D3_PTS || 2500;
+    progress(32, "종이 모양 살피는 중"); await nextFrame();
+    t = performance.now();
+    // the sides the user (or the edge finder) bowed: the paper's own edges, lines of the page's border
+    const edgeLines = (m) => {
+      if (!bend || typeof sidePt !== "function") return [];
+      const out = [], Wb = W - 1, Hb = H - 1;
+      for (let i = 0; i < 4; i++) {
+        if (!bend[i] || (Math.abs(bend[i][0]) < 0.5 && Math.abs(bend[i][1]) < 0.5)) continue;
+        const hor = i % 2 === 0, pts = [];
+        for (let k = 1; k < 20; k++) { const sv = k / 20, ph = sidePt(corners, bend, i, sv);
+          const u = i === 0 ? sv * Wb : i === 1 ? Wb : i === 2 ? (1 - sv) * Wb : 0, v = i === 0 ? 0 : i === 1 ? sv * Hb : i === 2 ? Hb : (1 - sv) * Hb;
+          pts.push({ pg: [u, v], px: ph[0], py: ph[1] }); }
+        const constT = hor ? m.axis === "u" : m.axis === "v", tbs = pts.map((p) => m.tb(p.pg[0], p.pg[1]));
+        out.push({ hor, w: self.D3_EDGEW ?? 2, constT, edge: i, k: median(tbs.map((v) => constT ? v[0] : v[1])), pts: pts.map((p, j) => ({ px: p.px, py: p.py, q: constT ? tbs[j][1] : tbs[j][0] })) });
+      }
+      return out;
+    };
+    const linesOf0 = (m) => observations(d, toPhoto0, (x, y) => [x, y], m, maxPts).concat(edgeLines(m));
+    const ch = self.D3_KIND ? { best: self.D3_KIND, err: {} } : D3.choose(base, linesOf0, cornerObs, opt); tm.choose = performance.now() - t;
+    if (ch.best === "flat" && !self.D3_FLAT3D) {
+      photo.delete(); D3.model = null;
+      D3.log = { kind: "flat", err: Object.fromEntries(Object.entries(ch.err).map(([k, v]) => [k, +v.toFixed(2)])), via: "문서" };
+      const r = await runScan2D(src0, corners0, longSide, (p, msg) => progress(Math.max(35, p), msg));
+      D3.log.total = Math.round(performance.now() - T0); return r;
+    }
+    // the chosen sheet, fitted to all the lines
+    progress(48, "종이 모양 계산 중"); await nextFrame();
+    t = performance.now();
+    const { m, lines } = fitSheet(ch.best, base, linesOf0, cornerObs, opt.K, opt);
+    const csOf = (mm) => cornerObs.map((c) => { const [tt, b] = cornerTB(mm, c); return { t: tt, b, px: c.px, py: c.py }; });
+    let fr = fit(m, lines, csOf(m), opt); tm.fit1 = performance.now() - t;
+    const render = () => {
+      const [Wp, Hp] = m.size(), s = longSide / Math.max(Wp, Hp), Wo = Math.round(Wp * s), Ho = Math.round(Hp * s);
+      const mp = pageMaps(m, Wo, Ho, s), out = new CV.Mat(); CV.remap(photo, out, mp.MX, mp.MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
+      return { out, ...mp, Wo, Ho, s };
+    };
+    t = performance.now(); let rd = render(); tm.render1 = performance.now() - t;
+    // a second look on the unrolled page (lines the bent photo hid are found now), refit from there
+    for (let round = 2; round <= (self.D3_ROUNDS ?? 2); round++) {
+      progress(62, "종이 모양 다시 계산 중"); await nextFrame();
+      t = performance.now(); d = detect(rd.out); tm['detect' + round] = performance.now() - t; rows.push(stageRow(d));
+      const mx = rd.MX.data32F, my = rd.MY.data32F, Wo = rd.Wo, Ho = rd.Ho, s = rd.s;
+      const lines2 = observations(d, (x, y) => { const a = bil(mx, Wo, Ho, x, y), b = bil(my, Wo, Ho, x, y); return a == null ? null : [a, b]; }, (x, y) => [x / s, y / s], m, maxPts).concat(edgeLines(m));
+      t = performance.now(); fr = fit(m, lines2, csOf(m), opt); tm['fit' + round] = performance.now() - t;
+      del(rd.out, rd.MX, rd.MY); t = performance.now(); rd = render(); tm['render' + round] = performance.now() - t;
+    }
+    let cur = rd.out; W = rd.Wo; H = rd.Ho; del(rd.MX, rd.MY);
+    D3.model = m; D3.photoSize = [PW, PH];
+    photo.delete();
+    const zs = []; for (let j = 0; j <= 20; j++) { const X = m.at(j / 20, 0).X; zs.push(X[2]); }
+    D3.log = { kind: ch.best, err: Object.fromEntries(Object.entries(ch.err).map(([k, v]) => [k, +v.toFixed(2)])), med: +fr.med.toFixed(2), n: fr.n, La: Math.round(m.La), depth: Math.round(Math.max(...zs) - Math.min(...zs)), f: Math.round(f), f35: f35 || null };
+    if (!self.D3_NOPOLISH) {
+      // what is left (a crease, a corner lifting, the lines' own small waves): the 문서 passes on the unrolled page
+      const rgbaO = new CV.Mat(); CV.cvtColor(cur, rgbaO, CV.COLOR_RGB2RGBA); cur.delete();
+      const cv2 = document.createElement("canvas"); CV.imshow(cv2, rgbaO); rgbaO.delete();
+      const sub = (p, msg) => progress(70 + Math.round(p * 0.28), msg);
+      t = performance.now();
+      // (forcing the passes on the unrolled page was tried: worse on 6 of 34 test photos - off)
+      const keep = { a: self.TUNE_NOFLATKEEP, b: self.TUNE_NOFLATMODE }; if (self.D3_POLFORCE) { self.TUNE_NOFLATKEEP = true; self.TUNE_NOFLATMODE = true; }
+      let r; try { r = await runScan2D(cv2, [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], longSide, sub); } finally { self.TUNE_NOFLATKEEP = keep.a; self.TUNE_NOFLATMODE = keep.b; }
+      tm.polish = performance.now() - t; cv2.width = cv2.height = 1;
+      D3.log.polish = { cv: self.CV_LOG && self.CV_LOG.mode, flat: self.FLAT_LOG && self.FLAT_LOG.kept };
+      D3.log.times = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); D3.log.total = Math.round(performance.now() - T0);
+      r.rows = rows.concat(r.rows);
+      return r;
+    }
+    t = performance.now(); d = detect(cur); tm.detectF = performance.now() - t; rows.push(stageRow(d));
+    // trim the outer 0.4 % like 문서
+    const trim = (0.004 * Math.max(W, H)) | 0, cut = cur.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); cur.delete(); cur = cut;
+    W = cur.cols; H = cur.rows; const N = W * H;
+    const sh = (g) => ({ ...g, p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) });
+    d = { ...d, rulesH: d.rulesH.map(sh), rulesV: d.rulesV.map(sh), tlines: d.tlines.map(sh) };
+    progress(84, "그림자·얼룩 지우는 중"); await nextFrame();
+    const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
+    const bgg = background(gray, xh), G0 = gray.data, ng = new Float32Array(N);
+    for (let i = 0; i < N; i++) ng[i] = clamp(G0[i] / Math.max(bgg[i], 1), 0, 1.2);
+    gray.delete();
+    const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
+    const tru = self.NO_TRUE ? null : trueColor(cur, xh, black); cur.delete();
+    D3.log.times = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); D3.log.total = Math.round(performance.now() - T0);
+    return { W, H, ng, nc: null, black, xh, rows, guides: d, tru };
+    }
+  };
+
+  D3.Sheet = Sheet; S3.rod = rod; S3.mm3 = mm3;
+  /* EXIF: FocalLengthIn35mmFilm (0xA405) from a JPEG, or null */
+  S3.exifF35 = function (buf) {
+    try {
+      const v = new DataView(buf); if (v.getUint16(0) !== 0xFFD8) return null;
+      let o = 2;
+      while (o + 4 < v.byteLength) {
+        const m = v.getUint16(o), len = v.getUint16(o + 2);
+        if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {
+          const t = o + 10, le = v.getUint16(t) === 0x4949, u16 = (p) => v.getUint16(t + p, le), u32 = (p) => v.getUint32(t + p, le);
+          const ifd = (p, want) => { const n = u16(p); for (let i = 0; i < n; i++) { const e = p + 2 + 12 * i; if (u16(e) === want) return e; } return -1; };
+          const e0 = ifd(u32(4), 0x8769); if (e0 < 0) return null;
+          const e1 = ifd(u32(e0 + 8), 0xA405); if (e1 < 0) return null;
+          const val = u16(e1 + 8); return val > 5 && val < 400 ? val : null;
+        }
+        if ((m & 0xFF00) !== 0xFF00) break; o += 2 + len;
+      }
+    } catch (e) {}
+    return null;
+  };
   if (self.openPhoto) { const op = self.openPhoto; self.openPhoto = async (file) => { try { ST.f35 = S3.exifF35(await file.arrayBuffer()); } catch (e) { ST.f35 = null; } return op(file); }; }
+  const runScan2D = self.runScan;                        // the 문서 engine, used for the finishing passes
   if (self.MODE3D) self.runScan = self.runScan3D;
 })();
 
