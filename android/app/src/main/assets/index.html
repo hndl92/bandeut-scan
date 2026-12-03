@@ -1464,9 +1464,10 @@ function d2tD2(n) { const P = new Float64Array(n * n); for (let r = 0; r < n - 2
 /* the shared slant of the across-lines of a flat page (px per px), weighted by length with outliers let go.
    Null when there is too little to go by, the lines do not agree, or there is nothing worth correcting. */
 function flatSlant(d, W, H) {
-  const G = d.rulesH.concat(d.tlines).filter((g) => g.p.length >= 10 && g.p[g.p.length - 1] - g.p[0] >= 0.15 * W);
+  const G = d.rulesH.map((g) => [g, self.TUNE_RULEW ?? 3]).concat(d.tlines.map((g) => [g, 1])).filter(([g]) => g.p.length >= 10 && g.p[g.p.length - 1] - g.p[0] >= 0.15 * W);
   if (G.length < 3) return null;
-  const S = G.map((g) => { const f = polyfit(g.p, g.c, 1), x0 = g.p[0], x1 = g.p[g.p.length - 1]; return { s: (f(x1) - f(x0)) / (x1 - x0), w: x1 - x0 }; });
+  // a ruled line is drawn straight by the printer; a text line's middle wobbles with the letters: rules count triple
+  const S = G.map(([g, k]) => { const f = polyfit(g.p, g.c, 1), x0 = g.p[0], x1 = g.p[g.p.length - 1]; return { s: (f(x1) - f(x0)) / (x1 - x0), w: k * (x1 - x0) }; });
   let a = 0, wt = S.map((q) => q.w);
   for (let it = 0; it < 6; it++) {
     let sw = 0, ss = 0; S.forEach((q, i) => { sw += wt[i]; ss += wt[i] * q.s; }); a = ss / sw;
@@ -1485,6 +1486,79 @@ function flatSlant(d, W, H) {
   }
   return { a: +a.toFixed(5), av: +av.toFixed(5), agree: +agree.toFixed(2), most: +most.toFixed(2) };
 }
+/* a page lying flat (on a table or the floor) bends only gently: the lens bows its lines a little and the
+   sheet may sag - a smooth low-order surface (a cubic across the page) covers that. The free surface (a grid
+   of patches a few letters wide) is for curled corners and bent sheets; on a flat page it follows the small
+   wobble of letter heights and puts waves into the lines. Which one a page needs is decided by lines the fit
+   did not see: the lines are split in two halves (every other line); a surface fitted to one half must
+   straighten the other. The smooth surface is used unless the free one does clearly better. */
+function polyBasis(u, v, horizontal) {          // cubic terms that bend a line; a term in the height alone only moves lines apart
+  return horizontal ? [u, u * u, u * u * u, u * v, u * u * v, u * v * v] : [v, v * v, v * v * v, u * v, u * v * v, u * u * v];
+}
+function fitPoly(guides, horizontal, xh, W, H) {
+  if (guides.length < (horizontal ? 3 : 2)) return null;
+  const NB = 6, K = guides.length, N = NB + K, rows = [];
+  guides.forEach((g, k) => {
+    const n = g.p.length, m = Math.min(n, 60);
+    for (let j = 0; j < m; j++) {
+      const i = m === 1 ? 0 : Math.floor(j * (n - 1) / (m - 1)), x = horizontal ? g.p[i] : g.c[i], y = horizontal ? g.c[i] : g.p[i];
+      rows.push({ b: polyBasis(2 * x / W - 1, 2 * y / H - 1, horizontal), k, c: g.c[i] });
+    }
+  });
+  let w = new Float64Array(rows.length).fill(1), sol = null;
+  for (let it = 0; it < 5; it++) {
+    const A = new Float64Array(N * N), rhs = new Float64Array(N);
+    rows.forEach((r, ri) => {
+      const w2 = w[ri] * w[ri], idx = [0, 1, 2, 3, 4, 5, NB + r.k], val = [...r.b, 1];
+      for (let a = 0; a < 7; a++) { rhs[idx[a]] += w2 * val[a] * r.c; for (let c = 0; c < 7; c++) A[idx[a] * N + idx[c]] += w2 * val[a] * val[c]; }
+    });
+    for (let i = 0; i < NB; i++) A[i * N + i] += 1e-3 * rows.length;
+    sol = cholSolve(A, rhs, N);
+    const res = rows.map((r) => { let v = sol[NB + r.k]; for (let a = 0; a < NB; a++) v += sol[a] * r.b[a]; return r.c - v; });
+    const sg = 1.4826 * median(res.map(Math.abs)) + 0.3;
+    w = Float64Array.from(res, (v) => 1 / Math.sqrt(1 + (v / (2.5 * sg)) ** 2));
+  }
+  let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+  for (const g of guides) for (let i = 0; i < g.p.length; i++) { const x = horizontal ? g.p[i] : g.c[i], y = horizontal ? g.c[i] : g.p[i]; xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); ymin = Math.min(ymin, y); ymax = Math.max(ymax, y); }
+  return { coef: sol.slice(0, NB), horizontal, xmin, xmax, ymin, ymax };
+}
+function polyField(m, W, H) {
+  // the surface is trusted where the lines are; beyond them it is held at its edge value (a cubic must not
+  // run away into the margins) and faded to nothing at the photo border, like the free surface
+  const F = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) { const v = 2 * clamp(y, m.ymin, m.ymax) / H - 1; for (let x = 0; x < W; x++) { const b = polyBasis(2 * clamp(x, m.xmin, m.xmax) / W - 1, v, m.horizontal); let s = 0; for (let a = 0; a < 6; a++) s += m.coef[a] * b[a]; F[y * W + x] = s; } }
+  // what the surface does the same all along a line is not asked for by any line (each line is only made
+  // straight, wherever it sits): that part would only move lines up or down and stretch the page - taken out
+  if (m.horizontal) { const x0 = Math.max(0, m.xmin | 0), x1 = Math.min(W - 1, Math.ceil(m.xmax)); for (let y = 0; y < H; y++) { const o = y * W; let a = 0, n = 0; for (let x = x0; x <= x1; x += 2) { a += F[o + x]; n++; } a /= Math.max(1, n); for (let x = 0; x < W; x++) F[o + x] -= a; } }
+  else { const y0 = Math.max(0, m.ymin | 0), y1 = Math.min(H - 1, Math.ceil(m.ymax)), g = new Float64Array(W); let n = 0; for (let y = y0; y <= y1; y += 2) { const o = y * W; for (let x = 0; x < W; x++) g[x] += F[o + x]; n++; } for (let y = 0; y < H; y++) { const o = y * W; for (let x = 0; x < W; x++) F[o + x] -= g[x] / Math.max(1, n); } }
+  const ty = new Float32Array(H), tx = new Float32Array(W);
+  for (let y = 0; y < H; y++) ty[y] = y < m.ymin ? clamp(y / Math.max(1, m.ymin), 0, 1) : y > m.ymax ? clamp((H - 1 - y) / Math.max(1, H - 1 - m.ymax), 0, 1) : 1;
+  for (let x = 0; x < W; x++) tx[x] = x < m.xmin ? clamp(x / Math.max(1, m.xmin), 0, 1) : x > m.xmax ? clamp((W - 1 - x) / Math.max(1, W - 1 - m.xmax), 0, 1) : 1;
+  for (let y = 0; y < H; y++) { const o = y * W, a = ty[y]; for (let x = 0; x < W; x++) F[o + x] *= a * tx[x]; }
+  return F;
+}
+function surfaceStiffness(guides, xh, W, H) {
+  const G = guides.filter((g) => g.p.length >= 10).slice().sort((a, b) => median(a.c) - median(b.c));
+  if (G.length < 8) return { mode: "free", why: "few" };
+  const folds = [G.filter((g, i) => i % 2 === 0), G.filter((g, i) => i % 2 === 1)];
+  const heldOut = (predict) => { let tot = 0, n = 0;
+    for (const g of predict.lines) { const r = []; for (let i = 0; i < g.p.length; i += 2) r.push(g.c[i] - predict.at(g.p[i], g.c[i])); const md = median(r); for (const v of r) { tot += Math.min(Math.abs(v - md), xh); n++; } }
+    return [tot, n]; };
+  const err = {};
+  for (const mode of ["smooth", "free"]) {
+    let tot = 0, n = 0;
+    for (let f = 0; f < 2; f++) {
+      let at;
+      if (mode === "smooth") { const m = fitPoly(folds[f], true, xh, W, H); if (!m) { tot = Infinity; break; } at = (x, y) => { const b = polyBasis(2 * x / W - 1, 2 * y / H - 1, true); let s = 0; for (let a = 0; a < 6; a++) s += m.coef[a] * b[a]; return s; }; }
+      else { self.SURF_ONLYMODEL = true; let m = null; try { m = fitSurface(folds[f], true, xh, W, H); } finally { self.SURF_ONLYMODEL = false; } if (!m) { tot = Infinity; break; }
+        at = (x, y) => { const bx = bspl(clamp(x, 0, W - 1), m.nx, W), by = bspl(clamp(y, 0, H - 1), m.ny, H); let v = 0; for (let a = 0; a < 4; a++) for (let c = 0; c < 4; c++) v += m.sol[(by[0] + a) * m.nx + bx[0] + c] * by[1 + a] * bx[1 + c]; return v; }; }
+      const [t, k] = heldOut({ lines: folds[1 - f], at }); tot += t; n += k;
+    }
+    err[mode] = n ? tot / n : Infinity;
+  }
+  const mode = err.free < err.smooth / (self.SURF_TOL || 1.15) - 0.05 ? "free" : "smooth";
+  return { mode, smooth: +err.smooth.toFixed(2), free: +err.free.toFixed(2) };
+}
 function fitSurface(guides, horizontal, xh, W, H) {
   if (guides.length < (horizontal ? 3 : 2)) return null;
   const X = [], Y = [], KK = [], B = [];
@@ -1496,7 +1570,7 @@ function fitSurface(guides, horizontal, xh, W, H) {
       X.push(horizontal ? p : c); Y.push(horizontal ? c : p); KK.push(k); B.push(c);
     }
   });
-  const K = guides.length, nx = Math.trunc(clamp(W / (4 * xh), 6, 18)), ny = Math.trunc(clamp(H / (4 * xh), 6, 22));
+  const K = guides.length, ks = 4, nmin = 6, nx = Math.trunc(clamp(W / (ks * xh), nmin, 18)), ny = Math.trunc(clamp(H / (ks * xh), nmin, 22));
   const NS = nx * ny, N = NS + K, R = B.length;
   const rowsIdx = new Int32Array(R * 17), rowsVal = new Float64Array(R * 17);
   for (let r = 0; r < R; r++) {
@@ -1525,6 +1599,7 @@ function fitSurface(guides, horizontal, xh, W, H) {
     const sg = 1.4826 * median(Array.from(res, Math.abs)) + 0.3;
     w = Float64Array.from(res, (v) => 1 / Math.sqrt(1 + (v / (2.5 * sg)) ** 2));
   }
+  if (self.SURF_ONLYMODEL) return { sol, nx, ny, W, H, K };
   let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
   for (let r = 0; r < R; r++) { xmin = Math.min(xmin, X[r]); xmax = Math.max(xmax, X[r]); ymin = Math.min(ymin, Y[r]); ymax = Math.max(ymax, Y[r]); }
   const Gm = new Float64Array(ny * W);
@@ -2184,6 +2259,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   progress(BOOKM ? 12 : 18, BOOKM ? "글자줄 찾는 중" : "표선·글자줄 찾는 중");
   await nextFrame();
   let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh, d0 = d;
+  const stiff = self.TUNE_NOCV ? { mode: "free" } : surfaceStiffness(d0.rulesH.concat(d0.tlines), xh, W, H); self.CV_LOG = stiff;
   // strongly bent or curled sheets (lines bowed by more than ~1.2 % of the page) go to the 3D page model,
   // which also restores letter size where the paper tilted away; everything else stays on this path
   { const r0 = rows[0], w0 = Math.max(r0.h ? r0.h.max : 0, r0.v ? r0.v.max : 0);
@@ -2239,7 +2315,8 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     }
     progress(Math.round(70 - 45 * Math.pow(0.6, it)), `굴곡 펴는 중 (${it + 1}회차)`);
     await nextFrame();
-    t0 = performance.now(); const dy = fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = fitSurface(d.rulesV, false, d.xh, W, H); tick('fit', t0); t0 = performance.now();
+    t0 = performance.now(); const smooth = stiff.mode === "smooth", pm = (g, hor) => { const m = fitPoly(g, hor, d.xh, W, H); return m ? polyField(m, W, H) : null; };
+    const dy = smooth ? pm(d.rulesH.concat(d.tlines), true) : fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = smooth ? pm(d.rulesV, false) : fitSurface(d.rulesV, false, d.xh, W, H); tick('fit', t0); t0 = performance.now();
     if (!dy && !dx) break;
     const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + (dx ? dx[i] : 0); RY[i] = y + (dy ? dy[i] : 0); }
@@ -2251,7 +2328,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     if (cur !== base) cur.delete(); cur = nxt;
     tick('remap', t0); t0 = performance.now(); d = detect(cur); tick('detect', t0); rows.push(stageRow(d));
   }
-  if (!self.TUNE_NOLOCAL && !bookDone) {
+  if (!self.TUNE_NOLOCAL && !bookDone && (stiff.mode === "free" || self.TUNE_LOCALALWAYS)) {
     progress(72, "세부 굴곡 다듬는 중"); await nextFrame();
     const dy = localField(d.rulesH.concat(finishText(d.tlines), d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
     if (dy || dx) {
@@ -2280,7 +2357,10 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     const tH = tiltOf(d0.rulesH.concat(d0.tlines)), tV = tiltOf(d0.rulesV), lim = 0.004 * Math.max(W, H);
     const level = (!tH.length || median(tH) <= lim) && (!tV.length || median(tV) <= lim);
     const few = nG <= 15 && level && !self.TUNE_NOFEW;
-    if (w0 > 0 && w0 <= lim && (w0 - w1 < Math.max(1, 0.3 * w0) || few)) {   // (0: nothing measured, not flat)
+    // a page on the smooth surface is not judged by its own lines' worst spot (a rule's end, a few letters) - the
+    // held-out lines already said the smooth fit is right; only a handful of lines keeps it as it was
+    const gainless = stiff.mode === "smooth" && !self.TUNE_SMOOTHKEEP ? false : w0 - w1 < Math.max(1, 0.3 * w0);
+    if (w0 > 0 && w0 <= lim && (gainless || few)) {   // (0: nothing measured, not flat)
       flatKept = true; if (cur !== base) cur.delete(); cur = base; d = d0; rows.splice(1);
       // a flat page whose print sits a hair crooked on the sheet (a business card cut a little off, corners a
       // hair off): its lines are levelled by one shared slant - one number, so a few noisy lines cannot bend it
