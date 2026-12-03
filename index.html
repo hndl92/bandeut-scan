@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.4.28";</script>
+<script>self.WEB_VER = "2.4.29";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -108,7 +108,6 @@ p { margin: 0; }
 .seg.modeseg button { font-size: .98rem; min-height: 44px; }
 .seg.modeseg button[aria-pressed="true"] { color: var(--accent); }
 .titlever { margin-left: 5px; font: 500 .62rem/1 var(--font-ui); color: rgba(255,255,255,.72); letter-spacing: 0; vertical-align: baseline; }
-.booktag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: #ff5a1f; color: #fff; font: 600 .72rem/1.5 var(--font-ui); vertical-align: middle; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .row > .btn { flex: 1 1 auto; }
@@ -130,6 +129,7 @@ p { margin: 0; }
 .opts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: .9rem; }
 .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
 .seg button { appearance: none; border: 0; background: transparent; color: var(--muted); font: 600 .88rem var(--font-ui); padding: 8px 12px; border-radius: 8px; min-height: 38px; cursor: pointer; }
+.seg.modeseg button:disabled { opacity: .45; cursor: default; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .seg.off { opacity: .45; pointer-events: none; }
 /* pages: ‹  2 / 5장  ›  with one segment per page */
@@ -242,7 +242,7 @@ td.after { color: var(--good); font-weight: 600; }
   <div class="appbar-in">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 26 30"><rect x="1.5" y="1.5" width="23" height="27" rx="1.5" fill="#fff" stroke="#0f6b5c" stroke-width="2.4"/><path d="M6 9.5H20M6 14H20M6 18.5H20M6 23H20M11 9.5V23" stroke="#17201c" stroke-width="1.7"/><circle cx="1.8" cy="1.8" r="2.3" fill="#ff5a1f"/><circle cx="24.2" cy="28.2" r="2.3" fill="#ff5a1f"/></svg></span>
-      <div><h1>반듯 스캔<small class="titlever" id="titleVer"></small><span class="booktag" id="bookTag" hidden>책스캔</span></h1><p class="by">by njaykim</p></div>
+      <div><h1>반듯 스캔<small class="titlever" id="titleVer"></small></h1><p class="by">by njaykim</p></div>
     </div>
     <span class="engine" id="engine"><span class="dot" id="engineDot"></span><span id="engineTxt">스캔 엔진 불러오는 중</span></span>
   </div>
@@ -251,11 +251,6 @@ td.after { color: var(--good); font-weight: 600; }
 
   <!-- 1. start -->
   <section class="panel" id="vStart">
-    <div class="demo" aria-hidden="true" id="demoBook" hidden>
-      <svg viewBox="0 0 120 150"><rect width="120" height="150" rx="8" fill="#8a6a4a"/><path d="M8 34 Q34 24 60 40 L60 128 Q34 112 8 122 Z" fill="#f4f2ec"/><path d="M112 34 Q86 24 60 40 L60 128 Q86 112 112 122 Z" fill="#ecebe4"/><path d="M60 40 L60 128" stroke="#9a9488" stroke-width="2"/><path d="M15 52 Q36 44 54 56 M15 64 Q36 56 54 68 M15 76 Q36 68 54 80 M15 88 Q36 80 54 92 M66 56 Q84 44 105 52 M66 68 Q84 56 105 64 M66 80 Q84 68 105 76 M66 92 Q84 80 105 88" stroke="#3a3f3c" stroke-width="2" fill="none"/><ellipse cx="14" cy="104" rx="9" ry="6" fill="#d9a07f"/></svg>
-      <span class="arrow">→</span>
-      <svg viewBox="0 0 120 150"><rect width="120" height="150" rx="8" fill="var(--surface-2)"/><rect x="6" y="22" width="52" height="104" fill="#fff" stroke="var(--line)"/><rect x="62" y="22" width="52" height="104" fill="#fff" stroke="var(--line)"/><path d="M13 44 H51 M13 56 H51 M13 68 H51 M13 80 H51 M69 44 H107 M69 56 H107 M69 68 H107 M69 80 H107" stroke="#111" stroke-width="2"/></svg>
-    </div>
     <div class="demo" aria-hidden="true" id="demoDoc">
       <svg viewBox="0 0 120 150">
         <rect width="120" height="150" rx="8" fill="#8a6a4a"/>
@@ -273,14 +268,8 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <div class="seg modeseg" role="group" aria-label="스캔 종류">
       <button type="button" id="mDoc" aria-pressed="true">문서</button>
-      <button type="button" id="mBook" aria-pressed="false">책스캔</button>
+      <button type="button" id="mNext" aria-pressed="false" disabled title="다음 버전에서 제공됩니다">준비 중</button>
     </div>
-    <ol class="steps" id="stepsBook" hidden>
-      <li>펼친 책을 위에서 찍거나 갤러리에서 고릅니다.</li>
-      <li>양쪽 페이지가 함께 찍히면 두 장으로 나눕니다.</li>
-      <li>휘어 있는 페이지를 펴서 글자줄을 고르게 맞추고, 책을 고정한 손가락, 물체 등은 지웁니다.</li>
-      <li>여러 쪽을 고르면 넘겨 가며 확인한 뒤 한꺼번에 스캔합니다.</li>
-    </ol>
     <ol class="steps" id="stepsDoc">
       <li>문서를 갤러리에서 고르거나 카메라로 찍습니다.</li>
       <li>모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
@@ -404,7 +393,6 @@ td.after { color: var(--good); font-weight: 600; }
 
 <footer class="foot" id="foot">
   <div class="foot-in">
-    <p id="appVer">반듯 스캔</p>
     <p>문의·제안 <a href="mailto:njaykim@naver.com">njaykim@naver.com</a></p>
   </div>
 </footer>
@@ -435,7 +423,7 @@ function waitCV() {
 }
 waitCV().then(() => {
   $("engineDot").className = "dot ok"; $("engineTxt").textContent = "스캔 엔진 준비됨";
-  if (ST.src && !$("vAdjust").hidden) { autoCorners(); if (typeof stash === "function") { stash(); takeSpread(PG.cur); } $("bScan").disabled = false; }
+  if (ST.src && !$("vAdjust").hidden) { autoCorners(); if (typeof stash === "function") stash(); $("bScan").disabled = false; }
 }).catch(() => {
   $("engineDot").className = "dot err"; $("engineTxt").textContent = "엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요";
 });
@@ -1348,11 +1336,62 @@ function detect(rgb) {
   for (let i = 0; i < blob.length; i++) if (vd[i]) blob[i] = 0;
   const tlines = [];
   const pieces = self.TUNE_CHAIN === 0 ? curvesFromMask(blob, W, H, true, 7 * xh, 2.6 * xh) : chainText(curvesFromMask(blob, W, H, true, 2.5 * xh, 2.6 * xh), vt, W, H, xh);
-  for (const c of pieces) {
-    const s = smoothText(c, xh); if (s.resid < 0.35 * xh) tlines.push({ p: s.p, c: s.c, base: textBase(c, s, xh) });
-  }
+  if (self.TUNE_LETTERS === 0) {
+    for (const c of pieces) {
+      const s = smoothText(c, xh); if (s.resid < 0.35 * xh) tlines.push({ p: s.p, c: s.c, base: textBase(c, s, xh) });
+    }
+  } else textLinesFromLetters(pieces, txt, W, H, xh, tlines);
   const rowlines = self.TUNE_NOROWS ? [] : rowLines(blob, ink, rgb, W, H, xh, rulesH);
   return { xh, rulesH, rulesV, tlines, rowlines };
+}
+/* a text line read from its letters, not from the smeared band: along the line, every letter-wide window gives
+   the top and the foot of the ink actually there (gaps between words give nothing). Hangul fills a square:
+   the tops of the letters (or their feet) usually run straighter than the middle of the band, which jumps with
+   brackets, marks and final consonants. Which edge is steadiest is decided per page from all its lines; each
+   line is then a low curve through that edge (its fine shape is left to the page surface, which sees the
+   neighbouring lines too - a line alone curls at its ends). */
+function textLinesFromLetters(pieces, txt, W, H, xh, out) {
+  const win = Math.max(4, Math.round(0.9 * xh)), stepW = Math.max(2, Math.round(0.45 * xh)), half = 0.95 * xh;
+  const L = [];
+  for (const c of pieces) {
+    const s = smoothText(c, xh); if (s.resid >= 0.35 * xh) continue;
+    const mid = (x) => { const p = s.p; if (x <= p[0]) return s.c[0]; if (x >= p[p.length - 1]) return s.c[p.length - 1]; let i = 0; while (p[i + 1] < x) i++; const t = (x - p[i]) / (p[i + 1] - p[i]); return s.c[i] * (1 - t) + s.c[i + 1] * t; };
+    const xs = [], tops = [], foots = [];
+    // ink counts along each row of the band, summed once (a window's count is then a difference)
+    const xa = Math.max(0, Math.floor(c.p[0])), xb = Math.min(W, Math.ceil(c.p[c.p.length - 1]) + 1), bw = xb - xa + 1;
+    let ylo = Infinity, yhi = -Infinity; for (const v of s.c) { ylo = Math.min(ylo, v); yhi = Math.max(yhi, v); }
+    const Y0 = Math.max(0, Math.floor(ylo - half)), Y1 = Math.min(H - 1, Math.ceil(yhi + half)), PS = new Int32Array((Y1 - Y0 + 1) * bw);
+    for (let y = Y0; y <= Y1; y++) { const o = y * W, r = (y - Y0) * bw; let acc = 0; PS[r] = 0; for (let x = xa; x < xb; x++) { if (txt[o + x]) acc++; PS[r + x - xa + 1] = acc; } }
+    for (let x0 = xa; x0 + win <= xb; x0 += stepW) {
+      const yc = mid(x0 + win / 2), ya = Math.max(Y0, Math.floor(yc - half)), yb = Math.min(Y1, Math.ceil(yc + half));
+      let top = -1, bot = -1, n = 0; const i0 = x0 - xa, i1 = i0 + win;
+      for (let y = ya; y <= yb; y++) { const r = (y - Y0) * bw, row = PS[r + i1] - PS[r + i0]; if (row) { n += row; if (top < 0) top = y; bot = y; } }
+      if (n < 0.06 * win * xh || bot - top < 0.35 * xh) continue;          // a gap, a dot or a dash
+      xs.push(x0 + win / 2); tops.push(top); foots.push(bot + 1);
+    }
+    if (xs.length < 6) { out.push({ p: s.p, c: s.c, base: textBase(c, s, xh), txt: true }); continue; }
+    L.push({ c, s, xs, tops, foots });
+  }
+  const deg = self.TUNE_TDEG ?? 2;
+  const fitOf = (xs, ys, d) => { let w = new Float64Array(ys.length).fill(1), f = null;
+    for (let it = 0; it < 6; it++) { f = polyfit(xs, ys, d, w); const r = ys.map((v, i) => v - f(xs[i])), sg = 1.4826 * median(r.map(Math.abs)) + 0.3; w = Float64Array.from(r, (v) => 1 / (1 + (v / (2.5 * sg)) ** 2)); }
+    return { f, resid: median(ys.map((v, i) => Math.abs(v - f(xs[i])))) }; };
+  // which edge runs steadiest on this page
+  const score = { top: [], foot: [], mid: [] };
+  for (const l of L) { const dg = Math.min(deg, Math.max(1, Math.floor((l.xs[l.xs.length - 1] - l.xs[0]) / (8 * xh))));
+    score.top.push(fitOf(l.xs, l.tops, dg).resid); score.foot.push(fitOf(l.xs, l.foots, dg).resid); score.mid.push(fitOf(l.xs, l.tops.map((t, i) => (t + l.foots[i]) / 2), dg).resid); }
+  let edge = self.TUNE_TEDGE || "mid", best = Infinity;
+  if (!self.TUNE_TEDGE && L.length) for (const k of ["top", "foot", "mid"]) { const m = median(score[k]); if (m < best) { best = m; edge = k; } }
+  self.TEDGE_LOG = { edge, top: L.length ? +median(score.top).toFixed(2) : null, foot: L.length ? +median(score.foot).toFixed(2) : null, mid: L.length ? +median(score.mid).toFixed(2) : null, n: L.length };
+  const step = Math.max(3, (xh / 2) | 0);
+  for (const l of L) {
+    const ys = edge === "top" ? l.tops : edge === "foot" ? l.foots : l.tops.map((t, i) => (t + l.foots[i]) / 2);
+    const dg = Math.min(deg, Math.max(1, Math.floor((l.xs[l.xs.length - 1] - l.xs[0]) / (8 * xh))));
+    const f = fitOf(l.xs, ys, dg); if (f.resid > 0.25 * xh) continue;
+    const fb = fitOf(l.xs, l.foots, dg), pp = [], cc = [], bb = [];
+    for (let x = l.xs[0]; x <= l.xs[l.xs.length - 1]; x += step) { pp.push(x); cc.push(f.f(x)); bb.push(fb.f(x)); }
+    out.push({ p: pp, c: cc, base: fb.resid <= 0.2 * xh ? bb : null, txt: true });
+  }
 }
 /* one text row is one line even where wide word spacing (justified text) cuts it into words: the words of a
    row are chained when they sit at the same height (within a third of a letter) with a gap of a few letters,
@@ -1515,14 +1554,14 @@ function fitPoly(guides, horizontal, xh, W, H) {
     const n = g.p.length, m = Math.min(n, 60);
     for (let j = 0; j < m; j++) {
       const i = m === 1 ? 0 : Math.floor(j * (n - 1) / (m - 1)), x = horizontal ? g.p[i] : g.c[i], y = horizontal ? g.c[i] : g.p[i];
-      rows.push({ b: polyBasis(2 * x / W - 1, 2 * y / H - 1, horizontal), k, c: g.c[i] });
+      rows.push({ b: polyBasis(2 * x / W - 1, 2 * y / H - 1, horizontal), k, c: g.c[i], bw: g.txt ? 1 : (self.TUNE_RULEW_SURF ?? 3) });
     }
   });
   let w = new Float64Array(rows.length).fill(1), sol = null;
   for (let it = 0; it < 5; it++) {
     const A = new Float64Array(N * N), rhs = new Float64Array(N);
     rows.forEach((r, ri) => {
-      const w2 = w[ri] * w[ri], idx = [0, 1, 2, 3, 4, 5, NB + r.k], val = [...r.b, 1];
+      const w2 = w[ri] * w[ri] * r.bw, idx = [0, 1, 2, 3, 4, 5, NB + r.k], val = [...r.b, 1];
       for (let a = 0; a < 7; a++) { rhs[idx[a]] += w2 * val[a] * r.c; for (let c = 0; c < 7; c++) A[idx[a] * N + idx[c]] += w2 * val[a] * val[c]; }
     });
     for (let i = 0; i < NB; i++) A[i * N + i] += 1e-3 * rows.length;
@@ -1574,13 +1613,14 @@ function surfaceStiffness(guides, xh, W, H) {
 }
 function fitSurface(guides, horizontal, xh, W, H) {
   if (guides.length < (horizontal ? 3 : 2)) return null;
-  const X = [], Y = [], KK = [], B = [];
+  // a printed rule is drawn straight to the last pixel; a text line only on the whole: rules count more
+  const X = [], Y = [], KK = [], B = [], BW = [], RW = self.TUNE_RULEW_SURF ?? 3;
   guides.forEach((g, k) => {
     const n = g.p.length, m = Math.min(n, 80);
     for (let j = 0; j < m; j++) {
       const idx = m === 1 ? 0 : Math.floor(j * (n - 1) / (m - 1));
       const p = g.p[idx], c = g.c[idx];
-      X.push(horizontal ? p : c); Y.push(horizontal ? c : p); KK.push(k); B.push(c);
+      X.push(horizontal ? p : c); Y.push(horizontal ? c : p); KK.push(k); B.push(c); BW.push(g.txt ? 1 : RW);
     }
   });
   const K = guides.length, ks = 4, nmin = 6, nx = Math.trunc(clamp(W / (ks * xh), nmin, 18)), ny = Math.trunc(clamp(H / (ks * xh), nmin, 22));
@@ -1600,7 +1640,7 @@ function fitSurface(guides, horizontal, xh, W, H) {
   for (let it = 0; it < 5; it++) {
     const A = Float64Array.from(RtR), rhs = new Float64Array(N);
     for (let r = 0; r < R; r++) {
-      const w2 = w[r] * w[r], o = r * 17;
+      const w2 = w[r] * w[r] * BW[r], o = r * 17;
       for (let a = 0; a < 17; a++) {
         const ia = rowsIdx[o + a], va = rowsVal[o + a] * w2; rhs[ia] += va * B[r];
         for (let c = 0; c < 17; c++) A[ia * N + rowsIdx[o + c]] += va * rowsVal[o + c];
@@ -1998,13 +2038,6 @@ function metricAspect(corners, PW, PH, f35) {
   const r = Math.sqrt(q(n2) / q(n3)); return Number.isFinite(r) && r > 0 ? r : null;
 }
 
-/* ------------------------------------------------------------ 책 스캔: the page as a bent sheet (cylinder)
-   An open book page bends one way only: across the page (toward the binding), not down it. Seen from the
-   camera, a part of the page raised by h above the plane of its four corners is magnified about the foot
-   of the camera by 1/(1 - h/D) (D: camera height). Every text line therefore bends by the same profile
-   z(x) = h(x)/D, scaled by its distance from the camera foot: y = cy + (v - cy)/(1 - z(x)).
-   One smooth z(x) (zero at the corners) is fitted to all lines at once; the page is then unrolled along its
-   true width (arc length, from the slope of h). Returns maps output -> base coordinates, or null. */
 /* the frame from the page itself. The four corners set the first frame; if they sit a little off (a corner
    hidden under another sheet, set on a ruled line, a sheet not quite flat at its edge) the print comes out
    turned, sheared or fanned - and fanned means letters wider on one side. Bending cannot mend that (it only
@@ -2061,145 +2094,6 @@ function inv3(m) {
   return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
 }
 const mul3 = (A, B) => { const C = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j]; return C; };
-function cameraOverPage(Hm, f, cx, cy) {                // Hm: page (base px) -> photo. Camera foot on the page and height.
-  const M = mul3([1 / f, 0, -cx / f, 0, 1 / f, -cy / f, 0, 0, 1], Hm);
-  const m1 = [M[0], M[3], M[6]], m2 = [M[1], M[4], M[7]], m3 = [M[2], M[5], M[8]];
-  let lam = 2 / (Math.hypot(...m1) + Math.hypot(...m2)); if (m3[2] * lam < 0) lam = -lam;
-  const r1 = m1.map((v) => v * lam), r2 = m2.map((v) => v * lam), t = m3.map((v) => v * lam);
-  const n1 = Math.hypot(...r1), a = r1.map((v) => v / n1), dd = a[0] * r2[0] + a[1] * r2[1] + a[2] * r2[2];
-  let b = r2.map((v, i) => v - dd * a[i]); const n2 = Math.hypot(...b); b = b.map((v) => v / n2);
-  const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  // camera centre in page coordinates: C = -R^T t, R = [a b c] as columns
-  const C = [-(a[0] * t[0] + a[1] * t[1] + a[2] * t[2]), -(b[0] * t[0] + b[1] * t[1] + b[2] * t[2]), -(c[0] * t[0] + c[1] * t[1] + c[2] * t[2])];
-  return Number.isFinite(C[2]) && Math.abs(C[2]) > 1 ? { F: [C[0], C[1]], D: Math.abs(C[2]) } : null;
-}
-function solveSym(A, b, n) {                            // Gaussian elimination with partial pivoting
-  const M = A.map((r, i) => r.concat([b[i]]));
-  for (let k = 0; k < n; k++) {
-    let p = k; for (let i = k + 1; i < n; i++) if (Math.abs(M[i][k]) > Math.abs(M[p][k])) p = i;
-    [M[k], M[p]] = [M[p], M[k]]; const piv = M[k][k]; if (Math.abs(piv) < 1e-12) return null;
-    for (let i = k + 1; i < n; i++) { const f = M[i][k] / piv; if (f) for (let j = k; j <= n; j++) M[i][j] -= f * M[k][j]; }
-  }
-  const x = new Array(n).fill(0);
-  for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s -= M[i][j] * x[j]; x[i] = s / M[i][i]; }
-  return x;
-}
-/* text lines followed letter by letter (they keep going where a line bends sharply into the binding, where the
-   line finder gives up): centres of letter-sized shapes, each linked to the next one along its line */
-function letterLines(rgb) {
-  const W = rgb.cols, H = rgb.rows, k = Math.min(1, 1600 / Math.max(W, H)), sm = new CV.Mat(), g = new CV.Mat();
-  CV.resize(rgb, sm, new CV.Size(0, 0), k, k, CV.INTER_AREA); CV.cvtColor(sm, g, CV.COLOR_RGB2GRAY); sm.delete();
-  const ink = new CV.Mat(); CV.adaptiveThreshold(g, ink, 255, CV.ADAPTIVE_THRESH_MEAN_C, CV.THRESH_BINARY_INV, 25, 16); g.delete();
-  const kc = CV.getStructuringElement(CV.MORPH_RECT, new CV.Size(3, 3)); CV.morphologyEx(ink, ink, CV.MORPH_CLOSE, kc); kc.delete();
-  const IH = ink.rows, cc = ccStats(ink); ink.delete();
-  const C = []; for (let i = 1; i < cc.n; i++) { const x = cc.S[5 * i], y = cc.S[5 * i + 1], w = cc.S[5 * i + 2], h = cc.S[5 * i + 3]; if (h >= 5 && h < IH / 20 && w < 3 * h + 4) C.push([x, y, w, h]); }
-  del(cc.lab, cc.st);
-  if (C.length < 60) return [];
-  const hm = median(C.map((c) => c[3])), Lt = C.filter((c) => c[3] > 0.7 * hm && c[3] < 1.5 * hm && c[2] > 0.3 * hm).map((c) => [c[0] + c[2] / 2, c[1] + c[3] / 2, c[0], c[0] + c[2]]);
-  Lt.sort((a, b) => a[0] - b[0]);
-  const used = new Uint8Array(Lt.length), lines = [];
-  for (let i = 0; i < Lt.length; i++) {
-    if (used[i]) continue; used[i] = 1; const ch = [Lt[i]];
-    let cur = i;
-    for (;;) {
-      const p = ch[ch.length - 1], q = ch.length >= 3 ? ch[ch.length - 3] : null, slope = q ? (p[1] - q[1]) / Math.max(1, p[0] - q[0]) : 0;
-      let best = -1, bd = Infinity;
-      for (let j = cur + 1; j < Lt.length && Lt[j][0] < p[0] + 2.6 * hm; j++) {
-        if (used[j] || Lt[j][2] < p[3] - 0.4 * hm) continue;
-        const pred = p[1] + slope * (Lt[j][0] - p[0]), dy = Math.abs(Lt[j][1] - pred); if (dy > 0.35 * hm) continue;
-        const dd = dy * 3 + (Lt[j][0] - p[0]); if (dd < bd) { bd = dd; best = j; }
-      }
-      if (best < 0) break; used[best] = 1; ch.push(Lt[best]); cur = best;
-    }
-    if (ch.length >= 8) lines.push(ch);
-  }
-  return lines.filter((ch) => ch[ch.length - 1][0] - ch[0][0] > 0.3 * W * k).map((ch) => ({ xs: ch.map((p) => p[0] / k), ys: ch.map((p) => p[1] / k) }));
-}
-function bookModel(d, W, H, xh, geo) {
-  const cam = cameraOverPage(geo.Hm, geo.f, geo.pcx, geo.pcy); if (!cam) return null;
-  const lines = [];
-  const src = geo.letters && geo.letters.length >= 6 ? geo.letters.map((l) => ({ p: l.xs, c: l.ys })).concat(d.rulesH) : d.rulesH.concat(d.tlines);
-  for (const g of src) {
-    const p = g.p, c = g.c; if (p.length < 4 || p[p.length - 1] - p[0] < 0.3 * W) continue;
-    const xs = [], ys = [], st = Math.max(1, Math.round(1.5 * xh / Math.max(1, (p[p.length - 1] - p[0]) / (p.length - 1))));
-    for (let i = 0; i < p.length; i += st) { xs.push(p[i]); ys.push(c[i]); }
-    lines.push({ xs, ys, v: median(ys), w: 1 });
-  }
-  if (lines.length < 5) return null;
-  // two bend profiles, along the top and the bottom of the page, blended down it: a page pressed at one corner
-  // bends as a tilted cylinder. With little evidence the two stay together (one plain cylinder).
-  const TILT = !self.BOOK_NOTILT, M = self.BOOK_M || 24, hx = W / M, P = M + 1, nU = TILT ? 2 * P : P;
-  const lam = (self.BOOK_LAM || 3) * lines.length * (W / hx) / 40 * (16 / M) ** 3;
-  const hat = (x) => { const u = clamp(x / hx, 0, M - 1e-9), i = Math.floor(u); return [i, 1 - (u - i), u - i]; };
-  const tOf = (y) => clamp(y / H, 0, 1);
-  const zAt = (z, x, y) => { const [i, a, b] = hat(x), zt = z[i] * a + z[i + 1] * b; if (!TILT) return zt; const zb = z[P + i] * a + z[P + i + 1] * b, t = tOf(y); return zt * (1 - t) + zb * t; };
-  const fit = (cy, iters) => {
-    let z = new Array(nU).fill(0); for (const L of lines) L.v = median(L.ys);
-    let rms = 0;
-    for (let it = 0; it < iters; it++) {
-      const A = Array.from({ length: nU }, () => new Array(nU).fill(0)), bv = new Array(nU).fill(0);
-      for (const L of lines) for (let k = 0; k < L.xs.length; k++) {
-        const [i, a, b] = hat(L.xs[k]), s = (L.v - cy) * L.w, r = (L.ys[k] - L.v) * L.w, t = tOf(L.v);
-        const idx = TILT ? [[i, a * s * (1 - t)], [i + 1, b * s * (1 - t)], [P + i, a * s * t], [P + i + 1, b * s * t]] : [[i, a * s], [i + 1, b * s]];
-        for (const [ia, va] of idx) { bv[ia] += va * r; for (const [ib, vb] of idx) A[ia][ib] += va * vb; }
-      }
-      for (let pr = 0; pr < (TILT ? 2 : 1); pr++) for (let k = 1; k <= M - 1; k++) {
-        const tri = [[pr * P + k - 1, 1], [pr * P + k, -2], [pr * P + k + 1, 1]];
-        for (const [ia, va] of tri) for (const [ib, vb] of tri) A[ia][ib] += lam * va * vb;
-      }
-      let dm = 0; for (let k = 0; k < nU; k++) dm += A[k][k]; dm /= nU;
-      if (TILT) for (let k = 0; k < P; k++) { const mu = 0.02 * dm; A[k][k] += mu; A[P + k][P + k] += mu; A[k][P + k] -= mu; A[P + k][k] -= mu; }   // top and bottom alike unless shown otherwise
-      for (let k = 0; k < nU; k++) A[k][k] += 1e-6 + 1e-3 * dm;
-      const sol = solveSym(A, bv, nU); if (!sol) return null;
-      z = sol;
-      let se = 0, n = 0;
-      for (const L of lines) {
-        let num = 0, den = 0;
-        for (let k = 0; k < L.xs.length; k++) { const zz = zAt(z, L.xs[k], L.v); num += (L.ys[k] + zz * cy) * (1 + zz); den += (1 + zz) * (1 + zz); }
-        L.v = num / den;
-        for (let k = 0; k < L.xs.length; k++) { const e = L.ys[k] - (L.v + zAt(z, L.xs[k], L.v) * (L.v - cy)); se += e * e; n++; }
-      }
-      rms = Math.sqrt(se / n);
-      if (it === iters - 2) {
-        for (const L of lines) { let e2 = 0; for (let k = 0; k < L.xs.length; k++) { const e = L.ys[k] - (L.v + zAt(z, L.xs[k], L.v) * (L.v - cy)); e2 += e * e; } const r = Math.sqrt(e2 / L.xs.length); L.w = 1 / (1 + (r / (2 * rms + 0.5)) ** 2); }
-      }
-    }
-    return { z, rms, cy };
-  };
-  let se0 = 0, n0 = 0; for (const L of lines) for (const y of L.ys) { se0 += (y - L.v) ** 2; n0++; } const rms0 = Math.sqrt(se0 / n0);
-  let best = null;
-  for (let k = -8; k <= 8; k++) {
-    const cy = cam.F[1] + k * H / 10, r = fit(cy, 5); if (!r) continue;
-    const pen = r.rms * (1 + 0.02 * k * k / 16); if (!best || pen < best.pen) best = { ...r, pen };
-  }
-  if (!best) return null;
-  best = fit(best.cy, 7) || best;
-  const z = best.z, amp = Math.max(...z.map(Math.abs));
-  self.BOOK_LOG = { rms0: +rms0.toFixed(2), rms: +best.rms.toFixed(2), cy: Math.round(best.cy), D: Math.round(cam.D), amp: +amp.toFixed(4), lines: lines.length, tilt: TILT ? +Math.max(...z.slice(0, P).map((v, i) => Math.abs(v - z[P + i]))).toFixed(4) : 0 };
-  if (rms0 - best.rms < 0.12 * xh && !self.BOOK_FORCE && !geo.force) return null;
-  // outside the text the bend is not measured: held flat there
-  const XA = percentile(lines.map((L) => L.xs[0]), 10), XB = percentile(lines.map((L) => L.xs[L.xs.length - 1]), 90);
-  const cr = (zz, off, x0) => { const x = clamp(x0, XA, XB), u = clamp(x / hx, 0, M), i = Math.min(M - 1, Math.floor(u)), t = u - i, p0 = zz[off + Math.max(0, i - 1)], p1 = zz[off + i], p2 = zz[off + i + 1], p3 = zz[off + Math.min(M, i + 2)];
-    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t); };
-  const zc = (x, y) => { const a = cr(z, 0, x); if (!TILT) return a; const t = tOf(y); return a * (1 - t) + cr(z, P, x) * t; };
-  // true width along the bend, row by row (every 16 rows, blended between)
-  const step = 16, NR = Math.ceil(H / step) + 1, Us = [];
-  let Usum = 0;
-  for (let r = 0; r < NR; r++) {
-    const y = Math.min(H - 1, r * step), U = new Float64Array(W + 1);
-    for (let x = 0; x < W; x++) { const sl = cam.D * (zc(x + 1, y) - zc(x, y)); U[x + 1] = U[x] + Math.sqrt(1 + sl * sl); }
-    Us.push(U); Usum += U[W];
-  }
-  const Wn = Math.round(Math.min(Usum / NR, 1.3 * W)), Xr = Us.map((U) => { const k = U[W] / Wn, X = new Float32Array(Wn); for (let xo = 0, j = 0; xo < Wn; xo++) { const u = (xo + 0.5) * k; while (j < W - 1 && U[j + 1] < u) j++; X[xo] = j + clamp((u - U[j]) / Math.max(U[j + 1] - U[j], 1e-9), 0, 1); } return X; });
-  const MX = new CV.Mat(H, Wn, CV.CV_32F), MY = new CV.Mat(H, Wn, CV.CV_32F), PX = MX.data32F, PY = MY.data32F, [Fx, Fy] = [cam.F[0], best.cy];
-  for (let y = 0; y < H; y++) {
-    const rf = y / step, r0 = Math.min(NR - 1, Math.floor(rf)), r1 = Math.min(NR - 1, r0 + 1), tt = rf - r0, A0 = Xr[r0], A1 = Xr[r1];
-    for (let xo = 0; xo < Wn; xo++) { const X = A0[xo] * (1 - tt) + A1[xo] * tt, s = 1 / Math.max(0.3, 1 - zc(X, y)), i = y * Wn + xo; PX[i] = Fx + (X - Fx) * s; PY[i] = Fy + (y - Fy) * s; }
-  }
-  self.BOOK_LOG.Wn = Wn; self.BOOK_LOG.stretch = +(Usum / NR / W).toFixed(4);
-  return { MX, MY, W: Wn };
-}
-
 /* A book page curls down into the binding: there the letters are seen at a slant and come out narrower
    even after the lines are straight. Hangul syllables are all set at one width, so their measured width
    across the page shows the squeeze directly; letter HEIGHT stays even (a different font size would change
@@ -2267,7 +2161,7 @@ function photoFinish(rgb) {
 /* ------------------------------------------------------------ full pipeline */
 const TIMES = {}; const tick = (k, t0) => { TIMES[k] = (TIMES[k] || 0) + performance.now() - t0; };
 async function runScan(srcCanvas, corners, longSide, progress) {
-  const BOOKM = !!(self.BOOK || ST.book), src0 = srcCanvas, corners0 = corners;
+  const src0 = srcCanvas, corners0 = corners;
   // the page is cut from the photo at its own resolution, not from the 2600 px working copy: a 12 MP photo
   // holds the page at ~2400-2900 px, the copy at ~1600, and enlarging that again to 2800 blurs the letters
   const fullCanvas = (cap = 4096) => {
@@ -2314,16 +2208,16 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     const p95 = percentile(gs, 95), ratio = (mb * 4 + 2) / Math.max(p95, 1);
     self.LAST_BG = { mode: mb * 4 + 2, p95: Math.round(p95), ratio: +ratio.toFixed(2) };
     if (!self.NO_PHOTOMODE && (self.PHOTOMODE || ratio < 0.6)) {
-      progress(BOOKM ? 74 : 84, "색 보정 중"); await nextFrame();
+      progress(84, "색 보정 중"); await nextFrame();
       photo.delete();
       const out = photoFinish(base); base.delete();
       return { W, H, ng: null, nc: null, black: 0, xh: 20, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru: out.rgba, bw8: out.bw8, photo: true };
     } }
 
-  progress(BOOKM ? 12 : 18, BOOKM ? "글자줄 찾는 중" : "표선·글자줄 찾는 중");
+  progress(18, "표선·글자줄 찾는 중");
   await nextFrame();
   let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh, d0 = d;
-  if (!BOOKM && !self.NO_REFRAME) {
+  if (!self.NO_REFRAME) {
     const F = refineFrame(d0, W, H);
     if (F) {
       // the page is turned / un-tilted in one perspective step; the lines found are carried along (not searched
@@ -2347,7 +2241,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   // which also restores letter size where the paper tilted away; everything else stays on this path
   { const r0 = rows[0], w0 = Math.max(r0.h ? r0.h.max : 0, r0.v ? r0.v.max : 0);
     self.LAST_W0 = w0 / Math.max(W, H);
-    if (!self.NO_HYB && !BOOKM && self.runScan3D && w0 > (self.HYB_T || 0.012) * Math.max(W, H)) {
+    if (!self.NO_HYB && self.runScan3D && w0 > (self.HYB_T || 0.012) * Math.max(W, H)) {
       base.delete();
       photo.delete();
       const fc = fullCanvas(self.CAP3D || 3400), res = await self.runScan3D(fc ? fc.c : src0, fc ? fc.q : corners0, longSide, progress); res.engine = "3d";
@@ -2355,35 +2249,6 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       return res;
     } }
   let MX = null, MY = null, cur = base;
-  let bookDone = false;
-  if (BOOKM) {                                            // 책스캔: unroll the bent page as one sheet (no line-by-line passes)
-    let bk = null;
-    progress(48, "페이지 굴곡 계산 중"); await nextFrame();
-    try {
-      const Hm = mul3(HiA, [1, 0, trim, 0, 1, trim, 0, 0, 1]), PW = PW0, PH = PH0;
-      const letters = self.BOOK_NOLL ? null : letterLines(base);
-      bk = bookModel(d, W, H, xh, { force: true, letters, Hm, f: ((ST.f35 > 8 && ST.f35 < 300) ? ST.f35 : 25) / 43.27 * Math.hypot(PW, PH), pcx: PW / 2, pcy: PH / 2 });
-    } catch (e) { console.warn("book", e); }
-    if (bk) {
-      MX = bk.MX; MY = bk.MY; W = bk.W; N = W * H;
-      cur = new CV.Mat(); CV.remap(base, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
-      // the two edges of the text block are straight on the flat page: where they still bend (a page pressed
-      // down at one corner bends as a tilted cylinder), stretch each row so both edges come out straight
-      if (!self.NO_EDGES) {
-        progress(58, "글자줄 맞추는 중"); await nextFrame();
-        let me = null; try { me = marginWarp(cur); } catch (e) { console.warn("edges", e); }
-        if (me) {
-          const MX2 = new CV.Mat(), MY2 = new CV.Mat();
-          CV.remap(MX, MX2, me.rx, me.ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
-          CV.remap(MY, MY2, me.rx, me.ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
-          del(MX, MY, me.rx, me.ry); MX = MX2; MY = MY2; cur.delete();
-          cur = new CV.Mat(); CV.remap(base, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
-        }
-      }
-      if (self.BOOK_PASSES) d = detect(cur); else d = { xh, rulesH: [], rulesV: [], tlines: [], rowlines: [] };   // the page is unrolled as one sheet: no line passes follow
-      rows.push(stageRow(d)); bookDone = !self.BOOK_PASSES;
-    }
-  }
   if (!MX) {
     MX = new CV.Mat(H, W, CV.CV_32F); MY = new CV.Mat(H, W, CV.CV_32F);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { MX.data32F[y * W + x] = x; MY.data32F[y * W + x] = y; }
@@ -2391,7 +2256,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   // passes until the lines are nearly straight (the finishing pass takes the last few px): plain pages
   // stop after 2, curled or bent ones go on while they still improve (up to 7)
   const MAXP = self.TUNE_PASSES || 7, worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
-  for (let it = 0; it < (bookDone ? 0 : MAXP); it++) {
+  for (let it = 0; it < MAXP; it++) {
     if (it >= 2) {
       const a = worst(rows[rows.length - 2]), b = worst(rows[rows.length - 1]);
       if (b <= 3 || (it >= 3 && b > 0.8 * a)) break;
@@ -2411,7 +2276,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     if (cur !== base) cur.delete(); cur = nxt;
     tick('remap', t0); t0 = performance.now(); d = detect(cur); tick('detect', t0); rows.push(stageRow(d));
   }
-  if (!self.TUNE_NOLOCAL && !bookDone && (stiff.mode === "free" || self.TUNE_LOCALALWAYS)) {
+  if (!self.TUNE_NOLOCAL && (stiff.mode === "free" || self.TUNE_LOCALALWAYS)) {
     progress(72, "세부 굴곡 다듬는 중"); await nextFrame();
     const dy = localField(d.rulesH.concat(finishText(d.tlines), d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
     if (dy || dx) {
@@ -2430,7 +2295,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   // measurably straighter (a card's curved security lines, big display letters): keep it as it was. On such pages the passes only chase noise - on a cover with big
   // display letters they bend the letters themselves.
   let flatKept = false;
-  if (!bookDone && rows.length > 1 && !self.TUNE_NOFLATKEEP) {
+  if (rows.length > 1 && !self.TUNE_NOFLATKEEP) {
     const w0 = worst(rows[0]), w1 = worst(rows[rows.length - 1]);
     // or: only a handful of lines to go by at all (a business card: two sides of a small box, a few short text
     // lines). Their few px of noise point every which way, and the passes bend the page to fit the noise.
@@ -2461,7 +2326,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     }
     self.FLAT_LOG = { w0: +w0.toFixed(2), w1: +w1.toFixed(2), nG, few, kept: flatKept };
   }
-  for (let gi = 0; gi < (self.TUNE_NOGUT || BOOKM || flatKept ? 0 : 2); gi++) {   // a second look takes what the first left (책스캔 unrolls the page itself)
+  for (let gi = 0; gi < (self.TUNE_NOGUT || flatKept ? 0 : 2); gi++) {   // a second look takes what the first left
     let sx = null;
     try {                                                   // measured on a half-size copy: letter widths are plenty there
       const k = Math.min(1, 1500 / Math.max(W, H));
@@ -2482,7 +2347,6 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     }
   }
   if (cur !== base && !self.NO_ONESTEP) {
-    if (BOOKM) { progress(64, "페이지 펴는 중"); await nextFrame(); }
     // one resampling from the photo instead of two (photo -> straightened page -> flattened page)
     const B0 = base.cols, B1 = base.rows, Wc = cur.cols, Hc = cur.rows, PX = new CV.Mat(Hc, Wc, CV.CV_32F), PY = new CV.Mat(Hc, Wc, CV.CV_32F), A = PX.data32F, Bv = PY.data32F, X0 = MX.data32F, Y0 = MY.data32F, h = HiA;
     for (let i = 0; i < Wc * Hc; i++) {
@@ -2495,8 +2359,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   }
   photo.delete();
   del(MX, MY);
-  if (BOOKM && !self.NO_FINGER) { progress(70, "손가락 지우는 중"); await nextFrame(); try { const nf = removeFingers(cur, xh, paperRGB); (self.FINGER_LOG = self.FINGER_LOG || []).push(nf); } catch (e) { console.warn("finger", e); } }
-  progress(BOOKM ? 74 : 84, "그림자·얼룩 지우는 중");
+  progress(84, "그림자·얼룩 지우는 중");
   await nextFrame();
   const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
   const bgg = background(gray, xh), G = gray.data, ng = new Float32Array(N);
@@ -2629,291 +2492,11 @@ function computeSnapLines() {
     return { p1, p2, nx, ny, rho: nx * p1[0] + ny * p1[1], len: L, kind: l.kind };
   });
 }
-/* ------------------------------------------------------------ 책스캔: page corners from the page itself
-   Printed lines of a book start and end on two straight margins; the page edge runs parallel to them.
-   The quad found for the sheet is straightened, the text block is measured (rows of letters, their starts
-   and ends), and each side is moved to the first clear step out from the text: past the outer edge lie the
-   stacked pages below (a staircase of edges), past the inner edge the shadow of the binding. */
-function quadWarp(rgb, q, Wt, Ht, pad) {
-  const sp = CV.matFromArray(4, 1, CV.CV_32FC2, q.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [pad, pad, pad + Wt, pad, pad + Wt, pad + Ht, pad, pad + Ht]);
-  const M = CV.getPerspectiveTransform(sp, dp), Mi = CV.getPerspectiveTransform(dp, sp), out = new CV.Mat();
-  CV.warpPerspective(rgb, out, M, new CV.Size(Wt + 2 * pad, Ht + 2 * pad), CV.INTER_AREA, CV.BORDER_REPLICATE, new CV.Scalar());
-  const Hi = Array.from(Mi.data64F); del(sp, dp, M, Mi);
-  const back = (x, y) => { const w = Hi[6] * x + Hi[7] * y + Hi[8]; return [(Hi[0] * x + Hi[1] * y + Hi[2]) / w, (Hi[3] * x + Hi[4] * y + Hi[5]) / w]; };
-  return { mat: out, back };
-}
-function textRows(G, W, H, box) {                             // rows of letters in a straightened page (gray Uint8)
-  const g = new CV.Mat(H, W, CV.CV_8U); g.data.set(G);
-  const ink = new CV.Mat(); CV.adaptiveThreshold(g, ink, 255, CV.ADAPTIVE_THRESH_MEAN_C, CV.THRESH_BINARY_INV, 25, 18); g.delete();
-  const cc = ccStats(ink); ink.delete();
-  const C = []; for (let k = 1; k < cc.n; k++) { const x = cc.S[5 * k], y = cc.S[5 * k + 1], w = cc.S[5 * k + 2], h = cc.S[5 * k + 3]; if (h >= 4 && h < H / 12 && w < W / 8 && (!box || (x >= box[0] && x + w <= box[2] && y >= box[1] && y + h <= box[3]))) C.push([x, y, w, h]); }
-  del(cc.lab, cc.st);
-  if (C.length < 40) return null;
-  const hm = median(C.filter((c) => c[3] > 5).map((c) => c[3])), L = C.filter((c) => c[3] > 0.5 * hm && c[3] < 2.2 * hm && c[2] < 3 * hm);
-  // the text may run at a slant (a page guessed from its neighbour): measure it from letter to letter first
-  const byX = L.slice().sort((a, b) => a[0] - b[0]), sl = [];
-  for (let i = 0; i < byX.length; i++) {
-    const a = byX[i], ay = a[1] + a[3] / 2;
-    for (let j = i + 1; j < byX.length && byX[j][0] < a[0] + a[2] + 1.5 * hm; j++) {
-      const b = byX[j], dy = b[1] + b[3] / 2 - ay, dx = b[0] - a[0];
-      if (dx > 0.5 * hm && Math.abs(dy) < 0.4 * hm && Math.abs(b[3] - a[3]) < 0.3 * hm) { sl.push(dy / dx); break; }
-    }
-  }
-  const slope = sl.length > 20 ? clamp(median(sl), -0.25, 0.25) : 0, yk = (c) => c[1] + c[3] / 2 - slope * (c[0] + c[2] / 2);
-  L.sort((a, b) => yk(a) - yk(b));
-  const rows = [];
-  for (const c of L) {
-    const cy = yk(c), r = rows.length && rows[rows.length - 1];
-    if (r && cy - r.cy < 0.55 * hm) { r.items.push(c); r.cy = (r.cy * (r.items.length - 1) + cy) / r.items.length; } else rows.push({ cy, items: [c] });
-  }
-  const out = [];
-  for (const r of rows) {
-    if (r.items.length < 6) continue;
-    const it = r.items.sort((a, b) => a[0] - b[0]), x0 = it[0][0], x1 = Math.max(...it.map((c) => c[0] + c[2]));
-    if (x1 - x0 < 0.25 * W) continue;
-    out.push({ x0, x1, cy: r.cy + slope * (x0 + x1) / 2, y0: r.cy + slope * x0, y1: r.cy + slope * x1, top: Math.min(...it.map((c) => c[1])), bot: Math.max(...it.map((c) => c[1] + c[3])) });
-  }
-  return out.length >= 4 ? { rows: out, hm, comps: C, slope } : null;
-}
-function marginLine(pts, hm, left, maxB = 0.08) {                     // x = a + b*y through the line starts (or ends); indents are ignored
-  let best = null;
-  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
-    const [xa, ya] = pts[i], [xb, yb] = pts[j]; if (Math.abs(yb - ya) < 3 * hm) continue;
-    const b = (xb - xa) / (yb - ya); if (Math.abs(b) > maxB) continue; const a = xa - b * ya;
-    let n = 0, s = 0; for (const [x, y] of pts) { const r = x - (a + b * y); if (Math.abs(r) < 0.5 * hm) { n++; s += Math.abs(r); } }
-    const beyond = pts.filter(([x, y]) => (left ? a + b * y - x : x - (a + b * y)) > 0.5 * hm).length;   // points outside: a wrong margin
-    const sc = n - 2 * beyond - s / (10 * hm); if (!best || sc > best.sc) best = { a, b, sc, n };
-  }
-  return best && best.n >= Math.max(3, 0.4 * pts.length) ? best : null;
-}
-function refineBookQuad(rgb, q, loose) {
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const w0 = (dist(q[0], q[1]) + dist(q[3], q[2])) / 2, h0 = (dist(q[0], q[3]) + dist(q[1], q[2])) / 2, k = 1400 / Math.max(w0, h0);
-  const Wt = Math.round(w0 * k), Ht = Math.round(h0 * k), pad = Math.round(0.07 * Math.max(Wt, Ht));
-  const wp = quadWarp(rgb, q, Wt, Ht, pad), WW = Wt + 2 * pad, HH = Ht + 2 * pad, g = new CV.Mat();
-  CV.cvtColor(wp.mat, g, CV.COLOR_RGB2GRAY); wp.mat.delete(); CV.GaussianBlur(g, g, new CV.Size(3, 3), 0);
-  const G = Uint8Array.from(g.data); g.delete();
-  const tr = textRows(G, WW, HH, [pad + 4, pad + 4, pad + Wt - 4, pad + Ht - 4]); if (!tr) return { q, log: "no text" };
-  const { rows, hm } = tr, at = (x, y) => G[clamp(Math.round(y), 0, HH - 1) * WW + clamp(Math.round(x), 0, WW - 1)];
-  self.BC_DBG = { rows: rows.map((r) => [r.x0, r.x1, Math.round(r.y0), Math.round(r.y1)]), hm, slope: tr.slope };
-  let lm = marginLine(rows.map((r) => [r.x0, r.y0]), hm, true, loose ? 0.25 : 0.08), rm = marginLine(rows.map((r) => [r.x1, r.y1]), hm, false, loose ? 0.25 : 0.08);
-  // one ragged margin (lists, short lines, faint print at a curl): take the other margin's slant, at its far envelope
-  if (lm && !rm) rm = { a: percentile(rows.map((r) => r.x1 - lm.b * r.y1), 90), b: lm.b };
-  if (rm && !lm) lm = { a: percentile(rows.map((r) => r.x0 - rm.b * r.y0), 10), b: rm.b };
-  self.BC_DBG.lm = lm; self.BC_DBG.rm = rm; self.BC_DBG.WW = WW; self.BC_DBG.pad = pad; self.BC_DBG.Wt = Wt;
-  if (!lm || !rm) return { q, log: "no margins" };
-  const top = Math.min(...rows.slice(0, 2).map((r) => r.top)), bot = Math.max(...rows.slice(-2).map((r) => r.bot));
-  // paper brightness: between the letters inside the text block
-  const pv = []; for (let i = 0; i < 4000; i++) { const y = top + Math.random() * (bot - top), x = lm.a + lm.b * y + Math.random() * (rm.a + rm.b * y - lm.a - lm.b * y); pv.push(at(x, y)); }
-  const P0 = percentile(pv, 80), thr = 0.82 * P0;
-  // first step out from the text along the normal of a side; samples across K bands; median distance
-  const step = (pos, dir, from, to, K, max) => {
-    const ds = [];
-    for (let b = 0; b < K; b++) {
-      const u = from + (b + 0.5) * (to - from) / K, prof = [];
-      for (let t = 0; t < max; t++) { const v = []; for (let j = -7; j <= 7; j++) { const [x, y] = pos(u + j * (to - from) / K / 16, t); v.push(at(x, y)); } v.sort((p, q) => p - q); prof.push(v[10]); }   // 70th percentile: letters in the band do not count
-      const gap = Math.round(1.2 * hm); let hit = -1;
-      // a step: clearly darker than the paper just before it (light falls off slowly across a page; an edge is sudden)
-      const win = Math.round(1.5 * hm);
-      for (let t = gap; t < max - 2; t++) {
-        let ref = 0; for (let j = Math.max(0, t - win); j < t - 2; j++) ref = Math.max(ref, prof[j]);
-        const th = 0.86 * ref; if (prof[t] < th && prof[t + 1] < th && prof[t + 2] < th) { hit = t; break; }
-      }
-      // steepest fall just before the dark run: the edge itself
-      if (hit > 0) { let bt = hit, bd = 0; for (let t = Math.max(gap, hit - Math.round(0.8 * hm)); t <= hit; t++) { const d = prof[t - 1] - prof[t + 1]; if (d > bd) { bd = d; bt = t; } } ds.push(bt); }
-    }
-    if (ds.length < Math.ceil(0.6 * K)) return null;
-    const m = median(ds), mad = median(ds.map((d) => Math.abs(d - m)));
-    return mad < 1.5 * hm ? m : null;
-  };
-  const yA = top, yB = bot, xL = (y) => lm.a + lm.b * y, xR = (y) => rm.a + rm.b * y;
-  const dl = step((y, t) => [xL(y) - t, y], -1, yA, yB, 8, Math.round(xL((yA + yB) / 2) - 2));
-  const dr = step((y, t) => [xR(y) + t, y], 1, yA, yB, 8, Math.round(WW - 2 - xR((yA + yB) / 2)));
-  const xa = xL(top), xb = xR(top);
-  const dt = step((x, t) => [x, top - t], -1, xa + 0.1 * (xb - xa), xb - 0.1 * (xb - xa), 8, Math.round(top - 2));
-  const db = step((x, t) => [x, bot + t], 1, xa + 0.1 * (xb - xa), xb - 0.1 * (xb - xa), 8, Math.round(HH - 2 - bot));
-  // sides in the straightened frame: x = c + b*y (left/right), y = const (top/bottom); keep the old side where no step was found
-  // the sides run parallel to the text margins: at the page edge when a clear edge is near, else a small margin
-  // past the text (an edge that cannot be told from the pages under it is not worth guessing)
-  const mX = Math.min(0.13 * Wt, 7 * hm), mY = Math.min(0.13 * Ht, 9 * hm), defM = 3 * hm;   // a step much farther out is the stack of pages below
-  const ym0 = (top + bot) / 2;
-  // a side of the sheet found close to the text is the page edge: keep it. Only a side far out (the stack of
-  // pages, the desk, the other page) is brought in, to the first edge near the text or else a small margin.
-  const nX = 0.13 * Wt, nY = 0.12 * Ht;
-  const L = dl != null && dl <= mX ? { a: lm.a - dl, b: lm.b } : xL(ym0) - pad <= nX ? { a: pad, b: 0 } : { a: lm.a - defM, b: lm.b };
-  const R = dr != null && dr <= mX ? { a: rm.a + dr, b: rm.b } : pad + Wt - xR(ym0) <= nX ? { a: pad + Wt, b: 0 } : { a: rm.a + defM, b: rm.b };
-  // page number, running head: small print just above or below the text block belongs to the page
-  let top2 = top, bot2 = bot;
-  for (const c of tr.comps) { const cx = c[0] + c[2] / 2; if (c[3] < 0.4 * hm || cx < xL(c[1]) - hm || cx > xR(c[1]) + hm) continue;
-    if (c[1] + c[3] < top && c[1] + c[3] > top - 8 * hm) top2 = Math.min(top2, c[1]); if (c[1] > bot && c[1] < bot + 8 * hm) bot2 = Math.max(bot2, c[1] + c[3]); }
-  let T = dt != null && dt <= mY ? top - dt : top2 - defM, B = db != null && db <= mY ? bot + db : bot2 + defM;
-  T = Math.min(T, top2 - hm); B = Math.max(B, bot2 + hm);
-  if (top2 - pad <= nY) T = pad; if (pad + Ht - bot2 <= nY) B = pad + Ht;
-  const corner = (S, y) => wp.back(S.a + S.b * y, y);
-  const nq = [corner(L, T), corner(R, T), corner(R, B), corner(L, B)];
-  const log = { hm: +hm.toFixed(1), rows: rows.length, P0, d: [dl, dr, dt, db].map((v) => v == null ? null : Math.round(v)) };
-  // never more than 12 % away from the sheet that was found
-  const lim = 0.3 * Math.max(w0, h0);                     // the sides now hang on the text: larger moves are trusted
-  if (nq.some((p, i) => !Number.isFinite(p[0]) || dist(p, q[i]) > lim)) return { q, log: { ...log, rejected: true } };
-  return { q: nq, log };
-}
-/* fingers holding the page: skin-coloured shapes that come in over the edge of the page are painted over
-   with the paper colour (with a rim for their shadow). What they covered cannot be brought back. */
-function removeFingers(rgb, xh, paper) {
-  const W = rgb.cols, H = rgb.rows, f = Math.min(1, 700 / Math.max(W, H)), sm = new CV.Mat(), ycc = new CV.Mat();
-  CV.resize(rgb, sm, new CV.Size(0, 0), f, f, CV.INTER_AREA); CV.cvtColor(sm, ycc, CV.COLOR_RGB2YCrCb);
-  const w = sm.cols, h = sm.rows, Y = ycc.data, S = Uint8Array.from(sm.data), m = new CV.Mat(h, w, CV.CV_8U), M = m.data;
-  // the paper's own tint (warm lamp light makes paper look skin-like): skin must be clearly redder than the paper
-  const crs = [], cbs = [], rbs = []; for (let i = 0, j = 0; i < w * h; i += 7, j += 21) if (Y[j] > 150) { crs.push(Y[j + 1]); cbs.push(Y[j + 2]); rbs.push(S[j] - S[j + 2]); }
-  const cr0 = crs.length ? median(crs) : 128, cb0 = cbs.length ? median(cbs) : 128, rb0 = rbs.length ? median(rbs) : 0;
-  for (let i = 0, j = 0; i < w * h; i++, j += 3) { const cr = Y[j + 1], cb = Y[j + 2], r = S[j], g = S[j + 1], b = S[j + 2]; M[i] = Y[j] > 45 && cr > Math.max(138, cr0 + 9) && cr < 178 && cb > 77 && cb < Math.min(130, cb0 - 3) && r > g && g > b && r - b > Math.max(25, rb0 + 20) ? 255 : 0; }
-  del(sm, ycc);
-  const k3 = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(5, 5)); CV.morphologyEx(m, m, CV.MORPH_OPEN, k3); CV.morphologyEx(m, m, CV.MORPH_CLOSE, k3); k3.delete();
-  const cc = ccStats(m), band = Math.max(3, Math.round(0.03 * Math.max(w, h))), keep = new Uint8Array(cc.n), amin = Math.pow(1.5 * xh * f, 2);
-  let n = 0;
-  for (let i = 1; i < cc.n; i++) {
-    const x0 = cc.S[5 * i], y0 = cc.S[5 * i + 1], x1 = x0 + cc.S[5 * i + 2], y1 = y0 + cc.S[5 * i + 3], a = cc.S[5 * i + 4];
-    if (a >= amin && (x0 <= band || y0 <= band || x1 >= w - band || y1 >= h - band)) { keep[i] = 1; n++; }
-  }
-  if (!n) { const comps = []; for (let i = 1; i < cc.n; i++) if (cc.S[5 * i + 4] > 50) comps.push(cc.S.slice(5 * i, 5 * i + 5).join(',')); del(cc.lab, cc.st, m); return { n: 0, comps: comps.slice(0, 8), amin: Math.round(amin), band, w, h }; }
-  const L = cc.lab.data32S; for (let i = 0; i < w * h; i++) M[i] = keep[L[i]] ? 255 : 0;
-  const ccS = cc.S.slice(); del(cc.lab, cc.st);
-  // the rim of a finger (shadowed skin, nail edge) is warm but not skin-bright: grow into warm, non-paper pixels
-  { const lo = new CV.Mat(h, w, CV.CV_8U), LO = lo.data;
-    for (let i = 0, j = 0; i < w * h; i++, j += 3) { const r = S[j], g = S[j + 1], b = S[j + 2], yy = 0.299 * r + 0.587 * g + 0.114 * b; LO[i] = M[i] || (r - b > rb0 + 10 && r >= g - 4 && yy < 230) ? 255 : 0; }
-    const c2 = ccStats(lo), L2 = c2.lab.data32S, hit = new Uint8Array(c2.n);
-    for (let i = 0; i < w * h; i++) if (M[i]) hit[L2[i]] = 1;
-    for (let i = 0; i < w * h; i++) if (hit[L2[i]]) M[i] = 255;
-    del(c2.lab, c2.st, lo); }
-  { let a = 0; for (let i = 0; i < w * h; i++) if (M[i]) a++; if (a > 0.15 * w * h) { m.delete(); return { n: 0, tooBig: +(a / (w * h)).toFixed(3) }; } }   // not fingers: a tinted page
-  const big = new CV.Mat(); CV.resize(m, big, new CV.Size(W, H), 0, 0, CV.INTER_LINEAR); m.delete();
-  const r = (Math.max(3, Math.round(0.6 * xh)) | 1), kd = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(r, r)); CV.dilate(big, big, kd); kd.delete();
-  const B = big.data, D = rgb.data, pr = paper;
-  let cnt = 0; for (let i = 0; i < W * H; i++) if (B[i] > 127) { D[3 * i] = pr[0]; D[3 * i + 1] = pr[1]; D[3 * i + 2] = pr[2]; cnt++; }
-  big.delete();
-  const boxes = []; for (let i = 1; i < cc.n; i++) if (keep[i]) boxes.push([ccS[5*i], ccS[5*i+1], ccS[5*i+2], ccS[5*i+3]].map((v) => Math.round(v / f)));
-  return { n, frac: +(cnt / (W * H)).toFixed(4), boxes, W, H, pr };
-}
-/* left and right edges of the text block, as smooth curves down the page (indents and short lines ignored) */
-function edgeCurve(pts, hm, left) {
-  if (pts.length < 6) return null;
-  let use = pts.slice(), f = null;
-  for (let it = 0; it < 4; it++) {
-    f = polyfit(use.map((p) => p[1]), use.map((p) => p[0]), use.length >= 10 ? 2 : 1);
-    const keep = pts.filter(([x, y]) => (left ? x - f(y) : f(y) - x) < 0.6 * hm);      // indent / short line: inside the edge
-    if (keep.length < Math.max(5, 0.35 * pts.length)) return null; use = keep;
-  }
-  const res = use.map(([x, y]) => Math.abs(x - f(y))); if (median(res) > 0.35 * hm) return null;
-  return { f, y0: Math.min(...use.map((p) => p[1])), y1: Math.max(...use.map((p) => p[1])), n: use.length };
-}
-function marginWarp(rgb) {
-  const W = rgb.cols, H = rgb.rows, k = Math.min(1, 1400 / Math.max(W, H)), sm = new CV.Mat(), g = new CV.Mat();
-  CV.resize(rgb, sm, new CV.Size(0, 0), k, k, CV.INTER_AREA); CV.cvtColor(sm, g, CV.COLOR_RGB2GRAY); sm.delete();
-  const w = g.cols, h = g.rows, G = Uint8Array.from(g.data); g.delete();
-  const tr = textRows(G, w, h, [2, 2, w - 2, h - 2]); if (!tr || tr.rows.length < 8) return null;
-  const hm = tr.hm, L = edgeCurve(tr.rows.map((r) => [r.x0, r.y0]), hm, true), R = edgeCurve(tr.rows.map((r) => [r.x1, r.y1]), hm, false);
-  if (!L || !R) return null;
-  const ya = Math.max(L.y0, R.y0), yb = Math.min(L.y1, R.y1); if (yb - ya < 0.3 * h) return null;
-  const Lv = [], Rv = []; for (let y = ya; y <= yb; y += 4) { Lv.push(L.f(y)); Rv.push(R.f(y)); }
-  const L0 = median(Lv), R0 = median(Rv), dev = Math.max(...Lv.map((v) => Math.abs(v - L0)), ...Rv.map((v) => Math.abs(v - R0)));
-  self.EDGE_LOG = { hm: +hm.toFixed(1), nL: L.n, nR: R.n, dev: +(dev / k).toFixed(1) };
-  if (dev < 0.25 * hm || dev > 1.5 * hm || R0 - L0 < 0.4 * w) return null;               // already straight, or not trusted
-  const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
-  const a0 = L0 / k, b0 = R0 / k;
-  for (let y = 0; y < H; y++) {
-    const yy = clamp(y * k, ya, yb), l = L.f(yy) / k, r = R.f(yy) / k, sc = (r - l) / (b0 - a0);
-    for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = l + (x - a0) * sc; RY[i] = y; }
-  }
-  return { rx, ry };
-}
-/* only one page was found as a sheet: is its facing page beside it? Try the page mirrored across each
-   side; take it when it lies inside the photo and holds lines of text like the page found. */
-function otherPage(rgb, q) {                            // cover the page found and look for the sheet again
-  const cp = rgb.clone(), pts = CV.matFromArray(4, 1, CV.CV_32SC2, q.flat().map(Math.round)), mv = new CV.MatVector(); mv.push_back(pts);
-  CV.fillPoly(cp, mv, new CV.Scalar(40, 40, 40)); del(pts, mv);
-  let r = null; try { r = detectPaper(cp); } catch (e) { r = null; } cp.delete();
-  if (!r || !r.corners) return null;
-  const Q = orderQuad(r.corners), WI = rgb.cols, HI = rgb.rows;
-  self.OTHER_LOG = Q.map((p) => p.map(Math.round));
-  if (Q.filter((p) => p[0] < 0.01 * WI || p[0] > 0.99 * WI || p[1] < 0.01 * HI || p[1] > 0.99 * HI).length >= 2) return null;   // a side along the photo edge: cut off, not a whole page
-  const area = (P) => Math.abs(P.reduce((s, p, i) => { const n = P[(i + 1) % 4]; return s + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
-  const a0 = area(q), a1 = area(Q); if (a1 < 0.5 * a0 || a1 > 1.6 * a0) return null;
-  const cx = (P) => P.reduce((s, p) => s + p[0], 0) / 4, cy = (P) => P.reduce((s, p) => s + p[1], 0) / 4;
-  const dx = cx(Q) - cx(q), dy = cy(Q) - cy(q), w = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
-  if (Math.abs(dx) < 0.6 * w || Math.abs(dx) > 1.6 * w || Math.abs(dy) > 0.3 * w) return null;       // beside it, not above or far
-  return { side: dx < 0 ? "L" : "R", Q };
-}
-function mirrorSpread(rgb, q) {
-  const W = rgb.cols, H = rgb.rows, refl = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy), fx = a[0] + t * dx, fy = a[1] + t * dy; return [2 * fx - p[0], 2 * fy - p[1]]; };
-  const inside = (Q) => Q.every((p) => p[0] > -0.03 * W && p[0] < 1.03 * W && p[1] > -0.03 * H && p[1] < 1.03 * H);
-  const op = otherPage(rgb, q);
-  const cands = op ? [op] : [
-    { side: "L", Q: [refl(q[1], q[0], q[3]), q[0], q[3], refl(q[2], q[0], q[3])] },
-    { side: "R", Q: [q[1], refl(q[0], q[1], q[2]), refl(q[3], q[1], q[2]), q[2]] }];
-  let best = null;
-  for (const c of cands) {
-    if (!inside(c.Q)) continue;
-    const Qc = c.Q.map((p) => [clamp(p[0], 0, W - 1), clamp(p[1], 0, H - 1)]), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const w0 = (d(Qc[0], Qc[1]) + d(Qc[3], Qc[2])) / 2, h0 = (d(Qc[0], Qc[3]) + d(Qc[1], Qc[2])) / 2, k = 900 / Math.max(w0, h0);
-    const Wt = Math.round(w0 * k), Ht = Math.round(h0 * k), wp = quadWarp(rgb, Qc, Wt, Ht, 0), g = new CV.Mat();
-    CV.cvtColor(wp.mat, g, CV.COLOR_RGB2GRAY); wp.mat.delete();
-    const G = Uint8Array.from(g.data); g.delete();
-    const tr = textRows(G, Wt, Ht, [4, 4, Wt - 4, Ht - 4]);
-    const n = tr ? tr.rows.length : 0; (self.MIRROR_LOG = self.MIRROR_LOG || []).push([c.side, n]);
-    if (n >= 6 && (!best || n > best.n)) best = { ...c, Q: Qc, n };
-  }
-  if (!best) return null;
-  return best.side === "L" ? [best.Q, q] : [q, best.Q];
-}
-/* two pages in one photo: the binding is the dark valley down the middle of the sheet */
-function splitSpread(rgb, q) {
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const w0 = (dist(q[0], q[1]) + dist(q[3], q[2])) / 2, h0 = (dist(q[0], q[3]) + dist(q[1], q[2])) / 2;
-  const k = 900 / Math.max(w0, h0), Wt = Math.round(w0 * k), Ht = Math.round(h0 * k);
-  const wp = quadWarp(rgb, q, Wt, Ht, 0), g = new CV.Mat(); CV.cvtColor(wp.mat, g, CV.COLOR_RGB2GRAY); wp.mat.delete();
-  const G = g.data, xs = [];
-  for (let b = 0; b < 6; b++) {
-    const y0 = Math.round(Ht * (0.1 + 0.8 * b / 6)), y1 = Math.round(Ht * (0.1 + 0.8 * (b + 1) / 6)), prof = [];
-    for (let x = 0; x < Wt; x++) { let s = 0; for (let y = y0; y < y1; y += 2) s += G[y * Wt + x]; prof.push(s); }
-    const sm = gauss1d(prof, 4); let bx = -1, bv = Infinity;
-    for (let x = Math.round(0.35 * Wt); x < 0.65 * Wt; x++) if (sm[x] < bv) { bv = sm[x]; bx = x; }
-    // the binding: a valley clearly darker than the pages on both sides of it
-    const lv = Math.max(...sm.slice(Math.round(0.15 * Wt), Math.round(0.35 * Wt))), rv = Math.max(...sm.slice(Math.round(0.65 * Wt), Math.round(0.85 * Wt)));
-    if (bv < 0.88 * Math.min(lv, rv)) xs.push([bx, (y0 + y1) / 2]);
-  }
-  // no letters cross the binding: a column of text there means one page, not two
-  const ink = new CV.Mat(); CV.adaptiveThreshold(g, ink, 255, CV.ADAPTIVE_THRESH_MEAN_C, CV.THRESH_BINARY_INV, 25, 18); g.delete();
-  if (xs.length < 5) { ink.delete(); return null; }
-  const f = polyfit(xs.map((p) => p[1]), xs.map((p) => p[0]), 1), gx = (y) => f(y), I = ink.data;
-  let inkV = 0, inkAll = 0, nV = 0, nA = 0;
-  for (let y = Math.round(0.1 * Ht); y < 0.9 * Ht; y += 2) {
-    const c = Math.round(gx(y)); for (let x = c - 6; x <= c + 6; x++) { if (I[y * Wt + x]) inkV++; nV++; }
-    for (let x = Math.round(0.15 * Wt); x < 0.85 * Wt; x += 3) { if (I[y * Wt + x]) inkAll++; nA++; }
-  }
-  ink.delete();
-  self.SPLIT_LOG = { inkV: +(inkV / nV).toFixed(4), inkAll: +(inkAll / nA).toFixed(4), n: xs.length };
-  if (inkV / nV > 0.25 * inkAll / nA) return null;
-  if (xs.some((p) => Math.abs(p[0] - gx(p[1])) > 0.04 * Wt)) return null;           // no single straight valley
-  const top = wp.back(gx(0), 0), bot = wp.back(gx(Ht), Ht);
-  return [[q[0], top, bot, q[3]], [top, q[1], q[2], bot]];
-}
 function autoCorners(silent) {
   if (!CV || !ST.src) return;
   const rgba = CV.imread(ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
   const W = rgb.cols, H = rgb.rows; let q, msg;
   try { const r = detectPaper(rgb); q = r.corners; ST.uncertain = !q || r.info.uncertain; } catch (e) { console.error(e); q = null; ST.uncertain = true; }
-  ST.spread = null;
-  if ((ST.book || self.BOOK) && q) {                                  // 책스캔: two pages in one photo -> split; each page from its text
-    try {
-      const a = metricAspect(orderQuad(q), W, H, ST.f35), qq = orderQuad(q);
-      let pages = a && a > 0.95 ? splitSpread(rgb, qq) : null, loose = [false, false];
-      if (!pages) { pages = mirrorSpread(rgb, qq); if (pages) loose = pages[0] === qq ? [false, true] : [true, false]; }
-      pages = (pages || [qq]).map((p, i) => { let r = refineBookQuad(rgb, p, loose[i]); (self.BC_LOG = self.BC_LOG || []).push(r.log);
-        if (loose[i] && r.q !== p) { const r2 = refineBookQuad(rgb, r.q, false); self.BC_LOG.push(r2.log); r = r2; }      // a guessed page: look once more from where it landed
-        return r.q; });
-      q = pages[0]; if (pages.length > 1) ST.spread = pages;
-    } catch (e) { console.warn("book corners", e); }
-  }
   rgb.delete();
   if (!q) { q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; msg = "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요."; }
   else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
@@ -3077,7 +2660,7 @@ function scheduleSnap() {
 const PG = { list: [], cur: 0, incoming: [] };
 const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
 const curPage = () => PG.list[PG.cur];
-const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, !!ST.book]);
+const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long]);
 function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain }); }
 function renderPager() {
   const n = PG.list.length, inAdj = !$("vAdjust").hidden, done = PG.list.filter((P) => P.res).length;
@@ -3136,7 +2719,7 @@ async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light
   if (!ST.corners) {                                                 // then the corners, once the photo is on screen
     $("adjNote").textContent = "모서리를 찾는 중입니다…"; $("adjNote").className = "note"; $("bScan").disabled = true;
     await nextFrame(); await nextFrame(); if (id !== ADJ_ID) return;
-    autoCorners(); stash(); takeSpread(k); $("bScan").disabled = false; renderPager();
+    autoCorners(); stash(); $("bScan").disabled = false; renderPager();
   } else { drawHandles(); scheduleSnap(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다."; $("adjNote").className = "note"; }
   if (buzz) haptic();
 }
@@ -3144,31 +2727,7 @@ for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => 
   const fs = Array.from(e.target.files || []); e.target.value = ""; if (!fs.length) return;
   openPhotos(fs);
 });
-/* 책스캔: a photo of two facing pages becomes two pages in the list (same photo, a quad each) */
-function takeSpread(k) {
-  const P = PG.list[k]; if (!P) { ST.spread = null; return; }
-  if (P.split) {                                           // already one of a pair: take its own half again
-    if (ST.spread) { const q = ST.spread[P.split - 1]; P.corners = q; P.auto = q.map((p) => p.slice()); ST.corners = P.corners; ST.auto = P.auto; if (typeof drawHandles === "function") drawHandles(); }
-    ST.spread = null; return;
-  }
-  if (!ST.spread) return;
-  const [a, b] = ST.spread; ST.spread = null;
-  P.corners = a; P.auto = a.map((p) => p.slice()); P.split = 1; ST.corners = P.corners; ST.auto = P.auto;
-  const Q = Object.assign(newPage(P.file), { rot: P.rot, corners: b, auto: b.map((p) => p.slice()), split: 2, f35: P.f35 });
-  PG.list.splice(k + 1, 0, Q);
-  if (typeof drawHandles === "function") drawHandles();
-  if (typeof renderPager === "function") renderPager();
-  const n = $("adjNote"); if (n) { n.textContent = "양쪽 페이지를 찾아 두 장으로 나눴습니다. 옆으로 밀어 다음 장의 모서리도 확인해 주세요."; n.className = "note"; }
-}
-/* 문서 / 책스캔: chosen on the start screen, remembered on this phone */
-function setBookMode(on) {
-  ST.book = !!on;
-  $("mDoc").setAttribute("aria-pressed", !ST.book); $("mBook").setAttribute("aria-pressed", ST.book);
-  $("stepsBook").hidden = !ST.book; $("stepsDoc").hidden = ST.book; $("bookTag").hidden = !ST.book; $("demoBook").hidden = !ST.book; $("demoDoc").hidden = ST.book;
-}
-$("mDoc").onclick = () => setBookMode(false);
-$("mBook").onclick = () => setBookMode(true);
-setBookMode(false);                                        // the app always opens in 문서
+/* the second mode button keeps its place for the next version; it cannot be chosen yet */
 async function openPhotos(files) {
   if (ST.working) return;
   try {
@@ -3197,15 +2756,15 @@ window.appBack = () => {
   return false;
 };
 // a quarter turn: in 문서 mode the corners already found are turned with the photo (finding them again took
-// several seconds on a phone); the magnet lines follow a moment later. 책스캔 looks again: the page split
+// several seconds on a phone); the magnet lines follow a moment later. Without the old corners it looks again: the page split
 // depends on which way up the book is.
 const turn = (deg) => {
   const W0 = ST.src ? ST.src.width : 0, H0 = ST.src ? ST.src.height : 0, old = ST.corners, oldAuto = ST.auto;
   ST.rot = (ST.rot + deg + 360) % 360; makeSrc(); drawPreview();
-  if (self.TURN_REDETECT) { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); haptic(); return; }
-  if (ST.book || self.BOOK || !old || !CV) {                         // looks again: the turned photo first, then its corners
+  if (self.TURN_REDETECT) { autoCorners(); stash(); renderPager(); haptic(); return; }
+  if (!old || !CV) {                         // looks again: the turned photo first, then its corners
     const id = ++ADJ_ID; ST.corners = null; drawHandles(); $("adjNote").textContent = "모서리를 찾는 중입니다…"; $("adjNote").className = "note"; $("bScan").disabled = true; kickPaint();
-    (async () => { await nextFrame(); await nextFrame(); if (id !== ADJ_ID || !CV) return; autoCorners(); stash(); takeSpread(PG.cur); $("bScan").disabled = false; renderPager(); haptic(); })();
+    (async () => { await nextFrame(); await nextFrame(); if (id !== ADJ_ID || !CV) return; autoCorners(); stash(); $("bScan").disabled = false; renderPager(); haptic(); })();
     return;
   }
   const rot = (p) => deg > 0 ? [H0 - 1 - p[1], p[0]] : [p[1], W0 - 1 - p[0]];
@@ -3216,7 +2775,7 @@ const turn = (deg) => {
 let TURN_ID = 0;
 $("bRotate").onclick = () => turn(90);
 $("bRotL").onclick = () => turn(-90);
-$("bAuto").onclick = () => { autoCorners(); stash(); takeSpread(PG.cur); renderPager(); haptic(); };
+$("bAuto").onclick = () => { autoCorners(); stash(); renderPager(); haptic(); };
 $("bBack1").onclick = () => $("file").click();
 $("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdjust(PG.cur, true); };
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
@@ -3257,7 +2816,7 @@ async function processPage(P, k, n) {
   const tag = n > 1 ? `${k + 1}/${n}장 · ` : "", prog = (p, txt) => setProg(p, tag + txt);
   prog(1, "사진 여는 중"); await nextFrame();
   if (ST.imgPage !== P || ST.rot !== P.rot || !ST.src) await loadPageSrc(P);      // already open: no second decode
-  if (!P.corners) { autoCorners(true); stash(); takeSpread(k); }
+  if (!P.corners) { autoCorners(true); stash(); }
   ST.corners = P.corners;
   try { $("outImg").src = await previewSrc(); } catch (e) { $("outImg").removeAttribute("src"); }
   if (P.f35 === undefined) { try { P.f35 = self.S3 && S3.exifF35 ? S3.exifF35(await P.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { P.f35 = null; } }
@@ -3265,7 +2824,7 @@ async function processPage(P, k, n) {
   const t0 = performance.now();
   try {
     const r = await runScan(ST.src, orderQuad(P.corners), ST.long, prog);
-    prog(ST.book ? 90 : 93, "선명하게 다듬는 중"); await nextFrame();
+    prog(93, "선명하게 다듬는 중"); await nextFrame();
     const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
     if (r.photo) bw8.set(r.bw8);                          // cover / picture page: the grey of the corrected photo
     else if (T) {                                         // usual case: the 흑백 plane straight to 8 bits, no 16-bit copy
@@ -3602,7 +3161,7 @@ function pop(msg, err) {                                  // a short notice over
   clearTimeout(SNACK); SNACK = setTimeout(() => { s.classList.remove("on"); setTimeout(() => { if (!s.classList.contains("on")) s.hidden = true; }, 250); }, err ? 3600 : 2400);
 }
 const APP = window.AndroidBridge || null;                 // running inside the Android app
-try { const v = APP ? String(APP.version()) : self.WEB_VER; if (v && /^[\d.]+$/.test(v)) { $("appVer").textContent = `반듯 스캔 v${v}`; $("titleVer").textContent = `v${v}`; } } catch (e) {}
+try { const v = APP ? String(APP.version()) : self.WEB_VER; if (v && /^[\d.]+$/.test(v)) $("titleVer").textContent = `v${v}`; } catch (e) {}
 const blobB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
 window.onStoragePermission = (ok) => toast(ok ? "저장 권한을 허용했습니다. 저장 버튼을 다시 눌러 주세요." : "저장 권한이 없어 저장하지 못했습니다.", !ok);
 const pageName = (k, kind) => PG.list.length > 1 ? `scan_${stamp()}_p${String(k + 1).padStart(2, "0")}_${kind}.jpg` : fileName(kind);

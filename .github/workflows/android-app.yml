@@ -60,4 +60,4 @@ jobs:
           cp android/app/build/outputs/apk/standard/release/app-standard-release.apk "bandeut-scan-${TAG}.apk"
           gh release create "$TAG" "bandeut-scan-${TAG}.apk" \
             --title "반듯 스캔 ${TAG} (Android)" \
-            --notes "Android 설치 파일 (인터넷 연결 없이 작동). 기존 앱 위에 덮어 설치하면 됩니다. v2.4: 시작 화면에 [책스캔] 추가 — 휜 책 페이지를 한 장의 종이로 펴기, 양쪽 페이지 나누기, 손가락 지우기."
+            --notes "Android 설치 파일 (인터넷 연결 없이 작동). 기존 앱 위에 덮어 설치하면 됩니다."
