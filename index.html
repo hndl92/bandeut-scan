@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.4.26";</script>
+<script>self.WEB_VER = "2.4.28";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2005,6 +2005,57 @@ function metricAspect(corners, PW, PH, f35) {
    z(x) = h(x)/D, scaled by its distance from the camera foot: y = cy + (v - cy)/(1 - z(x)).
    One smooth z(x) (zero at the corners) is fitted to all lines at once; the page is then unrolled along its
    true width (arc length, from the slope of h). Returns maps output -> base coordinates, or null. */
+/* the frame from the page itself. The four corners set the first frame; if they sit a little off (a corner
+   hidden under another sheet, set on a ruled line, a sheet not quite flat at its edge) the print comes out
+   turned, sheared or fanned - and fanned means letters wider on one side. Bending cannot mend that (it only
+   moves pixels across the lines); the frame itself is put right: a small perspective change (turn, shear and the
+   two tilts) that makes the ruled lines and text lines level and parallel and the upright rules upright.
+   Returns the 3x3 map (base px -> corrected px) or null when the page needs none. */
+function refineFrame(d, W, H) {
+  const s = Math.max(W, H) / 2, cx = W / 2, cy = H / 2, obs = [];
+  const take = (g, w, hor) => { const n = g.p.length, m = Math.min(n, 40); const pts = [];
+    for (let j = 0; j < m; j++) { const i = Math.floor(j * (n - 1) / Math.max(1, m - 1)); const X = hor ? g.p[i] : g.c[i], Y = hor ? g.c[i] : g.p[i]; pts.push([(X - cx) / s, (Y - cy) / s]); }
+    obs.push({ hor, w: w / m, pts }); };
+  for (const g of d.rulesH) if (g.p.length >= 10 && g.p[g.p.length - 1] - g.p[0] >= 0.2 * W) take(g, 3, true);
+  const nRH = obs.length;
+  for (const g of d.tlines) if (g.p.length >= 10 && g.p[g.p.length - 1] - g.p[0] >= 0.2 * W) take(g, 1, true);
+  const nH = obs.length;
+  for (const g of d.rulesV) if (g.p.length >= 10 && g.p[g.p.length - 1] - g.p[0] >= 0.15 * H) take(g, 3, false);
+  const nV = obs.length - nH;
+  if (nH < 4) return null;
+  // unknowns: a (upright lean), b (level), g, h (the two tilts), then one height per line
+  const K = obs.length, N = 4 + K, rows = [];
+  obs.forEach((o, k) => { for (const [x, y] of o.pts) rows.push(o.hor ? { v: [0, x, -x * y, -y * y], k, r: -y, w: o.w } : { v: [y, 0, -x * x, -x * y], k, r: -x, w: o.w }); });
+  let rw = rows.map(() => 1), sol = null;
+  for (let it = 0; it < 5; it++) {
+    const A = new Float64Array(N * N), rhs = new Float64Array(N);
+    rows.forEach((r, i) => { const w = r.w * rw[i], idx = [0, 1, 2, 3, 4 + r.k], val = [...r.v, -1];
+      for (let p = 0; p < 5; p++) { rhs[idx[p]] += w * val[p] * r.r; for (let q = 0; q < 5; q++) A[idx[p] * N + idx[q]] += w * val[p] * val[q]; } });
+    const tw = rows.reduce((t, r) => t + r.w, 0);
+    // priors: with no upright rules, a print sits turned (a = -b) and not tilted sideways (h = 0); small ridge on all
+    const pa = nV >= 2 ? 0 : 50 * tw; A[0] += pa; A[1] += pa; A[N] += pa; A[N + 1] += pa;   // (a + b)^2
+    if (nV < 2) A[3 * N + 3] += 50 * tw;
+    // the sideways tilt (letters wider on one side) is read only from ruled lines spread over the page: text
+    // lines and handwriting wander too much to tell a fan from their own wobble
+    if (nRH < 3) A[2 * N + 2] += 50 * tw;
+    for (let i = 0; i < 4; i++) A[i * N + i] += 1e-4 * tw;
+    sol = cholSolve(A, rhs, N);
+    const res = rows.map((r) => { let v = -sol[4 + r.k]; for (let p = 0; p < 4; p++) v += sol[p] * r.v[p]; return (v - r.r) * s; });
+    const sg = 1.4826 * median(res.map(Math.abs)) + 0.5;
+    rw = res.map((v) => 1 / Math.sqrt(1 + (v / (2.5 * sg)) ** 2));
+  }
+  const [a, b, g, h] = sol;
+  const lim = Math.tan(3 * Math.PI / 180);
+  if (![a, b].every((v) => Math.abs(v) <= lim) || Math.abs(g) > 0.08 || Math.abs(h) > 0.08) return null;
+  // worth it? the largest move of a page corner
+  let most = 0; for (const [x, y] of [[-W / 2, -H / 2], [W / 2, -H / 2], [W / 2, H / 2], [-W / 2, H / 2]].map(([X, Y]) => [X / s, Y / s])) {
+    const dd = 1 + g * x + h * y, u = (x + a * y) / dd, v = (b * x + y) / dd; most = Math.max(most, Math.hypot(u - x, v - y) * s); }
+  self.REFRAME_LOG = { a: +a.toFixed(5), b: +b.toFixed(5), g: +g.toFixed(5), h: +h.toFixed(5), nH, nRH, nV, most: +most.toFixed(1) };
+  if (most < (self.TUNE_REFRAME_MIN ?? 2)) return null;
+  // as a pixel map: T^-1 * M * T with T = (shift to centre, scale s)
+  const T = [s, 0, cx, 0, s, cy, 0, 0, 1], Ti = [1 / s, 0, -cx / s, 0, 1 / s, -cy / s, 0, 0, 1];
+  return mul3(T, mul3([1, a, 0, b, 1, 0, g, h, 1], Ti));
+}
 function inv3(m) {
   const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
   return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
@@ -2246,7 +2297,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   CV.warpPerspective(rgb, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
   const MpA = Array.from(Mp.data64F);
   del(sp, dp, Mp); const PW0 = srcCanvas.width, PH0 = srcCanvas.height; if (srcCanvas !== src0) { srcCanvas.width = srcCanvas.height = 1; }   // the full-size canvas is not needed again
-  const photo = rgb, HiA = inv3(MpA);                       // kept: the final picture is cut from the photo in one step
+  const photo = rgb; let HiA = inv3(MpA);                       // kept: the final picture is cut from the photo in one step
   const trim = (0.004 * Math.max(W, H)) | 0;
   const base = warped.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); warped.delete();
   W = base.cols; H = base.rows; let N = W * H;
@@ -2272,6 +2323,25 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   progress(BOOKM ? 12 : 18, BOOKM ? "글자줄 찾는 중" : "표선·글자줄 찾는 중");
   await nextFrame();
   let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh, d0 = d;
+  if (!BOOKM && !self.NO_REFRAME) {
+    const F = refineFrame(d0, W, H);
+    if (F) {
+      // the page is turned / un-tilted in one perspective step; the lines found are carried along (not searched
+      // again) and the final picture is still cut from the photo in one step (the fix is folded into its map)
+      const Fm = CV.matFromArray(3, 3, CV.CV_64F, F), b2 = new CV.Mat();
+      CV.warpPerspective(base, b2, Fm, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar()); Fm.delete();
+      base.data.set(b2.data); b2.delete();
+      const Fi = inv3(F), Tt = [1, 0, trim, 0, 1, trim, 0, 0, 1], Tti = [1, 0, -trim, 0, 1, -trim, 0, 0, 1];
+      HiA = mul3(HiA, mul3(Tt, mul3(Fi, Tti)));
+      const mv = (x, y) => { const z = F[6] * x + F[7] * y + F[8]; return [(F[0] * x + F[1] * y + F[2]) / z, (F[3] * x + F[4] * y + F[5]) / z]; };
+      const carry = (L, hor) => L.forEach((g) => {
+        const q = g.p.map((p, i) => mv(hor ? p : g.c[i], hor ? g.c[i] : p)), o = q.map((_, i) => i).sort((a, b) => (hor ? q[a][0] - q[b][0] : q[a][1] - q[b][1]));
+        g.p = o.map((i) => hor ? q[i][0] : q[i][1]); g.c = o.map((i) => hor ? q[i][1] : q[i][0]); if (g.t) g.t = o.map((i) => g.t[i]);
+      });
+      carry(d.rulesH, true); carry(d.tlines, true); carry(d.rulesV, false); if (d.rowlines) carry(d.rowlines, true);
+      rows[0] = stageRow(d); self.REFRAME_LOG.applied = true;
+    }
+  }
   const stiff = self.TUNE_NOCV ? { mode: "free" } : surfaceStiffness(d0.rulesH.concat(d0.tlines), xh, W, H); self.CV_LOG = stiff;
   // strongly bent or curled sheets (lines bowed by more than ~1.2 % of the page) go to the 3D page model,
   // which also restores letter size where the paper tilted away; everything else stays on this path
@@ -2290,7 +2360,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     let bk = null;
     progress(48, "페이지 굴곡 계산 중"); await nextFrame();
     try {
-      const Hm = mul3(inv3(MpA), [1, 0, trim, 0, 1, trim, 0, 0, 1]), PW = PW0, PH = PH0;
+      const Hm = mul3(HiA, [1, 0, trim, 0, 1, trim, 0, 0, 1]), PW = PW0, PH = PH0;
       const letters = self.BOOK_NOLL ? null : letterLines(base);
       bk = bookModel(d, W, H, xh, { force: true, letters, Hm, f: ((ST.f35 > 8 && ST.f35 < 300) ? ST.f35 : 25) / 43.27 * Math.hypot(PW, PH), pcx: PW / 2, pcy: PH / 2 });
     } catch (e) { console.warn("book", e); }

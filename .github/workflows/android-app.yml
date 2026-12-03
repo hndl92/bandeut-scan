@@ -45,7 +45,7 @@ jobs:
         run: |
           echo "$KS" | base64 -d > "$RUNNER_TEMP/release.keystore"
           export KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
-          export VERSION_CODE=$((200 + GITHUB_RUN_NUMBER)) VERSION_NAME="2.4.$((GITHUB_RUN_NUMBER - 26))"   # 2.4.0 = build 26
+          export VERSION_CODE=$((200 + GITHUB_RUN_NUMBER)) VERSION_NAME="$(tr -d '[:space:]' < version.txt)"   # the version is the one the page was built as (android/version.txt), not the run count
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease
           rm -f "$KEYSTORE_FILE"
@@ -55,7 +55,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.$((GITHUB_RUN_NUMBER - 26))"
+          TAG="v$(tr -d '[:space:]' < android/version.txt)"
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "::error::$TAG is already released - bump android/version.txt"; exit 1; fi
           cp android/app/build/outputs/apk/standard/release/app-standard-release.apk "bandeut-scan-${TAG}.apk"
           gh release create "$TAG" "bandeut-scan-${TAG}.apk" \
             --title "반듯 스캔 ${TAG} (Android)" \
