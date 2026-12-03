@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.4.22";</script>
+<script>self.WEB_VER = "2.4.23";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1451,9 +1451,16 @@ function flatSlant(d, W, H) {
     wt = S.map((q, i) => q.w / (1 + (r[i] / (2 * sc)) ** 2));
   }
   const tot = S.reduce((t, q) => t + q.w, 0), agree = S.reduce((t, q) => t + (Math.sign(q.s) === Math.sign(a) ? q.w : 0), 0) / tot;
-  const most = Math.abs(a) * W / 2;
-  if (agree < 0.7 || most < 1.5 || most > 0.006 * Math.max(W, H)) return null;
-  return { a: +a.toFixed(5), agree: +agree.toFixed(2), most: +most.toFixed(2) };
+  const most = Math.abs(a) * W / 2, SM = self.TUNE_SLANTMAX ?? 3, cap = SM ? Math.tan(SM * Math.PI / 180) * W / 2 : 0.006 * Math.max(W, H);   // a print up to 3° crooked on its sheet
+  if (agree < 0.7 || most < 1.5 || most > cap) return null;
+  // the upright lines: a print turned on the sheet leans them the other way (a turn); ruled uprights that stand
+  // straight say the print is only sheared. No uprights to go by: a turn, the usual reason a print sits crooked.
+  let av = SM ? -a : 0;
+  if (SM) {
+    const V = d.rulesV.filter((g) => g.p.length >= 10 && g.p[g.p.length - 1] - g.p[0] >= 0.15 * H).map((g) => { const f = polyfit(g.p, g.c, 1), y0 = g.p[0], y1 = g.p[g.p.length - 1]; return (f(y1) - f(y0)) / (y1 - y0); });
+    if (V.length >= 2) { const m = median(V); av = Math.abs(m + a) < 0.5 * Math.abs(a) ? m : (Math.abs(m) < 0.5 * Math.abs(a) ? 0 : -a); }
+  }
+  return { a: +a.toFixed(5), av: +av.toFixed(5), agree: +agree.toFixed(2), most: +most.toFixed(2) };
 }
 function fitSurface(guides, horizontal, xh, W, H) {
   if (guides.length < (horizontal ? 3 : 2)) return null;
@@ -1527,32 +1534,57 @@ function fitSurface(guides, horizontal, xh, W, H) {
 const finishText = (tl) => self.TUNE_MIDTEXT ? tl : tl.filter((g) => g.base).map((g) => ({ p: g.p, c: g.base, weak: "foot" }));
 function localField(guides, horizontal, xh, W, H) {
   const L = horizontal ? W : H, M = horizontal ? H : W, step = 4, NC = Math.ceil(L / step) + 1;
-  const ext = 1.0 * xh, fadeLen = 1.5 * xh, maxR = (self.TUNE_LMAX || 0.6) * xh, G = [];
+  const taper = (self.TUNE_TAPER ?? 5) * xh, ext = 1.0 * xh, fadeLen = 1.5 * xh, maxR = (self.TUNE_LMAX || 0.6) * xh, G = [];
   for (const g of guides) {
     if (g.p.length < 5) continue;
     const T = g.T ?? median(g.c), res = g.c.map((v) => v - T);
     if (Math.max(...res.map(Math.abs)) > maxR) continue;        // not a clean line: leave it to the surface
-    const arr = new Float32Array(NC).fill(NaN), p0 = g.p[0], p1 = g.p[g.p.length - 1];
+    const arr = new Float32Array(NC).fill(NaN), wt = new Float32Array(NC).fill(1), p0 = g.p[0], p1 = g.p[g.p.length - 1];
     let k = 0;
     for (let j = 0; j < NC; j++) {
-      const x = j * step; if (x < p0 - ext || x > p1 + ext) continue;
+      const x = j * step, out = Math.max(p0 - x, x - p1, 0);
+      if (taper > 0) { if (out >= taper) continue; wt[j] = 1 - out / taper; }   // past its end a line hands over to its neighbours gradually
+      else if (x < p0 - ext || x > p1 + ext) continue;
       const xc = clamp(x, p0, p1); while (k < g.p.length - 2 && g.p[k + 1] < xc) k++;
       const a = g.p[k], b = g.p[k + 1], t = b > a ? clamp((xc - a) / (b - a), 0, 1) : 0;
       arr[j] = res[k] * (1 - t) + res[k + 1] * t;
     }
-    G.push({ T, arr, weak: g.weak ? (g.weak === "foot" ? (self.TUNE_FOOTD || 1.0) : 0.6) : 0 });
+    G.push({ T, arr, wt, weak: g.weak ? (g.weak === "foot" ? (self.TUNE_FOOTD || 1.0) : 0.6) : 0 });
   }
   if (!G.length) return null;
   G.sort((a, b) => a.T - b.T);
-  const col = new Float32Array(NC * M);
+  const col = new Float32Array(NC * M), split = horizontal ? (self.TUNE_SPLIT ?? 1.5) : 0, colR = split ? new Float32Array(NC * M) : null;
+  const fill = (pts, arr, o) => {
+    let k = 0;
+    for (let y = 0; y < M; y++) {
+      let v;
+      if (y <= pts[0][0]) v = pts[0][1] * Math.max(0, 1 - (pts[0][0] - y) / fadeLen);
+      else if (y >= pts[pts.length - 1][0]) { const l = pts[pts.length - 1]; v = l[1] * Math.max(0, 1 - (y - l[0]) / fadeLen); }
+      else { while (pts[k + 1][0] < y) k++; const a = pts[k], b = pts[k + 1], t = (y - a[0]) / (b[0] - a[0]); v = a[1] * (1 - t) + b[1] * t; }
+      arr[o + y] = v;
+    }
+  };
   for (let j = 0; j < NC; j++) {
     let pts = [];
-    for (const g of G) if (!Number.isNaN(g.arr[j])) pts.push([g.T, g.arr[j], g.weak]);
+    for (const g of G) if (!Number.isNaN(g.arr[j])) pts.push([g.T, g.arr[j], g.weak, g.wt[j]]);
+    if (taper > 0 && pts.some((q) => q[3] < 1)) {               // a fading line: its pull blends into what its neighbours say there
+      const full = pts.filter((q) => q[3] >= 1), at = (y) => {
+        if (!full.length) return 0;
+        if (y <= full[0][0]) return full[0][1] * Math.max(0, 1 - (full[0][0] - y) / fadeLen);
+        const l = full[full.length - 1]; if (y >= l[0]) return l[1] * Math.max(0, 1 - (y - l[0]) / fadeLen);
+        let i = 0; while (full[i + 1][0] < y) i++; const a = full[i], b = full[i + 1], t = (y - a[0]) / (b[0] - a[0]); return a[1] * (1 - t) + b[1] * t;
+      };
+      pts = pts.map((q) => q[3] >= 1 ? q : [q[0], q[3] * q[1] + (1 - q[3]) * at(q[0]), q[2], q[3]]);
+    }
     // a row-label guide never moves a ruled line or a full text line: near one of those it is dropped
     pts = pts.filter((q) => !q[2] || !pts.some((o) => !o[2] && Math.abs(o[0] - q[0]) < q[2] * xh));
     const mg = [];                                               // lines closer than half a letter: one line
     for (const q of pts) { const l = mg[mg.length - 1]; if (l && q[0] - l[0] < 0.5 * xh) { l[0] = (l[0] * l[2] + q[0]) / (l[2] + 1); l[1] = (l[1] * l[2] + q[1]) / (l[2] + 1); l[2]++; if (!q[2]) l[3] = 0; } else mg.push([q[0], q[1], 1, q[2] ? 1 : 0]); }
     pts = mg; if (!pts.length) continue;
+    if (split) {                                                  // the ruled lines on their own (kept sharp)
+      const rp = []; for (const g of G) if (!g.weak && !Number.isNaN(g.arr[j]) && g.wt[j] >= 1) rp.push([g.T, g.arr[j]]);
+      if (rp.length) fill(rp, colR, j * M);
+    }
     // a text line's own reading can be thrown by a stretch of small raised or lowered letters (subscripts,
     // a smaller font): paper bends the same way under neighbouring lines, so each text line takes the
     // median of itself and up to two lines on either side (within a few lines' distance). Ruled lines keep their own.
@@ -1565,13 +1597,18 @@ function localField(guides, horizontal, xh, W, H) {
         if (near.length >= 3) pts[i][1] = median(near);
       }
     }
-    const o = j * M; let k = 0;
-    for (let y = 0; y < M; y++) {
-      let v;
-      if (y <= pts[0][0]) v = pts[0][1] * Math.max(0, 1 - (pts[0][0] - y) / fadeLen);
-      else if (y >= pts[pts.length - 1][0]) { const l = pts[pts.length - 1]; v = l[1] * Math.max(0, 1 - (y - l[0]) / fadeLen); }
-      else { while (pts[k + 1][0] < y) k++; const a = pts[k], b = pts[k + 1], t = (y - a[0]) / (b[0] - a[0]); v = a[1] * (1 - t) + b[1] * t; }
-      col[o + y] = v;
+    fill(pts, col, j * M);
+  }
+  if (split) {
+    // letters are rigid: what the text lines add on top of the ruled lines is smoothed along the line (over a
+    // letter or two), so a text line that ends or splits mid-row cannot bend the letter it ends on; ruled
+    // lines keep their sharp bends (a notebook's lines at the spine)
+    const sg = split * xh / step, r = Math.ceil(2.5 * sg), wk = []; let ws = 0;
+    for (let i = -r; i <= r; i++) { const w = Math.exp(-0.5 * (i / sg) ** 2); wk.push(w); ws += w; }
+    const T = new Float32Array(NC * M); for (let i = 0; i < T.length; i++) T[i] = col[i] - colR[i];
+    for (let j = 0; j < NC; j++) for (let y = 0; y < M; y++) {
+      let a = 0, wsum = 0; for (let i = -r; i <= r; i++) { const jj = j + i; if (jj < 0 || jj >= NC) continue; a += wk[i + r] * T[jj * M + y]; wsum += wk[i + r]; }
+      col[j * M + y] = colR[j * M + y] + a / wsum;
     }
   }
   const F = new Float32Array(W * H);
@@ -1579,8 +1616,15 @@ function localField(guides, horizontal, xh, W, H) {
     const pp = horizontal ? x : y, m = horizontal ? y : x, u = pp / step, j = Math.min(NC - 2, u | 0), t = u - j;
     F[y * W + x] = col[j * M + m] * (1 - t) + col[(j + 1) * M + m] * t;
   }
-  return blurF(F, W, H, Math.max(1, 0.15 * xh));
+  const al = self.TUNE_LFALONG ?? 0;                     // along the line: a letter is rigid, the shift may not change inside one
+  const out = al > 0 ? blurXY(F, W, H, (horizontal ? al : 0.15) * xh, (horizontal ? 0.15 : al) * xh) : blurF(F, W, H, Math.max(1, 0.15 * xh));
+  if (self.LF_STATS) {                                      // how much the shift changes across one letter width (debug)
+    const k = Math.max(1, Math.round(xh)), d = []; for (let y = 0; y < H; y += 3) for (let x = 0; x + k < W; x += 3) { const i = y * W + x; d.push(Math.abs(horizontal ? out[i + k] - out[i] : (y + k < H ? out[i + k * W] - out[i] : 0))); }
+    d.sort((u, v) => u - v); self.LF_STATS.push({ hor: horizontal, xh, p99: +d[Math.floor(0.99 * d.length)].toFixed(2), p999: +d[Math.floor(0.999 * d.length)].toFixed(2), max: +d[d.length - 1].toFixed(2) });
+  }
+  return out;
 }
+function blurXY(arr, W, H, sx, sy) { const m = f32Mat(arr, H, W), o = new CV.Mat(); CV.GaussianBlur(m, o, new CV.Size(0, 0), Math.max(0.5, sx), Math.max(0.5, sy)); const r = Float32Array.from(o.data32F); del(m, o); return r; }
 
 /* ------------------------------------------------------------ 4/5. background + tone */
 function background(ch, xh) {                          // ch: CV_8U single channel
@@ -2221,7 +2265,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
         const ks = flatSlant(d0, W, H);
         if (ks) {
           const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
-          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x; RY[i] = y + ks.a * (x - W / 2); }
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + ks.av * (y - H / 2); RY[i] = y + ks.a * (x - W / 2); }
           del(MX, MY); MX = rx; MY = ry;
           cur = new CV.Mat(); CV.remap(base, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
           d = detect(cur); rows.push(stageRow(d));
