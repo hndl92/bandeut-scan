@@ -95,6 +95,7 @@ p { margin: 0; }
 .seg.modeseg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; box-sizing: border-box; }
 .seg.modeseg button { font-size: .98rem; min-height: 44px; }
 .seg.modeseg button[aria-pressed="true"] { color: var(--accent); }
+.titlever { margin-left: 5px; font: 500 .62rem/1 var(--font-ui); color: rgba(255,255,255,.72); letter-spacing: 0; vertical-align: baseline; }
 .booktag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: #ff5a1f; color: #fff; font: 600 .72rem/1.5 var(--font-ui); vertical-align: middle; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -229,7 +230,7 @@ td.after { color: var(--good); font-weight: 600; }
   <div class="appbar-in">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 26 30"><rect x="1.5" y="1.5" width="23" height="27" rx="1.5" fill="#fff" stroke="#0f6b5c" stroke-width="2.4"/><path d="M6 9.5H20M6 14H20M6 18.5H20M6 23H20M11 9.5V23" stroke="#17201c" stroke-width="1.7"/><circle cx="1.8" cy="1.8" r="2.3" fill="#ff5a1f"/><circle cx="24.2" cy="28.2" r="2.3" fill="#ff5a1f"/></svg></span>
-      <div><h1>반듯 스캔<span class="booktag" id="bookTag" hidden>책스캔</span></h1><p class="by">by njaykim</p></div>
+      <div><h1>반듯 스캔<small class="titlever" id="titleVer"></small><span class="booktag" id="bookTag" hidden>책스캔</span></h1><p class="by">by njaykim</p></div>
     </div>
     <span class="engine" id="engine"><span class="dot" id="engineDot"></span><span id="engineTxt">스캔 엔진 준비 중</span></span>
   </div>
@@ -3017,7 +3018,7 @@ function renderPager() {
   $("bDrop").hidden = n < 2; $("pgHintA").hidden = n < 2; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = `모두 저장 (${done}장)`;
   $("actGrid").classList.toggle("multi", n > 1); dockRoom();
-  if (n > 1) $("bSave").textContent = "이 스캔 저장";
+  if (n > 1) $("bSave").textContent = ST.view === "orig" ? "이 원본 저장" : "이 스캔 저장";
 }
 function goPage(k, buzz) {
   if (k < 0 || k >= PG.list.length || k === PG.cur || ST.working) return;
@@ -3330,7 +3331,7 @@ function swapToImg(url, still) {
 }
 function showView(buzz) {
   const P = curPage(), v = ST.view; if (!P) return; P.view = v;
-  $("bSave").textContent = PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
+  $("bSave").textContent = v === "orig" ? "이 원본 저장" : PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
   for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
   if (ST.urls[v]) { showImgNow(ST.urls[v]); drawGuides(); kickPaint(); if (buzz) haptic(); if (self.SHOW_TIMING) { $("tChip").textContent = "이미 만든 그림 · 바로 표시"; $("tChip").hidden = false; } return; }
@@ -3519,7 +3520,7 @@ function pop(msg, err) {                                  // a short notice over
   clearTimeout(SNACK); SNACK = setTimeout(() => { s.classList.remove("on"); setTimeout(() => { if (!s.classList.contains("on")) s.hidden = true; }, 250); }, err ? 3600 : 2400);
 }
 const APP = window.AndroidBridge || null;                 // running inside the Android app
-try { const v = APP ? String(APP.version()) : self.WEB_VER; if (v && /^[\d.]+$/.test(v)) $("appVer").textContent = `반듯 스캔 v${v}`; } catch (e) {}
+try { const v = APP ? String(APP.version()) : self.WEB_VER; if (v && /^[\d.]+$/.test(v)) { $("appVer").textContent = `반듯 스캔 v${v}`; $("titleVer").textContent = `v${v}`; } } catch (e) {}
 const blobB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
 window.onStoragePermission = (ok) => toast(ok ? "저장 권한을 허용했습니다. 저장 버튼을 다시 눌러 주세요." : "저장 권한이 없어 저장하지 못했습니다.", !ok);
 const pageName = (k, kind) => PG.list.length > 1 ? `scan_${stamp()}_p${String(k + 1).padStart(2, "0")}_${kind}.jpg` : fileName(kind);
