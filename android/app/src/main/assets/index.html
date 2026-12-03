@@ -2298,6 +2298,11 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   }
   // passes until the lines are nearly straight (the finishing pass takes the last few px): plain pages
   // stop after 2, curled or bent ones go on while they still improve (up to 7)
+  // a card (licence, ID, bank card: all one size, 85.6 x 54 mm, shot lying flat on its long side) never bends: only
+  // the frame is put right. Its curved security lines and the photo would otherwise lead the held-out test to a
+  // bent surface whenever the corners sit a few px off - the same card came out flat or bent by a 13 px corner.
+  const card = !self.TUNE_NOCARD && W > H && W / H >= 1.55 && W / H <= 1.63;
+  if (card) { stiff.card = true; stiff.mode = "flat"; }
   const forceFlat = stiff.mode === "flat", MAXP = forceFlat ? 0 : (self.TUNE_PASSES || 7), worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
   for (let it = 0; it < MAXP; it++) {
     if (it >= 2) {
