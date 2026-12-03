@@ -1334,11 +1334,46 @@ function detect(rgb) {
   const vd = dilateR(vt, W, H, ((0.3 * xh) | 0) | 1, 3);
   for (let i = 0; i < blob.length; i++) if (vd[i]) blob[i] = 0;
   const tlines = [];
-  for (const c of curvesFromMask(blob, W, H, true, 7 * xh, 2.6 * xh)) {
+  const pieces = self.TUNE_CHAIN === 0 ? curvesFromMask(blob, W, H, true, 7 * xh, 2.6 * xh) : chainText(curvesFromMask(blob, W, H, true, 2.5 * xh, 2.6 * xh), vt, W, H, xh);
+  for (const c of pieces) {
     const s = smoothText(c, xh); if (s.resid < 0.35 * xh) tlines.push({ p: s.p, c: s.c, base: textBase(c, s, xh) });
   }
   const rowlines = self.TUNE_NOROWS ? [] : rowLines(blob, ink, rgb, W, H, xh, rulesH);
   return { xh, rulesH, rulesV, tlines, rowlines };
+}
+/* one text row is one line even where wide word spacing (justified text) cuts it into words: the words of a
+   row are chained when they sit at the same height (within a third of a letter) with a gap of a few letters,
+   never across a ruled upright. A row seen whole bends the page as one line; seen as scattered words each
+   piece is levelled on its own and the row comes out in small steps (a wave). */
+function chainText(pcs, vt, W, H, xh) {
+  const maxGap = (self.TUNE_CHAINGAP || 5) * xh, tol = (self.TUNE_CHAINTOL || 0.35) * xh, minLen = 7 * xh;
+  const P = pcs.map((c) => {
+    const n = c.p.length, m = Math.min(n, Math.max(6, (1.5 * xh) | 0));
+    const fl = polyfit(c.p.slice(0, m), c.c.slice(0, m), 0), fr = polyfit(c.p.slice(n - m), c.c.slice(n - m), 0);
+    return { c, x0: c.p[0], x1: c.p[n - 1], y0: fl(c.p[0]), y1: fr(c.p[n - 1]), th: c.th };
+  }).sort((a, b) => a.x0 - b.x0);
+  const chains = [];
+  const crossesUpright = (xa, xb, y) => { const yy = Math.round(y); if (yy < 0 || yy >= H) return false; for (let x = Math.max(0, xa | 0); x <= Math.min(W - 1, xb | 0); x++) if (vt[yy * W + x]) return true; return false; };
+  for (const q of P) {
+    let best = null, bd = Infinity;
+    for (const ch of chains) {
+      const l = ch[ch.length - 1], gap = q.x0 - l.x1;
+      if (gap < 0 || gap > maxGap) continue;
+      const dy = Math.abs(q.y0 - l.y1); if (dy > tol) continue;
+      if (Math.max(q.th, l.th) > 1.6 * Math.min(q.th, l.th)) continue;          // another size of letters: another line
+      if (crossesUpright(l.x1, q.x0, (q.y0 + l.y1) / 2)) continue;
+      if (dy < bd) { bd = dy; best = ch; }
+    }
+    if (best) best.push(q); else chains.push([q]);
+  }
+  const out = [];
+  for (const ch of chains) {
+    if (ch[ch.length - 1].x1 - ch[0].x0 < minLen) continue;
+    const p = [], c = [], t = [];
+    for (const q of ch) { for (let i = 0; i < q.c.p.length; i++) { p.push(q.c.p[i]); c.push(q.c.c[i]); t.push(q.c.t[i]); } }
+    out.push({ p, c, th: median(t), t });
+  }
+  return out;
 }
 /* short printed labels in one table row (월일 · 품목 · 단가 · 공급가액 ...): each is too short to be a
    guide, but together they are one line of text. Used only by the finishing pass, to line them up. */
