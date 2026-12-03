@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.4.29";</script>
+<script>self.WEB_VER = "2.4.30";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1597,19 +1597,27 @@ function surfaceStiffness(guides, xh, W, H) {
     for (const g of predict.lines) { const r = []; for (let i = 0; i < g.p.length; i += 2) r.push(g.c[i] - predict.at(g.p[i], g.c[i])); const md = median(r); for (const v of r) { tot += Math.min(Math.abs(v - md), xh); n++; } }
     return [tot, n]; };
   const err = {};
-  for (const mode of ["smooth", "free"]) {
+  for (const mode of ["flat", "smooth", "free"]) {
     let tot = 0, n = 0;
     for (let f = 0; f < 2; f++) {
       let at;
-      if (mode === "smooth") { const m = fitPoly(folds[f], true, xh, W, H); if (!m) { tot = Infinity; break; } at = (x, y) => { const b = polyBasis(2 * x / W - 1, 2 * y / H - 1, true); let s = 0; for (let a = 0; a < 6; a++) s += m.coef[a] * b[a]; return s; }; }
+      if (mode === "flat") {                                  // no bending at all: one shared slant (a card, a flat sheet)
+        const sl = folds[f].map((g) => { const q = polyfit(g.p, g.c, 1); return (q(g.p[g.p.length - 1]) - q(g.p[0])) / Math.max(1, g.p[g.p.length - 1] - g.p[0]); });
+        const k = median(sl); at = (x) => k * (x - W / 2);
+      } else if (mode === "smooth") { const m = fitPoly(folds[f], true, xh, W, H); if (!m) { tot = Infinity; break; } at = (x, y) => { const b = polyBasis(2 * x / W - 1, 2 * y / H - 1, true); let s = 0; for (let a = 0; a < 6; a++) s += m.coef[a] * b[a]; return s; }; }
       else { self.SURF_ONLYMODEL = true; let m = null; try { m = fitSurface(folds[f], true, xh, W, H); } finally { self.SURF_ONLYMODEL = false; } if (!m) { tot = Infinity; break; }
         at = (x, y) => { const bx = bspl(clamp(x, 0, W - 1), m.nx, W), by = bspl(clamp(y, 0, H - 1), m.ny, H); let v = 0; for (let a = 0; a < 4; a++) for (let c = 0; c < 4; c++) v += m.sol[(by[0] + a) * m.nx + bx[0] + c] * by[1 + a] * bx[1 + c]; return v; }; }
       const [t, k] = heldOut({ lines: folds[1 - f], at }); tot += t; n += k;
     }
     err[mode] = n ? tot / n : Infinity;
   }
-  const mode = err.free < err.smooth / (self.SURF_TOL || 1.15) - 0.05 ? "free" : "smooth";
-  return { mode, smooth: +err.smooth.toFixed(2), free: +err.free.toFixed(2) };
+  // the stiffest model that a bendier one does not clearly beat on the lines it did not see: a card or a sheet
+  // lying flat gets no bending at all (curved security lines, logos and letter wobble do not bend it)
+  const tol = self.SURF_TOL || 1.15, beats = (x, y) => err[x] < err[y] / tol - 0.05;
+  let mode = self.TUNE_NOFLATMODE ? "smooth" : "flat";
+  if (mode === "flat" ? err.smooth < err.flat / (self.SURF_TOLFLAT || 1.05) - 0.02 : beats("smooth", mode)) mode = "smooth";
+  if (beats("free", mode)) mode = "free";
+  return { mode, flat: +err.flat.toFixed(2), smooth: +err.smooth.toFixed(2), free: +err.free.toFixed(2) };
 }
 function fitSurface(guides, horizontal, xh, W, H) {
   if (guides.length < (horizontal ? 3 : 2)) return null;
@@ -2038,6 +2046,53 @@ function metricAspect(corners, PW, PH, f35) {
   const r = Math.sqrt(q(n2) / q(n3)); return Number.isFinite(r) && r > 0 ? r : null;
 }
 
+/* lean of the upright strokes over the page -> a sideways shift per pixel that makes them stand alike everywhere.
+   Measured on a small copy from edge directions (an upright edge has a sideways gradient; its slope is -gy/gx);
+   fitted by a low surface (lean = a + b v + c v^2 + d u + e u v); used only when the half of the samples the
+   fit did not see agree (the lean really changes over the page, not just from letter to letter). */
+function uprightShift(rgb, W, H) {
+  const k = Math.min(1, 1000 / Math.max(W, H)), sm = new CV.Mat(), g = new CV.Mat(), gx = new CV.Mat(), gy = new CV.Mat();
+  if (k < 1) CV.resize(rgb, sm, new CV.Size(0, 0), k, k, CV.INTER_AREA); else rgb.copyTo(sm);
+  CV.cvtColor(sm, g, CV.COLOR_RGB2GRAY); CV.Sobel(g, gx, CV.CV_32F, 1, 0, 3); CV.Sobel(g, gy, CV.CV_32F, 0, 1, 3);
+  const w = g.cols, h = g.rows, X = gx.data32F, Y = gy.data32F; del(sm, g, gx, gy);
+  const mags = []; for (let i = 0; i < w * h; i += 7) mags.push(Math.abs(X[i]) + Math.abs(Y[i]));
+  mags.sort((a, b) => a - b); const thr = Math.max(40, mags[Math.floor(0.95 * mags.length)]);
+  const S = [];
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+    const i = y * w + x, ax = Math.abs(X[i]), ay = Math.abs(Y[i]);
+    if (ax + ay < thr || ax < 4 * ay) continue;
+    S.push([2 * x / w - 1, 2 * y / h - 1, -Y[i] / X[i]]);
+  }
+  if (S.length < 3000) return { log: { n: S.length } };
+  const basis = (u, v) => [1, v, v * v, u, u * v];
+  const fit = (P) => { let wt = P.map(() => 1), c = null;
+    for (let it = 0; it < 6; it++) { const A = new Float64Array(25), r = new Float64Array(5);
+      P.forEach((p, j) => { const b = basis(p[0], p[1]), q = wt[j]; for (let a = 0; a < 5; a++) { r[a] += q * b[a] * p[2]; for (let e = 0; e < 5; e++) A[a * 5 + e] += q * b[a] * b[e]; } });
+      for (let a = 0; a < 5; a++) A[a * 5 + a] += 1e-6 * P.length;
+      c = cholSolve(A, r, 5); const res = P.map((p) => { const b = basis(p[0], p[1]); let v = 0; for (let a = 0; a < 5; a++) v += c[a] * b[a]; return p[2] - v; });
+      const sg = 1.4826 * median(res.map(Math.abs)) + 1e-3; wt = res.map((v) => 1 / (1 + (v / (2 * sg)) ** 2)); }
+    return c; };
+  // held out: tiles in a checkerboard, a fit on one colour must explain the other better than one constant lean
+  const tile = (p) => ((Math.floor((p[0] + 1) * 4) + Math.floor((p[1] + 1) * 4)) & 1);
+  const A0 = S.filter((p) => tile(p) === 0), A1 = S.filter((p) => tile(p) === 1);
+  const score = (c, P) => { const r = P.map((p) => { const b = basis(p[0], p[1]); let v = 0; for (let a = 0; a < 5; a++) v += c[a] * b[a]; return Math.abs(p[2] - v); }); return median(r); };
+  const cst = (P) => [median(P.map((p) => p[2])), 0, 0, 0, 0];
+  const e1 = score(fit(A0), A1) + score(fit(A1), A0), e0 = score(cst(A0), A1) + score(cst(A1), A0);
+  const c = fit(S), m = median(S.map((p) => { const b = basis(p[0], p[1]); let v = 0; for (let a = 0; a < 5; a++) v += c[a] * b[a]; return v; }));
+  // the shift: D(x, y) = integral of (lean - page lean) down from the middle row, in full-size pixels
+  const D = new Float32Array(W * H), lean = (u, v) => { const b = basis(u, v); let s = 0; for (let a = 0; a < 5; a++) s += c[a] * b[a]; return s - m; };
+  let most = 0;
+  for (let x = 0; x < W; x += 1) {
+    const u = 2 * x / W - 1; let acc = 0; const mid = H >> 1;
+    for (let y = mid; y < H; y++) { D[y * W + x] = acc; acc += lean(u, 2 * y / H - 1); }
+    acc = 0; for (let y = mid - 1; y >= 0; y--) { acc -= lean(u, 2 * (y + 1) / H - 1); D[y * W + x] = acc; }
+  }
+  for (let i = 0; i < D.length; i += 13) most = Math.max(most, Math.abs(D[i]));
+  const log = { n: S.length, e0: +e0.toFixed(4), e1: +e1.toFixed(4), most: +most.toFixed(1), c: c.map((v) => +v.toFixed(4)) };
+  if (!(e1 < e0 * (self.TUNE_UPR_GAIN ?? 0.97)) || most < (self.TUNE_UPR_MIN ?? 1.5) || most > 0.04 * Math.max(W, H)) return { log };
+  log.applied = true;
+  return { D: self.TUNE_UPR_SIGN === -1 ? D.map((v) => -v) : D, log };
+}
 /* the frame from the page itself. The four corners set the first frame; if they sit a little off (a corner
    hidden under another sheet, set on a ruled line, a sheet not quite flat at its edge) the print comes out
    turned, sheared or fanned - and fanned means letters wider on one side. Bending cannot mend that (it only
@@ -2255,7 +2310,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   }
   // passes until the lines are nearly straight (the finishing pass takes the last few px): plain pages
   // stop after 2, curled or bent ones go on while they still improve (up to 7)
-  const MAXP = self.TUNE_PASSES || 7, worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
+  const forceFlat = stiff.mode === "flat", MAXP = forceFlat ? 0 : (self.TUNE_PASSES || 7), worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
   for (let it = 0; it < MAXP; it++) {
     if (it >= 2) {
       const a = worst(rows[rows.length - 2]), b = worst(rows[rows.length - 1]);
@@ -2295,7 +2350,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   // measurably straighter (a card's curved security lines, big display letters): keep it as it was. On such pages the passes only chase noise - on a cover with big
   // display letters they bend the letters themselves.
   let flatKept = false;
-  if (rows.length > 1 && !self.TUNE_NOFLATKEEP) {
+  if ((rows.length > 1 || forceFlat) && !self.TUNE_NOFLATKEEP) {
     const w0 = worst(rows[0]), w1 = worst(rows[rows.length - 1]);
     // or: only a handful of lines to go by at all (a business card: two sides of a small box, a few short text
     // lines). Their few px of noise point every which way, and the passes bend the page to fit the noise.
@@ -2308,7 +2363,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     // a page on the smooth surface is not judged by its own lines' worst spot (a rule's end, a few letters) - the
     // held-out lines already said the smooth fit is right; only a handful of lines keeps it as it was
     const gainless = stiff.mode === "smooth" && !self.TUNE_SMOOTHKEEP ? false : w0 - w1 < Math.max(1, 0.3 * w0);
-    if (w0 > 0 && w0 <= lim && (gainless || few)) {   // (0: nothing measured, not flat)
+    if (forceFlat || (w0 > 0 && w0 <= lim && (gainless || few))) {   // (0: nothing measured, not flat)
       flatKept = true; if (cur !== base) cur.delete(); cur = base; d = d0; rows.splice(1);
       // a flat page whose print sits a hair crooked on the sheet (a business card cut a little off, corners a
       // hair off): its lines are levelled by one shared slant - one number, so a few noisy lines cannot bend it
@@ -2338,6 +2393,24 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     {
       const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = sx[x]; RY[i] = y; }
+      const MX2 = new CV.Mat(), MY2 = new CV.Mat();
+      CV.remap(MX, MX2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+      CV.remap(MY, MY2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+      del(MX, MY, rx, ry); MX = MX2; MY = MY2;
+      const nxt = new CV.Mat(); CV.remap(base, nxt, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
+      if (cur !== base) cur.delete(); cur = nxt;
+    }
+  }
+  if (!self.NO_UPRIGHT) {
+    // the upright strokes of the letters (ㅣ ㅏ ㅓ, numbers, the sides of boxes) stand straight in print; where they
+    // lean more at the bottom than at the top (a sheet that lifts at an edge, the lens near a corner) the page is
+    // sheared there - "italic" words. Their lean across the page is measured, and what changes over the page is
+    // undone by moving rows sideways; the page's overall lean is left as the frame set it (a slanted font stays).
+    const U = uprightShift(cur, W, H);
+    self.UPRIGHT_LOG = U && U.log;
+    if (U && U.D) {
+      const D = U.D, rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + D[i]; RY[i] = y; }
       const MX2 = new CV.Mat(), MY2 = new CV.Mat();
       CV.remap(MX, MX2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
       CV.remap(MY, MY2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
