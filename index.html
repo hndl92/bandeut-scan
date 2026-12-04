@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.5.0";</script>
+<script>self.WEB_VER = "2.5.1";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -122,7 +122,8 @@ p { margin: 0; }
 #ov .h { fill: rgba(255,255,255,.25); stroke: var(--handle); stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; cursor: grab; }
 #ov .hit { fill: transparent; cursor: grab; }
 #ov .sh { fill: var(--handle); fill-opacity: .9; stroke: #fff; stroke-width: calc(1.5px / var(--zs, 1)); vector-effect: non-scaling-stroke; }
-#ov .grid3 { fill: none; stroke: #2bb3ff; stroke-opacity: .55; stroke-width: calc(1px / var(--zs, 1)); vector-effect: non-scaling-stroke; }
+#ov .grid3 { fill: none; stroke: #2bb3ff; stroke-opacity: .5; stroke-width: .8px; vector-effect: non-scaling-stroke; }
+#ov .bh.set { fill: #ff7a1a; }
 #ov .bh { fill: #2bb3ff; fill-opacity: .9; stroke: #fff; stroke-width: calc(1.5px / var(--zs, 1)); vector-effect: non-scaling-stroke; cursor: grab; }
 #ov .snapl { stroke: #19c37d; stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; stroke-dasharray: 8 5; }
 #loupe { position: absolute; width: 118px; height: 118px; border-radius: 50%; border: 3px solid var(--handle); box-shadow: 0 4px 14px rgba(0,0,0,.35); pointer-events: none; background: #000; }
@@ -314,6 +315,7 @@ td.after { color: var(--good); font-weight: 600; }
       <button type="button" id="aDoc" aria-pressed="true">문서</button>
       <button type="button" id="a3D" aria-pressed="false">문서 3D</button>
     </div>
+    <p class="note" id="note3Dadj" hidden></p>
     <p class="note" id="adjUnseen" hidden>넘겨 보지 않은 장은 자동 모서리로 스캔합니다.</p>
     <p class="note pg-hint" id="pgHintA" hidden>화면을 옆으로 밀면 다음·이전 장으로 넘어갑니다.</p>
     <div class="adock dock" id="adjDock">
@@ -2517,37 +2519,58 @@ function sharpPv() {                                       // zoomed in: the pho
   c.width = w; c.height = h; c.getContext("2d").drawImage(src, 0, 0, w, h);
 }
 $("adjZoomReset").onclick = () => { adjZoomReset(); haptic(); };
-/* 문서 3D: each side of the frame may bow - two handles at a third and two thirds of it, each pushing the side
-   in (+) or out (-) along its normal; the side runs through them on a cubic. The grid inside is the Coons patch of
-   the four sides: the sheet as it is set. */
-const BEND_S = [1 / 3, 2 / 3];
-function sidePt(q, bend, i, s) {
-  const a = q[i], b = q[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
-  const o = bend && bend[i] ? 13.5 * s * (s - 1) * (bend[i][0] * (s - 2 / 3) - bend[i][1] * (s - 1 / 3)) : 0;
-  return [a[0] + (b[0] - a[0]) * s + nx * o, a[1] + (b[1] - a[1]) * s + ny * o];
+/* 문서 3D: the surface is found while the corners are set (D3.analyze), drawn over the photo as a grid with
+   its own (curved) border; two handles on each side of that border set it by hand, and the sheet is put in place
+   again at once (D3.refit). The scan then only unrolls the sheet as it stands. */
+const PIN_S = [1 / 3, 2 / 3];
+const pinsKey = (pins) => pins && pins.length ? pins.map((p) => [p.side, p.j, Math.round(p.px), Math.round(p.py)]) : 0;
+let anGen = 0;
+function note3D(msg) { const n = $("note3Dadj"); if (!n) return; n.hidden = !msg || ST.mode !== "3d"; n.textContent = msg || ""; }
+function analysisNote(an) {
+  if (!an) return "";
+  if (an.photo) return "사진·표지로 인식했습니다. 펴지 않고 모서리대로 잘라냅니다.";
+  const what = an.kind === "flat" ? "평평한 종이로 인식했습니다" : an.kind === "v" ? "가로로 휜 종이로 인식했습니다(책·말린 종이)" : "세로로 휜 종이로 인식했습니다";
+  return what + ". 파란 격자가 글줄과 나란한지, 주황 테두리가 종이 가장자리와 맞는지 확인하세요. 테두리가 어긋나면 파란 마름모를 종이 가장자리로 끌어 맞춥니다.";
 }
-function bent(bend) { return !!bend && bend.some((b) => b && (Math.abs(b[0]) > 0.5 || Math.abs(b[1]) > 0.5)); }
-function coons(q, bend, s, t) {          // q: TL TR BR BL; sides 0 top (TL->TR), 1 right (TR->BR), 2 bottom (BR->BL), 3 left (BL->TL)
-  const T = sidePt(q, bend, 0, s), B = sidePt(q, bend, 2, 1 - s), Lf = sidePt(q, bend, 3, 1 - t), Rt = sidePt(q, bend, 1, t);
-  return [0, 1].map((k) => (1 - t) * T[k] + t * B[k] + (1 - s) * Lf[k] + s * Rt[k] - ((1 - s) * (1 - t) * q[0][k] + s * (1 - t) * q[1][k] + s * t * q[2][k] + (1 - s) * t * q[3][k]));
+// the surface for the page as it is now: from scratch (a new photo, a turn, the frame moved far), or quick from
+// the last one (corners or border handles moved a little)
+function analyzeSoon(delay = 200) {
+  if (ST.mode !== "3d" || !ST.corners || !ST.src || !self.D3 || !CV) return;
+  const gen = ++anGen; ST.an = null; ST.anBusy = true; note3D("종이 면을 분석하는 중입니다…"); drawHandles();
+  setTimeout(async () => {
+    if (gen !== anGen) return;
+    const q = orderQuad(ST.corners), same = q.every((p, i) => p === ST.corners[i]);
+    try {
+      let an = await D3.analyze(ST.src, q, { step: () => {} });
+      if (gen !== anGen) return;
+      an.rot = ST.rot; an.frame0 = q.map((p) => p.slice());
+      if (!same) ST.pins = [];
+      if (ST.pins && ST.pins.length) an = D3.refit(an, q, ST.pins);
+      ST.an = an; ST.anBusy = false; stash(); drawHandles(); note3D(analysisNote(an));
+    } catch (e) { console.error(e); if (gen === anGen) { ST.anBusy = false; note3D("면 분석에 실패했습니다. 스캔하면 다시 시도합니다."); drawHandles(); } }
+  }, delay);
+}
+function refitNow() {
+  if (ST.mode !== "3d") return;
+  if (!ST.an || ST.anBusy || ST.an.rot !== ST.rot) { analyzeSoon(); return; }
+  const q = orderQuad(ST.corners), same = q.every((p, i) => p === ST.corners[i]), D = Math.max(ST.src.width, ST.src.height);
+  if (!same) ST.pins = [];
+  const far = Math.max(...q.map((p, i) => Math.hypot(p[0] - ST.an.frame0[i][0], p[1] - ST.an.frame0[i][1]))) > 0.06 * D;
+  if (far || ST.an.photo) { analyzeSoon(); return; }        // lines were looked for inside the old frame: look again
+  try { ST.an = D3.refit(ST.an, q, ST.pins || []); } catch (e) { console.error(e); }
+  stash(); drawHandles(); note3D(analysisNote(ST.an));
 }
 function drawHandles() {
   const ov = $("ov"), q = ST.corners; if (!q) { ov.innerHTML = ""; return; }
   const s = ST.src.width / ($("pv").clientWidth || 1) / AZ.s, r = 11 * s, hr = 26 * s;   // the same size on screen when zoomed in
-  const m3 = ST.mode === "3d";
+  const an = ST.mode === "3d" && ST.an && ST.an.m && !ST.an.photo ? ST.an : null, pl = (pts) => pts.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
   let html = "";
-  if (!m3) html = `<polygon class="quad" points="${q.map((p) => p.join(",")).join(" ")}"/>`;
-  else {
-    const path = []; for (let i = 0; i < 4; i++) for (let k = 0; k < 24; k++) path.push(sidePt(q, ST.bend, i, k / 24).map((v) => v.toFixed(1)).join(","));
-    html = `<polygon class="quad" points="${path.join(" ")}"/>`;
-    const P = curPage(), fitted = P && P.fit3 && P.fit3.key === keyOf(Object.assign({}, P, { rot: ST.rot, corners: q, bend: ST.bend })) ? P.fit3.lines : null;
-    let G = [];
-    if (fitted) G = fitted;                                    // the sheet as the scan found it (its border included)
-    else {
-      for (let a = 1; a < 6; a++) { const pts = []; for (let k = 0; k <= 20; k++) pts.push(coons(q, ST.bend, a / 6, k / 20)); G.push(pts); }
-      for (let a = 1; a < 8; a++) { const pts = []; for (let k = 0; k <= 20; k++) pts.push(coons(q, ST.bend, k / 20, a / 8)); G.push(pts); }
-    }
-    html += G.map((pts) => `<polyline class="grid3" points="${pts.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ")}"/>`).join("");
+  if (!an) html = `<polygon class="quad" points="${q.map((p) => p.join(",")).join(" ")}"/>`;
+  else {                                                     // the surface as found: its border and a grid on it
+    html = `<polygon class="quad" points="${pl(D3.border(an.m, 32))}"/>`;
+    // small cells (about 1/22 of the long side) so the eye reads the sheet's shape, like a net laid on it
+    const [gw, gh] = an.m.size(), cells = 22, nu = Math.max(6, Math.round(cells * gw / Math.max(gw, gh))), nv = Math.max(6, Math.round(cells * gh / Math.max(gw, gh)));
+    html += D3.grid(an.m, nu, nv).filter((L, i) => i !== 0 && i !== nu && i !== nu + 1 && i !== nu + nv + 1).map((pts) => `<polyline class="grid3" points="${pl(pts)}"/>`).join("");
   }
   q.forEach((p, i) => {                                    // side bars: drag to move a whole side, keeping it parallel
     const n = q[(i + 1) % 4], mx = (p[0] + n[0]) / 2, my = (p[1] + n[1]) / 2, deg = Math.atan2(n[1] - p[1], n[0] - p[0]) * 180 / Math.PI;
@@ -2560,9 +2583,9 @@ function drawHandles() {
     const x1 = a[0] + (a[0] - b[0]) * ex, y1 = a[1] + (a[1] - b[1]) * ex, x2 = b[0] + (b[0] - a[0]) * ex, y2 = b[1] + (b[1] - a[1]) * ex;
     html += `<line class="snapl" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
   }
-  if (m3) for (let i = 0; i < 4; i++) BEND_S.forEach((sv, j) => {
-    const p = sidePt(q, ST.bend, i, sv), br = 7 * s, bh = 20 * s;
-    html += `<rect class="bh" x="${p[0] - br}" y="${p[1] - br}" width="${2 * br}" height="${2 * br}" transform="rotate(45 ${p[0]} ${p[1]})"/><circle class="hit" data-b="${i},${j}" cx="${p[0]}" cy="${p[1]}" r="${bh}"/>`;
+  if (an) for (let i = 0; i < 4; i++) PIN_S.forEach((sv, j) => {      // border handles: where a hand set it, else on the found border
+    const pin = (ST.pins || []).find((p) => p.side === i && p.j === j), p = pin ? [pin.px, pin.py] : D3.edgeAt(an.m, i, sv), br = 7 * s, bh = 20 * s;
+    html += `<rect class="bh${pin ? " set" : ""}" x="${p[0] - br}" y="${p[1] - br}" width="${2 * br}" height="${2 * br}" transform="rotate(45 ${p[0]} ${p[1]})"/><circle class="hit" data-b="${i},${j}" cx="${p[0]}" cy="${p[1]}" r="${bh}"/>`;
   });
   q.forEach((p, i) => { html += `<circle class="h" cx="${p[0]}" cy="${p[1]}" r="${r}"/><circle class="hit" data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="${hr}"/>`; });
   ov.style.setProperty("--zs", AZ.s); ov.innerHTML = html;   // lines stay as thin on screen when zoomed in
@@ -2622,9 +2645,8 @@ function autoCorners(silent) {
   rgb.delete();
   if (!q) { q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; msg = "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요."; }
   else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
-  ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice()); ST.bend = null;
+  ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice()); ST.pins = []; ST.an = null; if (!silent) analyzeSoon();
   if (silent) return;
-  if (ST.mode === "3d") msg += "\n파란 마름모를 끌면 그 변이 휩니다(책 윗변처럼 휜 테두리).";
   $("adjNote").textContent = msg; $("adjNote").className = ST.uncertain ? "note warn" : "note";
   drawHandles(); scheduleSnap();
 }
@@ -2695,13 +2717,13 @@ function scheduleSnap() {
   // zoomed in); two fingers zoom; a double tap zooms in there or back to the full photo
   const pts = new Map(); let pinch = null, multi = false, pan = null, q1 = null, t0 = null, moved = false, lastTap = 0, tapPos = null, tapQ = null;
   const bedPt = (e) => { const r = $("bed").getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  let bendDrag = null;
-  const quiet = () => { drag = -1; side = -1; bendDrag = null; loupe.hidden = true; ST.snapHit = null; ST.snapSide = -1; };
+  let pinDrag = null;
+  const quiet = () => { drag = -1; side = -1; pinDrag = null; loupe.hidden = true; ST.snapHit = null; ST.snapSide = -1; };
   ov.addEventListener("pointerdown", (e) => {
     pts.set(e.pointerId, bedPt(e)); ov.setPointerCapture(e.pointerId);
     if (pts.size >= 2) {                                      // a second finger: zoom, and the drag begun is undone
       if ((drag >= 0 || side >= 0) && q1) ST.corners = q1;
-      if (bendDrag) ST.bend = bendDrag.b0;
+      if (pinDrag) ST.pins = pinDrag.pins0;
       quiet(); swipe = null; pan = null; multi = true; drawHandles();
       const [a, b] = [...pts.values()];
       pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: AZ.s, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], x: AZ.x, y: AZ.y };
@@ -2709,9 +2731,10 @@ function scheduleSnap() {
     }
     multi = false; moved = false; t0 = [e.clientX, e.clientY]; q1 = ST.corners ? ST.corners.map((c) => c.slice()) : null;
     const t = ST.corners ? e.target.closest(".hit") : null;
-    if (t && t.dataset.b !== undefined) {                     // a bend handle (문서 3D): pushes its side in or out
-      const [bi, bj] = t.dataset.b.split(",").map(Number); bendDrag = { i: bi, j: bj, b0: (ST.bend || [[0, 0], [0, 0], [0, 0], [0, 0]]).map((v) => v.slice()) };
-      start = toImg(e); e.preventDefault(); loupe.hidden = false; drawLoupe(sidePt(ST.corners, ST.bend, bi, BEND_S[bj]), e); return;
+    if (t && t.dataset.b !== undefined && ST.an && ST.an.m) {   // a border handle (문서 3D): the border passes where it is put
+      const [bi, bj] = t.dataset.b.split(",").map(Number), pins0 = (ST.pins || []).map((p) => ({ ...p }));
+      const pin = pins0.find((p) => p.side === bi && p.j === bj), p0 = pin ? [pin.px, pin.py] : D3.edgeAt(ST.an.m, bi, PIN_S[bj]);
+      pinDrag = { i: bi, j: bj, pins0, p0 }; start = toImg(e); e.preventDefault(); loupe.hidden = false; drawLoupe(p0, e); return;
     }
     if (t && t.dataset.s !== undefined) {
       side = +t.dataset.s; start = toImg(e); q0 = ST.corners.map((c) => c.slice()); lastDir = null;
@@ -2748,10 +2771,11 @@ function scheduleSnap() {
       if (swipe.mode === "scroll") window.scrollBy(0, swipe.ly - e.clientY);
       swipe.ly = e.clientY; return;
     }
-    if (bendDrag) {
-      const { i, j, b0 } = bendDrag, q = ST.corners, a = q[i], b = q[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L, p = toImg(e);
-      const nb = b0.map((v) => v.slice()); nb[i][j] = clamp(b0[i][j] + (p[0] - start[0]) * nx + (p[1] - start[1]) * ny, -0.25 * L, 0.25 * L);
-      ST.bend = nb; drawHandles(); drawLoupe(sidePt(q, ST.bend, i, BEND_S[j]), e); return;
+    if (pinDrag) {
+      const { i, j, pins0, p0 } = pinDrag, p = toImg(e), W = ST.src.width, H = ST.src.height;
+      const pt = [clamp(p0[0] + p[0] - start[0], 0, W - 1), clamp(p0[1] + p[1] - start[1], 0, H - 1)];
+      ST.pins = pins0.filter((q2) => !(q2.side === i && q2.j === j)).concat([{ side: i, j, s: PIN_S[j], px: pt[0], py: pt[1] }]);
+      drawHandles(); drawLoupe(pt, e); return;
     }
     if (side >= 0) {
       moveSide(side, toImg(e)); drawHandles();
@@ -2783,7 +2807,7 @@ function scheduleSnap() {
       if (Math.abs(dx) > 50 && Math.abs(dy) < 0.6 * Math.abs(dx)) { stash(); goPage(PG.cur + (dx < 0 ? 1 : -1)); }
     }
     swipe = null;
-    if (drag >= 0 || side >= 0 || bendDrag) { quiet(); drawHandles(); stash(); renderPager(); }
+    if (drag >= 0 || side >= 0 || pinDrag) { const edited = moved || !!pinDrag; quiet(); drawHandles(); stash(); renderPager(); if (edited) refitNow(); }
   };
   ov.addEventListener("pointerup", end); ov.addEventListener("pointercancel", end);
   $("bed").addEventListener("wheel", (e) => { if (!e.ctrlKey && AZ.s === 1 && e.deltaY > 0) return; e.preventDefault(); const p = bedPt(e); adjZoomAt(p[0], p[1], AZ.s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
@@ -2794,8 +2818,8 @@ function scheduleSnap() {
 const PG = { list: [], cur: 0, incoming: [] };
 const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
 const curPage = () => PG.list[PG.cur];
-const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" && bent(P.bend) ? P.bend.map((b) => b.map(Math.round)) : 0]);
-function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, bend: ST.bend }); }
+const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" ? pinsKey(P.pins) : 0]);
+function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins, an: ST.an }); }
 function renderPager() {
   const n = PG.list.length, inAdj = !$("vAdjust").hidden, done = PG.list.filter((P) => P.res).length;
   for (const id of ["pagerA", "pagerR"]) {
@@ -2845,7 +2869,8 @@ let ADJ_ID = 0;
 async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light buzz once it is done
   const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++;
   await loadPageSrc(P); if (id !== ADJ_ID) return; ST.res = null;
-  ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.bend = P.bend || null; ST.snap = [];
+  ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.pins = P.pins || []; ST.an = P.an || null; ST.snap = [];
+  if (ST.mode === "3d" && (!ST.an || ST.an.rot !== ST.rot)) analyzeSoon(); else note3D(analysisNote(ST.an));
   drawPreview(); drawHandles();                                     // the photo first (with its corners if known)
   $("adjUnseen").hidden = !(PG.list.length > 1 && PG.list.some((Q) => !Q.seen));
   renderPager(); kickPaint();
@@ -2902,7 +2927,7 @@ const turn = (deg) => {
     return;
   }
   const rot = (p) => deg > 0 ? [H0 - 1 - p[1], p[0]] : [p[1], W0 - 1 - p[0]];
-  ST.corners = orderQuad(old.map(rot)); ST.auto = oldAuto ? orderQuad(oldAuto.map(rot)) : null; ST.snap = []; ST.bend = null;
+  ST.corners = orderQuad(old.map(rot)); ST.auto = oldAuto ? orderQuad(oldAuto.map(rot)) : null; ST.snap = []; ST.pins = []; ST.an = null; analyzeSoon();
   drawHandles(); stash(); renderPager(); haptic();
   scheduleSnap();
 };
@@ -2916,9 +2941,10 @@ function setMode(m) {
   $("mDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("m3D").setAttribute("aria-pressed", ST.mode === "3d");
   $("aDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("a3D").setAttribute("aria-pressed", ST.mode === "3d");
   $("note3D").hidden = ST.mode !== "3d";
-  const an = $("adjNote"); if (an && !an.classList.contains("warn") && /자동으로 맞췄습니다/.test(an.textContent)) an.textContent = "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다." + (ST.mode === "3d" ? "\n파란 마름모를 끌면 그 변이 휩니다(책 윗변처럼 휜 테두리)." : "");
+
   try { localStorage.setItem("bandeut.mode", ST.mode); } catch (e) {}
-  if (ST.corners && !$("vAdjust").hidden) drawHandles();
+  if (ST.corners && !$("vAdjust").hidden) { drawHandles(); if (ST.mode === "3d" && !ST.an && !ST.anBusy) analyzeSoon(); }
+  note3D(ST.mode === "3d" ? (ST.anBusy ? "종이 면을 분석하는 중입니다…" : analysisNote(ST.an)) : "");
 }
 $("mDoc").onclick = () => setMode("doc");
 $("m3D").onclick = () => setMode("3d");
@@ -2972,14 +2998,15 @@ async function processPage(P, k, n) {
   ST.f35 = P.f35;
   const t0 = performance.now();
   try {
-    const oq = orderQuad(P.corners), same = oq.every((p, i) => p[0] === P.corners[i][0] && p[1] === P.corners[i][1]);   // the bends belong to the sides as they are
-    const r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, same && bent(P.bend) ? P.bend : null) : await runScan(ST.src, oq, ST.long, prog);
+    const oq = orderQuad(P.corners);
+    let an = null;                                             // 문서 3D: the surface as set on the corner screen
+    if (ST.mode === "3d" && P.an && P.an.rot === P.rot && !P.an.photo) {
+      const same = oq.every((p, i) => Math.hypot(p[0] - P.an.corners[i][0], p[1] - P.an.corners[i][1]) < 0.5) && JSON.stringify(pinsKey(P.pins)) === JSON.stringify(pinsKey(P.an.pins));
+      an = same ? P.an : Math.max(...oq.map((p, i) => Math.hypot(p[0] - P.an.frame0[i][0], p[1] - P.an.frame0[i][1]))) <= 0.06 * Math.max(ST.src.width, ST.src.height) ? D3.refit(P.an, oq, P.pins || []) : null;
+    } else if (ST.mode === "3d" && P.an && P.an.photo && P.an.rot === P.rot) an = P.an;
+    const r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, an) : await runScan(ST.src, oq, ST.long, prog);
     P.engine = ST.mode;
-    P.fit3 = null;
-    if (ST.mode === "3d" && self.D3 && D3.model && D3.photoSize && !r.photo) {
-      const k = ST.src.width / D3.photoSize[0];
-      P.fit3 = { key: keyOf(P), lines: D3.grid(D3.model, 6, 8).map((L) => L.map(([x, y]) => [x * k, y * k])) };
-    }
+
     prog(93, "선명하게 다듬는 중"); await nextFrame();
     const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
     if (r.photo) bw8.set(r.bw8);                          // cover / picture page: the grey of the corrected photo
@@ -3890,7 +3917,7 @@ $("bShare").onclick = async () => {
     let robust = lines.map((l) => new Float64Array(l.pts.length).fill(1));
     const evalCost = (mm, ks, qs) => {
       let e = 0;
-      lines.forEach((l, li) => l.pts.forEach((p, i) => { const t = l.constT ? ks[li] : qs[li][i], b = l.constT ? qs[li][i] : ks[li], pr = mm.proj(mm.at(t, b).X); e += robust[li][i] * l.w * ((pr[0] - p.px) ** 2 + (pr[1] - p.py) ** 2); }));
+      lines.forEach((l, li) => l.pts.forEach((p, i) => { const t = l.constT ? ks[li] : qs[li][i], b = l.constT ? qs[li][i] : ks[li], pr = mm.proj(mm.at(t, b).X); e += robust[li][i] * l.w * (p.w || 1) * ((pr[0] - p.px) ** 2 + (pr[1] - p.py) ** 2); }));
       for (const c of corners) { const pr = mm.proj(mm.at(c.t, c.b).X); e += cw * ((pr[0] - c.px) ** 2 + (pr[1] - c.py) ** 2); }
       for (let k = 1; k < K - 1; k++) e += lamS * lamS * (mm.c[k - 1] - 2 * mm.c[k] + mm.c[k + 1]) ** 2 * 1e4;
       if (K) { let s = 0; for (let k = 0; k < K; k++) s += mm.c[k]; e += lamM * lamM * (s / K) ** 2 * 1e4; }
@@ -3902,7 +3929,7 @@ $("bShare").onclick = async () => {
       // robust weights from the residuals
       const res = []; lines.forEach((l, li) => l.pts.forEach((p, i) => { const t = l.constT ? ks[li] : qs[li][i], b = l.constT ? qs[li][i] : ks[li], pr = m.proj(m.at(t, b).X); res.push(Math.hypot(pr[0] - p.px, pr[1] - p.py)); }));
       const sg = 1.4826 * median(res) + 0.5; let n = 0;
-      robust = lines.map((l) => Float64Array.from(l.pts, () => { const r = res[n++]; return 1 / (1 + (r / (2.5 * sg)) ** 2); }));
+      robust = lines.map((l) => Float64Array.from(l.pts, (p) => { const r = res[n++]; return p.hard ? 1 : 1 / (1 + (r / (2.5 * sg)) ** 2); }));   // a point set by hand counts in full
       cur = evalCost(m, ks, qs);
       const S = new Float64Array(G * G), g = new Float64Array(G), back = [];
       const add = (ids, jx, jy, rx, ry, w) => { for (let a = 0; a < ids.length; a++) { const ia = ids[a], ax = jx[a] * w, ay = jy[a] * w; g[ia] += ax * rx + ay * ry; const row = ia * G; for (let b = 0; b < ids.length; b++) S[row + ids[b]] += ax * jx[b] + ay * jy[b]; } };
@@ -3910,9 +3937,9 @@ $("bShare").onclick = async () => {
       lines.forEach((l, li) => {
         const bl = [];
         l.pts.forEach((p, i) => {
-          const t = l.constT ? ks[li] : qs[li][i], b = l.constT ? qs[li][i] : ks[li], J = pointJ(m, t, b, p.px, p.py), w = robust[li][i] * l.w;
+          const t = l.constT ? ks[li] : qs[li][i], b = l.constT ? qs[li][i] : ks[li], J = pointJ(m, t, b, p.px, p.py), w = robust[li][i] * l.w * (p.w || 1);
           const Jk = l.constT ? J.Jt : J.Jb, Jq = l.constT ? J.Jb : J.Jt;
-          const ids = gl.concat([NG + li]), jx = J.jx.concat([Jk[0]]), jy = J.jy.concat([Jk[1]]);
+          const ids = l.fixed ? gl : gl.concat([NG + li]), jx = l.fixed ? J.jx : J.jx.concat([Jk[0]]), jy = l.fixed ? J.jy : J.jy.concat([Jk[1]]);
           add(ids, jx, jy, J.rx, J.ry, w);
           // Schur: subtract e e^T / c with e = J^T Jq w, c = Jq.Jq w
           const c = w * (Jq[0] * Jq[0] + Jq[1] * Jq[1]) + 1e-9, dd = w * (Jq[0] * J.rx + Jq[1] * J.ry), e = ids.map((_, a) => w * (jx[a] * Jq[0] + jy[a] * Jq[1]));
@@ -3927,6 +3954,7 @@ $("bShare").onclick = async () => {
       for (let k = 1; k < K - 1; k++) pri([6 + k - 1, 6 + k, 6 + k + 1], [1, -2, 1], m.c[k - 1] - 2 * m.c[k] + m.c[k + 1], lamS * lamS * 1e4);
       if (K) { let s = 0; for (let k = 0; k < K; k++) s += m.c[k]; pri(Array.from({ length: K }, (_, k) => 6 + k), new Array(K).fill(1 / K), s / K, lamM * lamM * 1e4); }
       if (!K) S[6 * G + 6] += 1e6;                         // a flat sheet keeps its length (the corners hold it)
+      lines.forEach((l, li) => { if (l.fixed) S[(NG + li) * G + NG + li] += 1e9; });   // a border's constant is known
       let ok = false;
       for (let tries = 0; tries < 8 && !ok; tries++) {
         const A2 = Float64Array.from(S); for (let i = 0; i < G; i++) A2[i * G + i] += mu * (S[i * G + i] + 1e-6) + 1e-9;
@@ -4020,141 +4048,203 @@ $("bShare").onclick = async () => {
     return { best, err: out };
   };
 
-  self.runScan3D = async function (srcCanvas, corners, longSide, progress, bend) {
-    const corners0 = corners;
-    const T0 = performance.now(), tm = {}; let t;
-    const thick0 = self.THICK_ALONG; self.THICK_ALONG = self.D3_THICK ?? false;   // (measuring bowed lines by their thickness along them: tried, no gain - off)
-    try { return await scan3d(T0, tm); } finally { self.THICK_ALONG = thick0; }
-    async function scan3d(T0, tm) { let t;
-    const src0 = srcCanvas;
-    // the page from the photo at its own resolution (as in 문서)
-    if (src0 === ST.src && ST.img && !self.NO_FULLRES) {
-      const im = ST.img, fr = Math.min(1, 4096 / Math.max(im.naturalWidth, im.naturalHeight)), r = ST.rot % 360;
-      const w = Math.round(im.naturalWidth * fr), h = Math.round(im.naturalHeight * fr);
-      if (Math.max(w, h) > Math.max(src0.width, src0.height) * 1.05) {
-        const c = document.createElement("canvas"); c.width = (r % 180) ? h : w; c.height = (r % 180) ? w : h;
-        const ctx = c.getContext("2d"); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(r * Math.PI / 180); ctx.drawImage(im, -w / 2, -h / 2, w, h);
-        const k = c.width / src0.width; srcCanvas = c; corners = corners.map((p) => [p[0] * k, p[1] * k]); if (bend) bend = bend.map((b) => b.map((v) => v * k));
-      }
+  /* raw evidence: guides found in an image -> points in the photo with their flat-page coordinates (any sheet) */
+  function rawLines(d, toPhoto, pageOf, maxPts) {
+    const out = [], all = [...d.rulesH.map((g) => [g, true, 1]), ...d.tlines.map((g) => [g, true, 0.5]), ...d.rulesV.map((g) => [g, false, 1])];
+    const total = all.reduce((a, [g]) => a + g.p.length, 0), stride = Math.max(1, Math.ceil(total / maxPts));
+    for (const [g, hor, w] of all) {
+      const pts = [];
+      for (let i = 0; i < g.p.length; i += stride) { const x = hor ? g.p[i] : g.c[i], y = hor ? g.c[i] : g.p[i], ph = toPhoto(x, y); if (ph) pts.push({ pg: pageOf(x, y), px: ph[0], py: ph[1] }); }
+      if (pts.length >= 4) out.push({ hor, w, pts });
     }
-    const rgba = CV.imread(srcCanvas), photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete();
-    if (srcCanvas !== src0) srcCanvas.width = srcCanvas.height = 1;
-    const PW = photo.cols, PH = photo.rows, cx = PW / 2, cy = PH / 2;
-    const f35 = ST.f35, f = self.D3_FOCAL ? self.D3_FOCAL * Math.hypot(PW, PH) : (f35 > 8 && f35 < 300 ? f35 : 25) / 43.27 * Math.hypot(PW, PH);
-    progress(8, "원근 보정"); await nextFrame();
-    const [tl, tr, br, bl] = corners, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    let w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2;
-    { const a = metricAspect(corners, PW, PH, f35), n = w0 / h0; if (a && a / n > 0.85 && a / n < 1.18) { const s = Math.sqrt(w0 * h0); w0 = s * Math.sqrt(a); h0 = s / Math.sqrt(a); } }
-    const sc = longSide / Math.max(w0, h0); let W = Math.round(w0 * sc), H = Math.round(h0 * sc);
-    const sp = CV.matFromArray(4, 1, CV.CV_32FC2, corners.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
-    const Mp = CV.getPerspectiveTransform(sp, dp), Mi = CV.getPerspectiveTransform(dp, sp), Minv = Array.from(Mi.data64F);
-    const warped = new CV.Mat(); CV.warpPerspective(photo, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
-    del(sp, dp, Mp, Mi);
-    // paper colour
-    const BD = warped.data, gs = []; for (let i = 0; i < W * H; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
-    const g60 = percentile(gs, 60), pr = [], pgc = [], pb = [];
-    for (let i = 0, j = 0; i < W * H; i += 13, j++) if (gs[j] >= g60) { pr.push(BD[3 * i]); pgc.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
-    const paper = new CV.Scalar(median(pr), median(pgc), median(pb), 255);
-    // a cover / poster / photo: cut out and straightened only, as in 문서
-    { const hb = new Float32Array(64); for (const v of gs) hb[Math.min(63, v >> 2)]++;
-      let mb = 0, best = -1; for (let b = 0; b < 64; b++) { let tt = 0; for (let k = -2; k <= 2; k++) { const j = b + k; if (j >= 0 && j < 64) tt += hb[j] * (3 - Math.abs(k)); } if (tt > best) { best = tt; mb = b; } }
-      const ratio = (mb * 4 + 2) / Math.max(percentile(gs, 95), 1);
-      if (!self.NO_PHOTOMODE && (self.PHOTOMODE || ratio < 0.6)) {
-        progress(84, "색 보정 중"); await nextFrame(); photo.delete();
-        const out = photoFinish(warped); warped.delete(); D3.log = { photo: true };
-        return { W, H, ng: null, nc: null, black: 0, xh: 20, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru: out.rgba, bw8: out.bw8, photo: true };
-      } }
-    progress(18, "표선·글자줄 찾는 중"); await nextFrame();
-    t = performance.now(); let d = detect(warped); tm.detect0 = performance.now() - t; warped.delete();
-    const rows = [stageRow(d)], xh = d.xh;
-    const toPhoto0 = (x, y) => { const z = Minv[6] * x + Minv[7] * y + Minv[8]; return [(Minv[0] * x + Minv[1] * y + Minv[2]) / z, (Minv[3] * x + Minv[4] * y + Minv[5]) / z]; };
-    // the corner plane: pose and page size in page px (units of the warped page)
-    const pose = poseFromH(Minv, f, cx, cy), base = { f, cx, cy, R: pose.R, T: pose.T, size0: [W - 1, H - 1] };
-    const cornerObs = [[0, 0, tl], [1, 0, tr], [1, 1, br], [0, 1, bl]].map(([u, v, p]) => ({ u, v, px: p[0], py: p[1] }));
-    const opt = { K: self.D3_K || 24, iters: self.D3_IT || 30, smooth: self.D3_SMOOTH ?? 1, mean: 1, cw: self.D3_CW ?? 20, tol: self.D3_TOL || 1.05 };
-    const maxPts = self.D3_PTS || 2500;
-    progress(32, "종이 모양 살피는 중"); await nextFrame();
-    t = performance.now();
-    // the sides the user (or the edge finder) bowed: the paper's own edges, lines of the page's border
-    const edgeLines = (m) => {
-      if (!bend || typeof sidePt !== "function") return [];
-      const out = [], Wb = W - 1, Hb = H - 1;
-      for (let i = 0; i < 4; i++) {
-        if (!bend[i] || (Math.abs(bend[i][0]) < 0.5 && Math.abs(bend[i][1]) < 0.5)) continue;
-        const hor = i % 2 === 0, pts = [];
-        for (let k = 1; k < 20; k++) { const sv = k / 20, ph = sidePt(corners, bend, i, sv);
-          const u = i === 0 ? sv * Wb : i === 1 ? Wb : i === 2 ? (1 - sv) * Wb : 0, v = i === 0 ? 0 : i === 1 ? sv * Hb : i === 2 ? Hb : (1 - sv) * Hb;
-          pts.push({ pg: [u, v], px: ph[0], py: ph[1] }); }
-        const constT = hor ? m.axis === "u" : m.axis === "v", tbs = pts.map((p) => m.tb(p.pg[0], p.pg[1]));
-        out.push({ hor, w: self.D3_EDGEW ?? 2, constT, edge: i, k: median(tbs.map((v) => constT ? v[0] : v[1])), pts: pts.map((p, j) => ({ px: p.px, py: p.py, q: constT ? tbs[j][1] : tbs[j][0] })) });
+    return out;
+  }
+  // the same lines as unknowns of one sheet: a horizontal line has a constant v (b on the "v" sheet, t on the "u" sheet)
+  function modelLines(raw, m) {
+    return raw.map((l) => {
+      const constT = l.hor ? m.axis === "u" : m.axis === "v", tbs = l.pts.map((p) => m.tb(p.pg[0], p.pg[1]));
+      return { hor: l.hor, w: l.w, constT, k: median(tbs.map((v) => constT ? v[0] : v[1])), pts: l.pts.map((p, i) => ({ px: p.px, py: p.py, q: constT ? tbs[i][1] : tbs[i][0] })) };
+    });
+  }
+  // a point the page's border passes through (a corner pulled, a border handle set by hand): a line of the border
+  // with its constant known (v = 0 for the top ...), sliding along it
+  function borderLines(m, pins) {
+    const [Wp, Hp] = m.size(), out = [];
+    for (const side of [0, 1, 2, 3]) {
+      const pts = pins.filter((p) => p.side === side); if (!pts.length) continue;
+      const hor = side % 2 === 0, uv = (sv) => side === 0 ? [sv * Wp, 0] : side === 1 ? [Wp, sv * Hp] : side === 2 ? [(1 - sv) * Wp, Hp] : [0, (1 - sv) * Hp];
+      const constT = hor ? m.axis === "u" : m.axis === "v", tb0 = m.tb(...uv(0.5));
+      out.push({ hor, w: 1, constT, fixed: true, k: constT ? tb0[0] : tb0[1], pts: pts.map((p) => { const tb = m.tb(...uv(p.s)); return { px: p.px, py: p.py, q: constT ? tb[1] : tb[0], w: p.w || self.D3_PINW || 60, hard: !p.w }; }) });
+    }
+    return out;
+  }
+  const inQuad = (q, x, y, pad) => {      // inside the corner frame (pushed out by pad px)
+    let c = q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+    for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], nx = b[1] - a[1], ny = a[0] - b[0], L = Math.hypot(nx, ny) || 1, sc = ((c[0] - a[0]) * nx + (c[1] - a[1]) * ny) > 0 ? 1 : -1;
+      if (sc * ((x - a[0]) * nx + (y - a[1]) * ny) / L < -pad) return false; }
+    return true;
+  };
+  /* along each side of the predicted border: the strongest paper-to-background step within a short search across
+     it (brighter inside); kept where it agrees with its neighbours (a keyboard edge or a shadow nearby does not) */
+  function findEdges(m, G, PW, PH, corners) {
+    const D = Math.max(PW, PH), r = Math.round((self.D3_EDGER || 0.025) * D), out = [], px = (x, y) => { const i = Math.round(x), j = Math.round(y); return i < 0 || j < 0 || i >= PW || j >= PH ? -1 : G[j * PW + i]; };
+    const cx = corners.reduce((a, p) => a + p[0] / 4, 0), cy = corners.reduce((a, p) => a + p[1] / 4, 0);
+    for (let side = 0; side < 4; side++) {
+      const found = [];
+      for (let k = 2; k <= 18; k++) {
+        const sv = k / 20, p = D3.edgeAt(m, side, sv), q2 = D3.edgeAt(m, side, sv + 0.01);
+        let tx = q2[0] - p[0], ty = q2[1] - p[1]; const L = Math.hypot(tx, ty) || 1; tx /= L; ty /= L;
+        let nx = -ty, ny = tx; if ((cx - p[0]) * nx + (cy - p[1]) * ny < 0) { nx = -nx; ny = -ny; }   // n points into the page
+        let best = 0, bo = 0;
+        for (let o = -r; o <= r; o++) {
+          const a = px(p[0] + nx * (o + 2), p[1] + ny * (o + 2)), b = px(p[0] + nx * (o - 2), p[1] + ny * (o - 2));
+          if (a < 0 || b < 0) continue; const step = a - b;        // inside brighter than outside
+          if (step > best) { best = step; bo = o; }
+        }
+        if (best >= (self.D3_EDGEMIN || 18)) found.push({ side, s: sv, off: bo, px: p[0] + nx * bo, py: p[1] + ny * bo, w: self.D3_EDGEW || 3 });
       }
-      return out;
-    };
-    const linesOf0 = (m) => observations(d, toPhoto0, (x, y) => [x, y], m, maxPts).concat(edgeLines(m));
-    const ch = self.D3_KIND ? { best: self.D3_KIND, err: {} } : D3.choose(base, linesOf0, cornerObs, opt); tm.choose = performance.now() - t;
-    if (ch.best === "flat" && !self.D3_FLAT3D) {
-      photo.delete(); D3.model = null;
-      D3.log = { kind: "flat", err: Object.fromEntries(Object.entries(ch.err).map(([k, v]) => [k, +v.toFixed(2)])), via: "문서" };
-      const r = await runScan2D(src0, corners0, longSide, (p, msg) => progress(Math.max(35, p), msg));
+      if (found.length < 5) continue;
+      // agree with the neighbours: offsets that run smoothly (a median of three, off by little)
+      const keep = found.filter((f, i) => { const nb = found.slice(Math.max(0, i - 2), i + 3).map((g) => g.off); return Math.abs(f.off - median(nb)) <= 0.004 * D; });
+      if (keep.length >= 5) out.push(...keep);
+    }
+    return out;
+  }
+  D3.border = function (m, n) {          // the sheet's outline in the photo, TL -> TR -> BR -> BL
+    const out = []; for (let side = 0; side < 4; side++) for (let k = 0; k < n; k++) out.push(D3.edgeAt(m, side, k / n)); return out;
+  };
+  D3.edgeAt = function (m, side, sv) {
+    const [Wp, Hp] = m.size(), [u, v] = side === 0 ? [sv * Wp, 0] : side === 1 ? [Wp, sv * Hp] : side === 2 ? [(1 - sv) * Wp, Hp] : [0, (1 - sv) * Hp];
+    const [t, b] = m.tb(u, v), p = m.proj(m.at(t, b).X); return [p[0], p[1]];
+  };
+
+  /* the surface: lines found on the page put the sheet in place. Runs on the working copy, before the scan, so
+     the grid can be shown over the photo and the border set by hand; the scan then only unrolls it. */
+  D3.analyze = async function (src, corners, opt0 = {}) {
+    const T0 = performance.now(), tm = {}, aLong = opt0.long || self.D3_ALONG || 2000, step = opt0.step || (() => {});
+    const thick0 = self.THICK_ALONG; self.THICK_ALONG = self.D3_THICK ?? false;   // (measuring bowed lines by their thickness along them: tried, no gain - off)
+    try {
+      const rgba = CV.imread(src), photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete();
+      const PW = photo.cols, PH = photo.rows, cx = PW / 2, cy = PH / 2, f35 = ST.f35;
+      const f = self.D3_FOCAL ? self.D3_FOCAL * Math.hypot(PW, PH) : (f35 > 8 && f35 < 300 ? f35 : 25) / 43.27 * Math.hypot(PW, PH);
+      const [tl, tr, br, bl] = corners, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      let w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2;
+      { const a = metricAspect(corners, PW, PH, f35), n = w0 / h0; if (a && a / n > 0.85 && a / n < 1.18) { const s = Math.sqrt(w0 * h0); w0 = s * Math.sqrt(a); h0 = s / Math.sqrt(a); } }
+      const sc = aLong / Math.max(w0, h0), W = Math.round(w0 * sc), H = Math.round(h0 * sc);
+      const sp = CV.matFromArray(4, 1, CV.CV_32FC2, corners.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+      const Mp = CV.getPerspectiveTransform(sp, dp), Mi = CV.getPerspectiveTransform(dp, sp), Minv = Array.from(Mi.data64F);
+      const warped = new CV.Mat(); CV.warpPerspective(photo, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
+      del(sp, dp, Mp, Mi);
+      // a cover / poster / photo: no surface to find (as in 문서)
+      { const BD = warped.data, gs = []; for (let i = 0; i < W * H; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
+        const hb = new Float32Array(64); for (const v of gs) hb[Math.min(63, v >> 2)]++;
+        let mb = 0, best = -1; for (let b = 0; b < 64; b++) { let tt = 0; for (let k = -2; k <= 2; k++) { const j = b + k; if (j >= 0 && j < 64) tt += hb[j] * (3 - Math.abs(k)); } if (tt > best) { best = tt; mb = b; } }
+        if (!self.NO_PHOTOMODE && (self.PHOTOMODE || (mb * 4 + 2) / Math.max(percentile(gs, 95), 1) < 0.6)) { warped.delete(); photo.delete(); return { photo: true, kind: "flat", PW, PH }; } }
+      step("표선·글자줄 찾는 중"); await nextFrame();
+      let t = performance.now(), d = detect(warped); tm.detect1 = performance.now() - t; warped.delete();
+      const toPhoto0 = (x, y) => { const z = Minv[6] * x + Minv[7] * y + Minv[8]; return [(Minv[0] * x + Minv[1] * y + Minv[2]) / z, (Minv[3] * x + Minv[4] * y + Minv[5]) / z]; };
+      const pose = poseFromH(Minv, f, cx, cy), base = { f, cx, cy, R: pose.R, T: pose.T, size0: [W - 1, H - 1] };
+      const cornerObs = [[0, 0, tl], [1, 0, tr], [1, 1, br], [0, 1, bl]].map(([u, v, p]) => ({ u, v, px: p[0], py: p[1] }));
+      const opt = { K: self.D3_K || 24, iters: self.D3_IT || 30, smooth: self.D3_SMOOTH ?? 1, mean: 1, cw: self.D3_CW ?? 20, tol: self.D3_TOL || 1.05 }, maxPts = self.D3_PTS || 2500;
+      let raw = rawLines(d, toPhoto0, (x, y) => [x, y], maxPts);
+      step("종이 모양 살피는 중"); await nextFrame();
+      t = performance.now();
+      const ch = self.D3_KIND ? { best: self.D3_KIND, err: {} } : D3.choose(base, (m) => modelLines(raw, m), cornerObs, opt); tm.choose = performance.now() - t;
+      t = performance.now();
+      const { m } = fitSheet(ch.best, base, (mm) => modelLines(raw, mm), cornerObs, opt.K, opt);
+      const csOf = (mm) => cornerObs.map((c) => { const [tt, b] = cornerTB(mm, c); return { t: tt, b, px: c.px, py: c.py }; });
+      let fr = fit(m, modelLines(raw, m), csOf(m), opt); tm.fit1 = performance.now() - t;
+      // a second look on the unrolled page (lines the bent photo hid are found there), refit from those
+      if (ch.best !== "flat" && (self.D3_ROUNDS ?? 2) >= 2) {
+        step("종이 모양 다시 계산 중"); await nextFrame();
+        const [Wp, Hp] = m.size(), s = aLong / Math.max(Wp, Hp), Wo = Math.round(Wp * s), Ho = Math.round(Hp * s);
+        t = performance.now(); const mp = pageMaps(m, Wo, Ho, s), out = new CV.Mat(); CV.remap(photo, out, mp.MX, mp.MY, CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
+        d = detect(out); out.delete(); tm.detect2 = performance.now() - t;
+        const mx = mp.MX.data32F, my = mp.MY.data32F;
+        raw = rawLines(d, (x, y) => { const a = bil(mx, Wo, Ho, x, y), b = bil(my, Wo, Ho, x, y); return a == null ? null : [a, b]; }, (x, y) => [x / s, y / s], maxPts);
+        del(mp.MX, mp.MY);
+        t = performance.now(); fr = fit(m, modelLines(raw, m), csOf(m), opt); tm.fit2 = performance.now() - t;
+      }
+      // the paper's own edges near the border the sheet predicts: points where the photo steps from paper to background
+      let edges = [];
+      if (!self.D3_NOEDGE) {
+        t = performance.now();
+        const g = new CV.Mat(); CV.cvtColor(photo, g, CV.COLOR_RGB2GRAY); const sm = new CV.Mat(); CV.GaussianBlur(g, sm, new CV.Size(5, 5), 0); g.delete();
+        edges = findEdges(m, sm.data, PW, PH, corners); sm.delete(); tm.edges = performance.now() - t;
+        if (edges.length) { const fr2 = fit(m, modelLines(raw, m).concat(borderLines(m, edges)), csOf(m), { ...opt, iters: 15 }); fr = fr2; }
+      }
+      photo.delete();
+      return { edges, kind: ch.best, err: Object.fromEntries(Object.entries(ch.err).map(([k, v]) => [k, +v.toFixed(2)])), m, raw, PW, PH, f, med: +fr.med.toFixed(2), n: fr.n, corners: corners.map((p) => p.slice()), pins: [],
+        times: Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])), total: Math.round(performance.now() - T0) };
+    } finally { self.THICK_ALONG = thick0; }
+  };
+
+  /* the frame moved by hand (corners, border handles): the same lines, the sheet put in place again - quick,
+     nothing is searched again. A border bowed by hand turns a flat sheet into a bent one (across for the top or
+     bottom border, along for the sides). */
+  D3.refit = function (an, corners, pins = []) {
+    if (!an || an.photo) return an;
+    let m = an.m, kind = an.kind;
+    const bowed = (side) => pins.filter((p) => p.side === side).some((p) => {
+      const a = corners[side], b = corners[(side + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return Math.abs(((p.px - a[0]) * (b[1] - a[1]) - (p.py - a[1]) * (b[0] - a[0])) / L) > 0.006 * Math.max(an.PW, an.PH); });
+    const want = kind !== "flat" ? kind : (bowed(0) || bowed(2)) ? "v" : (bowed(1) || bowed(3)) ? "u" : "flat";
+    if (want !== kind) {                                    // a bent sheet from the flat one: the same pose, no bend yet
+      const [W0, H0] = m.size(), m2 = new Sheet(want, want === "v" ? W0 : H0, want === "v" ? H0 : W0, self.D3_K || 24, m.f, m.cx, m.cy);
+      m2.R = m.R.slice(); m2.T = m.T.slice(); m2.build(); m = m2; kind = want;
+    } else m = m.clone();
+    const D = Math.max(an.PW, an.PH), cornerObs = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v], i) => ({ u, v, px: corners[i][0], py: corners[i][1] }));
+    const raw = an.raw.map((l) => ({ ...l, pts: l.pts.filter((p) => inQuad(corners, p.px, p.py, 0.01 * D)) })).filter((l) => l.pts.length >= 4);
+    const cs = cornerObs.map((c) => { const [t, b] = cornerTB(m, c); return { t, b, px: c.px, py: c.py }; });
+    const hand = new Set(pins.map((p) => p.side)), ev = (an.edges || []).filter((e) => !hand.has(e.side) && inQuad(corners, e.px, e.py, 0.03 * D));
+    const fr = fit(m, modelLines(raw, m).concat(borderLines(m, pins.concat(ev))), cs, { K: m.K, iters: 15, smooth: self.D3_SMOOTH ?? 1, mean: 1, cw: self.D3_CW ?? 20 });
+    return { ...an, m, kind, med: +fr.med.toFixed(2), corners: corners.map((p) => p.slice()), pins: pins.map((p) => ({ ...p })) };
+  };
+
+  /* the scan: the sheet as set, unrolled from the photo at its own resolution, then the 문서 passes on what is left.
+     A flat sheet is the 문서 engine itself (the plane frame adds nothing to it). */
+  self.runScan3D = async function (srcCanvas, corners, longSide, progress, an) {
+    const T0 = performance.now(), tm = {}; let t;
+    if (!an) { progress(8, "종이 모양 살피는 중"); an = await D3.analyze(srcCanvas, corners, { step: (msg) => progress(30, msg) }); }
+    D3.model = null; D3.photoSize = [an.PW, an.PH];
+    if (an.photo || (an.kind === "flat" && !self.D3_FLAT3D)) {
+      D3.log = { kind: "flat", photo: !!an.photo, err: an.err, via: "문서" };
+      const r = await runScan2D(srcCanvas, corners, longSide, (p, msg) => progress(Math.max(35, p), msg));
       D3.log.total = Math.round(performance.now() - T0); return r;
     }
-    // the chosen sheet, fitted to all the lines
-    progress(48, "종이 모양 계산 중"); await nextFrame();
+    progress(40, "종이 펴는 중"); await nextFrame();
+    // the photo at its own resolution (as in 문서), the sheet scaled to it
+    let src = srcCanvas, k = 1;
+    if (srcCanvas === ST.src && ST.img && !self.NO_FULLRES) {
+      const im = ST.img, fr = Math.min(1, 4096 / Math.max(im.naturalWidth, im.naturalHeight)), r = ST.rot % 360;
+      const w = Math.round(im.naturalWidth * fr), h = Math.round(im.naturalHeight * fr);
+      if (Math.max(w, h) > Math.max(srcCanvas.width, srcCanvas.height) * 1.05) {
+        const c = document.createElement("canvas"); c.width = (r % 180) ? h : w; c.height = (r % 180) ? w : h;
+        const ctx = c.getContext("2d"); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(r * Math.PI / 180); ctx.drawImage(im, -w / 2, -h / 2, w, h);
+        k = c.width / srcCanvas.width; src = c;
+      }
+    }
+    const rgba = CV.imread(src), photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete();
+    if (src !== srcCanvas) src.width = src.height = 1;
+    const m = an.m.clone(); m.f *= k; m.cx *= k; m.cy *= k;
+    // paper colour for what falls outside the photo
+    const P0 = photo.data, pr = [], pg = [], pb = []; for (let i = 0; i < photo.rows * photo.cols; i += 97) { pr.push(P0[3 * i]); pg.push(P0[3 * i + 1]); pb.push(P0[3 * i + 2]); }
+    const paper = new CV.Scalar(percentile(pr, 85), percentile(pg, 85), percentile(pb, 85), 255);
+    const [Wp, Hp] = m.size(), s = longSide / Math.max(Wp, Hp), W = Math.round(Wp * s), H = Math.round(Hp * s);
+    t = performance.now(); const mp = pageMaps(m, W, H, s), cur = new CV.Mat(); CV.remap(photo, cur, mp.MX, mp.MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); tm.render = performance.now() - t;
+    del(mp.MX, mp.MY, photo);
+    D3.model = an.m;
+    const zs = []; for (let j = 0; j <= 20; j++) zs.push(m.at(j / 20, 0).X[2]);
+    D3.log = { kind: an.kind, err: an.err, med: an.med, n: an.n, La: Math.round(m.La), depth: Math.round((Math.max(...zs) - Math.min(...zs)) / k), f: Math.round(an.f), f35: ST.f35 || null, pins: (an.pins || []).length, analysis: an.times };
+    // what is left (a crease, a corner lifting, the lines' own small waves): the 문서 passes on the unrolled page
+    const rgbaO = new CV.Mat(); CV.cvtColor(cur, rgbaO, CV.COLOR_RGB2RGBA); cur.delete();
+    const cv2 = document.createElement("canvas"); CV.imshow(cv2, rgbaO); rgbaO.delete();
     t = performance.now();
-    const { m, lines } = fitSheet(ch.best, base, linesOf0, cornerObs, opt.K, opt);
-    const csOf = (mm) => cornerObs.map((c) => { const [tt, b] = cornerTB(mm, c); return { t: tt, b, px: c.px, py: c.py }; });
-    let fr = fit(m, lines, csOf(m), opt); tm.fit1 = performance.now() - t;
-    const render = () => {
-      const [Wp, Hp] = m.size(), s = longSide / Math.max(Wp, Hp), Wo = Math.round(Wp * s), Ho = Math.round(Hp * s);
-      const mp = pageMaps(m, Wo, Ho, s), out = new CV.Mat(); CV.remap(photo, out, mp.MX, mp.MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
-      return { out, ...mp, Wo, Ho, s };
-    };
-    t = performance.now(); let rd = render(); tm.render1 = performance.now() - t;
-    // a second look on the unrolled page (lines the bent photo hid are found now), refit from there
-    for (let round = 2; round <= (self.D3_ROUNDS ?? 2); round++) {
-      progress(62, "종이 모양 다시 계산 중"); await nextFrame();
-      t = performance.now(); d = detect(rd.out); tm['detect' + round] = performance.now() - t; rows.push(stageRow(d));
-      const mx = rd.MX.data32F, my = rd.MY.data32F, Wo = rd.Wo, Ho = rd.Ho, s = rd.s;
-      const lines2 = observations(d, (x, y) => { const a = bil(mx, Wo, Ho, x, y), b = bil(my, Wo, Ho, x, y); return a == null ? null : [a, b]; }, (x, y) => [x / s, y / s], m, maxPts).concat(edgeLines(m));
-      t = performance.now(); fr = fit(m, lines2, csOf(m), opt); tm['fit' + round] = performance.now() - t;
-      del(rd.out, rd.MX, rd.MY); t = performance.now(); rd = render(); tm['render' + round] = performance.now() - t;
-    }
-    let cur = rd.out; W = rd.Wo; H = rd.Ho; del(rd.MX, rd.MY);
-    D3.model = m; D3.photoSize = [PW, PH];
-    photo.delete();
-    const zs = []; for (let j = 0; j <= 20; j++) { const X = m.at(j / 20, 0).X; zs.push(X[2]); }
-    D3.log = { kind: ch.best, err: Object.fromEntries(Object.entries(ch.err).map(([k, v]) => [k, +v.toFixed(2)])), med: +fr.med.toFixed(2), n: fr.n, La: Math.round(m.La), depth: Math.round(Math.max(...zs) - Math.min(...zs)), f: Math.round(f), f35: f35 || null };
-    if (!self.D3_NOPOLISH) {
-      // what is left (a crease, a corner lifting, the lines' own small waves): the 문서 passes on the unrolled page
-      const rgbaO = new CV.Mat(); CV.cvtColor(cur, rgbaO, CV.COLOR_RGB2RGBA); cur.delete();
-      const cv2 = document.createElement("canvas"); CV.imshow(cv2, rgbaO); rgbaO.delete();
-      const sub = (p, msg) => progress(70 + Math.round(p * 0.28), msg);
-      t = performance.now();
-      // (forcing the passes on the unrolled page was tried: worse on 6 of 34 test photos - off)
-      const keep = { a: self.TUNE_NOFLATKEEP, b: self.TUNE_NOFLATMODE }; if (self.D3_POLFORCE) { self.TUNE_NOFLATKEEP = true; self.TUNE_NOFLATMODE = true; }
-      let r; try { r = await runScan2D(cv2, [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], longSide, sub); } finally { self.TUNE_NOFLATKEEP = keep.a; self.TUNE_NOFLATMODE = keep.b; }
-      tm.polish = performance.now() - t; cv2.width = cv2.height = 1;
-      D3.log.polish = { cv: self.CV_LOG && self.CV_LOG.mode, flat: self.FLAT_LOG && self.FLAT_LOG.kept };
-      D3.log.times = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); D3.log.total = Math.round(performance.now() - T0);
-      r.rows = rows.concat(r.rows);
-      return r;
-    }
-    t = performance.now(); d = detect(cur); tm.detectF = performance.now() - t; rows.push(stageRow(d));
-    // trim the outer 0.4 % like 문서
-    const trim = (0.004 * Math.max(W, H)) | 0, cut = cur.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); cur.delete(); cur = cut;
-    W = cur.cols; H = cur.rows; const N = W * H;
-    const sh = (g) => ({ ...g, p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) });
-    d = { ...d, rulesH: d.rulesH.map(sh), rulesV: d.rulesV.map(sh), tlines: d.tlines.map(sh) };
-    progress(84, "그림자·얼룩 지우는 중"); await nextFrame();
-    const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
-    const bgg = background(gray, xh), G0 = gray.data, ng = new Float32Array(N);
-    for (let i = 0; i < N; i++) ng[i] = clamp(G0[i] / Math.max(bgg[i], 1), 0, 1.2);
-    gray.delete();
-    const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
-    const tru = self.NO_TRUE ? null : trueColor(cur, xh, black); cur.delete();
-    D3.log.times = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); D3.log.total = Math.round(performance.now() - T0);
-    return { W, H, ng, nc: null, black, xh, rows, guides: d, tru };
-    }
+    const r = await runScan2D(cv2, [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], longSide, (p, msg) => progress(50 + Math.round(p * 0.48), msg));
+    tm.polish = performance.now() - t; cv2.width = cv2.height = 1;
+    D3.log.polish = { cv: self.CV_LOG && self.CV_LOG.mode, flat: self.FLAT_LOG && self.FLAT_LOG.kept };
+    D3.log.times = Object.fromEntries(Object.entries(tm).map(([k2, v]) => [k2, Math.round(v)])); D3.log.total = Math.round(performance.now() - T0);
+    return r;
   };
 
   D3.Sheet = Sheet; S3.rod = rod; S3.mm3 = mm3;
