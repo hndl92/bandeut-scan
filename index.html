@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.5.9";</script>
+<script>self.WEB_VER = "2.5.10";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -130,6 +130,7 @@ p { margin: 0; }
 #ov .quad.blk { fill: rgba(255, 90, 31, .06); }
 #ov .quad.blk.blank { fill: rgba(255, 255, 255, .08); stroke: #c9c9c9; stroke-dasharray: 7 6; }
 #ov polyline.snapl { fill: none; }
+#ov polyline.tln { fill: none; stroke: #1f6fff; stroke-opacity: .75; stroke-width: calc(1.5px / var(--zs, 1)); vector-effect: non-scaling-stroke; pointer-events: none; }
 #ov .gut { stroke: var(--handle); stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; stroke-dasharray: 10 6; }
 #ov .gh { fill: #fff; stroke: var(--handle); stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; cursor: grab; }
 #ov .snapl { stroke: #19c37d; stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; stroke-dasharray: 8 5; }
@@ -286,11 +287,29 @@ td.after { color: var(--good); font-weight: 600; }
         <path d="M54 34 V114" stroke="#111" stroke-width="2.2"/>
       </svg>
     </div>
+    <div class="demo" aria-hidden="true" id="demoBook" hidden>
+      <svg viewBox="0 0 120 150">
+        <rect width="120" height="150" rx="8" fill="#8a6a4a"/>
+        <path d="M8 38 Q34 28 60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Q34 106 8 116 Z" fill="#000" opacity=".15" transform="translate(0 4)"/>
+        <path d="M8 38 Q34 28 60 40 L60 120 Q34 106 8 116 Z" fill="#f4f2ec"/>
+        <path d="M60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Z" fill="#efece4"/>
+        <path d="M60 40 V120" stroke="#b9b2a2" stroke-width="1.5"/>
+        <path d="M15 52 Q36 45 55 55 M15 60 Q36 53 55 63 M15 68 Q36 61 55 71 M15 76 Q36 69 55 79 M15 84 Q36 77 55 87 M15 92 Q36 85 55 95 M15 100 Q36 93 55 103 M65 55 Q84 45 105 52 M65 63 Q84 53 105 60 M65 71 Q84 61 105 68 M65 79 Q84 69 105 76 M65 87 Q84 77 105 84 M65 95 Q84 85 105 92 M65 103 Q84 93 105 100" stroke="#3a3f3c" stroke-width="1.8" fill="none"/>
+      </svg>
+      <span class="arrow">→</span>
+      <svg viewBox="0 0 120 150">
+        <rect width="120" height="150" rx="8" fill="var(--surface-2)"/>
+        <rect x="6" y="40" width="50" height="71" fill="#ffffff" stroke="var(--line)"/>
+        <rect x="64" y="40" width="50" height="71" fill="#ffffff" stroke="var(--line)"/>
+        <path d="M12 52 H50 M12 59 H50 M12 66 H50 M12 73 H50 M12 80 H50 M12 87 H50 M12 94 H50 M70 52 H108 M70 59 H108 M70 66 H108 M70 73 H108 M70 80 H108 M70 87 H108 M70 94 H108" stroke="#111" stroke-width="1.8"/>
+        <path d="M29 104 H33 M87 104 H91" stroke="#111" stroke-width="1.6"/>
+      </svg>
+    </div>
     <div class="seg modeseg" role="group" aria-label="스캔 종류">
       <button type="button" id="mDoc" aria-pressed="true">문서</button>
       <button type="button" id="m3D" aria-pressed="false">책</button>
     </div>
-    <p class="note" id="note3D" hidden>책 모드는 책 전용입니다. 휜 페이지를 3차원 모양으로 펴고, 본문을 A4 가운데에 같은 여백으로 정리합니다. 펼침면은 두 쪽으로 나눕니다. 서류는 문서를 쓰세요.</p>
+    <p class="note" id="note3D" hidden>책 스캔 전용입니다.</p>
     <ol class="steps" id="stepsDoc">
       <li>문서를 갤러리에서 고르거나 카메라로 찍습니다.</li>
       <li>모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
@@ -2667,6 +2686,8 @@ function drawHandles() {
     shown.forEach((k) => { const b = ST.blocks[k], ba = !b2d && !ST.dragging && ST.bans && ST.bans[k];
       html += `<polygon class="quad blk${b.kind === "blank" ? " blank" : ""}" points="${ba ? pl(D3.border(ba.m, 24)) : b2d && D3.blockOutline ? pl(D3.blockOutline(b)) : b.q.map((p) => p.join(",")).join(" ")}"/>`;
       if (ba) html += gridOf(ba.m, 14);
+      // the text lines found, as the scan takes them (each line's curve: the page's surface and the line's own wave), in blue
+      if (b2d && b.mag && b.mag.length) for (const m of b.mag) { const n = Math.min(m.u.length, m.d.length); if (n > 1) html += `<polyline class="tln" points="${pl(m.u.slice(0, n).map((p, j) => [(p[0] + m.d[j][0]) / 2, (p[1] + m.d[j][1]) / 2]))}"/>`; }
       if (b2d) for (let i = 0; i < 4; i++) {                 // side bars: drag a side; the magnet holds it on a line's curve or the text's edge
         const a = b.q[i], c = b.q[(i + 1) % 4], bw = b.bow || {}, bo = i === 0 ? bw.t : i === 2 ? bw.b : null, mid = bo ? D3.edgePts(i === 0 ? a : c, i === 0 ? c : a, bo)[bo.length >> 1] : [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
         const deg = Math.atan2(c[1] - a[1], c[0] - a[0]) * 180 / Math.PI, w = 30 * s, h = 9 * s, hw = 60 * s, hh = 36 * s;
@@ -3147,7 +3168,7 @@ function scheduleSnap() {
       if ((drag >= 0 || side >= 0) && q1) ST.corners = q1;
       if (pinDrag) ST.pins = pinDrag.pins0;
       if (gutDrag) ST.gutter = gutDrag.g0;
-      if (blkDrag) ST.blocks[blkDrag.k].q = blkDrag.q0;
+      if (blkDrag) { ST.blocks[blkDrag.k].q = blkDrag.q0; ST.blocks[blkDrag.k].bow = blkDrag.bow0; }
       if (bsDrag) ST.blocks[bsDrag.k] = { ...ST.blocks[bsDrag.k], q: bsDrag.q0, bow: bsDrag.bow0 };
       quiet(); swipe = null; pan = null; multi = true; drawHandles();
       const [a, b] = [...pts.values()];
@@ -3162,7 +3183,7 @@ function scheduleSnap() {
       pinDrag = { i: bi, j: bj, pins0, p0 }; start = toImg(e); e.preventDefault(); loupe.hidden = false; drawLoupe(p0, e); return;
     }
     if (t && t.dataset.bk !== undefined && ST.blocks) {          // 책: a corner of a page's text block
-      const [k, i] = t.dataset.bk.split(",").map(Number); blkDrag = { k, i, q0: ST.blocks[k].q.map((p) => p.slice()) }; start = toImg(e); e.preventDefault(); loupe.hidden = false; drawLoupe(ST.blocks[k].q[i], e); return;
+      const [k, i] = t.dataset.bk.split(",").map(Number); blkDrag = { k, i, q0: ST.blocks[k].q.map((p) => p.slice()), bow0: ST.blocks[k].bow }; start = toImg(e); e.preventDefault(); loupe.hidden = false; drawLoupe(ST.blocks[k].q[i], e); return;
     }
     if (t && t.dataset.bs !== undefined && ST.blocks) {          // 책: a side bar of a page's box
       const [k, i] = t.dataset.bs.split(",").map(Number), b = ST.blocks[k]; bsDrag = { k, i, q0: b.q.map((p) => p.slice()), bow0: b.bow }; ST.bSnapC = null; start = toImg(e); e.preventDefault(); loupe.hidden = false;
@@ -3214,7 +3235,13 @@ function scheduleSnap() {
     }
     if (blkDrag) {
       const p = toImg(e), c = blkDrag.q0[blkDrag.i], pt = [clamp(c[0] + p[0] - start[0], 0, ST.src.width - 1), clamp(c[1] + p[1] - start[1], 0, ST.src.height - 1)];
-      ST.blocks[blkDrag.k].q = blkDrag.q0.map((g, j) => j === blkDrag.i ? pt : g.slice()); if (moved) ST.dragging = true; drawHandles(); drawLoupe(pt, e); return;
+      const b = ST.blocks[blkDrag.k], q = blkDrag.q0.map((g, j) => j === blkDrag.i ? pt : g.slice()); b.q = q;
+      // the side the corner closes (top or bottom) takes the lines' shape where it now runs: the nearest of the curves
+      // the page's lines give at that height (as the side's middle bar does)
+      if (b.lv && b.lv.length) { const top = blkDrag.i < 2, l = top ? q[0] : q[3], r = top ? q[1] : q[2], mid = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
+        let fol = null, fd = Infinity; for (const cv of b.lv) { const cm = cv[cv.length >> 1], dm = Math.hypot(cm[0] - mid[0], cm[1] - mid[1]); if (dm < fd) { fd = dm; fol = cv; } }
+        if (fol) b.bow = { ...(blkDrag.bow0 || {}), [top ? "t" : "b"]: D3.bowOf(fol) }; }
+      if (moved) ST.dragging = true; drawHandles(); drawLoupe(pt, e); return;
     }
     if (bsDrag) {
       moveBlkSide(toImg(e)); if (moved) ST.dragging = true; drawHandles(); const q = ST.blocks[bsDrag.k].q, a = q[bsDrag.i], c = q[(bsDrag.i + 1) % 4]; drawLoupe([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], e); return;
@@ -3408,14 +3435,12 @@ let TURN_ID = 0;
 $("bRotate").onclick = () => { if (ST.imgPage) ST.imgPage.handTurned = true; turn(90); };
 $("bRotL").onclick = () => { if (ST.imgPage) ST.imgPage.handTurned = true; turn(-90); };
 $("bAuto").onclick = () => { autoCorners(); stash(); renderPager(); haptic(); };
-/* 문서 / 문서 3D: the choice stays for the next time the app opens */
+/* 문서 / 책 */
 function setMode(m) {
   ST.mode = m === "3d" ? "3d" : "doc";
   $("mDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("m3D").setAttribute("aria-pressed", ST.mode === "3d");
   $("aDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("a3D").setAttribute("aria-pressed", ST.mode === "3d");
-  $("note3D").hidden = ST.mode !== "3d";
-
-  try { localStorage.setItem("bandeut.mode", ST.mode); } catch (e) {}
+  $("note3D").hidden = ST.mode !== "3d"; $("demoDoc").hidden = ST.mode === "3d"; $("demoBook").hidden = ST.mode !== "3d"; $("stepsDoc").hidden = ST.mode === "3d";
   if (ST.corners && !$("vAdjust").hidden) { drawHandles(); if (ST.mode === "3d" && !ST.an && !ST.anBusy) analyzeSoon(); }
   note3D(ST.mode === "3d" ? (ST.anBusy ? "종이 면을 분석하는 중입니다…" : analysisNote(ST.an)) : "");
 }
@@ -3423,7 +3448,7 @@ $("mDoc").onclick = () => setMode("doc");
 $("m3D").onclick = () => setMode("3d");
 $("aDoc").onclick = () => setMode("doc");
 $("a3D").onclick = () => setMode("3d");
-try { setMode(localStorage.getItem("bandeut.mode") || "doc"); } catch (e) { setMode("doc"); }
+setMode("doc");                                     // the app always opens on 문서; 책 only when pressed
 $("bBack1").onclick = () => $("file").click();
 $("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdjust(PG.cur, true); };
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
@@ -5232,7 +5257,7 @@ $("bShare").onclick = async () => {
      median along it (a raised mark or a superscript, narrower than 2 x-heights, does not count) - is kept where the
      next line shows it too (a wave runs over lines; one line's own wobble does not), and added to its curve */
   function localWave(body, SF, gs, nx, xh) {
-    const mode = self.B2_WAVE ?? 2, hw = (self.B2_WHW ?? 1.5) * xh;
+    const mode = self.B2_WAVE ?? 4, hw = (self.B2_WHW ?? 1.5) * xh;
     const rows = body.slice().sort((a, b) => a.v - b.v), R = rows.map((r) => {
       const e = r.pts.map(([x, y]) => [x, y - r.v - SF.g(x, r.v)]).filter((q) => Math.abs(q[1]) < 0.8 * xh), out = new Float32Array(nx).fill(NaN);
       if (e.length < 6) return out; let a = 0, b = 0;
@@ -5244,10 +5269,13 @@ $("bShare").onclick = async () => {
       let i0 = -1, i1 = -1; for (let i = 0; i < nx; i++) if (!isNaN(o2[i])) { if (i0 < 0) i0 = i; i1 = i; }
       const tp = Math.max(1, Math.round(3 * xh / gs)); if (i0 >= 0) for (let k = 1; k <= tp; k++) { const f = 1 - k / (tp + 1); if (i0 - k >= 0) o2[i0 - k] = o2[i0] * f; if (i1 + k < nx) o2[i1 + k] = o2[i1] * f; }
       return o2; });
-    let used = 0, peak = 0;
+    let used = 0, peak = 0; const dv = rows.slice(1).map((r, k) => r.v - rows[k].v).filter((d) => d > 0.5 * xh), sp = dv.length ? median(dv) : 3 * xh;
     rows.forEach((r, k) => { const me = R[k];
+      // mode 4: a line with no other line close by (a title over a chart) takes no wave - one short line's letters are no wave
+      if (mode === 4 && !rows.some((o) => o !== r && Math.abs(o.v - r.v) > 0.5 * xh && Math.abs(o.v - r.v) < 2.5 * sp)) return;
       for (let i = 0; i < nx; i++) { const m = me[i]; if (isNaN(m)) continue; let w = m;
-        if (mode === 1) { const nb = [R[k - 1] && R[k - 1][i], R[k + 1] && R[k + 1][i]].filter((v) => v != null && !isNaN(v)); if (!nb.length) continue;
+        if (mode === 1 || mode === 3) { const near = (j) => R[j] && (mode === 1 || Math.abs(rows[j].v - r.v) < 2.5 * sp);   // mode 3: only a line close by (a title over a chart has none)
+          const nb = [near(k - 1) && R[k - 1][i], near(k + 1) && R[k + 1][i]].filter((v) => v != null && v !== false && !isNaN(v)); if (!nb.length) continue;
           const n0 = nb.reduce((a, v) => Math.abs(v - m) < Math.abs(a - m) ? v : a); if (Math.sign(n0) !== Math.sign(m)) continue; w = Math.sign(m) * Math.min(Math.abs(m), Math.abs(n0) * 1.5); }
         const a0 = Math.min(Math.abs(w), 0.6 * xh) - 0.03 * xh; if (a0 <= 0) continue; w = Math.sign(w) * a0;   // small ones shrunk away smoothly
         r.cv[i] += w; used++; peak = Math.max(peak, Math.abs(w)); } });
@@ -5267,7 +5295,7 @@ $("bShare").onclick = async () => {
       const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], B3 = [0, 0, 0], xm = (body[i].x0 + body[i].x1) / 2, sx = Math.max(1, (body[i].x1 - body[i].x0) / 2);
       for (const [x, y] of P2) { const u = (x - xm) / sx, f = [1, u, u * u]; for (let a = 0; a < 3; a++) { B3[a] += f[a] * y; for (let b2 = 0; b2 < 3; b2++) A[a][b2] += f[a] * f[b2]; } }
       const c3 = solveN(A, B3); if (!c3) continue; const e = median(P2.map(([x, y]) => { const u = (x - xm) / sx; return Math.abs(y - c3[0] - c3[1] * u - c3[2] * u * u); }));
-      if (e > 0.3 * xh) body.splice(i, 1); }
+      if (e > (self.FB_QTOL ?? 0.3) * xh) { if (self.FB_DROP) self.FB_DROP.push([Math.round(median(P2.map((q) => q[1]))), Math.round(body[i].x0), Math.round(body[i].x1), +(e / xh).toFixed(2)]); body.splice(i, 1); } }
     if (body.length < 3) return null;
     const xsAll = body.flatMap((r) => r.pts.map((q) => q[0])), kxa = Math.min(...xsAll) - 1, kxb = Math.max(...xsAll) + 1;
     const knots = Array.from({ length: NK + 1 }, (_, i) => kxa + (kxb - kxa) * (0.5 - 0.5 * Math.cos(Math.PI * i / NK)));
@@ -5467,6 +5495,7 @@ $("bShare").onclick = async () => {
     { const [a, b] = mode(long.map((r) => r.x0)), [c, e] = mode(long.map((r) => r.x1)); if (b > fl) { Lx = a; fl = b; } if (e > fr) { Rx = c; fr = e; } }
     if (Math.max(fl, fr) < 0.35 || Math.min(fl, fr) < 0.2 || Rx - Lx < 0.4 * W) return inkBox(`not a text block (${fl.toFixed(2)}, ${fr.toFixed(2)}, w ${((Rx - Lx) / W).toFixed(2)})`);
     const body = rows.filter((r) => r.x0 >= Lx - 0.03 * W && r.x1 <= Rx + 0.03 * W && r.x1 - r.x0 >= 0.05 * W).sort((a, b) => a.ym - b.ym);
+    if (self.FB_ROWS) self.FB_ROWS.push({ W, H, xh, Lx: Math.round(Lx), Rx: Math.round(Rx), rows: rows.map((r) => [Math.round(r.ym), Math.round(r.x0), Math.round(r.x1)]), segs: d.tlines.length });
     if (body.length < 4) return inkBox("few body lines");
     // the sides: the straight line through most line starts / ends (as the magnet finds a text's edge), then moved
     // out past the lines that stick out of it (a letter squeezed into the gutter, a hanging mark)
@@ -5518,14 +5547,19 @@ $("bShare").onclick = async () => {
     const tC = performance.now();
     const SF = fitSurface(body, W, H, xh); if (!SF) return inkBox("no surface");
     const gC = SF.gC, g = SF.g, yc = H / 2;
-    const lineAt = (v, r) => { const rs = r && !self.B2_NOWAVE ? rowWave(r) : null; return (x) => v + gC(x, v) + (rs ? rs(x) : 0); }; const tD = performance.now();
+    const lineAt = (v, r, big) => { const rs = r && !self.B2_NOWAVE ? rowWave(r, big) : null; return (x) => v + gC(x, v) + (rs ? rs(x) : 0); }; const tD = performance.now();
     // a line's own wave beyond the smooth surface (as the scan takes it, see localWave): the box's top and bottom
     // and the magnet curves follow it too
-    const rowWave = (r) => { if (r._rw) return r._rw; const e = r.pts.map(([x, y]) => [x, y - r.v - g(x, r.v)]).filter((q) => Math.abs(q[1]) < 0.8 * xh).sort((a, b) => a[0] - b[0]);
-      if (e.length < 6) return (r._rw = () => 0); const hw = 1.5 * xh, xa2 = e[0][0], xb2 = e[e.length - 1][0];
-      const at = (x) => { const xx = clamp(x, xa2, xb2), w = e.filter((q) => Math.abs(q[0] - xx) <= hw); if (w.length < 4) return 0; const m = median(w.map((q) => q[1])), a0 = Math.min(Math.abs(m), 0.6 * xh) - 0.03 * xh; if (a0 <= 0) return 0;
+    // big (the box's top and bottom): the first / last line followed where it really goes, a curl into a lifted corner
+    // too (the scan's second look straightens it); a line with no other line close by (a title over a chart) keeps the
+    // surface: one short line's letters are no wave
+    const rowWave = (r, big) => { const key = big ? "_rwb" : "_rw"; if (r[key]) return r[key];
+      const lone = !body.some((o) => o !== r && Math.abs(o.v - r.v) > 0.5 * xh && Math.abs(o.v - r.v) < 2.5 * sp);
+      const e = lone ? [] : r.pts.map(([x, y]) => [x, y - r.v - g(x, r.v)]).filter((q) => Math.abs(q[1]) < (big ? 2 : 0.8) * xh).sort((a, b) => a[0] - b[0]);
+      if (e.length < 6) return (r[key] = () => 0); const hw = 1.5 * xh, xa2 = e[0][0], xb2 = e[e.length - 1][0], cap = (big ? 2 : 0.6) * xh;
+      const at = (x) => { const xx = clamp(x, xa2, xb2), w = e.filter((q) => Math.abs(q[0] - xx) <= hw); if (w.length < 4) return 0; const m = median(w.map((q) => q[1])), a0 = Math.min(Math.abs(m), cap) - 0.03 * xh; if (a0 <= 0) return 0;
         const out = x < xa2 ? xa2 - x : x > xb2 ? x - xb2 : 0; return Math.sign(m) * a0 * Math.max(0, 1 - out / (3 * xh)); };
-      return (r._rw = at); };
+      return (r[key] = at); };
     const firstRow = () => body.reduce((a, b) => b.v < a.v ? b : a), lastRow = () => body.reduce((a, b) => b.v > a.v ? b : a);
     if (self.FB_RES) { const xsA = body.flatMap((r) => r.pts.map((q) => q[0])), xa0 = Math.min(...xsA), xb0 = Math.max(...xsA), bins = [[], [], [], [], []];
       for (const r of body) for (const [x, y] of r.pts) { const u = (x - xa0) / (xb0 - xa0), e = y - r.v - g(x, r.v); if (Math.abs(e) > xh) continue; bins[u < 0.06 ? 0 : u < 0.15 ? 1 : u > 0.94 ? 4 : u > 0.85 ? 3 : 2].push(e); }
@@ -5570,7 +5604,8 @@ $("bShare").onclick = async () => {
     // an edge sampled from side to side (its ends on the side lines), on the photo
     const edge = (f) => { let ya = f(fL(yc)), yb = f(fR(yc)); for (let k = 0; k < 3; k++) { ya = f(fL(ya)); yb = f(fR(yb)); }
       const xa = fL(ya), xb = fR(yb), pts = []; for (let k = 0; k <= NSB; k++) { const x = xa + (xb - xa) * k / NSB; pts.push([x, f(x)]); } return P(pts); };
-    const T = edge(lineAt(vT, firstRow())), B = edge(lineAt(vB, lastRow()));
+    const T = edge(lineAt(vT, firstRow(), true)), B = edge(lineAt(vB, lastRow(), true));
+    if (self.FB_TOPDBG) { const r = firstRow(), r2 = body[1]; self.FB_TOPDBG.push({ W, H, xh, sp, v: r.v, x0: r.x0, x1: r.x1, n: r.pts.length, res: r.pts.filter((q, i) => i % 3 === 0).map(([x, y]) => [Math.round(x), +((y - r.v - g(x, r.v)) / xh).toFixed(2)]), res2: r2.pts.filter((q, i) => i % 3 === 0).map(([x, y]) => [Math.round(x), +((y - r2.v - g(x, r2.v)) / xh).toFixed(2)]), gcl: [0, 0.1, 0.2, 0.5, 0.8, 0.9, 1].map((f) => +(gC(r.x0 + f * (r.x1 - r.x0), r.v) / xh).toFixed(2)), vT, T: T.filter((q, i) => i % 3 === 0).map((q) => q.map(Math.round)), P: r.pts.filter((q, i) => i % 4 === 0).map((q) => q.map(Math.round)), rows: body.slice(0, 4).map((o) => [Math.round(o.v), Math.round(o.x0), Math.round(o.x1)]) }); }
     // what is printed inside the box: its blobs of ink (lines, figures, the number), a little round them. A thumb, the
     // shadow of a hand or the page's edge reach in from the border and are none of them: the scan leaves them white
     if (self.FB_KDBG) self.FB_KDBG.push(blobsAll.map((b) => [b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, +(b.a / xh / xh).toFixed(1), Math.round(b.gs / Math.max(1, b.gn)), Math.round(levelAt((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) - Math.max(...body.map((r) => r.v)))]).filter((q) => q[6] > xh));
@@ -5585,7 +5620,7 @@ $("bShare").onclick = async () => {
     let alt = null;
     if (self.FB_ALTDBG) self.FB_ALTDBG.push({ vB: Math.round(vB), sp: Math.round(sp), xh, W, H, near: blobsAll.filter((b) => b.y0 > vB - sp).map((b) => [b.x0, b.y0, b.x1, b.y1, b.a, !!b.edge, Math.round(topLv(b))]) });
     if (!pno && !self.BOOK_NOPAGENO) { const keep = [vT, vB, offL, offR], n2 = pageNo(1, blobsAll, 12, 0.5) || -pageNo(-1, blobsAll, 12, 0.5);
-      if (n2) { const T2 = edge(lineAt(vT, firstRow())), B2 = edge(lineAt(vB, lastRow())); alt = { q: [T2[0], T2[NSB], B2[NSB], B2[0]], bow: { t: D3.bowOf(T2), b: D3.bowOf(B2) }, pno: n2, keep: keepNow() }; }
+      if (n2) { const T2 = edge(lineAt(vT, firstRow(), true)), B2 = edge(lineAt(vB, lastRow(), true)); alt = { q: [T2[0], T2[NSB], B2[NSB], B2[0]], bow: { t: D3.bowOf(T2), b: D3.bowOf(B2) }, pno: n2, keep: keepNow() }; }
       [vT, vB, offL, offR] = keep; }
     if (self.FB_DBG_ON) (self.FB_DBG = self.FB_DBG || []).push({ W, H, xh, sp, img: dbgImg, vT, vB, pno,
       rows: body.map((r) => ({ pts: r.pts.map((q) => [Math.round(q[0]), +q[1].toFixed(1)]), cv: Array.from({ length: Math.ceil(W / 16) }, (_, i) => +(r.v + gC(i * 16, r.v)).toFixed(1)), v: r.v })),
