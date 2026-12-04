@@ -1,0 +1,36 @@
+# Puts release-notes/<tag>.md into the body of each existing GitHub release.
+# Run by hand: Actions -> Release notes -> Run workflow.
+name: Release notes
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '한 버전만 (예: v2.5.9). 비우면 release-notes/ 안의 전부'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update release bodies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONE: ${{ inputs.tag }}
+        run: |
+          ok=0; skip=0
+          for f in release-notes/*.md; do
+            t=$(basename "$f" .md)
+            if [ -n "$ONE" ] && [ "$t" != "$ONE" ]; then continue; fi
+            if gh release view "$t" > /dev/null 2>&1; then
+              gh release edit "$t" --notes-file "$f" > /dev/null && ok=$((ok+1))
+            else
+              echo "no release $t"; skip=$((skip+1))
+            fi
+          done
+          echo "updated $ok, skipped $skip"
