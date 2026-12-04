@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.5.5";</script>
+<script>self.WEB_VER = "2.5.6";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2560,6 +2560,7 @@ function analysisNote(an) {
 // the last one (corners or border handles moved a little)
 function analyzeSoon(delay = 200) {
   if (ST.mode !== "3d" || !ST.corners || !ST.src || !self.D3 || !CV) return;
+  if (!self.BOOK3D) { if (!ST.blocks) blocks2dNow(); drawHandles(); return; }   // 책 (2D): the text blocks, no surface to find
   const gen = ++anGen; ST.an = null; ST.anBusy = true; note3D("종이 면을 분석하는 중입니다…"); drawHandles();
   setTimeout(async () => {
     if (gen !== anGen) return;
@@ -2588,7 +2589,24 @@ function blocksNow() {
     ST.bans = ST.blocks ? ST.blocks.map((b) => b.kind === "mirror" ? null : D3.analyzeBlock(ST.an, b.q)) : null;
   } catch (e) { console.error(e); ST.blocks = null; ST.bans = null; }
 }
+/* 책 (2D): the text block of each page - two on a spread - found on the photo as it is set; the corner screen shows
+   these (the paper only as a faint outline), the scan unrolls each from its own block */
+function pageQuads(oq, g) {
+  if (!g) return [oq];
+  const cross = (a, b, c, d2) => { const den = (b[0] - a[0]) * (d2[1] - c[1]) - (b[1] - a[1]) * (d2[0] - c[0]); if (Math.abs(den) < 1e-9) return null; const t2 = ((c[0] - a[0]) * (d2[1] - c[1]) - (c[1] - a[1]) * (d2[0] - c[0])) / den; return [a[0] + t2 * (b[0] - a[0]), a[1] + t2 * (b[1] - a[1])]; };
+  const gt = cross(oq[0], oq[1], g[0], g[1]) || g[0], gb = cross(oq[3], oq[2], g[0], g[1]) || g[1];
+  return [[oq[0], gt, gb, oq[3]], [gt, oq[1], oq[2], gb]];
+}
+function blocks2dNow(force) {
+  if (ST.mode !== "3d" || self.BOOK3D || !ST.corners || !ST.src || !CV || !D3.findBlock2d) return;
+  if (ST.blocksEdited && ST.blocks && !force) return;
+  const oq = orderQuad(ST.corners), g = ST.gutter && gutPins(oq, ST.gutter, true).length === 2 ? ST.gutter.slice().sort((a, b) => a[1] - b[1]) : null;
+  ST.blocks = pageQuads(oq, g).map((pq) => { try { const f = D3.findBlock2d(ST.src, pq); return f.q ? { q: f.q, kind: "text", page: pq } : { q: pq.map((p) => p.slice()), kind: "page", page: pq, why: f.why }; } catch (e) { console.error(e); return { q: pq.map((p) => p.slice()), kind: "page", page: pq }; } });
+  ST.bans = null; ST.blocksEdited = false; self.BLOCK2D_LOG = ST.blocks.map((b) => b.kind === "text" ? "text" : b.why || "page");
+  note3D(ST.blocks.length === 2 ? "펼침면: 왼쪽·오른쪽 쪽마다 본문(문단) 영역을 사각형으로 잡았습니다. 어긋나면 사각형 모서리를 끌어 본문 끝에 맞추세요." : "본문(문단) 영역을 사각형으로 잡았습니다. 어긋나면 모서리를 끌어 본문 끝에 맞추세요.");
+}
 function refitNow() {
+  if (ST.mode === "3d" && !self.BOOK3D) { blocks2dNow(); stash(); drawHandles(); return; }   // 책 (2D): no surface - the blocks again
   if (ST.mode !== "3d") return;
   if (!ST.an || ST.anBusy || ST.an.rot !== ST.rot) { analyzeSoon(); return; }
   const q = orderQuad(ST.corners), same = q.every((p, i) => p === ST.corners[i]), D = Math.max(ST.src.width, ST.src.height);
@@ -2603,13 +2621,14 @@ function drawHandles() {
   const s = ST.src.width / ($("pv").clientWidth || 1) / AZ.s, r = 11 * s, hr = 26 * s;   // the same size on screen when zoomed in
   const an = ST.mode === "3d" && ST.an && ST.an.m && !ST.an.photo && !ST.dragging ? ST.an : null, pl = (pts) => pts.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
   let html = "";
-  const book = ST.mode === "3d" && ST.blocks && ST.blocks.length;
+  const book = ST.mode === "3d" && ST.blocks && ST.blocks.length, b2d = book && !self.BOOK3D;
   const gridOf = (m, cells) => { const [gw, gh] = m.size(), nu = Math.max(4, Math.round(cells * gw / Math.max(gw, gh))), nv = Math.max(4, Math.round(cells * gh / Math.max(gw, gh)));
     return D3.grid(m, nu, nv).filter((L, i) => i !== 0 && i !== nu && i !== nu + 1 && i !== nu + nv + 1).map((pts) => `<polyline class="grid3" points="${pl(pts)}"/>`).join(""); };
   if (book) {
     // 책: the paper only as a thin outline; each page's text block with its surface (border and grid inside it)
     html = `<polygon class="paperq" points="${q.map((p) => p.join(",")).join(" ")}"/>`;
-    ST.blocks.forEach((b, k) => { const ba = !ST.dragging && ST.bans && ST.bans[k];
+    const shown = ST.blocks.map((b, k) => k).filter((k) => !ST.half || k === (ST.half === "R" ? 1 : 0));
+    shown.forEach((k) => { const b = ST.blocks[k], ba = !b2d && !ST.dragging && ST.bans && ST.bans[k];
       html += `<polygon class="quad blk" points="${ba ? pl(D3.border(ba.m, 24)) : b.q.map((p) => p.join(",")).join(" ")}"/>`;
       if (ba) html += gridOf(ba.m, 14); });
   } else if (!an) html = `<polygon class="quad" points="${q.map((p) => p.join(",")).join(" ")}"/>`;
@@ -2631,7 +2650,7 @@ function drawHandles() {
   }
   // the paper's corners (small when the text blocks are shown: they only say where to look for the pages)
   q.forEach((p, i) => { html += `<circle class="h${book ? " pq" : ""}" cx="${p[0]}" cy="${p[1]}" r="${book ? 0.6 * r : r}"/><circle class="hit" data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="${book ? 0.7 * hr : hr}"/>`; });
-  if (book) ST.blocks.forEach((b, k) => b.q.forEach((p, i) => { html += `<circle class="h bkh" cx="${p[0]}" cy="${p[1]}" r="${0.85 * r}"/><circle class="hit" data-bk="${k},${i}" cx="${p[0]}" cy="${p[1]}" r="${hr}"/>`; }));
+  if (book) ST.blocks.map((b, k) => k).filter((k) => !ST.half || k === (ST.half === "R" ? 1 : 0)).forEach((k) => ST.blocks[k].q.forEach((p, i) => { html += `<circle class="h bkh" cx="${p[0]}" cy="${p[1]}" r="${0.85 * r}"/><circle class="hit" data-bk="${k},${i}" cx="${p[0]}" cy="${p[1]}" r="${hr}"/>`; }));
   ov.style.setProperty("--zs", AZ.s); ov.innerHTML = html;   // lines stay as thin on screen when zoomed in
 }
 /* lines a dragged side can snap to: printed rules, sheet edges, and the margins where text lines start or end */
@@ -2920,7 +2939,9 @@ function autoCorners(silent) {
   if (!q) { q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; msg = "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요."; }
   else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
   ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice()); ST.pins = []; ST.an = null;
-  ST.gutter = gutter ? gutter.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]) : null; ST.blocks = null; ST.bans = null; ST.blocksEdited = false; if (!silent) analyzeSoon();
+  ST.gutter = gutter ? gutter.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]) : null; ST.blocks = null; ST.bans = null; ST.blocksEdited = false;
+  if (ST.mode === "3d" && !self.BOOK3D) blocks2dNow();
+  if (!silent) analyzeSoon();
   if (silent) return;
   $("adjNote").textContent = msg; $("adjNote").className = ST.uncertain ? "note warn" : "note";
   drawHandles(); scheduleSnap();
@@ -3101,8 +3122,9 @@ function scheduleSnap() {
     swipe = null;
     if (blkDrag) {                                            // the block set by hand: its surface fitted to it at once
       const k = blkDrag.k, was = moved; quiet();
-      if (was && ST.blocks[k]) { ST.blocks[k].kind = "text"; ST.blocks[k].pg = null; ST.blocksEdited = true; try { if (ST.an && !ST.an.photo) { ST.bans = ST.bans || []; ST.bans[k] = D3.analyzeBlock(ST.an, ST.blocks[k].q); } } catch (e2) { console.error(e2); } }
-      drawHandles(); stash(); renderPager(); return;
+      if (was && ST.blocks[k]) { ST.blocks[k].kind = "text"; ST.blocks[k].pg = null; ST.blocksEdited = true; try { if (self.BOOK3D && ST.an && !ST.an.photo) { ST.bans = ST.bans || []; ST.bans[k] = D3.analyzeBlock(ST.an, ST.blocks[k].q); } } catch (e2) { console.error(e2); } }
+      if (was) { const P2 = curPage(); if (P2 && P2.twin && PG.list.includes(P2.twin)) { P2.twin.blocks = ST.blocks.map((b) => ({ ...b, q: b.q.map((p) => p.slice()) })); P2.twin.blocksEdited = true; } }
+      drawHandles(); stash(); renderPager(); if (was) note3D("본문 사각형을 직접 맞췄습니다. 스캔하면 이 영역을 기준으로 폅니다."); return;
     }
     if (drag >= 0 || side >= 0 || pinDrag || gutDrag) { const edited = moved || !!pinDrag; quiet(); drawHandles(); stash(); renderPager(); if (edited) refitNow(); }
   };
@@ -3115,7 +3137,7 @@ function scheduleSnap() {
 const PG = { list: [], cur: 0, incoming: [] };
 const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
 const curPage = () => PG.list[PG.cur];
-const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" ? pinsKey(P.pins) : 0, ST.mode === "3d" && P.gutter ? P.gutter.map((p) => p.map(Math.round)) : 0, ST.mode === "3d" && P.blocks ? P.blocks.map((b) => b.q.map((p) => p.map(Math.round))) : 0]);
+const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" ? pinsKey(P.pins) : 0, ST.mode === "3d" && P.gutter ? P.gutter.map((p) => p.map(Math.round)) : 0, ST.mode === "3d" && P.blocks ? P.blocks.filter((b, k) => !P.half || k === (P.half === "R" ? 1 : 0)).map((b) => b.q.map((p) => p.map(Math.round))) : 0]);   // a half page: only its own block
 function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins, gutter: ST.gutter, an: ST.an, blocks: ST.blocks, bans: ST.bans, blocksEdited: ST.blocksEdited }); }
 function renderPager() {
   const n = PG.list.length, inAdj = !$("vAdjust").hidden, done = PG.list.filter((P) => P.res).length;
@@ -3141,8 +3163,8 @@ function renderPager() {
   if (n > 1) $("bSave").textContent = ST.view === "orig" ? "이 원본 저장" : "이 스캔 저장";
 }
 function goPage(k, buzz) {
-  // corners are set on the left page of a spread: on the corner screen its right page is passed over
-  if (!$("vAdjust").hidden && PG.list[k] && PG.list[k].half === "R" && PG.list.includes(PG.list[k].twin)) k += k > PG.cur ? 1 : -1;
+  // corners are set on the left page of a spread (in 책 2D each half keeps its own block, so both are shown)
+  if (!$("vAdjust").hidden && !(ST.mode === "3d" && !self.BOOK3D) && PG.list[k] && PG.list[k].half === "R" && PG.list.includes(PG.list[k].twin)) k += k > PG.cur ? 1 : -1;
   if (k < 0 || k >= PG.list.length || k === PG.cur || ST.working) return;
   if (!$("vAdjust").hidden) { stash(); enterAdjust(k, buzz); }
   else if (!$("vResult").hidden) { if (PG.list[k].res) showResultPage(k, buzz); else { stash(); enterAdjust(k, buzz); show("vAdjust"); } }
@@ -3166,11 +3188,13 @@ async function loadPageSrc(P) { ST.img = await pumped(loadImage(P.file));   // t
   ST.imgPage = P; ST.rot = P.rot; makeSrc(); }
 let ADJ_ID = 0;
 async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light buzz once it is done
-  if (PG.list[k] && PG.list[k].half === "R" && PG.list.includes(PG.list[k].twin)) k = PG.list.indexOf(PG.list[k].twin);   // a spread's corners are on its left page
+  if (!(ST.mode === "3d" && !self.BOOK3D) && PG.list[k] && PG.list[k].half === "R" && PG.list.includes(PG.list[k].twin)) k = PG.list.indexOf(PG.list[k].twin);   // a spread's corners are on its left page
   const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++;
   await loadPageSrc(P); if (id !== ADJ_ID) return; ST.res = null;
   ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.pins = P.pins || []; ST.gutter = P.gutter || null; ST.an = P.an || null; ST.blocks = P.blocks || null; ST.bans = P.bans || null; ST.blocksEdited = !!P.blocksEdited; ST.snap = [];
-  if (ST.mode === "3d" && (!ST.an || ST.an.rot !== ST.rot)) analyzeSoon(); else note3D(analysisNote(ST.an));
+  ST.half = ST.mode === "3d" && !self.BOOK3D && P.half && P.twin && PG.list.includes(P.twin) ? P.half : null;   // 책 2D: this screen is one page of a spread
+  if (ST.mode === "3d" && !self.BOOK3D) { if (ST.corners && !ST.blocks) blocks2dNow(); }
+  else if (ST.mode === "3d" && (!ST.an || ST.an.rot !== ST.rot)) analyzeSoon(); else note3D(analysisNote(ST.an));
   drawPreview(); drawHandles();                                     // the photo first (with its corners if known)
   $("adjUnseen").hidden = !(PG.list.length > 1 && PG.list.some((Q) => !Q.seen));
   renderPager(); kickPaint();
@@ -3235,11 +3259,13 @@ const turn = (deg) => {
   ST.corners = orderQuad(old.map(rot)); ST.auto = oldAuto ? orderQuad(oldAuto.map(rot)) : null; ST.snap = []; ST.pins = []; ST.an = null;
   ST.blocks = null; ST.bans = null; ST.blocksEdited = false;    // found again on the turned photo
   if (ST.gutter) ST.gutter = ST.gutter.map(rot);             // the gutter turns with the photo (it runs across the pages once the book is upright)
+  // (책 2D: the blocks are found again below, once the gutter is known for this way up)
   // a book photographed sideways: its gutter is found once it stands upright (one lying across is kept for the
   // next turn, but neither drawn nor used)
   if ((!ST.gutter || gutPins(ST.corners, ST.gutter).length < 2) && ST.mode === "3d" && CV && !self.NO_SPREAD) {
     try { const rgba = CV.imread(ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete(); const g = findGutter(rgb, orderQuad(ST.corners)); rgb.delete(); if (g) ST.gutter = g; } catch (e) { console.error(e); }
   }
+  if (ST.mode === "3d" && !self.BOOK3D) blocks2dNow(true);
   analyzeSoon();
   drawHandles(); stash(); renderPager(); haptic();
   scheduleSnap();
@@ -3355,7 +3381,26 @@ async function processPage(P, k, n) {
     // a page with little text on the whole sheet's surface, its block its partner's. Each becomes one page on the paper.
     let parts = null, r = null;
     // 책 2D: each page squared up by its corners, then set straight by its own lines and glyph pitch
-    if (ST.mode === "3d" && !self.BOOK3D && D3.page2d) {
+    if (ST.mode === "3d" && !self.BOOK3D && D3.page2d && !P.blocks) { ST.corners = P.corners; ST.gutter = P.gutter; blocks2dNow(true); P.blocks = ST.blocks; }
+    // 책 (2D) from the text blocks: each block carried out to its page (margins, running head, page number)
+    if (ST.mode === "3d" && !self.BOOK3D && D3.page2d && P.blocks && P.blocks.length) {
+      const res = [], logs = [];
+      const only = P.half === "R" ? [1] : P.half === "L" ? [0] : P.blocks.map((b, k) => k);
+      for (const k of only) {
+        const b = P.blocks[k];
+        try {
+          prog(10 + 40 * k / P.blocks.length, (P.blocks.length > 1 ? (k ? "오른쪽 쪽 " : "왼쪽 쪽 ") : "") + "본문 펴는 중"); await nextFrame();
+          let rk = null;
+          if (b.kind === "text") { const reg = D3.blockRegion(b.q); rk = await D3.page2d(ST.src, reg.quad, ST.long, prog, { block: reg.block }); logs.push(D3.page2dLog); }
+          else logs.push({ why: b.why || "page" });
+          if (!rk) rk = await runScan(ST.src, b.kind === "text" ? D3.blockRegion(b.q).quad : (b.page || b.q), ST.long, prog);   // squared up only, set by its ink
+          const pk = D3.book(rk); if (pk && pk.length) res.push(pk[0]);
+        } catch (e) { console.error(e); }
+      }
+      self.B2_LOG = logs;
+      if (res.length) { parts = res; r = res[0]; P.book = { pages: P.blocks.length, skipped: only.length - res.length, b2: logs }; }
+    }
+    if (!parts && ST.mode === "3d" && !self.BOOK3D && D3.page2d) {
       const g = P.gutter && gutPins(oq, P.gutter, true).length === 2 ? P.gutter.slice().sort((a, b) => a[1] - b[1]) : null;
       // each page up to the gutter; its top and bottom on the spread's own top and bottom sides (the gutter's ends dip
       // into the fold: a page cut there would lose its first line near the gutter)
@@ -3418,10 +3463,10 @@ async function processPage(P, k, n) {
     if (parts && parts.length === 2) {
       let Q = P.twin && PG.list.includes(P.twin) ? P.twin : null;
       if (!Q) { Q = newPage(P.file); PG.list.splice(PG.list.indexOf(P) + 1, 0, Q); }
-      Object.assign(Q, { rot: P.rot, corners: P.corners, auto: P.auto, uncertain: P.uncertain, pins: P.pins, an: P.an, seen: true, half: "R", twin: P, engine: ST.mode, book: P.book, err: false });
+      Object.assign(Q, { rot: P.rot, corners: P.corners, auto: P.auto, uncertain: P.uncertain, pins: P.pins, gutter: P.gutter, an: P.an, blocks: P.blocks, blocksEdited: P.blocksEdited, seen: true, half: "R", twin: P, engine: ST.mode, book: P.book, err: false });
       P.half = "L"; P.twin = Q;
       await finishPage(Q, parts[1], prog, t0); renderPager();
-    } else if (P.twin) { const j = PG.list.indexOf(P.twin); if (j >= 0) PG.list.splice(j, 1); P.twin = null; P.half = null; }
+    } else if (P.twin && !(ST.mode === "3d" && !self.BOOK3D && P.half)) { const j = PG.list.indexOf(P.twin); if (j >= 0) PG.list.splice(j, 1); P.twin = null; P.half = null; }
     await finishPage(P, r, prog, t0);
   } catch (err) { console.error(err); P.err = true; P.res = null; }
   P.working = false; if (PG.dec && PG.dec.P === P) PG.dec = null; if (P.pix) PG.dec = { P, kind: "color", C: P.pix };
@@ -3431,7 +3476,7 @@ $("bScan").onclick = () => scanAll();
 async function scanAll() {
   if (!CV || ST.working || !PG.list.length) return;
   stash();
-  const half = (P) => P.half === "R" && PG.list.includes(P.twin);    // the right page of a spread is made with its left
+  const half = (P) => P.half === "R" && PG.list.includes(P.twin) && !(ST.mode === "3d" && !self.BOOK3D);   // the right page of a spread is made with its left (책 2D: on its own)
   const todo = PG.list.map((P, k) => k).filter((k) => { const P = PG.list[k]; return !half(P) && (!P.res || P.key !== keyOf(P)); });
   const back = PG.cur;
   if (!todo.length) { show("vResult"); showResultPage(back, true); return; }
@@ -4670,7 +4715,7 @@ $("bShare").onclick = async () => {
      4. down the page the line spacing, against the pitch where the paper lies flat, gives the height.
      The block's sides are where the lines start and end (smoothed); the margins, the running head and the page
      number are carried along with the first / last line's curve. ---- */
-  D3.page2d = async function (srcCanvas, quad, longSide, progress = () => {}) {
+  D3.page2d = async function (srcCanvas, quad, longSide, progress = () => {}, opts = {}) {
     const T0 = performance.now(), tm = {}; let t = T0;
     const rgbaS = CV.imread(srcCanvas), photoS = new CV.Mat(); CV.cvtColor(rgbaS, photoS, CV.COLOR_RGBA2RGB); rgbaS.delete();
     const PW = photoS.cols, PH = photoS.rows, [tl, tr, br, bl] = quad, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -4705,10 +4750,12 @@ $("bShare").onclick = async () => {
         const mode = (vals) => { const bw = 0.006 * W, h2 = new Map(); for (const v of vals) { const k = Math.round(v / bw); h2.set(k, (h2.get(k) || 0) + 1); }
           let bk = 0, bn = -1; for (const [k, n] of h2) { const nn = n + 0.5 * ((h2.get(k - 1) || 0) + (h2.get(k + 1) || 0)); if (nn > bn) { bn = nn; bk = k; } }
           const near = vals.filter((v) => Math.abs(v - bk * bw) <= 0.015 * W); return [median(near), near.length / vals.length]; };
-        const [Lx, fl] = mode(long.map((r) => r.x0)), [Rx, fr] = mode(long.map((r) => r.x1));
+        // the block set on the corner screen (its corners on the first and last line's ends) or found here
+        const BK = opts.block; let [Lx, fl] = mode(long.map((r) => r.x0)), [Rx, fr] = mode(long.map((r) => r.x1));
+        if (BK) { Lx = BK.x0 * W; Rx = BK.x1 * W; fl = fr = 1; }
         log.fl = +fl.toFixed(2); log.fr = +fr.toFixed(2);
         if (fl < 0.3 || fr < 0.25 || Rx - Lx < 0.4 * W) { log.why = "not a text block"; return null; }
-        const body = rows.filter((r) => !r.bad && r.x0 >= Lx - 0.03 * W && r.x1 <= Rx + 0.03 * W && r.x1 - r.x0 >= 0.05 * W);
+        const body = rows.filter((r) => !r.bad && r.x0 >= Lx - 0.03 * W && r.x1 <= Rx + 0.03 * W && r.x1 - r.x0 >= 0.05 * W && (!BK || (r.ym >= BK.y0 * H - 1.2 * xh && r.ym <= BK.y1 * H + 1.2 * xh)));
         if (body.length < 6) { log.why = "few body lines"; return null; }
         // the block's sides: line starts / ends at the margins, a gentle curve down the page (quadratic, least squares)
         const fitQ = (pts, fb) => { if (pts.length < 3) return () => fb; const n = pts.length, ys = pts.map((q) => q[0]), ym = ys.reduce((a, b) => a + b, 0) / n, sy = Math.max(1, Math.sqrt(ys.reduce((a, b) => a + (b - ym) ** 2, 0) / n));
@@ -4729,7 +4776,7 @@ $("bShare").onclick = async () => {
           return { f: (y) => mx + b * (y - my), n };
         };
         const ymidG = median(body.map((r) => r.ym));
-        const sl = sideLine(body.map((r) => [r.ym, r.x0]), Lx, true), sr = sideLine(body.map((r) => [r.ym, r.x1]), Rx, false), fL = sl.f, fR = sr.f;
+        const sl = BK ? { f: () => Lx, n: -1 } : sideLine(body.map((r) => [r.ym, r.x0]), Lx, true), sr = BK ? { f: () => Rx, n: -1 } : sideLine(body.map((r) => [r.ym, r.x1]), Rx, false), fL = sl.f, fR = sr.f;
         log.sides = [sl.n, sr.n];
         // each row's curve over the whole width: where the row is short (a paragraph's last line) the nearest full
         // row's shape carries it on
@@ -4913,6 +4960,56 @@ $("bShare").onclick = async () => {
       D3.log = { kind: "2d", book2d: log, total: log.total };
       return r;
     } finally { gray.delete(); if (!I1.isDeleted()) I1.delete(); D3.page2dLog = log; }
+  };
+  /* 책: the text block of a page, for the corner screen - its four corners on the photo, on the ends of the first
+     and the last line (the lines found on the page squared up by its corners, as the scan does) */
+  D3.findBlock2d = function (srcCanvas, quad) {
+    const rgbaS = CV.imread(srcCanvas), photoS = new CV.Mat(); CV.cvtColor(rgbaS, photoS, CV.COLOR_RGBA2RGB); rgbaS.delete();
+    const PW = photoS.cols, PH = photoS.rows, [tl, tr, br, bl] = quad, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    let w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2;
+    { const a = typeof metricAspect === "function" ? metricAspect(quad, PW, PH, ST.f35) : null, n = w0 / h0; if (a && a / n > 0.85 && a / n < 1.18) { const s2 = Math.sqrt(w0 * h0); w0 = s2 * Math.sqrt(a); h0 = s2 / Math.sqrt(a); } }
+    const sc = 1600 / Math.max(w0, h0), W = Math.round(w0 * sc), H = Math.round(h0 * sc);
+    const sp = CV.matFromArray(4, 1, CV.CV_32FC2, quad.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+    const Mp = CV.getPerspectiveTransform(sp, dp), Mi = CV.getPerspectiveTransform(dp, sp), Hi = Array.from(Mi.data64F);
+    const I1 = new CV.Mat(); CV.warpPerspective(photoS, I1, Mp, new CV.Size(W, H), CV.INTER_AREA, CV.BORDER_REPLICATE, new CV.Scalar()); del(sp, dp, Mp, Mi, photoS);
+    const toPh = (x, y) => { const z = Hi[6] * x + Hi[7] * y + Hi[8]; return [(Hi[0] * x + Hi[1] * y + Hi[2]) / z, (Hi[3] * x + Hi[4] * y + Hi[5]) / z]; };
+    const d = detect(I1), xh = d.xh; I1.delete();
+    const segs = d.tlines.filter((g) => g.p.length >= 6).map((g) => { const o = g.p.map((x, i) => [x, g.c[i]]).sort((a, b) => a[0] - b[0]); return { pts: o, x0: o[0][0], x1: o[o.length - 1][0], ym: median(o.map((q) => q[1])) }; }).sort((a, b) => a.ym - b.ym);
+    const rows = [];
+    const joins = (r, sg) => { const L2 = sg.x0 >= r.x1 - 0.5 * xh ? [r.pts[r.pts.length - 1], sg.pts[0]] : sg.x1 <= r.x0 + 0.5 * xh ? [sg.pts[sg.pts.length - 1], r.pts[0]] : null; return L2 && L2[1][0] - L2[0][0] < 4 * xh && Math.abs(L2[1][1] - L2[0][1]) < 0.4 * xh; };
+    for (const sg of segs) { const r0 = rows.find((r) => Math.abs(r.ym - sg.ym) < 1.2 * xh && joins(r, sg)); if (r0) { r0.pts = r0.pts.concat(sg.pts).sort((a, b) => a[0] - b[0]); r0.x0 = Math.min(r0.x0, sg.x0); r0.x1 = Math.max(r0.x1, sg.x1); r0.ym = median(r0.pts.map((q) => q[1])); } else rows.push({ ...sg }); }
+    const long = rows.filter((r) => r.x1 - r.x0 >= 0.15 * W);
+    if (long.length < 5) return { why: "few lines " + long.length };
+    const mode = (vals) => { const bw = 0.006 * W, h2 = new Map(); for (const v of vals) { const k = Math.round(v / bw); h2.set(k, (h2.get(k) || 0) + 1); }
+      let bk = 0, bn = -1; for (const [k, n] of h2) { const nn = n + 0.5 * ((h2.get(k - 1) || 0) + (h2.get(k + 1) || 0)); if (nn > bn) { bn = nn; bk = k; } }
+      const near = vals.filter((v) => Math.abs(v - bk * bw) <= 0.015 * W); return [median(near), near.length / vals.length]; };
+    const [Lx, fl] = mode(long.map((r) => r.x0)), [Rx, fr] = mode(long.map((r) => r.x1));
+    if (fl < 0.3 || fr < 0.25 || Rx - Lx < 0.4 * W) return { why: `not a text block (${fl.toFixed(2)}, ${fr.toFixed(2)})` };
+    const body = rows.filter((r) => r.x0 >= Lx - 0.03 * W && r.x1 <= Rx + 0.03 * W && r.x1 - r.x0 >= 0.05 * W).sort((a, b) => a.ym - b.ym);
+    if (body.length < 4) return { why: "few body lines" };
+    // the sides: the straight line through most line starts / ends (as the magnet finds a text's edge)
+    const side = (pts, fb) => { let best = null;
+      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const [ya, xa] = pts[i], [yb, xb] = pts[j]; if (Math.abs(yb - ya) < 0.15 * H) continue; const b = (xb - xa) / (yb - ya), a = xa - b * ya;
+        const inl = pts.filter(([y, x]) => Math.abs(x - (a + b * y)) < 0.4 * xh); if (!best || inl.length > best.inl.length) best = { inl }; }
+      if (!best || best.inl.length < 3) return () => fb;
+      const n = best.inl.length, my = best.inl.reduce((s2, q) => s2 + q[0], 0) / n, mx = best.inl.reduce((s2, q) => s2 + q[1], 0) / n; let sxy = 0, syy = 0; for (const [y, x] of best.inl) { sxy += (y - my) * (x - mx); syy += (y - my) ** 2; }
+      const b = syy ? sxy / syy : 0; return (y) => mx + b * (y - my); };
+    const fL = side(body.map((r) => [r.ym, r.x0]), Lx), fR = side(body.map((r) => [r.ym, r.x1]), Rx);
+    // the first / last line's height at its two ends (a line curls toward the gutter: each end at its own height)
+    const yAt = (r, x) => { const P = r.pts; if (x <= P[0][0]) return P[0][1]; if (x >= P[P.length - 1][0]) return P[P.length - 1][1]; let k = 0; while (k < P.length - 2 && P[k + 1][0] < x) k++; const t2 = (x - P[k][0]) / ((P[k + 1][0] - P[k][0]) || 1); return P[k][1] + (P[k + 1][1] - P[k][1]) * t2; };
+    const top = body[0], bot = body[body.length - 1], up = 0.6 * xh;
+    const xTL = fL(top.ym), xTR = fR(top.ym), xBL = fL(bot.ym), xBR = fR(bot.ym);
+    const q = [toPh(xTL, yAt(top, xTL) - up), toPh(xTR, yAt(top, xTR) - up), toPh(xBR, yAt(bot, xBR) + up), toPh(xBL, yAt(bot, xBL) + up)];
+    return { q, rows: body.length, fl: +fl.toFixed(2), fr: +fr.toFixed(2) };
+  };
+  // the page around a text block: the block's quad carried out by margins (in its own squared-up measure), and
+  // where the block lies in it - for the scan
+  D3.blockRegion = function (q, eL = 0.1, eR = 0.1, eT = 0.16, eB = 0.16) {
+    const sp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, 1, 0, 1, 1, 0, 1]), dp = CV.matFromArray(4, 1, CV.CV_32FC2, q.flat());
+    const M = CV.getPerspectiveTransform(sp, dp), h = Array.from(M.data64F); del(sp, dp, M);
+    const at = (u, v) => { const z = h[6] * u + h[7] * v + h[8]; return [(h[0] * u + h[1] * v + h[2]) / z, (h[3] * u + h[4] * v + h[5]) / z]; };
+    const quad = [at(-eL, -eT), at(1 + eR, -eT), at(1 + eR, 1 + eB), at(-eL, 1 + eB)], wx = 1 + eL + eR, wy = 1 + eT + eB;
+    return { quad, block: { x0: eL / wx, x1: (1 + eL) / wx, y0: eT / wy, y1: (1 + eT) / wy } };
   };
   function solve3(A, B) {
     const M = A.map((r, i) => r.concat([B[i]]));
