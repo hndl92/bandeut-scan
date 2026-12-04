@@ -9,6 +9,10 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
+        <!-- to see whether a print service is installed (the 인쇄 button) -->
+        <intent>
+            <action android:name="android.printservice.PrintService" />
+        </intent>
     </queries>
 
     <application

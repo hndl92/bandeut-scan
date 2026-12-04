@@ -7,6 +7,9 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Insets;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
@@ -31,12 +34,14 @@ import android.widget.LinearLayout;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.core.content.FileProvider;
+import androidx.print.PrintHelper;
 import androidx.webkit.WebViewAssetLoader;
 
 import android.content.ClipData;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.List;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -358,6 +363,42 @@ public class MainActivity extends Activity {
                 send.putExtra(Intent.EXTRA_STREAM, uri);
                 send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 runOnUiThread(() -> startActivity(Intent.createChooser(send, "스캔본 보내기")));
+                return "ok";
+            } catch (Exception e) {
+                return "err:" + e.getMessage();
+            }
+        }
+
+        /** True when the phone can print: Android's printing is there and a print service (the built-in one,
+         *  Mopria, a printer maker's plugin) is installed. Which printers are on the Wi-Fi only the print
+         *  screen itself finds out. */
+        @JavascriptInterface
+        public boolean canPrint() {
+            try {
+                if (!PrintHelper.systemSupportsPrint()) return false;
+                List<ResolveInfo> s = getPackageManager().queryIntentServices(new Intent("android.printservice.PrintService"), 0);
+                return s != null && !s.isEmpty();
+            } catch (Exception e) { return false; }
+        }
+
+        /** Opens Android's print screen for a JPEG, fitted to the paper, upright or sideways as the picture is. */
+        @JavascriptInterface
+        public String printImage(String base64, String name) {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                final Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (bmp == null) return "err:그림을 읽지 못했습니다";
+                runOnUiThread(() -> {
+                    try {
+                        PrintHelper ph = new PrintHelper(MainActivity.this);
+                        ph.setScaleMode(PrintHelper.SCALE_MODE_FIT);
+                        ph.setColorMode(PrintHelper.COLOR_MODE_COLOR);
+                        ph.setOrientation(bmp.getWidth() > bmp.getHeight() ? PrintHelper.ORIENTATION_LANDSCAPE : PrintHelper.ORIENTATION_PORTRAIT);
+                        ph.printBitmap(name, bmp);
+                    } catch (Exception e) {
+                        web.evaluateJavascript("window.onPrintError && window.onPrintError()", null);
+                    }
+                });
                 return "ok";
             } catch (Exception e) {
                 return "err:" + e.getMessage();
