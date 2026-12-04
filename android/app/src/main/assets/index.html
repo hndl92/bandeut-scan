@@ -118,6 +118,7 @@ p { margin: 0; }
 #ov .quad.blk { fill: rgba(255, 90, 31, .06); }
 #ov .quad.blk.blank { fill: rgba(255, 255, 255, .08); stroke: #c9c9c9; stroke-dasharray: 7 6; }
 #ov polyline.snapl { fill: none; }
+.weakTxt { color: var(--warn); font-weight: 600; }
 #ov polyline.tln { fill: none; stroke: #1f6fff; stroke-opacity: .75; stroke-width: calc(1.5px / var(--zs, 1)); vector-effect: non-scaling-stroke; pointer-events: none; }
 #ov .gut { stroke: var(--handle); stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; stroke-dasharray: 10 6; }
 #ov .gh { fill: #fff; stroke: var(--handle); stroke-width: calc(3px / var(--zs, 1)); vector-effect: non-scaling-stroke; cursor: grab; }
@@ -667,8 +668,10 @@ function refineCorners(rgb, q) {
 }
 
 /* ---------- paper detection v2: line candidates + quad scoring on a "white paper" map ---------- */
-function paperMap(rgb, longSide) {
+function paperMap(rgb, longSide, near) {
   // returns {W,H,sc, P (Uint8 paperness, text/thin lines removed), gx, gy (Float32 gradient of P)}
+  // near (a quad, in this map's pixels): only P, and only in bands round its sides (what refineOnMap reads) - the
+  // same numbers there as for the whole map, in a fraction of the time
   const sc = Math.min(1, longSide / Math.max(rgb.rows, rgb.cols));
   const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
   const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab);
@@ -678,6 +681,22 @@ function paperMap(rgb, longSide) {
   const CT = self.CHROMA_LUT;
   for (let i = 0, j = 0; i < N; i++, j += 3) { const v = LB[j] - CT[(LB[j + 1] << 8) | LB[j + 2]]; PD[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
   const k = (Math.max(5, Math.round(0.011 * Math.max(W, H))) | 1);
+  if (near && !self.PM_FULL) {
+    const D = Math.max(W, H), reach = Math.max(4, Math.round(0.015 * D)) + Math.max(2, Math.round(0.004 * D)) + 3, pad = k + 4, out = Uint8Array.from(PD);
+    const se = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(k, k));
+    for (let i = 0; i < 4; i++) {
+      const a = near[i], b = near[(i + 1) % 4];
+      const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - reach)), x1 = Math.min(W, Math.ceil(Math.max(a[0], b[0]) + reach) + 1), y0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - reach)), y1 = Math.min(H, Math.ceil(Math.max(a[1], b[1]) + reach) + 1);
+      if (x1 <= x0 || y1 <= y0) continue;
+      const X0 = Math.max(0, x0 - pad), X1 = Math.min(W, x1 + pad), Y0 = Math.max(0, y0 - pad), Y1 = Math.min(H, y1 + pad);
+      const r = P.roi(new CV.Rect(X0, Y0, X1 - X0, Y1 - Y0)), c = r.clone(); r.delete();
+      CV.morphologyEx(c, c, CV.MORPH_CLOSE, se); CV.medianBlur(c, c, 5);
+      const cw = X1 - X0, cd = c.data; for (let y = y0; y < y1; y++) out.set(cd.subarray((y - Y0) * cw + (x0 - X0), (y - Y0) * cw + (x1 - X0)), y * W + x0);
+      c.delete();
+    }
+    se.delete(); del(sm, lab, P);
+    return { W, H, sc, P: out, mat: null, matA: null, matB: null, part: true };
+  }
   const se = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(k, k));
   CV.morphologyEx(P, P, CV.MORPH_CLOSE, se); se.delete();             // erase text, grid lines, thin dark strokes
   CV.medianBlur(P, P, 5);
@@ -753,6 +772,9 @@ function intersect(a, b) {
   return [(a.rho * b.ny - a.ny * b.rho) / det, (a.nx * b.rho - a.rho * b.nx) / det];
 }
 
+const QS_H = [new Int32Array(256), new Int32Array(256), new Int32Array(256)];
+function histNth(h, k) { let c = 0; for (let v = 0; v < 256; v++) { c += h[v]; if (c > k) return v; } return 255; }   // the k-th smallest (0-based)
+function histMedian(h, n) { if (!n) return 0; const pos = (n - 1) / 2, lo = Math.floor(pos), hi = Math.ceil(pos), a = histNth(h, lo), b = histNth(h, hi); return a + (b - a) * (pos - lo); }   // = percentile(…, 50)
 function quadScore(pm, q, borders) {
   const { W, H, P, gx, gy, AA, BB } = pm, D = Math.max(W, H), del_ = Math.max(3, Math.round(0.012 * D)), CS = !self.TUNE_NOCS && AA;
   // geometry checks
@@ -771,17 +793,18 @@ function quadScore(pm, q, borders) {
   for (const [x, y] of q) if (x < -0.03 * W || y < -0.03 * H || x > 1.03 * W || y > 1.03 * H) return null;
   const at = (x, y) => { const xi = Math.round(x), yi = Math.round(y); return (xi < 0 || yi < 0 || xi >= W || yi >= H) ? -1 : P[yi * W + xi]; };
   // interior samples (bilinear over the quad)
-  const inner = [], inA = [], inB = [];
+  // (byte values: their order statistics by counting - the same numbers as sorting, without the sorts)
+  const hP = QS_H[0].fill(0), hA = QS_H[1].fill(0), hB = QS_H[2].fill(0); let nIn = 0;
   for (let u = 0.12; u < 0.9; u += 0.0833) for (let v = 0.12; v < 0.9; v += 0.0833) {
     const x = (1 - v) * ((1 - u) * q[0][0] + u * q[1][0]) + v * ((1 - u) * q[3][0] + u * q[2][0]);
     const y = (1 - v) * ((1 - u) * q[0][1] + u * q[1][1]) + v * ((1 - u) * q[3][1] + u * q[2][1]);
-    const p = at(x, y); if (p >= 0) { inner.push(p); if (CS) { const i = Math.round(y) * W + Math.round(x); inA.push(AA[i]); inB.push(BB[i]); } }
+    const p = at(x, y); if (p >= 0) { hP[p]++; nIn++; if (CS) { const i = Math.round(y) * W + Math.round(x); hA[AA[i]]++; hB[BB[i]]++; } }
   }
-  const mA = CS ? median(inA) : 0, mB = CS ? median(inB) : 0;
-  if (inner.length < 20) return null;
-  inner.sort((a, b) => a - b);
-  const med = inner[inner.length >> 1];
-  const unif = inner.filter((p) => Math.abs(p - med) < 28).length / inner.length;
+  const mA = CS ? histMedian(hA, nIn) : 0, mB = CS ? histMedian(hB, nIn) : 0;
+  if (nIn < 20) return null;
+  const med = histNth(hP, nIn >> 1);
+  let nU = 0; for (let v = Math.max(0, med - 27); v <= Math.min(255, med + 27); v++) nU += hP[v];
+  const unif = nU / nIn;
   const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
   let sideProd = 1, minSide = 1, sides = [];
   for (let i = 0; i < 4; i++) {
@@ -1077,11 +1100,13 @@ function detectPaper(rgb) {
   let out;
   if (self.PAPER_ROUGH) out = best.q.map(([x, y]) => [x / pm.sc, y / pm.sc]);
   else {
-    const pm2 = paperMap(rgb, self.PM2 || 1400), f = pm2.sc / pm.sc;
+    const L2 = self.PM2 || 1400, sc2 = Math.min(1, L2 / Math.max(rgb.rows, rgb.cols)), f0 = sc2 / pm.sc, W2 = Math.round(rgb.cols * sc2), H2 = Math.round(rgb.rows * sc2);
+    const q0 = best.q.map(([x, y]) => [clamp(x * f0, 0, W2 - 1), clamp(y * f0, 0, H2 - 1)]);
+    const pm2 = paperMap(rgb, L2, q0), f = pm2.sc / pm.sc;
     let q = best.q.map(([x, y]) => [clamp(x * f, 0, pm2.W - 1), clamp(y * f, 0, pm2.H - 1)]);
     q = refineOnMap(pm2, q);
     out = q.map(([x, y]) => [x / pm2.sc, y / pm2.sc]);
-    del(pm2.mat, pm2.matA, pm2.matB);
+    if (pm2.mat) del(pm2.mat, pm2.matA, pm2.matB);
   }
   const second = cands.find((c) => c.q.some((p, i) => Math.hypot(p[0] - best.q[i][0], p[1] - best.q[i][1]) > 0.05 * Math.max(W, H)));
   const info = { score: +best.score.toFixed(3), second: second ? +second.score.toFixed(3) : 0, sides: best.sides.map((s) => +s.toFixed(2)), n: cands.length, mask: !!best.mask };
@@ -2635,7 +2660,14 @@ function blocks2dNow(force) {
   if (ST.blocksEdited && ST.blocks && !force) return;
   const oq = orderQuad(ST.corners), g = ST.gutter && gutPins(oq, ST.gutter, true).length === 2 ? ST.gutter.slice().sort((a, b) => a[1] - b[1]) : null;
   const inner = (pq) => { const c = [0, 1].map((j) => pq.reduce((a, p) => a + p[j], 0) / 4); return pq.map((p) => [c[0] + 0.8 * (p[0] - c[0]), c[1] + 0.8 * (p[1] - c[1])]); };
-  ST.blocks = pageQuads(oq, g).map((pq) => { try { const f = D3.findBlock2d(ST.src, pq); return f.q ? { q: f.q, bow: f.bow, mag: f.mag, lv: f.lv, kind: f.kind, page: pq, why: f.why, up: f.up, pno: f.pno, alt: f.alt, keep: f.keep, lines: f.lines } : { q: inner(pq), kind: "blank", page: pq, why: f.why }; } catch (e) { console.error(e); return { q: pq.map((p) => p.slice()), kind: "page", page: pq }; } });
+  const blk = (f, pq) => f.q ? { q: f.q, bow: f.bow, mag: f.mag, lv: f.lv, kind: f.kind, page: pq, why: f.why, up: f.up, pno: f.pno, alt: f.alt, keep: f.keep, lines: f.lines, xhP: f.xhP, spP: f.spP } : { q: inner(pq), kind: "blank", page: pq, why: f.why };
+  ST.blocks = pageQuads(oq, g).map((pq) => { try { return blk(D3.findBlock2d(ST.src, pq), pq); } catch (e) { console.error(e); return { q: pq.map((p) => p.slice()), kind: "page", page: pq }; } });
+  // one page's text found, the other's not (a list, wide gaps, a page photographed at a slant): that page looked at
+  // again with looser tests, taken if its text is set like its partner's; else it is only squared up (and said so)
+  if (ST.blocks.length === 2) for (const [x, y] of [[ST.blocks[0], ST.blocks[1]], [ST.blocks[1], ST.blocks[0]]])
+    if (x.kind === "text" && x.xhP && (y.kind === "ink" || y.kind === "page")) {
+      try { const f = D3.findBlock2d(ST.src, y.page, false, { xh: x.xhP, sp: x.spP }); if (f.q && f.kind === "text") { Object.assign(y, blk(f, y.page)); y.why = "found again by its partner"; } else y.why2 = f.why; } catch (e) { console.error(e); }
+    }
   // facing pages are set alike: one page's number found, the other's looked for further off (or close to the edge)
   if (ST.blocks.length === 2) for (const [x, y] of [[ST.blocks[0], ST.blocks[1]], [ST.blocks[1], ST.blocks[0]]])
     if (x.kind === "text" && y.kind === "text" && x.pno && !y.pno && y.alt && Math.sign(y.alt.pno) === Math.sign(x.pno)) { y.q = y.alt.q; y.bow = y.alt.bow; y.pno = y.alt.pno; y.keep = y.alt.keep; y.why = "page number from its partner"; }
@@ -3501,7 +3533,10 @@ async function processPage(P, k, n) {
   const tag = n > 1 ? `${k + 1}/${n}장 · ` : "", prog = (p, txt) => setProg(p, tag + txt);
   prog(1, "사진 여는 중"); await nextFrame();
   if (ST.imgPage !== P || ST.rot !== P.rot || !ST.src) await loadPageSrc(P);      // already open: no second decode
-  if (!P.corners) { autoCorners(true); stash(); }
+  if (!P.corners) {                                   // the new photo on screen at once (not the last scan), then its paper and text found
+    try { const k2 = 900 / Math.max(ST.src.width, ST.src.height), c = document.createElement("canvas"); c.width = Math.round(ST.src.width * k2); c.height = Math.round(ST.src.height * k2); c.getContext("2d").drawImage(ST.src, 0, 0, c.width, c.height); $("outImg").src = c.toDataURL("image/jpeg", 0.8); } catch (e) {}
+    prog(4, ST.mode === "3d" ? "본문 영역 찾는 중" : "종이 찾는 중"); await nextFrame(); await nextFrame();
+    autoCorners(true); stash(); }
   ST.corners = P.corners;
   try { $("outImg").src = await previewSrc(); } catch (e) { $("outImg").removeAttribute("src"); }
   if (P.f35 === undefined) { try { P.f35 = self.S3 && S3.exifF35 ? S3.exifF35(await P.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { P.f35 = null; } }
@@ -3553,7 +3588,7 @@ async function processPage(P, k, n) {
         } catch (e) { console.error(e); }
       }
       self.B2_LOG = logs;
-      if (res.length) { parts = res; r = res[0]; P.book = { pages: P.blocks.length, skipped: only.length - res.length, b2: logs }; }
+      if (res.length) { parts = res; r = res[0]; P.book = { pages: P.blocks.length, skipped: only.length - res.length, b2: logs, weak: P.blocks.map((b) => b.kind === "ink" || b.kind === "page"), blank: P.blocks.map((b) => b.kind === "blank") }; }
     }
     if (!parts && ST.mode === "3d" && !self.BOOK3D && D3.page2d) {
       const g = P.gutter && gutPins(oq, P.gutter, true).length === 2 ? P.gutter.slice().sort((a, b) => a[1] - b[1]) : null;
@@ -3648,9 +3683,10 @@ async function scanAll() {
   }
   const land = done.length === 1 && done[0].res ? PG.list.indexOf(done[0]) : PG.list.findIndex((P) => P.res);
   showResultPage(land, !bad); if (bad) haptic(true);          // some pages failed: two taps
+  const bn = ST.mode === "3d" ? bookNote(done) : ""; if (bn && PG.list.length <= 1) toast(bn, true);
   if (PG.list.length > 1) {
     const sec = (performance.now() - T0) / 1000;
-    toast(`${done.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (bad ? (PG.list.filter((P) => P.err).every((P) => P.errBlank) ? ` · ${bad}장은 빈 쪽이라 제외 (빨간 칸)` : ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)`) : ""), !!bad);
+    toast(`${done.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (bad ? (PG.list.filter((P) => P.err).every((P) => P.errBlank) ? ` · ${bad}장은 빈 쪽이라 제외 (빨간 칸)` : ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)`) : "") + (bn ? " · " + bn : ""), !!bad || !!bn);
   }
 };
 let BUILD = 0;
@@ -3769,7 +3805,8 @@ function showResultPage(k, buzz) {
   const P = PG.list[k]; if (!P || !P.res) return;
   PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", +o.dataset.s === P.strength);
-  $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>` + (P.book && P.book.pages ? ` · 책 ${P.book.pages === 2 ? (P.half === "R" ? "펼침면 오른쪽" : "펼침면 왼쪽") : P.book.skipped ? "한 쪽만 (다른 쪽은 빈 면이거나 가려짐)" : "한 쪽"} · A4` : "");
+  $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>` + (P.book && P.book.pages ? ` · 책 ${P.book.pages === 2 ? (P.half === "R" ? "펼침면 오른쪽" : P.half === "L" ? "펼침면 왼쪽" : "한 쪽만") : P.book.skipped ? "한 쪽만 (다른 쪽은 빈 면이거나 가려짐)" : "한 쪽"} · A4` : "")
+    + (bookWeakAt(P) ? ` · <span class="weakTxt">글줄을 못 찾아 원근만 바로잡음</span>` : "");
   fillTable(); show("vResult"); showView(buzz); renderPager(); prefetchBw(P); printState();
 }
 const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
@@ -3961,6 +3998,15 @@ let DL = null; const IN_CLAUDE = !!(window.claude && window.claude.use);
 if (IN_CLAUDE) window.claude.use("downloads").then((d) => (DL = d)).catch(() => (DL = null));
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; }
 const fileName = (kind) => `scan_${stamp()}_${kind}.jpg`;
+/* 책: a page whose text block was not found (only squared up) - shown on its result and said once after the scan */
+function bookWeakAt(P) { const b = P.book; if (!b || !b.weak) return false; const k = P.half ? (P.half === "R" ? 1 : 0) : b.weak.length === 1 ? 0 : b.blank.findIndex((v) => !v); return !!b.weak[k]; }
+function bookNote(list) {
+  const msg = [];
+  for (const P of list) { const b = P.book; if (!b || !b.weak || P.half === "R") continue; const side = (k) => b.pages === 2 ? (k ? "오른쪽" : "왼쪽") + " 쪽" : "이 쪽";
+    b.weak.forEach((w, k) => { if (w) msg.push(`${side(k)}은 글줄을 찾지 못해 원근만 바로잡았습니다`); });
+    if (b.pages === 2) b.blank.forEach((v, k) => { if (v && !b.blank[1 - k]) msg.push(`${side(k)}은 빈 쪽이라 뺐습니다`); }); }
+  return msg.length ? [...new Set(msg)].join(" · ") + (msg.some((m) => /원근만/.test(m)) ? ". 다시 찍으면 더 좋아질 수 있습니다." : ".") : "";
+}
 function toast(msg, err) { const t = $("toast"); t.className = err ? "toast err" : "toast"; t.textContent = msg; }
 function haptic(fail) {                                  // done: one light tap; failed: two
   const one = () => { try { if (APP && APP.haptic) APP.haptic(); else if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} };
@@ -4982,6 +5028,9 @@ $("bShare").onclick = async () => {
         const SF = inkP && !self.B2_OLDCURVE ? (() => { for (const r of body) { const rl = rawLine(r, inkP, W, H, xh); r.pts = rl.pts; } return fitSurface(body, W, H, xh); })() : null;
         log.surface = !!SF;
         if (SF) { for (const r of body) { const c = new Float32Array(nx); for (let i = 0; i < nx; i++) c[i] = r.v + SF.gC(i * gs, r.v); r.cv = c; }
+          for (const r of body) r.cvS = Float32Array.from(r.cv);    // the smooth surface alone (the page above / below the text follows it)
+          // a line's own wave on top of the surface: only where the next line shows it too (mode 3) and without small
+          // letters - a short title, a Latin name in smaller type, a blurred line made steps in the print as waves of their own
           if (!self.B2_NOWAVE) { const t0 = performance.now(); log.wave = localWave(body, SF, gs, nx, xh); log.waveMs = Math.round(performance.now() - t0); } }
         else {
         // a row's own points: a running median (a tall or a low letter, a piece of the next line caught in, is not
@@ -5028,6 +5077,7 @@ $("bShare").onclick = async () => {
         const R = keep; log.rows = R.length; log.body = body.length;
         if (R.length < 6) { log.why = "rows cross"; return null; }
         const cyAt = (r, x) => { const f = clamp(x / gs, 0, nx - 1.001), i = f | 0, tt = f - i; return r.cv[i] * (1 - tt) + r.cv[i + 1] * tt; };
+        const cySAt = (r, x) => { const c = r.cvS || r.cv, f = clamp(x / gs, 0, nx - 1.001), i = f | 0, tt = f - i; return c[i] * (1 - tt) + c[i + 1] * tt; };
         // glyph pitch along each row: the period of the ink across it, window by window
         const samp = [];
         if (!self.B2_NOPITCH) for (const r of R) {
@@ -5084,8 +5134,10 @@ $("bShare").onclick = async () => {
           let i = 0; while (i < Y.length - 2 && Y[i + 1] <= Yv) i++;
           let x = xOf(X, i === 0 && Yv < 0 ? cyAt(R[0], xf) : cyAt(R[i], xf)), y = 0;
           for (let it = 0; it < 2; it++) {
-            if (Yv < 0) { const a2 = cyAt(R[0], x), b2 = cyAt(R[Math.min(2, R.length - 1)], x), dY = Y[Math.min(2, R.length - 1)] - Y[0]; y = a2 + Yv * (b2 - a2) / (dY || 1); }
-            else if (Yv > Hb) { const n2 = R.length - 1, a2 = cyAt(R[n2], x), b2 = cyAt(R[Math.max(0, n2 - 2)], x), dY = Y[n2] - Y[Math.max(0, n2 - 2)]; y = a2 + (Yv - Hb) * (a2 - b2) / (dY || 1); }
+            // past the first / last row: the surface's slope carried on (not one row's own wave, which would grow with the
+            // distance); the row's wave fades out within a line spacing
+            if (Yv < 0) { const j = Math.min(2, R.length - 1), a2 = cyAt(R[0], x), aS = cySAt(R[0], x), bS = cySAt(R[j], x), dY = Y[j] - Y[0], f = Math.max(0, 1 + Yv / ((dY || 1) / Math.max(1, j))); y = aS + f * (a2 - aS) + Yv * (bS - aS) / (dY || 1); }
+            else if (Yv > Hb) { const n2 = R.length - 1, j = Math.max(0, n2 - 2), a2 = cyAt(R[n2], x), aS = cySAt(R[n2], x), bS = cySAt(R[j], x), dY = Y[n2] - Y[j], f = Math.max(0, 1 - (Yv - Hb) / ((dY || 1) / Math.max(1, n2 - j))); y = aS + f * (a2 - aS) + (Yv - Hb) * (aS - bS) / (dY || 1); }
             else { const tt = (Yv - Y[i]) / ((Y[i + 1] - Y[i]) || 1); y = cyAt(R[i], x) * (1 - tt) + cyAt(R[i + 1], x) * tt; }
             x = xOf(X, y);
           }
@@ -5229,12 +5281,14 @@ $("bShare").onclick = async () => {
   function rawLine(r, inkA, W, H, xh) {
     const P = r.pts, h = Math.max(2, Math.round(0.5 * xh)), half = 0.55 * xh, out = [];
     const guide = (x) => { if (x <= P[0][0]) return P[0][1]; if (x >= P[P.length - 1][0]) return P[P.length - 1][1]; let k = 0; while (k < P.length - 2 && P[k + 1][0] < x) k++; return P[k][1] + (P[k + 1][1] - P[k][1]) * (x - P[k][0]) / ((P[k + 1][0] - P[k][0]) || 1); };
-    const cell = (x0, yc) => { let n = 0, ys = 0, m = 0; const ya = Math.max(0, Math.round(yc - half)), yb = Math.min(H - 1, Math.round(yc + half));
-      for (let x = Math.max(0, x0); x < Math.min(W, x0 + h); x++) for (let y = ya; y <= yb; y++) { m++; if (inkA[y * W + x]) { n++; ys += y; } } return { n, m, y: n ? ys / n : yc }; };
-    for (let x = Math.round(r.x0); x + h <= r.x1; x += h) { const c = cell(x, guide(x + h / 2)); if (c.n > 0.04 * c.m && c.n < 0.85 * c.m) out.push([x + h / 2, c.y]); }
+    // each window: the ink's centre and how tall the ink is (small letters - a Latin name in smaller type, a
+    // superscript - sit lower or higher than the line's own letters: their centre is no bend of the paper)
+    const cell = (x0, yc) => { let n = 0, ys = 0, m = 0, y0 = Infinity, y1 = -Infinity; const ya = Math.max(0, Math.round(yc - half)), yb = Math.min(H - 1, Math.round(yc + half));
+      for (let x = Math.max(0, x0); x < Math.min(W, x0 + h); x++) for (let y = ya; y <= yb; y++) { m++; if (inkA[y * W + x]) { n++; ys += y; if (y < y0) y0 = y; if (y > y1) y1 = y; } } return { n, m, y: n ? ys / n : yc, e: n ? y1 - y0 + 1 : 0 }; };
+    for (let x = Math.round(r.x0); x + h <= r.x1; x += h) { const c = cell(x, guide(x + h / 2)); if (c.n > 0.04 * c.m && c.n < 0.85 * c.m) out.push([x + h / 2, c.y, c.e]); }
     const follow = (dir) => { let x = dir > 0 ? Math.round(r.x1) : Math.round(r.x0) - h, yc = guide(dir > 0 ? r.x1 : r.x0), gap = 0, last = dir > 0 ? r.x1 : r.x0;
       for (let k = 0; k < 8 && x >= 0 && x + h <= W; k++, x += dir * h) { const c = cell(x, yc); if (c.n >= 0.85 * c.m) break;
-        if (c.n > 0.04 * c.m) { out.push([x + h / 2, c.y]); yc = 0.5 * yc + 0.5 * c.y; last = dir > 0 ? x + h : x; gap = 0; } else if ((gap += h) > 0.9 * xh) break; }
+        if (c.n > 0.04 * c.m) { out.push([x + h / 2, c.y, c.e]); yc = 0.5 * yc + 0.5 * c.y; last = dir > 0 ? x + h : x; gap = 0; } else if ((gap += h) > 0.9 * xh) break; }
       return last; };
     const tx1 = follow(1), tx0 = follow(-1);
     out.sort((p, q) => p[0] - q[0]);
@@ -5244,10 +5298,13 @@ $("bShare").onclick = async () => {
      a few lines. What the lines show beyond the smooth surface - each line's own points less the surface, a running
      median along it (a raised mark or a superscript, narrower than 2 x-heights, does not count) - is kept where the
      next line shows it too (a wave runs over lines; one line's own wobble does not), and added to its curve */
+  // a line's points without its small letters (ink much shorter than the line's own: smaller type, a superscript)
+  function fullSize(P) { if (self.B2_NOGLYPH || !P.length || P[0].length < 3) return P; const es = P.map((q) => q[2]).filter((v) => v > 0).sort((a, b) => a - b); if (es.length < 6) return P;
+    const me = es[Math.floor(0.6 * es.length)]; return P.filter((q) => q[2] >= 0.75 * me); }
   function localWave(body, SF, gs, nx, xh) {
-    const mode = self.B2_WAVE ?? 4, hw = (self.B2_WHW ?? 1.5) * xh;
+    const mode = self.B2_WAVE ?? 3, hw = (self.B2_WHW ?? 1.5) * xh;
     const rows = body.slice().sort((a, b) => a.v - b.v), R = rows.map((r) => {
-      const e = r.pts.map(([x, y]) => [x, y - r.v - SF.g(x, r.v)]).filter((q) => Math.abs(q[1]) < 0.8 * xh), out = new Float32Array(nx).fill(NaN);
+      const e = fullSize(r.pts).map(([x, y]) => [x, y - r.v - SF.g(x, r.v)]).filter((q) => Math.abs(q[1]) < 0.8 * xh), out = new Float32Array(nx).fill(NaN);
       if (e.length < 6) return out; let a = 0, b = 0;
       for (let i = 0; i < nx; i++) { const x = i * gs; if (x < e[0][0] || x > e[e.length - 1][0]) continue; while (a < e.length && e[a][0] < x - hw) a++; while (b < e.length - 1 && e[b + 1][0] <= x + hw) b++;
         if (b - a >= 3) out[i] = median(e.slice(a, b + 1).map((q) => q[1])); }
@@ -5416,7 +5473,9 @@ $("bShare").onclick = async () => {
     D3.orientLog = { ...log, base, para: +para.toFixed(2), gR, gL, punct: +punct.toFixed(2), lo, hi, asc: +asc.toFixed(2), score: +score.toFixed(2), ms: Math.round(performance.now() - T0) };
     return { deg: (base + (score < -0.35 ? 180 : 0)) % 360, sure: Math.abs(score) > 0.35 };
   };
-  D3.findBlock2d = function (srcCanvas, quad, again) {
+  // hint: the facing page's text was found (its x-height and line spacing): this page is looked at again with looser
+  // tests - the same book sets both pages alike, so a text block of that size is taken, anything else is not
+  D3.findBlock2d = function (srcCanvas, quad, again, hint) {
     const t00 = performance.now();
     const rgbaS = CV.imread(srcCanvas), photoS = new CV.Mat(); CV.cvtColor(rgbaS, photoS, CV.COLOR_RGBA2RGB); rgbaS.delete();
     const PW = photoS.cols, PH = photoS.rows, [tl, tr, br, bl] = quad, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -5434,11 +5493,11 @@ $("bShare").onclick = async () => {
     const gray = new CV.Mat(); CV.cvtColor(I1, gray, CV.COLOR_RGB2GRAY); const inkA = inkMask(gray, xh), grayA = gray.data.slice(); gray.delete(); I1.delete();
     const blobs = []; {
       const dl = dilateR(inkA, W, H, Math.max(3, Math.round(0.9 * xh)) | 1, Math.max(3, Math.round(0.5 * xh)) | 1), m = u8Mat(dl, W, H), cc = ccStats(m); m.delete();
-      const S = cc.S, bd = 0.02 * Math.max(W, H);
+      const S = cc.S, bd = 0.02 * Math.max(W, H), bdy = 0.035 * Math.max(W, H);   // top / bottom: as for lines - the paper's own edge, the desk peeping in where the page curls
       for (let c = 1; c < cc.n; c++) { const x = S[5 * c], y = S[5 * c + 1], w = S[5 * c + 2], h = S[5 * c + 3], a = S[5 * c + 4];
         if (a < 0.3 * xh * xh) continue;
         // near the page's border, or small: kept aside - only taken as a page number its partner page shows
-        if (x <= bd || y <= bd || x + w >= W - bd || y + h >= H - bd || a < 1.0 * xh * xh) {
+        if (x <= bd || y <= bdy || x + w >= W - bd || y + h >= H - bdy || a < 1.0 * xh * xh) {
           const e2 = 0.004 * Math.max(W, H); if (x > e2 && y > e2 && x + w < W - e2 && y + h < H - e2 && h <= 2.5 * xh && w <= 0.3 * W) blobs.push({ x0: x, y0: y, x1: x + w, y1: y + h, a, c, edge: true }); continue; }
         if (w > 0.9 * W || h > 0.9 * H || (h > 0.25 * H && w < 0.04 * W)) continue;          // the stack of pages, the gutter's fold: tall thin lines
         blobs.push({ x0: x, y0: y, x1: x + w, y1: y + h, a, c }); }
@@ -5467,7 +5526,7 @@ $("bShare").onclick = async () => {
     for (const sg of segs) { const r0 = rows.find((r) => Math.abs(r.ym - sg.ym) < 1.2 * xh && joins(r, sg)); if (r0) { r0.pts = r0.pts.concat(sg.pts).sort((a, b) => a[0] - b[0]); r0.x0 = Math.min(r0.x0, sg.x0); r0.x1 = Math.max(r0.x1, sg.x1); r0.ym = median(r0.pts.map((q) => q[1])); } else rows.push({ ...sg }); }
     for (let i = rows.length - 1; i >= 0; i--) if (rows[i].ym < 0.035 * H || rows[i].ym > 0.965 * H) rows.splice(i, 1);   // the page's own edge is no line
     const long = rows.filter((r) => r.x1 - r.x0 >= 0.15 * W);
-    if (long.length < 5) return inkBox("few lines " + long.length);
+    if (long.length < (hint ? 3 : 5)) return inkBox("few lines " + long.length);
     const mode = (vals) => { const bw = 0.006 * W, h2 = new Map(); for (const v of vals) { const k = Math.round(v / bw); h2.set(k, (h2.get(k) || 0) + 1); }
       let bk = 0, bn = -1; for (const [k, n] of h2) { const nn = n + 0.5 * ((h2.get(k - 1) || 0) + (h2.get(k + 1) || 0)); if (nn > bn) { bn = nn; bk = k; } }
       const near = vals.filter((v) => Math.abs(v - bk * bw) <= 0.015 * W); return [median(near), near.length / vals.length]; };
@@ -5481,7 +5540,7 @@ $("bShare").onclick = async () => {
       return [ok.x, nb / pts.length]; };
     let [Lx, fl] = onLine(long.map((r) => [r.ym, r.x0]), -1), [Rx, fr] = onLine(long.map((r) => [r.ym, r.x1]), 1);
     { const [a, b] = mode(long.map((r) => r.x0)), [c, e] = mode(long.map((r) => r.x1)); if (b > fl) { Lx = a; fl = b; } if (e > fr) { Rx = c; fr = e; } }
-    if (Math.max(fl, fr) < 0.35 || Math.min(fl, fr) < 0.2 || Rx - Lx < 0.4 * W) return inkBox(`not a text block (${fl.toFixed(2)}, ${fr.toFixed(2)}, w ${((Rx - Lx) / W).toFixed(2)})`);
+    if (hint ? Math.max(fl, fr) < 0.25 || Math.min(fl, fr) < 0.12 || Rx - Lx < 0.3 * W : Math.max(fl, fr) < 0.35 || Math.min(fl, fr) < 0.2 || Rx - Lx < 0.4 * W) return inkBox(`not a text block (${fl.toFixed(2)}, ${fr.toFixed(2)}, w ${((Rx - Lx) / W).toFixed(2)})`);
     const body = rows.filter((r) => r.x0 >= Lx - 0.03 * W && r.x1 <= Rx + 0.03 * W && r.x1 - r.x0 >= 0.05 * W).sort((a, b) => a.ym - b.ym);
     if (self.FB_ROWS) self.FB_ROWS.push({ W, H, xh, Lx: Math.round(Lx), Rx: Math.round(Rx), rows: rows.map((r) => [Math.round(r.ym), Math.round(r.x0), Math.round(r.x1)]), segs: d.tlines.length });
     if (body.length < 4) return inkBox("few body lines");
@@ -5541,11 +5600,18 @@ $("bShare").onclick = async () => {
     // big (the box's top and bottom): the first / last line followed where it really goes, a curl into a lifted corner
     // too (the scan's second look straightens it); a line with no other line close by (a title over a chart) keeps the
     // surface: one short line's letters are no wave
+    // as the scan takes it (localWave): a wave counts where the next line shows it too, the same way and about as much
+    // (a wave runs over lines; one line's small letters or blur do not); small letters left out
+    const resOf = (r) => r._res || (r._res = fullSize(r.pts).map(([x, y]) => [x, y - r.v - g(x, r.v)]).filter((q) => Math.abs(q[1]) < 2 * xh).sort((a, b) => a[0] - b[0]));
+    const medAt = (e, x) => { if (e.length < 6 || x < e[0][0] || x > e[e.length - 1][0]) return NaN; const w = e.filter((q) => Math.abs(q[0] - x) <= 1.5 * xh); return w.length < 4 ? NaN : median(w.map((q) => q[1])); };
     const rowWave = (r, big) => { const key = big ? "_rwb" : "_rw"; if (r[key]) return r[key];
-      const lone = !body.some((o) => o !== r && Math.abs(o.v - r.v) > 0.5 * xh && Math.abs(o.v - r.v) < 2.5 * sp);
-      const e = lone ? [] : r.pts.map(([x, y]) => [x, y - r.v - g(x, r.v)]).filter((q) => Math.abs(q[1]) < (big ? 2 : 0.8) * xh).sort((a, b) => a[0] - b[0]);
-      if (e.length < 6) return (r[key] = () => 0); const hw = 1.5 * xh, xa2 = e[0][0], xb2 = e[e.length - 1][0], cap = (big ? 2 : 0.6) * xh;
-      const at = (x) => { const xx = clamp(x, xa2, xb2), w = e.filter((q) => Math.abs(q[0] - xx) <= hw); if (w.length < 4) return 0; const m = median(w.map((q) => q[1])), a0 = Math.min(Math.abs(m), cap) - 0.03 * xh; if (a0 <= 0) return 0;
+      const nbs = body.filter((o) => o !== r && Math.abs(o.v - r.v) > 0.5 * xh && Math.abs(o.v - r.v) < 2.5 * sp);
+      const e = nbs.length ? resOf(r) : []; if (e.length < 6) return (r[key] = () => 0);
+      const xa2 = e[0][0], xb2 = e[e.length - 1][0], cap = (big ? 2 : 0.6) * xh;
+      const at = (x) => { const xx = clamp(x, xa2, xb2), m = medAt(e, xx); if (isNaN(m)) return 0;
+        const nv = nbs.map((o) => medAt(resOf(o), xx)).filter((v) => !isNaN(v)); if (!nv.length) return 0;
+        const n0 = nv.reduce((a, v) => Math.abs(v - m) < Math.abs(a - m) ? v : a); if (Math.sign(n0) !== Math.sign(m)) return 0;
+        const a0 = Math.min(Math.abs(m), 1.5 * Math.abs(n0), cap) - 0.03 * xh; if (a0 <= 0) return 0;
         const out = x < xa2 ? xa2 - x : x > xb2 ? x - xb2 : 0; return Math.sign(m) * a0 * Math.max(0, 1 - out / (3 * xh)); };
       return (r[key] = at); };
     const firstRow = () => body.reduce((a, b) => b.v < a.v ? b : a), lastRow = () => body.reduce((a, b) => b.v > a.v ? b : a);
@@ -5556,16 +5622,25 @@ $("bShare").onclick = async () => {
     const levelAt = (x, y) => { let v = y; for (let k = 0; k < 4; k++) v = y - gC(x, v); return v; };
     body.sort((a, b) => a.v - b.v);
     const sp = median(body.slice(1).map((r, i) => r.v - body[i].v).filter((v) => v > 0.6 * xh)) || 2 * xh, pad = 0.85 * xh;
+    if (hint) { const rx = xh / sc / hint.xh, rs = sp / sc / hint.sp; if (!(rx > 0.75 && rx < 1.33 && rs > 0.75 && rs < 1.33)) return inkBox(`not like its partner (x-height ${rx.toFixed(2)}, spacing ${rs.toFixed(2)})`); }
     let vT = body[0].v - pad, vB = body[body.length - 1].v + pad;
     // a blob's outline over the box's levels: highest (lowest) level its top (bottom) reaches
     const topLv = (b) => Math.min(...b.prof.map(([x, t]) => levelAt(x, t))), botLv = (b) => Math.max(...b.prof.map(([x, , bt]) => levelAt(x, bt)));
     const overCols = (b, v, more) => { const cl = fL(v) - more, cr = fR(v) + more, ovx = Math.min(b.x1, cr) - Math.max(b.x0, cl); return ovx >= 0.5 * Math.min(b.x1 - b.x0, cr - cl); };
+    // ink beyond the page's own edge (the desk, a keyboard peeping in where the page curls) is not print: the band just
+    // past it, away from the text, is no paper (far darker than the page)
+    let paperG = -1; const offPage = (b) => { if (self.FB_NOOFF || (b.y0 > 0.2 * H && b.y1 < 0.8 * H)) return false;
+      if (paperG < 0) { const v = []; for (let y = Math.round(0.2 * H); y < 0.8 * H; y += 9) for (let x = Math.round(0.1 * W); x < 0.9 * W; x += 9) v.push(grayA[y * W + x]); v.sort((a, c) => a - c); paperG = v[Math.floor(0.8 * v.length)] || 255; }
+      const up = (b.y0 + b.y1) / 2 < H / 2, g2 = Math.max(2, Math.round(0.3 * xh)), ya = up ? Math.max(0, b.y0 - g2 - xh) : b.y1 + g2, yb = up ? b.y0 - g2 : Math.min(H - 1, b.y1 + g2 + xh); if (yb - ya < 3) return true;   // the band just past it
+      const v = []; for (let y = ya; y <= yb; y += 2) for (let x = b.x0; x <= b.x1; x += 3) v.push(grayA[y * W + x]); v.sort((a, c) => a - c);
+      return v[v.length >> 1] < 0.7 * paperG; };
     // figures, a missed line, a title close by (within 2 line spacings): taken in
     for (let it = 0; it < 12; it++) {
       let grew = false;
       for (const b of blobs) {
-        if (b.a < 3 * xh * xh || !overCols(b, (vT + vB) / 2, 0)) continue;               // specks, the page's grain: not taken in
+        if (b.a < 3 * xh * xh || !overCols(b, (vT + vB) / 2, 0) || b.off || (b.off === undefined && (b.off = offPage(b)))) continue;               // specks, the page's grain: not taken in
         const lt = topLv(b), lb = botLv(b); if (lb < vT - 2 * sp || lt > vB + 2 * sp) continue;
+        if (self.FB_GROW && (lt - 0.25 * xh < vT - 0.5 || lb + 0.25 * xh > vB + 0.5)) self.FB_GROW.push([b.x0, b.y0, b.x1, b.y1, Math.round(b.a / xh / xh), Math.round(vT), Math.round(lt)]);
         if (lt - 0.25 * xh < vT - 0.5) { vT = lt - 0.25 * xh; grew = true; } if (lb + 0.25 * xh > vB + 0.5) { vB = lb + 0.25 * xh; grew = true; }
         const ym = (b.y0 + b.y1) / 2; if (fL(ym) > b.x0 - 0.1 * xh + 0.5 && offL < offL0 + 0.25 * W) { offL = Math.min(offL0 + 0.25 * W, offL + fL(ym) - (b.x0 - 0.1 * xh)); grew = true; }
         if (fR(ym) < b.x1 + 0.1 * xh - 0.5 && offR < offR0 + 0.25 * W) { offR = Math.min(offR0 + 0.25 * W, offR + (b.x1 + 0.1 * xh) - fR(ym)); grew = true; }
@@ -5575,7 +5650,7 @@ $("bShare").onclick = async () => {
     // the page number always comes along: the nearest short line of ink below the box (within 8 line spacings, over
     // the text's columns or a little beside them); a book that numbers its pages at the top: above it
     const pageNo = (dir, list = blobs, far = 8, minA = 1.5) => {
-      const cand = list.filter((b) => { if (b.y1 - b.y0 > 2.2 * xh + 0.1 * (b.x1 - b.x0) || !overCols(b, dir > 0 ? vB : vT, 0.1 * W)) return false; const gap = dir > 0 ? topLv(b) - vB : vT - botLv(b); return gap > 0 && gap < far * sp; });
+      const cand = list.filter((b) => { if (b.y1 - b.y0 > 2.2 * xh + 0.1 * (b.x1 - b.x0) || !overCols(b, dir > 0 ? vB : vT, 0.1 * W)) return false; const gap = dir > 0 ? topLv(b) - vB : vT - botLv(b); return gap > 0 && gap < far * sp && !(b.off ?? (b.off = offPage(b))); });
       if (!cand.length) return 0;
       const gapOf = (b) => dir > 0 ? topLv(b) - vB : vT - botLv(b), nb = cand.reduce((a, b) => gapOf(b) < gapOf(a) ? b : a), l0 = (topLv(nb) + botLv(nb)) / 2;
       // the number's own line: blobs at its height, each within 3 x-heights of the next (not a thumb's tip further along)
@@ -5596,6 +5671,7 @@ $("bShare").onclick = async () => {
     if (self.FB_TOPDBG) { const r = firstRow(), r2 = body[1]; self.FB_TOPDBG.push({ W, H, xh, sp, v: r.v, x0: r.x0, x1: r.x1, n: r.pts.length, res: r.pts.filter((q, i) => i % 3 === 0).map(([x, y]) => [Math.round(x), +((y - r.v - g(x, r.v)) / xh).toFixed(2)]), res2: r2.pts.filter((q, i) => i % 3 === 0).map(([x, y]) => [Math.round(x), +((y - r2.v - g(x, r2.v)) / xh).toFixed(2)]), gcl: [0, 0.1, 0.2, 0.5, 0.8, 0.9, 1].map((f) => +(gC(r.x0 + f * (r.x1 - r.x0), r.v) / xh).toFixed(2)), vT, T: T.filter((q, i) => i % 3 === 0).map((q) => q.map(Math.round)), P: r.pts.filter((q, i) => i % 4 === 0).map((q) => q.map(Math.round)), rows: body.slice(0, 4).map((o) => [Math.round(o.v), Math.round(o.x0), Math.round(o.x1)]) }); }
     // what is printed inside the box: its blobs of ink (lines, figures, the number), a little round them. A thumb, the
     // shadow of a hand or the page's edge reach in from the border and are none of them: the scan leaves them white
+    if (self.FB_GDBG) self.FB_GDBG.push(blobsAll.map((b) => [b.x0, b.y0, b.x1, b.y1, Math.round(b.gs / Math.max(1, b.gn)), +(b.a / xh / xh).toFixed(1), b.edge ? 1 : 0]));
     if (self.FB_KDBG) self.FB_KDBG.push(blobsAll.map((b) => [b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, +(b.a / xh / xh).toFixed(1), Math.round(b.gs / Math.max(1, b.gn)), Math.round(levelAt((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) - Math.max(...body.map((r) => r.v)))]).filter((q) => q[6] > xh));
     const keepNow = () => { const m = 0.35 * xh, vs = body.map((r) => r.v), c0 = Math.max(vT, Math.min(...vs) - 1.1 * xh), c1 = Math.min(vB, Math.max(...vs) + 1.1 * xh);
       const k = [edge(lineAt(c0)).concat(edge(lineAt(c1)).reverse())];   // the text's own band whole (faint letters too); outside it, only its blobs
@@ -5618,7 +5694,7 @@ $("bShare").onclick = async () => {
     const mag = body.map((r) => ({ u: edge(lineAt(r.v - pad, r)), d: edge(lineAt(r.v + pad, r)) }));
     const lv = []; for (let v = Math.max(0, vT - 3 * sp); v <= Math.min(H, vB + 3 * sp); v += sp / 4) lv.push(edge(lineAt(v)));
     self.FB_T = (self.FB_T || []).concat([{ detect: Math.round(tB - tA), before: Math.round(tC - tB), fit: Math.round(tD - tC), after: Math.round(performance.now() - tD), total: Math.round(performance.now() - t00) }]);
-    return { q: [T[0], T[NSB], B[NSB], B[0]], bow: { t: D3.bowOf(T), b: D3.bowOf(B) }, kind: "text", mag, lv, pno, alt, keep: keepNow(), lines: self.B2_REDETECT ? null : { tl: d.tlines.map((g) => { const q = g.p.map((x, i) => toPh(x, g.c[i])); return { p: q.map((v) => +v[0].toFixed(1)), c: q.map((v) => +v[1].toFixed(1)) }; }), xh: xh / sc, n: body.length }, up: (() => { const t = performance.now(), u = upsideScore(body, inkA, W, H, xh); if (u) u.ms = +(performance.now() - t).toFixed(1); return u; })(), rows: body.length, fl: +fl.toFixed(2), fr: +fr.toFixed(2) };
+    return { q: [T[0], T[NSB], B[NSB], B[0]], bow: { t: D3.bowOf(T), b: D3.bowOf(B) }, kind: "text", mag, lv, pno, alt, keep: keepNow(), lines: self.B2_REDETECT ? null : { tl: d.tlines.map((g) => { const q = g.p.map((x, i) => toPh(x, g.c[i])); return { p: q.map((v) => +v[0].toFixed(1)), c: q.map((v) => +v[1].toFixed(1)) }; }), xh: xh / sc, n: body.length }, up: (() => { const t = performance.now(), u = upsideScore(body, inkA, W, H, xh); if (u) u.ms = +(performance.now() - t).toFixed(1); return u; })(), rows: body.length, fl: +fl.toFixed(2), fr: +fr.toFixed(2), xhP: xh / sc, spP: sp / sc };
   };
   // the page around a text block: the block's quad carried out by margins (in its own squared-up measure), and
   // where the block lies in it - for the scan
