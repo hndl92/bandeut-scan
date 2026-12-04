@@ -1,5 +1,5 @@
-// 반듯 스캔 웹앱 v2.5.3: the app files are kept on the phone so it opens and works with no internet
-const CACHE = 'bandeut-scan-v2.5.3';
+// 반듯 스캔 웹앱 v2.5.4: the app files are kept on the phone so it opens and works with no internet
+const CACHE = 'bandeut-scan-v2.5.4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './opencv.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-192.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
