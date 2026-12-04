@@ -5302,7 +5302,8 @@ $("bShare").onclick = async () => {
       if (r.refBlockFrac && found.regions === 1) bwRef = r.refBlockFrac * W;         // the partner page's block, as wide in this page as in its own
       else if (bwRef < 0.72 * pw) bwRef = 0.72 * pw; }
     const up = Math.max(0, ...blocks.map((b) => b.head ? b.top - b.head[1] : 0)), down = Math.max(0, ...blocks.map((b) => b.foot ? b.foot[3] - b.bot : 0));
-    const Pw = Math.round(bwRef / (1 - 2 * m)), Ph = Math.round(Pw * paper[1] / paper[0]), mg = m * Pw;     // the same margin (in mm) on all four sides
+    // a narrow block (a table's column, a few words) does not shrink the paper: it stays as wide as the page it is on
+    const pw0 = W / (found.regions || 1), Pw = Math.round(bwRef < 0.5 * pw0 ? Math.max(bwRef / (1 - 2 * m), 0.85 * pw0) : bwRef / (1 - 2 * m)), Ph = Math.round(Pw * paper[1] / paper[0]), mg = m * Pw;     // the same margin (in mm) on all four sides
     let sc = Math.min(1, (Ph - 2 * mg) / bhRef);                                                           // a tall block: smaller, so the margins stay even
     const oyFor = (s) => (Ph - bhRef * s) / 2;
     while (sc > 0.3 && (oyFor(sc) - up * sc < 0.3 * mg || oyFor(sc) + (bhRef + down) * sc > Ph - 0.3 * mg)) sc *= 0.97;   // head and number stay on the paper
