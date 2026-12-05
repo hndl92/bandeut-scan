@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.6.2";</script>
+<script>self.WEB_VER = "2.6.3";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -257,8 +257,44 @@ td.after { color: var(--good); font-weight: 600; }
 .snack.err::before { content: "!"; color: #ff9b8a; }
 .foot { max-width: 640px; margin: -20px auto 0; padding: 0 16px 28px; text-align: center; font-size: .78rem; line-height: 1.7; color: var(--muted); }
 .foot-in { display: block; text-align: center; }   /* each line centred on its own */
-.wkpick { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
-.wkpick .seg button { min-height: 32px; padding: 5px 10px; font-size: .8rem; }
+/* header right: engine state and the settings button (the state's words give way first on a narrow phone) */
+.bar-r { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; }
+.bar-r .engine { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+#engineTxt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 400px) { #engineTxt { display: none; } .bar-r .engine { padding: 9px; } }
+.iconbtn { flex: none; appearance: none; border: 0; width: 42px; height: 42px; margin-right: -8px; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--bar-fg); cursor: pointer; }
+.iconbtn svg { width: 24px; height: 24px; }
+.iconbtn:hover, .iconbtn[aria-pressed="true"] { background: rgba(255,255,255,.16); }
+.iconbtn:focus-visible { outline: 3px solid var(--bar-fg); outline-offset: 1px; }
+/* settings: groups of items, each a label, a line of explanation and its control */
+.setv { display: flex; flex-direction: column; gap: 8px; }
+.set-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.set-head h2 { margin: 0; font-size: 1.2rem; font-weight: 700; }
+.set-back { min-height: 40px; padding: 8px 12px 8px 8px; font-size: .9rem; }
+.set-back span { font-size: 1.3rem; line-height: 1; margin-right: 2px; }
+.sg-t { margin: 14px 4px 2px; font-size: .78rem; font-weight: 600; color: var(--muted); letter-spacing: .04em; }
+.sg { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.si { padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: center; }
+.si + .si { border-top: 1px solid var(--line); }
+.si-l { font-weight: 600; font-size: .98rem; }
+.si-d, .si-n { grid-column: 1; font-size: .82rem; color: var(--muted); line-height: 1.5; }
+.si-n.warn { color: var(--warn); }
+.si-c { grid-column: 2; grid-row: 1 / span 2; }
+.si.wide .si-c { grid-column: 1 / -1; grid-row: auto; margin-top: 8px; }
+.si.wide .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+.si .seg button:disabled { opacity: .4; cursor: default; }
+.si-v { font: 500 .9rem var(--font-num); color: var(--muted); }
+.si-v a { color: var(--accent); text-decoration: none; font-family: var(--font-ui); }
+.switch { appearance: none; border: 0; width: 52px; height: 30px; border-radius: 99px; background: var(--line); position: relative; cursor: pointer; padding: 0; transition: background .15s; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"] i { transform: translateX(22px); }
+.switch:disabled { opacity: .45; cursor: default; }
+.switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.set-reset { align-self: flex-start; margin-top: 6px; }
+/* (시험용) processing times above the result */
+.tbar { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; font: 500 .8rem/1.4 var(--font-num); color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 6px 10px; }
+.tbar b { color: var(--fg); font-weight: 600; }
 .foot p { margin: 0; }
 .foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .prog > i { transition: none; } }
@@ -270,7 +306,10 @@ td.after { color: var(--good); font-weight: 600; }
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 26 30"><rect x="1.5" y="1.5" width="23" height="27" rx="1.5" fill="#fff" stroke="#0f6b5c" stroke-width="2.4"/><path d="M6 9.5H20M6 14H20M6 18.5H20M6 23H20M11 9.5V23" stroke="#17201c" stroke-width="1.7"/><circle cx="1.8" cy="1.8" r="2.3" fill="#ff5a1f"/><circle cx="24.2" cy="28.2" r="2.3" fill="#ff5a1f"/></svg></span>
       <div><h1>반듯 스캔<small class="titlever" id="titleVer"></small></h1><p class="by">by njaykim</p></div>
     </div>
-    <span class="engine" id="engine"><span class="dot" id="engineDot"></span><span id="engineTxt">스캔 엔진 불러오는 중</span></span>
+    <div class="bar-r">
+      <span class="engine" id="engine"><span class="dot" id="engineDot"></span><span id="engineTxt">스캔 엔진 불러오는 중</span></span>
+      <button class="iconbtn" id="bSet" type="button" aria-label="설정" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M19.26 9.75 L22.00 9.97 L22.00 14.03 L19.26 14.25 L18.72 15.55 L20.50 17.64 L17.64 20.50 L15.55 18.72 L14.25 19.26 L14.03 22.00 L9.97 22.00 L9.75 19.26 L8.45 18.72 L6.36 20.50 L3.50 17.64 L5.28 15.55 L4.74 14.25 L2.00 14.03 L2.00 9.97 L4.74 9.75 L5.28 8.45 L3.50 6.36 L6.36 3.50 L8.45 5.28 L9.75 4.74 L9.97 2.00 L14.03 2.00 L14.25 4.74 L15.55 5.28 L17.64 3.50 L20.50 6.36 L18.72 8.45 Z M15.30 12 a3.30 3.30 0 1 0 -6.60 0 a3.30 3.30 0 1 0 6.60 0 Z"/></svg></button>
+    </div>
   </div>
 </header>
 <div class="app">
@@ -371,6 +410,7 @@ td.after { color: var(--good); font-weight: 600; }
 
   <!-- 4. result -->
   <section class="panel" id="vResult" hidden>
+    <div class="tbar" id="timeBar" hidden><span id="tbL"></span><span id="tbR"></span></div>
     <div class="pager" id="pagerR" hidden>
       <button class="pg-btn" type="button" data-d="-1" aria-label="이전 장">‹</button>
       <div class="pg-mid">
@@ -439,14 +479,16 @@ td.after { color: var(--good); font-weight: 600; }
         <button class="btn primary" id="bSaveAll" type="button" hidden>모두 저장</button>
       </div>
   </section>
+
+  <!-- 4. settings: drawn from the SETTINGS table (a new setting is one entry there) -->
+  <section class="setv" id="vSettings" hidden>
+    <div class="set-head"><button class="btn set-back" id="bSetBack" type="button"><span aria-hidden="true">‹</span> 돌아가기</button><h2>설정</h2></div>
+    <div id="setBody"></div>
+  </section>
 </div>
 
 <footer class="foot" id="foot">
   <div class="foot-in">
-    <div class="wkpick" id="wkPick" hidden><span>동시 처리 (비교용)</span>
-      <div class="seg" role="group" aria-label="동시에 처리하는 장 수"><button type="button" data-n="0" aria-pressed="true">자동</button><button type="button" data-n="2" aria-pressed="false">2장</button><button type="button" data-n="1" aria-pressed="false">1장</button></div></div>
-    <div class="wkpick" id="gpuPick" hidden><span>그래픽 칩(GPU) 사용 (비교용)</span>
-      <div class="seg" role="group" aria-label="그래픽 칩 사용"><button type="button" data-g="0" aria-pressed="true">끔</button><button type="button" data-g="1" aria-pressed="false">켬</button></div></div>
     <p>문의·제안 <a href="mailto:njaykim@naver.com">njaykim@naver.com</a></p>
   </div>
 </footer>
@@ -3284,7 +3326,11 @@ function docOrient(img, d) {                             // (the two together, f
 }
 /*@ENGINE_END*/
 /* ------------------------------------------------------------ UI: views */
-function show(v) { for (const id of ["vStart", "vAdjust", "vResult"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); dockRoom(); }
+function show(v, force) {
+  if (SETS.open && !force) { SETS.ret = v; return; }                // 설정 open: the screen asked for is where its 돌아가기 goes
+  for (const id of ["vStart", "vAdjust", "vResult", "vSettings"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); dockRoom();
+}
+const SETS = { open: false, ret: "vStart" };
 function dockRoom() {                                     // room under the page for the bar of buttons fixed at the bottom
   requestAnimationFrame(() => { const d = [...document.querySelectorAll(".dock")].find((e) => e.offsetParent || e.getClientRects().length); if (d) document.documentElement.style.setProperty("--dockh", d.offsetHeight + "px"); });
 }
@@ -4135,6 +4181,7 @@ $("bDrop").onclick = () => {
   enterAdjust(Math.min(PG.cur, PG.list.length - 1), true);
 };
 window.appBack = () => {
+  if (SETS.open) { closeSettings(); return true; }
   if (ST.working) { if (!$("vAdjust").hidden && BATCH.browse) { ready(curPage()) ? showResultPage(PG.cur) : (show("vResult"), pendingView()); } return true; }
   if (!$("vResult").hidden) { show("vAdjust"); enterAdjust(PG.cur); return true; }
   if (!$("vAdjust").hidden) { show("vStart"); return true; }
@@ -4205,7 +4252,7 @@ function placeWorkBox() {
 addEventListener("scroll", placeWorkBox, { passive: true }); addEventListener("resize", placeWorkBox);
 /* the result view doubles as the progress view: the photo (dimmed) with the stage over it,
    the slim bar above it, every control off until the scan is done */
-function setWorking(on) { ST.working = on; if (!on) { BATCH.browse = false; BATCH.pages = null; for (const P of PG.list) P.queued = false; } resultUi(); }
+function setWorking(on) { ST.working = on; if (!on) { BATCH.browse = false; BATCH.pages = null; for (const P of PG.list) P.queued = false; } resultUi(); timeTick(on); }
 // 문서: the pages are made in the workers one after another; the first one done is shown at once and the finished
 // ones can be looked at, saved and corrected ([수정]) while the rest are still being made (BATCH.browse)
 const BATCH = { browse: false, pages: null, next: 0, kick: null, act: null, prev: null };
@@ -4228,7 +4275,7 @@ function pendingView() {
   $("ptime").textContent = ""; if (P) { ST.view = P.view || "color"; for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", ST.view === kk); }
   resultUi();
   const txt = s ? s.txt : P && P.err ? "이 장은 처리하지 못했습니다.\n[수정]에서 모서리를 맞춰 다시 스캔하세요." : "차례를 기다리는 중";
-  setProg(s ? s.p : 0, (n > 1 ? `${k + 1}/${n}장 · ` : "") + txt);
+  setProg(s ? s.p : 0, (n > 1 ? `${k + 1}/${n}장 · ` : "") + txt); timeBar();
 }
 async function previewSrc() {                          // the chosen part of the photo, straightened, as a placeholder
   const q = orderQuad(ST.corners), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -4414,8 +4461,8 @@ function wkTier() {
   if (c < 6 || (m && m <= 4)) return 1;
   return c >= 8 && m >= 8 ? 3 : 2;
 }
-function wkChoice() { try { const v = localStorage.getItem("bd.wkN"); return v === "1" || v === "2" ? +v : 0; } catch (e) { return 0; } }   // 0: 자동
-function wkMax() { return Math.max(1, Math.min(self.WK_N ?? Math.min(wkChoice() || 9, wkTier()), WK.cap || 9)); }
+function wkChoice() { return clamp(+setGet("wkN") || 3, 1, 3); }   // 설정 > 동시 처리 (this phone's limit still holds)
+function wkMax() { return Math.max(1, Math.min(self.WK_N ?? Math.min(wkChoice(), wkTier()), WK.cap || 9)); }
 function wkWanted() {                                       // started at once (the third, if any, when 3 or more pages wait)
   if (self.NO_WORKER || typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") return 0;
   return Math.min(2, wkMax());
@@ -4566,32 +4613,104 @@ async function wkGrow() {
 }
 // their memory (an engine each, grown to 0.3-0.5 GB by a page) is given back half a minute after the last job
 function wkStop() { clearTimeout(WK.idle); WK.up = false; for (const x of WK.pool) { try { x.w.terminate(); } catch (e) {} } for (const [id] of WK.jobs) wkEnd(id, { type: "fail", id, msg: "stopped", crash: true }); WK.pool = []; WK.ready = null; for (const o of WK.orig.values()) o(null); WK.orig.clear(); }
-(function wkPickUi() {
-  const box = $("wkPick"); if (!box) return;
-  const can = !(self.NO_WORKER || typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") && wkTier() >= 2;
-  box.hidden = !can; if (!can) return;
-  const paint = () => { const v = wkChoice(); for (const b of box.querySelectorAll("button")) { b.setAttribute("aria-pressed", +b.dataset.n === v); if (b.dataset.n === "0") b.textContent = `자동 (${wkTier()}장)`; } };
-  for (const b of box.querySelectorAll("button")) b.onclick = () => {
-    try { if (b.dataset.n === "0") localStorage.removeItem("bd.wkN"); else localStorage.setItem("bd.wkN", b.dataset.n); } catch (e) {}
-    paint(); if (!ST.working && !WK.jobs.size) wkStop();          // the next batch starts with the new number
-  };
-  paint();
-})();
-// (test) the graphics chip for the full-size steps: off / on, kept on this phone; the engines told at once
-function gpuChoice() { try { return localStorage.getItem("bd.gpu") === "1"; } catch (e) { return false; } }
-if (self.GPU_ON === undefined) self.GPU_ON = gpuChoice();
-(function gpuPickUi() {
-  const box = $("gpuPick"); if (!box) return;
-  const can = typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
-  box.hidden = !can; if (!can) return;
-  const paint = () => { for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", (b.dataset.g === "1") === !!self.GPU_ON); };
-  for (const b of box.querySelectorAll("button")) b.onclick = () => {
-    self.GPU_ON = b.dataset.g === "1"; try { localStorage.setItem("bd.gpu", self.GPU_ON ? "1" : "0"); } catch (e) {}
-    for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: self.GPU_ON } });
-    paint();
-  };
-  paint();
-})();
+/* ------------------------------------------------------------ 설정
+   One table: each entry is a setting (group, kind, default, what it does when changed). The screen is drawn from
+   it, so a new setting (a theme, ...) is one more entry. Kept on this phone (localStorage "bd.settings"). */
+const SET_KEY = "bd.settings";
+const SET = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SET_KEY) || "{}") || {}; localStorage.removeItem("bd.wkN"); localStorage.removeItem("bd.gpu"); } catch (e) { v = {}; } return v; })();   // (the v2.6.1-2 comparison switches: not carried over)
+const gpuCan = () => typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
+const GPU_SEEN = { used: 0, failed: 0 };                   // the last batch, as the engines reported it
+const SETTINGS = [
+  { group: "처리", key: "wkN", kind: "seg", label: "동시 처리", def: 3, options: [[1, "1장"], [2, "2장"], [3, "3장"]],
+    desc: "사진을 여러 장 고르면 이만큼 한꺼번에 만듭니다. 많을수록 빠르지만 메모리를 더 씁니다.",
+    max: () => wkTier(),
+    note: () => { const t = wkTier(), c = navigator.hardwareConcurrency, m = navigator.deviceMemory, ios = t === 1 && /iPhone|iPad|iPod|Mac/.test(navigator.userAgent);
+      return ios ? "아이폰은 메모리 한도 때문에 1장씩 만듭니다." : `이 폰: 코어 ${c || "?"}개${m ? ` · 메모리 ${m >= 8 ? "8GB 이상" : m + "GB"}` : ""} → 최대 ${t}장`; },
+    apply: () => { if (!ST.working && !WK.jobs.size) wkStop(); } },      // the next batch starts with the new number
+  { group: "처리", key: "gpu", kind: "switch", label: "그래픽 칩(GPU) 사용", def: true,
+    desc: "마지막 잘라내기와 컬러 마무리를 그래픽 칩으로 처리합니다. 결과는 같습니다.",
+    avail: gpuCan,
+    note: () => !gpuCan() ? "이 폰(브라우저)에서는 쓸 수 없어 평소 방식으로 처리합니다." : GPU_SEEN.failed && !GPU_SEEN.used ? "지난번 처리에서 그래픽 칩이 안 돼 평소 방식으로 처리했습니다." : "",
+    apply: (v) => { self.GPU_ON = !!v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: !!v } }); } },
+  { group: "시험용", key: "times", kind: "switch", label: "처리 시간 위에 표시", def: true,
+    desc: "결과 화면 맨 위에 진행 시간, 전체 시간, 장별 시간을 보여 줍니다.", apply: () => timeBar() },
+];
+function setGet(k) { const it = SETTINGS.find((x) => x.key === k); return Object.prototype.hasOwnProperty.call(SET, k) ? SET[k] : it ? it.def : undefined; }
+function setPut(k, v) {
+  SET[k] = v; try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) {}
+  const it = SETTINGS.find((x) => x.key === k); if (it && it.apply) it.apply(v);
+}
+if (self.GPU_ON === undefined) self.GPU_ON = !!setGet("gpu") && gpuCan();   // (a test page may set it)
+function renderSettings() {
+  const body = $("setBody"); body.textContent = "";
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const groups = [...new Set(SETTINGS.map((x) => x.group))];
+  for (const g of groups) {
+    body.append(el("h3", "sg-t", g)); const box = el("div", "sg"); body.append(box);
+    for (const it of SETTINGS.filter((x) => x.group === g)) {
+      const row = el("div", "si" + (it.kind === "seg" ? " wide" : "")), v = setGet(it.key), ok = !it.avail || it.avail();
+      row.append(el("div", "si-l", it.label));
+      const c = el("div", "si-c");
+      if (it.kind === "switch") {
+        const b = el("button", "switch"); b.type = "button"; b.setAttribute("role", "switch"); b.setAttribute("aria-label", it.label);
+        b.setAttribute("aria-checked", String(!!v && ok)); b.disabled = !ok; b.append(el("i"));
+        b.onclick = () => { setPut(it.key, !setGet(it.key)); renderSettings(); haptic(); };
+        c.append(b);
+      } else if (it.kind === "seg") {
+        const seg = el("div", "seg"), mx = it.max ? it.max() : 99, eff = Math.min(+v, mx); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", it.label);
+        for (const [val, lab] of it.options) {
+          const b = el("button", null, lab); b.type = "button"; b.disabled = val > mx; b.setAttribute("aria-pressed", String(val === eff));
+          b.onclick = () => { setPut(it.key, val); renderSettings(); haptic(); };
+          seg.append(b);
+        }
+        c.append(seg);
+      }
+      row.append(c);
+      if (it.desc) row.append(el("div", "si-d", it.desc));
+      const n = it.note ? it.note() : ""; if (n) row.append(el("div", "si-n", n));
+      box.append(row);
+    }
+  }
+  // 정보: version, contact, back to the defaults
+  body.append(el("h3", "sg-t", "정보")); const box = el("div", "sg"); body.append(box);
+  const line = (label, val) => { const r = el("div", "si"); r.append(el("div", "si-l", label)); const c = el("div", "si-c"); c.append(val); r.append(c); box.append(r); };
+  line("버전", el("span", "si-v", ($("titleVer") && $("titleVer").textContent.trim()) || "-"));
+  const a = el("a", null, "njaykim@naver.com"); a.href = "mailto:njaykim@naver.com"; const sv = el("span", "si-v"); sv.append(a); line("문의·제안", sv);
+  const rb = el("button", "btn set-reset", "설정 처음대로"); rb.type = "button";
+  rb.onclick = () => { for (const k of Object.keys(SET)) delete SET[k]; try { localStorage.removeItem(SET_KEY); } catch (e) {} for (const it of SETTINGS) if (it.apply) it.apply(it.def); renderSettings(); haptic(); };
+  body.append(rb);
+}
+function openSettings() {
+  if (SETS.open) { closeSettings(); return; }
+  SETS.ret = ["vStart", "vAdjust", "vResult"].find((id) => !$(id).hidden) || "vStart";
+  renderSettings(); SETS.open = true; show("vSettings", true); $("bSet").setAttribute("aria-pressed", "true");
+}
+function closeSettings() {
+  SETS.open = false; $("bSet").setAttribute("aria-pressed", "false");
+  const v = SETS.ret || "vStart"; show(v, true);
+  // a screen the batch moved to meanwhile, or one left half-drawn behind: drawn again
+  if (v === "vResult") { const P = curPage(); if (ST.working && !ready(P)) pendingView(); else if (P && P.res) showResultPage(PG.cur); else resultUi(); }
+  else if (v === "vAdjust" && ST.src) { drawPreview(); drawHandles(); }
+  timeBar();
+}
+$("bSet").onclick = openSettings; $("bSetBack").onclick = closeSettings;
+/* (시험용) the processing times above the result: while a batch runs, its time so far and pages done; after it,
+   the total; and the page looked at, its own time */
+const TB = { t0: 0, end: 0, n: 0, maxN: 0, timer: 0 };
+function timeBar() {
+  const box = $("timeBar"); if (!box) return;
+  const on = !!setGet("times") && PG.list.length > 0 && (ST.working || TB.end > 0 || PG.list.some((P) => P.sec)); box.hidden = !on; if (!on) return;
+  const fmt = (s) => s < 60 ? (s < 10 ? s.toFixed(1) : Math.round(s)) + "초" : Math.floor(s / 60) + "분 " + Math.round(s % 60) + "초";
+  const P = curPage(), L = [], n = PG.list.length;
+  if (ST.working && TB.t0) L.push(`진행 <b>${fmt((performance.now() - TB.t0) / 1000)}</b> · 완료 ${PG.list.filter((Q) => ready(Q)).length}/${n}`);
+  else if (TB.end && TB.n > 1) L.push(`${TB.n}장 총 <b>${fmt(TB.end)}</b>`);
+  const mx = ST.working ? BATCH.maxN : TB.maxN; if (mx && ST.mode !== "3d") L.push(`동시 ${mx}장`);
+  if (self.GPU_ON && ST.mode !== "3d") L.push(!ST.working && GPU_SEEN.failed && !GPU_SEEN.used ? "GPU 안 됨" : "GPU");
+  $("tbL").innerHTML = L.join(" · ");
+  $("tbR").innerHTML = P && ready(P) && P.sec ? `이 장 <b>${fmt(P.sec)}</b>` : P && (P.working || P.queued) ? "이 장 처리 중" : "";
+  if (TB.n === 1 && !ST.working) $("tbL").innerHTML = "";         // one page: its own time says it all
+}
+function timeTick(on) { clearInterval(TB.timer); TB.timer = on ? setInterval(() => { if (!$("vResult").hidden) timeBar(); }, 500) : 0; timeBar(); }
 const wkIdleIn = (ms) => { clearTimeout(WK.idle); WK.idle = setTimeout(() => { if (!WK.jobs.size && !ST.working && !WK.picking) wkStop(); }, ms); };
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (!WK.jobs.size && !WK.picking) wkStop(); return; }
@@ -4802,7 +4921,7 @@ async function scanAll() {
   const back = PG.cur;
   if (!todo.length) { show("vResult"); showResultPage(back, true); return; }
   zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("toast").textContent = "";
-  const T0 = performance.now(); BATCH.maxN = 0;
+  const T0 = performance.now(); BATCH.maxN = 0; Object.assign(TB, { t0: T0, end: 0, n: 0, maxN: 0 }); GPU_SEEN.used = GPU_SEEN.failed = 0;
   const need = (P) => !half(P) && (!P.res || P.key !== keyOf(P)), done = [];
   let here = PG.list.filter((P) => need(P));
   for (const P of here) P.queued = true;
@@ -4824,6 +4943,7 @@ async function scanAll() {
   }
   for (const P of here) { const k = PG.list.indexOf(P); if (!done.includes(P)) done.push(P); await processPage(P, k, PG.list.length); }
   const browsed = BATCH.browse;
+  Object.assign(TB, { end: (performance.now() - T0) / 1000, n: done.length, maxN: BATCH.maxN }); for (const P of done) { if (P.gpu) GPU_SEEN.used++; else if (P.gpuBad) GPU_SEEN.failed++; }
   setWorking(false); busy(false);
   const ok = PG.list.filter((P) => P.res), bad = PG.list.filter((P) => P.err).length;
   if (!$("vAdjust").hidden && browsed) { renderPager(); return; }    // a page being corrected when the rest finished: left there
@@ -4959,7 +5079,7 @@ function showResultPage(k, buzz) {
   $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>` + (P.orient ? ` · ${P.orient === 180 ? "뒤집힌" : "누운"} 사진을 바로 세움` : "") + (P.book && P.book.pages ? ` · 책 ${P.book.pages === 2 ? (P.half === "R" ? "펼침면 오른쪽" : P.half === "L" ? "펼침면 왼쪽" : "한 쪽만") : P.book.skipped ? "한 쪽만 (다른 쪽은 빈 면이거나 가려짐)" : "한 쪽"} · A4` : "")
     + (bookWeakAt(P) ? ` · <span class="weakTxt">글줄을 못 찾아 원근만 바로잡음</span>` : "")
     + (P.unchecked && P.wkFound === false ? ` · <span class="weakTxt">종이를 못 찾아 사진 전체를 씀 — [수정]에서 모서리를 맞추세요</span>` : P.unchecked && P.uncertain ? ` · <span class="weakTxt">종이 경계가 흐릿함 — 어긋났으면 [수정]</span>` : "");
-  fillTable(); show("vResult"); resultUi(); showView(buzz); renderPager(); prefetchBw(P); printState();
+  fillTable(); show("vResult"); resultUi(); showView(buzz); renderPager(); prefetchBw(P); printState(); timeBar();
 }
 const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
 /* the result picture is an <img> (a JPEG: zoom, long-press save); a picture just made is first put on a canvas
