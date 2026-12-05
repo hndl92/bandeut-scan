@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.6.1";</script>
+<script>self.WEB_VER = "2.6.2";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -445,6 +445,8 @@ td.after { color: var(--good); font-weight: 600; }
   <div class="foot-in">
     <div class="wkpick" id="wkPick" hidden><span>동시 처리 (비교용)</span>
       <div class="seg" role="group" aria-label="동시에 처리하는 장 수"><button type="button" data-n="0" aria-pressed="true">자동</button><button type="button" data-n="2" aria-pressed="false">2장</button><button type="button" data-n="1" aria-pressed="false">1장</button></div></div>
+    <div class="wkpick" id="gpuPick" hidden><span>그래픽 칩(GPU) 사용 (비교용)</span>
+      <div class="seg" role="group" aria-label="그래픽 칩 사용"><button type="button" data-g="0" aria-pressed="true">끔</button><button type="button" data-g="1" aria-pressed="false">켬</button></div></div>
     <p>문의·제안 <a href="mailto:njaykim@naver.com">njaykim@naver.com</a></p>
   </div>
 </footer>
@@ -2144,6 +2146,11 @@ function trueColor(cur, xh, black) {
       }
     }
     TCL('light');
+    if (gpuGL() && Math.max(W, H) <= GPU.max && !self.CV_JSTC && !self.TC_ONEPASS) {   // (test switch) the full-size part on the graphics chip
+      const lo = self.TC_LO ?? 0.04, hi = self.TC_HI ?? 0.96;
+      try { const o = gpuTrue(cur, GPU.cur && GPU.cur.m === cur ? GPU.cur.tex : null, L, w, h, 0.2, lo, 255 / (hi - lo), inkTable(black), new Uint8ClampedArray(4 * N)); TCL('gpu'); return o; }
+      catch (e) { gpuFail(e); }
+    }
     // light sharpening of the full picture (the warp softens a little)
     const sh = new CV.Mat(), a = 0.2, kr = CV.matFromArray(3, 3, CV.CV_32F, [0, -a, 0, -a, 1 + 4 * a, -a, 0, -a, 0]); mats.push(sh, kr);
     if (self.CV_JSTC) CV.filter2D(cur, sh, -1, kr, new CV.Point(-1, -1), 0, CV.BORDER_REPLICATE);
@@ -2163,11 +2170,7 @@ function trueColor(cur, xh, black) {
     TCL('divide');
     // ink as dark as on the 흑백/컬러 scans: the page's ink level becomes black (brightness only, hue kept);
     // strongly coloured areas take a quarter of it, so fills keep their printed shade
-    const bk = self.TC_INK === 0 ? 0 : clamp(0.85 * black, 0, 0.6), R = new Float32Array(256 * 8);
-    for (let y = 0; y < 256; y++) for (let c = 0; c < 8; c++) {
-      const yy = Math.max(y, 1) / 255, y2 = clamp((yy - bk) / (1 - bk), 0, 1), k = c < 2 ? 1 : Math.max(0.25, 1 - (c - 1) / 3);
-      R[y * 8 + c] = (yy + (y2 - yy) * k) / yy;
-    }
+    const R = inkTable(black);
     // (one pass with the next step: near-white, colourless specks of paper texture -> white)
     if (self.TC_ONEPASS) for (let j = 0; j < 4 * N; j += 4) {
       let r = out[j], gg = out[j + 1], b = out[j + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
@@ -2189,6 +2192,203 @@ function trueColor(cur, xh, black) {
     TCL('ink');
     return out;
   } catch (e) { console.warn("trueColor", e); return null; } finally { del(...mats); }
+}
+/* GPU (WebGL 2), a test switch (GPU_ON, chosen in the footer). The page's full-size per-pixel steps at the end -
+   the final cut (photo -> flattened page) and the 컬러본's light division, sharpening and ink - are drawn by the
+   graphics chip instead of the engine, with the engine's own arithmetic (its fixed-point cubic weights and its
+   rounding): 14 test pages came out the same but for a level here and there (mean difference 0.02 of 255).
+   Anything the chip cannot do, or any error: the usual path (and the chip is not tried again) */
+const GPU = { tried: false, gl: null, bad: false, P: {}, used: 0, ms: 0 };
+function gpuGL() {
+  if (!self.GPU_ON || GPU.bad) return null;
+  if (GPU.tried) return GPU.gl;
+  GPU.tried = true;
+  try {
+    if (typeof OffscreenCanvas === "undefined") return null;
+    const c = new OffscreenCanvas(1, 1), gl = c.getContext("webgl2", { antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
+    if (!gl) return null;
+    if (c.addEventListener) c.addEventListener("webglcontextlost", () => { GPU.bad = true; });
+    const vd = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    GPU.max = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), vd[0], vd[1]);
+    GPU.vao = gl.createVertexArray(); GPU.fb = gl.createFramebuffer(); GPU.c = c; GPU.gl = gl; GPU.P = {};
+    GPU.tab = gpuTex(16, 1024, gl.R32I, gl.RED_INTEGER, gl.INT, cubicTab());
+  } catch (e) { console.warn("gpu", e); GPU.gl = null; GPU.bad = true; }
+  return GPU.gl;
+}
+function gpuFail(e) { console.warn("gpu off", e); GPU.bad = true; }
+function gpuFree() { const gl = GPU.gl; if (gl) { if (GPU.ph) gl.deleteTexture(GPU.ph); if (GPU.cur) gl.deleteTexture(GPU.cur.tex); } GPU.ph = GPU.cur = null; }
+function gpuTex(w, h, ifmt, fmt, type, data) {
+  // made on a unit no sampler reads (a texture left bound where a sampler looks is read by it - the drawn one too)
+  const gl = GPU.gl, t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.bindTexture(gl.TEXTURE_2D, null); return t;
+}
+const gpuRGB = (m) => gpuTex(m.cols, m.rows, GPU.gl.RGB8, GPU.gl.RGB, GPU.gl.UNSIGNED_BYTE, m.data);       // an RGB Mat
+const gpuF32 = (a, w, h) => gpuTex(w, h, GPU.gl.R32F, GPU.gl.RED, GPU.gl.FLOAT, a);
+// OpenCV's INTER_CUBIC weights for 8-bit pictures (initInterTab2D, fixed point): 32 x 32 sub-pixel steps, 16 each
+function cubicTab() {
+  const f = Math.fround, A = f(-0.75), t1 = new Float32Array(128), rndE = (v) => { const r = Math.round(v); return r - v === 0.5 && r % 2 ? r - 1 : r; };
+  for (let i = 0; i < 32; i++) {
+    const x = f(i / 32), x1 = f(x + 1), y = f(1 - x), c = 4 * i;
+    t1[c] = f(f(f(f(f(f(A * x1) - f(5 * A)) * x1) + f(8 * A)) * x1) - f(4 * A));
+    t1[c + 1] = f(f(f(f(f(f(A + 2) * x) - f(A + 3)) * x) * x) + 1);
+    t1[c + 2] = f(f(f(f(f(f(A + 2) * y) - f(A + 3)) * y) * y) + 1);
+    t1[c + 3] = f(f(f(1 - t1[c]) - t1[c + 1]) - t1[c + 2]);
+  }
+  const out = new Int32Array(1024 * 16), k0 = self.GPU_TABK ?? 2;
+  for (let i = 0; i < 32; i++) for (let j = 0; j < 32; j++) {
+    const o = (i * 32 + j) * 16; let isum = 0;
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { const v = clamp(rndE(f(t1[4 * i + a] * t1[4 * j + b]) * 32768), -32768, 32767); out[o + 4 * a + b] = v; isum += v; }
+    if (isum !== 32768) {
+      const diff = isum - 32768; let M1 = k0, M2 = k0, m1 = k0, m2 = k0;
+      for (let a = k0; a < k0 + 2; a++) for (let b = k0; b < k0 + 2; b++) {
+        if (out[o + 4 * a + b] < out[o + 4 * m1 + m2]) { m1 = a; m2 = b; } else if (out[o + 4 * a + b] > out[o + 4 * M1 + M2]) { M1 = a; M2 = b; }
+      }
+      if (diff < 0) out[o + 4 * M1 + M2] -= diff; else out[o + 4 * m1 + m2] -= diff;
+    }
+  }
+  return out;
+}
+const GLSL_HEAD = "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp isampler2D;\n";
+function gpuProg(name, fs) {
+  if (GPU.P[name]) return GPU.P[name];
+  const gl = GPU.gl, sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + ": " + gl.getShaderInfoLog(s)); return s; };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, GLSL_HEAD + "void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }"));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, GLSL_HEAD + fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + ": " + gl.getProgramInfoLog(p));
+  const u = {}, smp = [], n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); if (a.type === gl.SAMPLER_2D || a.type === gl.INT_SAMPLER_2D) smp.push([a.name, a.type === gl.INT_SAMPLER_2D]); }
+  return (GPU.P[name] = { p, u, smp });
+}
+// draw prog into a new W x H RGBA8 texture; set(u, gl) gives the uniforms, texs [[uniform, texture, int?]] the inputs
+function gpuDraw(pr, W, H, texs, set) {
+  const gl = GPU.gl, out = gpuTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, GPU.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, out, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { gl.deleteTexture(out); throw new Error("framebuffer"); }
+  gl.useProgram(pr.p); gl.bindVertexArray(GPU.vao); gl.viewport(0, 0, W, H);
+  texs.forEach(([name, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(pr.u[name], i); });
+  // samplers given nothing this time (the map in a one-step cut): an empty unit of their own
+  let k = texs.length; for (const [name] of pr.smp) if (!texs.some((x) => x[0] === name)) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, null); gl.uniform1i(pr.u[name], k++); }
+  set(pr.u, gl); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  for (let i = 0; i < k; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
+  const err = gl.getError(); if (err !== gl.NO_ERROR) { gl.deleteTexture(out); throw new Error("draw " + err); }
+  return out;
+}
+// the texture drawn last, read into an RGB Mat (or, rgba given, into those RGBA bytes)
+function gpuRead(W, H, rgba) {
+  const gl = GPU.gl; gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+  if (rgba) { gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, rgba); if (gl.getError() !== gl.NO_ERROR) throw new Error("readPixels"); return rgba; }
+  const m4 = new CV.Mat(H, W, CV.CV_8UC4), out = new CV.Mat();
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, m4.data); const err = gl.getError();
+  if (err !== gl.NO_ERROR) { m4.delete(); out.delete(); throw new Error("readPixels " + err); }
+  CV.cvtColor(m4, out, CV.COLOR_RGBA2RGB); m4.delete(); return out;
+}
+// the cut: each page pixel taken from the photo by the engine's cubic remap (BORDER_CONSTANT cval / REPLICATE).
+// mode 1: one perspective step (warpPerspective's arithmetic: x32 before rounding); mode 0: the page's small map
+// brought to full size (resize INTER_LINEAR), to the page as cut (convertTo), out of it -> cval, then the step
+const GPU_CUT = `
+uniform sampler2D uPh, uMX, uMY; uniform isampler2D uTab; uniform ivec2 uPS, uMS; uniform int uMode, uBorder;
+uniform vec3 uR0, uR1, uR2, uCval; uniform vec2 uSc, uHi; uniform vec4 uCv;
+out vec4 o;
+ivec3 px(int x, int y) { return ivec3(texelFetch(uPh, ivec2(x, y), 0).rgb * 255.0 + 0.5); }
+float lin(sampler2D t, int x0, int y0, float fx, float fy) {
+  int x1 = min(x0 + 1, uMS.x - 1), y1 = min(y0 + 1, uMS.y - 1);
+  float a = texelFetch(t, ivec2(x0, y0), 0).r * (1.0 - fx) + texelFetch(t, ivec2(x1, y0), 0).r * fx;
+  float b = texelFetch(t, ivec2(x0, y1), 0).r * (1.0 - fx) + texelFetch(t, ivec2(x1, y1), 0).r * fx;
+  return a * (1.0 - fy) + b * fy;
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy); vec2 q32;
+  if (uMode == 0) {
+    float fx = (float(p.x) + 0.5) * uSc.x - 0.5, fy = (float(p.y) + 0.5) * uSc.y - 0.5;
+    int x0 = int(floor(fx)), y0 = int(floor(fy)); fx -= float(x0); fy -= float(y0);
+    if (x0 < 0) { x0 = 0; fx = 0.0; } if (x0 >= uMS.x - 1) { x0 = uMS.x - 1; fx = 0.0; }
+    if (y0 < 0) { y0 = 0; fy = 0.0; } if (y0 >= uMS.y - 1) { y0 = uMS.y - 1; fy = 0.0; }
+    float bx = lin(uMX, x0, y0, fx, fy) * uCv.x + uCv.y, by = lin(uMY, x0, y0, fx, fy) * uCv.z + uCv.w;
+    if (!(bx >= -0.5 && bx <= uHi.x && by >= -0.5 && by <= uHi.y)) { o = vec4(uCval / 255.0, 1.0); return; }
+    float w = uR2.x * bx + uR2.y * by + uR2.z;
+    if (abs(w) <= 1.1920929e-7) q32 = vec2(0.0);
+    else { w = 1.0 / w; q32 = vec2((uR0.x * bx + uR0.y * by + uR0.z) * w, (uR1.x * bx + uR1.y * by + uR1.z) * w) * 32.0; }
+  } else {
+    float X = float(p.x), Y = float(p.y), w = uR2.x * X + uR2.y * Y + uR2.z; w = w != 0.0 ? 32.0 / w : 0.0;
+    q32 = vec2((uR0.x * X + uR0.y * Y + uR0.z) * w, (uR1.x * X + uR1.y * Y + uR1.z) * w);
+  }
+  vec2 r = roundEven(clamp(q32, -2.0e9, 2.0e9)); int X = int(r.x), Y = int(r.y);
+  int sx = clamp(X >> 5, -32768, 32767) - 1, sy = clamp(Y >> 5, -32768, 32767) - 1, a = (Y & 31) * 32 + (X & 31);
+  if (uBorder == 0 && (sx >= uPS.x || sx + 4 <= 0 || sy >= uPS.y || sy + 4 <= 0)) { o = vec4(uCval / 255.0, 1.0); return; }
+  ivec3 cv = ivec3(uCval), s = ivec3(0);
+  for (int i = 0; i < 4; i++) {
+    int y = sy + i; bool yo = y < 0 || y >= uPS.y; int yc = clamp(y, 0, uPS.y - 1);
+    for (int j = 0; j < 4; j++) {
+      int x = sx + j, w = texelFetch(uTab, ivec2(i * 4 + j, a), 0).r;
+      s += w * ((uBorder == 0 && (yo || x < 0 || x >= uPS.x)) ? cv : px(clamp(x, 0, uPS.x - 1), yc));
+    }
+  }
+  o = vec4(vec3(clamp((s + 16384) >> 15, 0, 255)) / 255.0, 1.0);
+}`;
+// photo texture ph (pw x ph), homography rows H (page px -> photo px), cval (null: replicate); map: {MX, MY, W, H, cv: [ax, bx, ay, by], hi: [x, y]}
+function gpuCut(ph, pw, phh, W, H, Hm, cval, map) {
+  const t0 = performance.now(), gl = GPU.gl, pr = gpuProg("cut", GPU_CUT), tex = [["uPh", ph], ["uTab", GPU.tab]];
+  let tx = null, ty = null;
+  if (map) { tx = gpuF32(map.MX.data32F, map.W, map.H); ty = gpuF32(map.MY.data32F, map.W, map.H); tex.push(["uMX", tx], ["uMY", ty]); }
+  try {
+    const out = gpuDraw(pr, W, H, tex, (u) => {
+      gl.uniform2i(u.uPS, pw, phh); gl.uniform1i(u.uMode, map ? 0 : 1); gl.uniform1i(u.uBorder, cval ? 0 : 1);
+      gl.uniform3f(u.uR0, Hm[0], Hm[1], Hm[2]); gl.uniform3f(u.uR1, Hm[3], Hm[4], Hm[5]); gl.uniform3f(u.uR2, Hm[6], Hm[7], Hm[8]);
+      const c = cval || [0, 0, 0]; gl.uniform3f(u.uCval, Math.round(c[0]), Math.round(c[1]), Math.round(c[2]));
+      if (map) { gl.uniform2i(u.uMS, map.W, map.H); gl.uniform2f(u.uSc, map.W / W, map.H / H); gl.uniform4f(u.uCv, ...map.cv); gl.uniform2f(u.uHi, ...map.hi); }
+      else { gl.uniform2i(u.uMS, 1, 1); }
+    });
+    const m = gpuRead(W, H); GPU.used++; GPU.ms += performance.now() - t0;
+    return { m, tex: out };
+  } finally { if (tx) gl.deleteTexture(tx); if (ty) gl.deleteTexture(ty); }
+}
+// 컬러본: sharpened (3 x 3, replicate, the engine's tap order), divided by the light (w x h, bilinear as resize),
+// to 8 bits (lo..hi), then the ink step and the near-white specks - as trueColor's loops
+const GPU_TRUE = `
+uniform sampler2D uCur, uL, uInk; uniform ivec2 uS, uLS; uniform vec2 uLsc; uniform float uA, uC, uSc, uB;
+out vec4 o;
+vec3 at(int x, int y) { return floor(texelFetch(uCur, ivec2(clamp(x, 0, uS.x - 1), clamp(y, 0, uS.y - 1)), 0).rgb * 255.0 + 0.5); }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec3 f = vec3(0.0); f += uA * at(p.x, p.y - 1); f += uA * at(p.x - 1, p.y); f += uC * at(p.x, p.y); f += uA * at(p.x + 1, p.y); f += uA * at(p.x, p.y + 1);
+  float fx = (float(p.x) + 0.5) * uLsc.x - 0.5, fy = (float(p.y) + 0.5) * uLsc.y - 0.5;
+  int x0 = int(floor(fx)), y0 = int(floor(fy)); fx -= float(x0); fy -= float(y0);
+  if (x0 < 0) { x0 = 0; fx = 0.0; } if (x0 >= uLS.x - 1) { x0 = uLS.x - 1; fx = 0.0; }
+  if (y0 < 0) { y0 = 0; fy = 0.0; } if (y0 >= uLS.y - 1) { y0 = uLS.y - 1; fy = 0.0; }
+  int x1 = min(x0 + 1, uLS.x - 1), y1 = min(y0 + 1, uLS.y - 1);
+  vec3 l = (texelFetch(uL, ivec2(x0, y0), 0).rgb * (1.0 - fx) + texelFetch(uL, ivec2(x1, y0), 0).rgb * fx) * (1.0 - fy) + (texelFetch(uL, ivec2(x0, y1), 0).rgb * (1.0 - fx) + texelFetch(uL, ivec2(x1, y1), 0).rgb * fx) * fy;
+  ivec3 q = clamp(ivec3(roundEven(f / l * uSc + uB)), 0, 255);
+  int y = (77 * q.r + 150 * q.g + 29 * q.b) >> 8, mx = max(q.r, max(q.g, q.b)), mn = min(q.r, min(q.g, q.b));
+  float k = texelFetch(uInk, ivec2(min(7, (mx - mn) / 20), y), 0).r;
+  if (k < 0.999) q = clamp(ivec3(roundEven(vec3(q) * k)), 0, 255);
+  mx = max(q.r, max(q.g, q.b)); mn = min(q.r, min(q.g, q.b));
+  if (mn > 212 && mx - mn < 22) { float t = min(1.0, float(mn - 212) / 28.0); q = clamp(ivec3(roundEven(vec3(q) + vec3(ivec3(255) - q) * t)), 0, 255); }
+  o = vec4(vec3(q) / 255.0, 1.0);
+}`;
+function gpuTrue(cur, curTex, L, w, h, a, lo, sc, R, out) {
+  const t0 = performance.now(), gl = GPU.gl, W = cur.cols, H = cur.rows, pr = gpuProg("true", GPU_TRUE);
+  const il = new Float32Array(3 * w * h); for (let i = 0; i < w * h; i++) { il[3 * i] = L[0][i]; il[3 * i + 1] = L[1][i]; il[3 * i + 2] = L[2][i]; }
+  const own = !curTex, ct = curTex || gpuRGB(cur), lt = gpuTex(w, h, gl.RGB32F, gl.RGB, gl.FLOAT, il), it = gpuF32(R, 8, 256);
+  let res = null;
+  try {
+    res = gpuDraw(pr, W, H, [["uCur", ct], ["uL", lt], ["uInk", it]], (u) => {
+      gl.uniform2i(u.uS, W, H); gl.uniform2i(u.uLS, w, h); gl.uniform2f(u.uLsc, w / W, h / H);
+      gl.uniform1f(u.uA, Math.fround(-a)); gl.uniform1f(u.uC, Math.fround(1 + 4 * a)); gl.uniform1f(u.uSc, Math.fround(sc)); gl.uniform1f(u.uB, Math.fround(-lo * sc));
+    });
+    gpuRead(W, H, new Uint8Array(out.buffer, out.byteOffset, out.byteLength)); GPU.used++; GPU.ms += performance.now() - t0;
+    return out;
+  } finally { if (own) gl.deleteTexture(ct); gl.deleteTexture(lt); gl.deleteTexture(it); if (res) gl.deleteTexture(res); }
+}
+function inkTable(black) {                               // trueColor's ink step: [256 brightness x 8 colourfulness] factors
+  const bk = self.TC_INK === 0 ? 0 : clamp(0.85 * black, 0, 0.6), R = new Float32Array(256 * 8);
+  for (let y = 0; y < 256; y++) for (let c = 0; c < 8; c++) {
+    const yy = Math.max(y, 1) / 255, y2 = clamp((yy - bk) / (1 - bk), 0, 1), k = c < 2 ? 1 : Math.max(0.25, 1 - (c - 1) / 3);
+    R[y * 8 + c] = (yy + (y2 - yy) * k) / yy;
+  }
+  return R;
 }
 function histPercentile(vals, mask, q) {               // percentile of vals[mask] on [0,1.2] via histogram
   const NB = 4096, h = new Uint32Array(NB); let n = 0;
@@ -2548,10 +2748,17 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   const sc = longSide / Math.max(w0, h0);
   let W = Math.round(w0 * sc), H = Math.round(h0 * sc);
   const sp = CV.matFromArray(4, 1, CV.CV_32FC2, corners.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
-  const Mp = CV.getPerspectiveTransform(sp, dp), warped = new CV.Mat();
-  CV.warpPerspective(rgb, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
+  const Mp = CV.getPerspectiveTransform(sp, dp), MpA = Array.from(Mp.data64F); let warped = null;
+  gpuFree();
+  // (test, off) the first cut on the graphics chip too: its few px a hair off (~0.1 %, float coordinates) change the
+  // lines found after it, and some pages then came out a little differently shaped (3 of 14) - so only the steps
+  // at the end, whose small differences go nowhere, are drawn there
+  if (self.GPU_WARP && gpuGL() && Math.max(rgb.cols, rgb.rows, W, H) <= GPU.max) {
+    try { GPU.ph = gpuRGB(rgb); const g = gpuCut(GPU.ph, rgb.cols, rgb.rows, W, H, inv3(MpA), null, null); GPU.gl.deleteTexture(g.tex); warped = g.m; }
+    catch (e) { gpuFail(e); gpuFree(); }
+  }
+  if (!warped) { warped = new CV.Mat(); CV.warpPerspective(rgb, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar()); }
   RSL('warp');
-  const MpA = Array.from(Mp.data64F);
   del(sp, dp, Mp); const PW0 = srcCanvas.width, PH0 = srcCanvas.height; if (srcCanvas !== src0) { srcCanvas.width = srcCanvas.height = 1; }   // the full-size canvas is not needed again
   const photo = rgb; let HiA = inv3(MpA);                       // kept: the final picture is cut from the photo in one step
   const trim = (0.004 * Math.max(W, H)) | 0;
@@ -2715,18 +2922,21 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
     for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { AX[i] = x; AY[i] = y; }
   }
   // passes until the lines are nearly straight (the finishing pass takes the last few px): plain pages
-  // stop after 2, curled or bent ones go on while they still improve (up to 7)
+  // stop after 1 or 2, curled or bent ones go on while they still improve (up to 7)
   // a card (licence, ID, bank card: all one size, 85.6 x 54 mm, shot lying flat on its long side) never bends: only
   // the frame is put right. Its curved security lines and the photo would otherwise lead the held-out test to a
   // bent surface whenever the corners sit a few px off - the same card came out flat or bent by a 13 px corner.
   const card = isCard;
   if (card) { stiff.card = true; stiff.mode = "flat"; }
   const forceFlat = stiff.mode === "flat", MAXP = forceFlat ? 0 : (self.TUNE_PASSES || 7), worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
+  // (a page whose lines are within 3 px after the first pass stops there: a second pass moved them < 1 px on 56 test pages)
+  const PS = self.PASS_STOP || {}; self.PASS_LOG = [];
   for (let it = 0; it < MAXP; it++) {
-    if (it >= 2) {
+    if (it >= (PS.from ?? self.PASS_FROM ?? 1)) {
       const a = worst(rows[rows.length - 2]), b = worst(rows[rows.length - 1]);
-      if (b <= 3 || (it >= 3 && b > 0.8 * a)) break;
+      if (b <= (PS.px ?? 3) || (it >= (PS.rfrom ?? 3) && b > (PS.r ?? 0.8) * a)) break;
     }
+    const tP = performance.now();
     progress(Math.round(70 - 45 * Math.pow(0.6, it)), `굴곡 펴는 중 (${it + 1}회차)`);
     await nextFrame();
     t0 = performance.now(); const smooth = stiff.mode === "smooth", pm = (g, hor) => { const m = fitPoly(g, hor, d.xh, W, H, pxs); return m ? polyField(m, W, H) : null; };
@@ -2741,6 +2951,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
     const nxt = new CV.Mat(); CV.remap(base, nxt, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
     if (cur !== base) cur.delete(); cur = nxt;
     tick('remap', t0); t0 = performance.now(); d = withRules(detect(cur)); tick('detect', t0); rows.push(rowF(stageRow(d)));
+    self.PASS_LOG.push([+worst(rows[rows.length - 1]).toFixed(1), Math.round(performance.now() - tP)]);
   }
   RSL('passes');
   if (!self.TUNE_NOLOCAL && (stiff.mode === "free" || self.TUNE_LOCALALWAYS)) {
@@ -2847,8 +3058,14 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   if (baseF) {
     // the small copy's map (or none: the page as cut) brought to full size, then the picture cut from the photo once
     // (every Mat made first, the arrays taken after: a new Mat can move the engine's memory under an array taken earlier)
-    const WF = baseF.cols, HF = baseF.rows, h = HiA, Hm = mul3(h, [1, 0, trim, 0, 1, trim, 0, 0, 1]), one = new CV.Mat();
-    if (cur === base && !self.CV_JSMAP) {                // the page as cut: one perspective step from the photo
+    const WF = baseF.cols, HF = baseF.rows, h = HiA, Hm = mul3(h, [1, 0, trim, 0, 1, trim, 0, 0, 1]); let one = new CV.Mat();
+    let onG = false;
+    if (gpuGL() && Math.max(WF, HF, photo.cols, photo.rows) <= GPU.max && !self.CV_JSMAP) {   // (test switch) the cut on the graphics chip
+      try { if (!GPU.ph) GPU.ph = gpuRGB(photo); const g = gpuCut(GPU.ph, photo.cols, photo.rows, WF, HF, Hm, paperRGB, cur === base ? null : { MX, MY, W, H, cv: [1 / sx2, 0.5 / sx2 - 0.5, 1 / sy2, 0.5 / sy2 - 0.5], hi: [WF - 0.5, HF - 0.5] });
+        one.delete(); one = g.m; GPU.cur = { tex: g.tex, m: g.m }; onG = true; } catch (e) { gpuFail(e); }
+    }
+    if (onG) {}
+    else if (cur === base && !self.CV_JSMAP) {                // the page as cut: one perspective step from the photo
       const Hmat = CV.matFromArray(3, 3, CV.CV_64F, Hm); CV.warpPerspective(photo, one, Hmat, new CV.Size(WF, HF), CV.INTER_CUBIC + CV.WARP_INVERSE_MAP, CV.BORDER_CONSTANT, paper); Hmat.delete();
     } else if (!self.CV_JSMAP) {                         // the small copy's map at full size, carried to the photo by OpenCV
       const MXF = new CV.Mat(), MYF = new CV.Mat(); CV.resize(MX, MXF, new CV.Size(WF, HF), 0, 0, CV.INTER_LINEAR); CV.resize(MY, MYF, new CV.Size(WF, HF), 0, 0, CV.INTER_LINEAR);
@@ -2885,7 +3102,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
     const one = new CV.Mat(); CV.remap(photo, one, PX, PY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); del(PX, PY);
     cur.delete(); cur = one;
   }
-  photo.delete();
+  photo.delete(); if (GPU.ph) { GPU.gl.deleteTexture(GPU.ph); GPU.ph = null; }
   del(MX, MY);
   RSL('onestep');
   progress(84, "그림자·얼룩 지우는 중");
@@ -2905,7 +3122,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
     chans.delete(); }
   const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
   RSL('bgnorm');
-  const tru = self.NO_TRUE ? null : trueColor(cur, xhF, black);
+  const tru = self.NO_TRUE ? null : trueColor(cur, xhF, black); gpuFree();
   RSL('truecolor');
   if (cur !== base) cur.delete(); base.delete();
   return { W, H, ng, nc, black, xh: xhF, rows, guides: d, tru, orient: orientDeg };
@@ -4047,6 +4264,7 @@ async function finishPage(P, r, prog, t0) {
 /* one page: corners (auto if never looked at), the scan, then the 보통 컬러본/흑백본 and the photo as kept blobs;
    the big working arrays are dropped so many pages fit in memory */
 async function processPage(P, k, n) {
+  const tPage = performance.now();
   PG.cur = k; P.working = true; P.err = false; renderPager();
   const tag = n > 1 ? `${k + 1}/${n}장 · ` : "", prog = (p, txt) => setProg(p, tag + txt);
   prog(1, "사진 여는 중"); await nextFrame();
@@ -4059,7 +4277,7 @@ async function processPage(P, k, n) {
   try { $("outImg").src = await previewSrc(); } catch (e) { $("outImg").removeAttribute("src"); }
   if (P.f35 === undefined) { try { P.f35 = self.S3 && S3.exifF35 ? S3.exifF35(await P.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { P.f35 = null; } }
   ST.f35 = P.f35;
-  const t0 = performance.now();
+  const t0 = self.SEC_SCANONLY ? performance.now() : tPage, g0 = GPU.used;        // 처리시간: the whole page (opening, corners included)
   try {
     const oq = orderQuad(P.corners);
     let an = null;                                             // 문서 3D: the surface as set on the corner screen
@@ -4175,7 +4393,7 @@ async function processPage(P, k, n) {
       P.half = "L"; P.twin = Q;
       await finishPage(Q, parts[1], prog, t0); renderPager();
     } else if (P.twin && !(ST.mode === "3d" && !self.BOOK3D && P.half)) { const j = PG.list.indexOf(P.twin); if (j >= 0) PG.list.splice(j, 1); P.twin = null; P.half = null; }
-    await finishPage(P, r, prog, t0);
+    await finishPage(P, r, prog, t0); P.gpu = GPU.used - g0; P.gpuBad = GPU.bad;
   } catch (err) { if (!err.blank) console.error(err); P.err = true; P.errBlank = !!err.blank; P.res = null; }
   P.working = false; if (PG.dec && PG.dec.P === P) PG.dec = null; if (P.pix) PG.dec = { P, kind: "color", C: P.pix };
   renderPager();
@@ -4244,7 +4462,7 @@ function wkMain() {
     // m.type === "scan"
     if (self.WK_FAILTEST) throw new Error("test failure");                    // (tests: the page is then done on the screen's thread)
     if (self.WK_CRASHTEST || (self.WK_CRASHFILE && !m.retry && m.file && String(m.file.name).includes(self.WK_CRASHFILE))) { setTimeout(() => { throw new Error("test crash"); }, 0); await new Promise(() => {}); }
-    WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot);
+    const tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot);
     let cr = null, rgba0 = null; if (!m.corners) { prog(4, "종이 찾는 중"); rgba0 = CV.imread(ST.src); cr = corners(rgba0); }
     const q = orderQuad(m.corners || cr.corners);
     try { post({ type: "preview", id, blob: await preview(q, rgba0) }); } catch (e) {}
@@ -4264,8 +4482,8 @@ function wkMain() {
     let colorBlob = null; if (!T) colorBlob = await toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D));   // (test path: no true colour)
     const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0 };
     const log = {}; for (const k of LOGS) log[k] = self[k];
-    const sec = (performance.now() - t0) / 1000;
-    post({ type: "done", id, res, pix: T, bw8, colorful, colorBlob, found: cr, f35, sec, W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, [bw8.buffer].concat(T ? [T.buffer] : []));
+    const sec = (performance.now() - (self.SEC_SCANONLY ? t0 : tJob)) / 1000;   // 처리시간 shown: the whole page, its corners included
+    post({ type: "done", id, res, pix: T, bw8, colorful, colorBlob, found: cr, f35, sec, gpu: GPU.used - g0, gpuBad: GPU.bad, W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, [bw8.buffer].concat(T ? [T.buffer] : []));
     // 원본 for viewing: the working copy as JPEG, encoded while the next page starts
     ST.src.convertToBlob({ type: "image/jpeg", quality: 0.9 }).then((blob) => post({ type: "orig", id, blob }), () => post({ type: "orig", id, blob: null }));
   };
@@ -4359,6 +4577,21 @@ function wkStop() { clearTimeout(WK.idle); WK.up = false; for (const x of WK.poo
   };
   paint();
 })();
+// (test) the graphics chip for the full-size steps: off / on, kept on this phone; the engines told at once
+function gpuChoice() { try { return localStorage.getItem("bd.gpu") === "1"; } catch (e) { return false; } }
+if (self.GPU_ON === undefined) self.GPU_ON = gpuChoice();
+(function gpuPickUi() {
+  const box = $("gpuPick"); if (!box) return;
+  const can = typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
+  box.hidden = !can; if (!can) return;
+  const paint = () => { for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", (b.dataset.g === "1") === !!self.GPU_ON); };
+  for (const b of box.querySelectorAll("button")) b.onclick = () => {
+    self.GPU_ON = b.dataset.g === "1"; try { localStorage.setItem("bd.gpu", self.GPU_ON ? "1" : "0"); } catch (e) {}
+    for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: self.GPU_ON } });
+    paint();
+  };
+  paint();
+})();
 const wkIdleIn = (ms) => { clearTimeout(WK.idle); WK.idle = setTimeout(() => { if (!WK.jobs.size && !ST.working && !WK.picking) wkStop(); }, ms); };
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (!WK.jobs.size && !WK.picking) wkStop(); return; }
@@ -4439,7 +4672,7 @@ function wkScan(P, k, n, show) {
           P.base = { color: m.colorBlob ? Promise.resolve(m.colorBlob) : T ? rgbaBlob(T, m.res.W, m.res.H) : colorP };
           if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
           let origRes; P.origView = new Promise((r) => { origRes = r; }); WK.orig.set(m.id, origRes);
-          P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000;
+          P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad;
           return resolve(true);
         }
         if (m.type === "fail" && !m.crash) { if (m.blank) { P.err = true; P.errBlank = true; P.res = null; return resolve(true); } console.warn("worker scan", m.msg); }
@@ -4447,13 +4680,56 @@ function wkScan(P, k, n, show) {
       } });
   });
 }
+// 문서, several pages: while the engines make pages, this thread (otherwise idle) finds the corners of the pages
+// next in line - the engine that takes one then starts on it at once (~0.8 s of its work). Only while the screen
+// is left alone: finding them holds this thread ~0.5 s at a time, which a swipe or a tap would feel
+const PF = { on: false, last: -1e9, n: 0, lost: 0 };
+addEventListener("pointerdown", () => { PF.last = performance.now(); }, { capture: true, passive: true });
+addEventListener("keydown", () => { PF.last = performance.now(); }, { capture: true, passive: true });
+async function cornersOfFile(file, rot) {               // as the workers' corners (the photo opened as they open it)
+  let bm; try { bm = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { bm = await createImageBitmap(file); }
+  const s = Math.min(1, 2600 / Math.max(bm.width, bm.height)), w = Math.round(bm.width * s), h = Math.round(bm.height * s), r = rot % 360;
+  const c = document.createElement("canvas"); c.width = (r % 180) ? h : w; c.height = (r % 180) ? w : h;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.translate(c.width / 2, c.height / 2); x.rotate(r * Math.PI / 180); x.drawImage(bm, -w / 2, -h / 2, w, h); bm.close();
+  const W = c.width, H = c.height; await nextFrame();
+  const rgba = CV.imread(c), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete(); c.width = c.height = 1;
+  let q = null, uncertain = true;
+  try { const rr = detectPaper(rgb); q = rr.corners; uncertain = !q || rr.info.uncertain; } catch (e) { console.warn("paper", e); q = null; uncertain = true; }
+  await nextFrame();                                     // the screen gets a turn between the two steps
+  if (q && !self.NO_TIPS) { try { q = cornerTips(rgb, orderQuad(q), null); } catch (e) { console.warn("tips", e); } }
+  rgb.delete();
+  const found = !!q; if (!q) q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]];
+  return { corners: q.map(([a, b]) => [clamp(a, 0, W - 1), clamp(b, 0, H - 1)]), uncertain, found, W, H };
+}
+async function prefind() {
+  if (PF.on || self.NO_PREFIND || ST.mode === "3d" || !ST.working || !BATCH.pages || !CV) return;
+  PF.on = true;
+  try {
+    for (;;) {
+      if (!ST.working || !BATCH.pages || !BATCH.kick) break;
+      // only the pages next in line, one per engine (they are taken first), and not in the batch's first 2 s (the
+      // engines are opening their first photos then): this thread's work kept off the first results
+      const ahead = BATCH.pages.slice(BATCH.next).filter((Q) => Q.queued && PG.list.includes(Q)).slice(0, Math.max(1, WK.pool.filter((x) => x.alive).length));
+      const P = ahead.find((Q) => !Q.working && !Q.corners && !Q.pfTried);
+      if (!P) { if (BATCH.next >= BATCH.pages.length) break; await new Promise((r) => setTimeout(r, 250)); continue; }
+      // a quiet moment: nothing touched for 1.5 s, the app in view, not the corner screen
+      if (performance.now() - Math.max(PF.last, BATCH.t0 + 500) < (self.PF_WAIT ?? 1500) || document.hidden || !$("vAdjust").hidden) { await new Promise((r) => setTimeout(r, 250)); continue; }
+      P.pfTried = true; const rot = P.rot, t0 = performance.now();
+      let r = null; try { r = await cornersOfFile(P.file, rot); } catch (e) { console.warn("prefind", e); }
+      if (r && P.queued && !P.working && !P.corners && P.rot === rot && PG.list.includes(P) && ST.mode !== "3d") {
+        Object.assign(P, { corners: r.corners, auto: r.corners.map((p) => p.slice()), uncertain: r.uncertain, pins: [], gutter: null, an: null, blocks: null, bans: null, blocksEdited: false, wkFound: r.found, wkShown: false, unchecked: true, wkDims: [r.W, r.H], pfMs: Math.round(performance.now() - t0) });
+        PF.n++;
+      } else if (r) PF.lost++;                             // an engine took it meanwhile: it finds them itself
+    }
+  } finally { PF.on = false; }
+}
 // several 문서 pages: as many at a time as there are workers; what they cannot do is done here afterwards
 async function wkScanAll(pages, n) {
   const pool = await wkEnsure(); if (!pool.length || !(await wkSameSize()) || WK.dead) return pages;
   wkCancelPrescan();
   const act = new Map(), prev = new Map(), left = [];
-  const shown = { k: -1 };
-  Object.assign(BATCH, { act, prev, pages, next: 0 });
+  const shown = { k: -1 }; for (const P of pages) P.pfTried = false;
+  Object.assign(BATCH, { act, prev, pages, next: 0, t0: performance.now() });
   const paint = () => {
     if (!$("vAdjust").hidden) return;                     // a page being corrected meanwhile: its screen is left alone
     if (BATCH.browse) { pendingView(); return; }
@@ -4467,12 +4743,20 @@ async function wkScanAll(pages, n) {
     prog: (P, k, p, txt) => { const s = act.get(P); if (s) { s.p = p; s.txt = txt; paint(); } },
     preview: (P, k, blob) => { const u = URL.createObjectURL(blob); if (prev.has(P)) URL.revokeObjectURL(prev.get(P)); prev.set(P, u); shown.k = -1; paint(); },
   };
-  // a page done: the first one is put on screen at once (the rest go on); later ones when they are the one looked at
+  // a page done: the first page is put on screen when it is done (the rest go on); a later one done sooner only
+  // turns its dot, the screen staying on the first page till its result is up (one that failed is passed over).
+  // Later ones are put on screen when they are the one looked at
+  const okSet = new Set();
   const landed = (P, ok) => {
-    if (!ok || !P.res || self.NO_PROGRESSIVE || !$("vAdjust").hidden || !PG.list.includes(P)) return;
-    const k = PG.list.indexOf(P);
-    if (!BATCH.browse) { BATCH.browse = true; showResultPage(k, true); }
-    else if (PG.cur === k) showResultPage(k);
+    if (ok && P.res) okSet.add(P);
+    if (self.NO_PROGRESSIVE || !$("vAdjust").hidden) return;
+    if (BATCH.browse) { if (ok && P.res && PG.list.includes(P) && PG.cur === PG.list.indexOf(P)) showResultPage(PG.cur); return; }
+    if (self.LAND_ANY) { if (ok && P.res && PG.list.includes(P)) { BATCH.browse = true; showResultPage(PG.list.indexOf(P), true); } return; }   // test: the old way (whichever is done first)
+    for (const Q of PG.list) {
+      if (!pages.includes(Q)) continue;
+      if (okSet.has(Q) && Q.res) { BATCH.browse = true; showResultPage(PG.list.indexOf(Q), true); return; }
+      if (Q.working || Q.queued) return;                  // the first page still being made: its result is waited for
+    }
   };
   BATCH.maxN = WK.pool.filter((x) => x.alive).length;
   await new Promise((done) => {
@@ -4495,6 +4779,7 @@ async function wkScanAll(pages, n) {
         });
       }
       if (!running && BATCH.next >= pages.length) done();
+      prefind();
     };
     BATCH.kick = start; start();
   });
@@ -4551,7 +4836,7 @@ async function scanAll() {
   const bn = ST.mode === "3d" ? bookNote(done) : ""; if (bn && PG.list.length <= 1) toast(bn, true);
   if (PG.list.length > 1) {
     const sec = (performance.now() - T0) / 1000;
-    toast(`${done.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (BATCH.maxN && ST.mode !== "3d" ? ` · 동시 ${BATCH.maxN}장` : "") + (bad ? (PG.list.filter((P) => P.err).every((P) => P.errBlank) ? ` · ${bad}장은 빈 쪽이라 제외 (빨간 칸)` : ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)`) : "") + (bn ? " · " + bn : ""), !!bad || !!bn);
+    toast(`${done.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (BATCH.maxN && ST.mode !== "3d" ? ` · 동시 ${BATCH.maxN}장` : "") + (self.GPU_ON && ST.mode !== "3d" ? (done.some((P) => P.gpu) ? " · GPU" : " · GPU 안 됨") : "") + (bad ? (PG.list.filter((P) => P.err).every((P) => P.errBlank) ? ` · ${bad}장은 빈 쪽이라 제외 (빨간 칸)` : ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)`) : "") + (bn ? " · " + bn : ""), !!bad || !!bn);
   }
 };
 let BUILD = 0;
