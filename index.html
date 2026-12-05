@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.6.3";</script>
+<script>self.WEB_VER = "2.6.4";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -279,7 +279,7 @@ td.after { color: var(--good); font-weight: 600; }
 .si-l { font-weight: 600; font-size: .98rem; }
 .si-d, .si-n { grid-column: 1; font-size: .82rem; color: var(--muted); line-height: 1.5; }
 .si-n.warn { color: var(--warn); }
-.si-c { grid-column: 2; grid-row: 1 / span 2; }
+.si-c { grid-column: 2; grid-row: 1; }
 .si.wide .si-c { grid-column: 1 / -1; grid-row: auto; margin-top: 8px; }
 .si.wide .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
 .si .seg button:disabled { opacity: .4; cursor: default; }
@@ -292,9 +292,15 @@ td.after { color: var(--good); font-weight: 600; }
 .switch:disabled { opacity: .45; cursor: default; }
 .switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .set-reset { align-self: flex-start; margin-top: 6px; }
+.limitnote { display: flex; gap: 8px; align-items: center; background: #fff4e0; border: 1px solid #f0c987; color: #4a2e00; border-radius: 10px; padding: 8px 8px 8px 12px; font-size: .9rem; }
+.limitnote .x { margin-left: auto; border: 0; background: none; font-size: 1.2rem; line-height: 1; color: #9a6a20; padding: 4px 8px; cursor: pointer; }
+.si .seg button[aria-pressed="true"] { color: var(--accent); }
 /* (시험용) processing times above the result */
-.tbar { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; font: 500 .8rem/1.4 var(--font-num); color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 6px 10px; }
-.tbar b { color: var(--fg); font-weight: 600; }
+.tbar { display: flex; justify-content: center; align-items: baseline; gap: 10px; font: 500 .86rem/1.4 var(--font-ui); color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 7px 12px; }
+.tbar b { color: var(--fg); font-weight: 600; font-family: var(--font-num); font-size: .84rem; }
+.tbar.done { background: var(--accent-soft); color: var(--accent); }
+.tbar.done b { color: var(--accent); }
+.tbar:empty, #tbR:empty { display: none; }
 .foot p { margin: 0; }
 .foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .prog > i { transition: none; } }
@@ -410,6 +416,7 @@ td.after { color: var(--good); font-weight: 600; }
 
   <!-- 4. result -->
   <section class="panel" id="vResult" hidden>
+    <div class="limitnote" id="limitNote" hidden><span aria-hidden="true">⚠</span><b id="limitTxt"></b><button class="x" id="limitX" type="button" aria-label="닫기">×</button></div>
     <div class="tbar" id="timeBar" hidden><span id="tbL"></span><span id="tbR"></span></div>
     <div class="pager" id="pagerR" hidden>
       <button class="pg-btn" type="button" data-d="-1" aria-label="이전 장">‹</button>
@@ -441,7 +448,6 @@ td.after { color: var(--good); font-weight: 600; }
           <div class="workmsg" id="workMsg" hidden>
             <div class="workbox" id="workBox">
               <p class="stage-txt" id="stageTxt">준비 중</p>
-              <p class="note">단순하고 반듯하게 찍은 문서는 빨리 끝나고,<br>선이 많고 휘어진 사진은 더 걸립니다.</p>
             </div>
           </div>
           <canvas id="guideCv" hidden></canvas>
@@ -457,7 +463,7 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
 
     <div class="bar">
-      <label class="chk"><input type="checkbox" id="showGuides"> 보정한 선 표시</label>
+      <label class="chk" hidden><input type="checkbox" id="showGuides"> 보정한 선 표시</label>
       <span class="ptime" id="ptime"></span>
     </div>
     <div class="curv" id="curvBox" hidden>
@@ -2474,7 +2480,7 @@ function renderToneFull(res, strength) {   // reference implementation (strength
   // despeckle: tiny isolated dark dots
   let cc = ccStats(m); const amin = Math.max(4, (0.004 * xh * xh) | 0), kill = new Uint8Array(cc.n);
   for (let k = 1; k < cc.n; k++) if (cc.S[5 * k + 4] < amin) kill[k] = 1;
-  const T = res.tru, white1 = (i) => { bw[i] = 1; if (col) col[0][i] = col[1][i] = col[2][i] = 1; if (T) T[4 * i] = T[4 * i + 1] = T[4 * i + 2] = 255; };
+  const T = res.tru, MK = res.mask, white1 = (i) => { bw[i] = 1; if (col) col[0][i] = col[1][i] = col[2][i] = 1; if (T) T[4 * i] = T[4 * i + 1] = T[4 * i + 2] = 255; if (MK) MK[i] = 1; };
   let LB = cc.lab.data32S; for (let i = 0; i < N; i++) if (kill[LB[i]]) white1(i);
   del(cc.lab, cc.st, m); lap('speck');
   // border leftovers (desk, frame, shadow strips) inside a thin outer band. Such a blob lies wholly in one
@@ -3164,6 +3170,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
     chans.delete(); }
   const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
   RSL('bgnorm');
+  if (opts.split && !nc) opts.split(ng, black, xhF, W, H);      // (engines) the 흑백 plane made by a free engine while this one makes the 컬러본
   const tru = self.NO_TRUE ? null : trueColor(cur, xhF, black); gpuFree();
   RSL('truecolor');
   if (cur !== base) cur.delete(); base.delete();
@@ -4151,7 +4158,8 @@ for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => 
 async function openPhotos(files) {
   if (ST.working) return;
   try {
-    PG.list = files.map(newPage); PG.cur = 0; ST.res = null;
+    const lim = maxPages(); LIMIT.cut = files.length > lim ? files.length - lim : 0; limitNote();
+    PG.list = files.slice(0, lim).map(newPage); PG.cur = 0; ST.res = null;
     // 책, and 문서 too: straight to the result (corners, surface, pages found on their own); [수정] opens the corner screen
     if (ST.mode === "3d" && CV && !self.BOOK_ADJUSTFIRST) { ST.img = null; ST.imgPage = null; ST.corners = null; ST.an = null; await scanAll(); return; }
     if (ST.mode !== "3d" && CV && !self.DOC_ADJUSTFIRST) {
@@ -4272,7 +4280,7 @@ function pendingView() {
   const P = curPage(); if (ready(P)) { resultUi(); return; }
   const s = BATCH.act && BATCH.act.get(P), u = BATCH.prev && BATCH.prev.get(P), k = PG.cur, n = PG.list.length;
   if (u) $("outImg").src = u; else if (P && P.thumbUrl) $("outImg").src = P.thumbUrl;
-  $("ptime").textContent = ""; if (P) { ST.view = P.view || "color"; for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", ST.view === kk); }
+  $("ptime").textContent = ""; $("ptime").parentElement.hidden = true; if (P) { ST.view = P.view || "color"; for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", ST.view === kk); }
   resultUi();
   const txt = s ? s.txt : P && P.err ? "이 장은 처리하지 못했습니다.\n[수정]에서 모서리를 맞춰 다시 스캔하세요." : "차례를 기다리는 중";
   setProg(s ? s.p : 0, (n > 1 ? `${k + 1}/${n}장 · ` : "") + txt); timeBar();
@@ -4465,7 +4473,8 @@ function wkChoice() { return clamp(+setGet("wkN") || 3, 1, 3); }   // 설정 > �
 function wkMax() { return Math.max(1, Math.min(self.WK_N ?? Math.min(wkChoice(), wkTier()), WK.cap || 9)); }
 function wkWanted() {                                       // started at once (the third, if any, when 3 or more pages wait)
   if (self.NO_WORKER || typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") return 0;
-  return Math.min(2, wkMax());
+  let last = 0; try { last = +localStorage.getItem("bd.lastN") || 0; } catch (e) {}
+  return Math.min(last >= 3 && !self.NO_THIRD_EARLY ? 3 : 2, wkMax());   // the last pick had 3 or more: all three start while photos are chosen
 }
 // runs inside the worker (its source is sent as text)
 function wkMain() {
@@ -4501,15 +4510,44 @@ function wkMain() {
     const c = new OffscreenCanvas(W, H); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(out.data), W, H), 0, 0); del(rgba, sp, dp, M, out);
     return c.convertToBlob({ type: "image/jpeg", quality: 0.8 });
   };
+  const TONED = new Map();
+  // a small made-up page (a sheet on a desk: rows of "words", a ruled box) through corners and the whole scan once,
+  // so the engine's code is ready before the first photo; given up the moment a real job arrives
+  const warm = async () => {
+    const t0 = performance.now(), S0 = ST.src, I0 = ST.img, F0 = ST.f35;
+    try {
+      const c = new OffscreenCanvas(1000, 1300), x = c.getContext("2d");
+      x.fillStyle = "#5f5040"; x.fillRect(0, 0, 1000, 1300);
+      x.fillStyle = "#f3f0e8"; x.beginPath(); x.moveTo(120, 100); x.lineTo(880, 130); x.lineTo(860, 1210); x.lineTo(95, 1180); x.closePath(); x.fill();
+      x.fillStyle = "#26231f";
+      for (let k = 0; k < 22; k++) { const y = 200 + k * 30 + Math.sin(k / 3) * 4; for (let w = 0; w < 8; w++) { const L = 28 + ((k * 7 + w * 13) % 30); x.fillRect(170 + w * 78, y + w * 0.8, L, 10); } }
+      x.strokeStyle = "#26231f"; x.lineWidth = 2; x.strokeRect(170, 880, 620, 220); for (let k = 1; k < 4; k++) { x.beginPath(); x.moveTo(170, 880 + k * 55); x.lineTo(790, 880 + k * 55); x.stroke(); }
+      ST.src = c; ST.img = null; ST.f35 = null;
+      const rgba = CV.imread(c), cr = corners(rgba); rgba.delete();
+      if (queue.length) return -1;
+      const stop = () => { if (queue.length) throw new Error("warm: a job came"); };
+      const r = await runScan(c, orderQuad(cr.found ? cr.corners : [[120, 100], [880, 130], [860, 1210], [95, 1180]]), 1400, stop, { noOrient: false });
+      if (r && r.tru && !r.photo) { renderToneFull(r, 1); colourShare(r.tru, r.W, r.H); }
+    } catch (e) { if (!String(e && e.message).startsWith("warm")) console.warn("warm", e); }
+    finally { ST.src = S0; ST.img = I0; ST.f35 = F0; }
+    return Math.round(performance.now() - t0);
+  };
   const LOGS = ["ORIENT_LOG", "RS_T", "TC_T", "HYB_T3", "DOC_FULL", "DOC_NR", "LAST_W0", "CV_LOG", "FLAT_LOG", "FLAT_LOG_KS", "REFRAME_LOG", "UPRIGHT_LOG", "LAST_BG", "DET_T"];
   const job = async (m) => {
     const id = m.id, prog = (p, txt) => post({ type: "prog", id, p, txt });
+    if (m.type === "warm") { post({ type: "warm", id, ms: await warm() }); return; }
+    if (m.type === "tone") {                             // another engine's page: its 흑백 plane, and which pixels it whitened
+      const N = m.W * m.H, mask = new Uint8Array(N), B = renderToneFull({ W: m.W, H: m.H, ng: m.ng, nc: null, black: m.black, xh: m.xh, tru: null, mask }, 1).bw, bw8 = new Uint8Array(N);
+      for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5;
+      post({ type: "toned", id, bw8, mask }, [bw8.buffer, mask.buffer]); return;
+    }
     if (m.type === "dims") { await open(m.file, m.rot); post({ type: "dims", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) }); return; }
     if (m.type === "corners") { await open(m.file, m.rot); WARN.length = 0; const cr = corners(); post({ type: "corners", id, ...cr, W: ST.src.width, H: ST.src.height, warn: WARN.slice(0, 5) }); return; }
     // m.type === "scan"
     if (self.WK_FAILTEST) throw new Error("test failure");                    // (tests: the page is then done on the screen's thread)
     if (self.WK_CRASHTEST || (self.WK_CRASHFILE && !m.retry && m.file && String(m.file.name).includes(self.WK_CRASHFILE))) { setTimeout(() => { throw new Error("test crash"); }, 0); await new Promise(() => {}); }
     const tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot);
+    if (m.sz) post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) });   // the photo as opened here, for the screen's one-time check
     let cr = null, rgba0 = null; if (!m.corners) { prog(4, "종이 찾는 중"); rgba0 = CV.imread(ST.src); cr = corners(rgba0); }
     const q = orderQuad(m.corners || cr.corners);
     try { post({ type: "preview", id, blob: await preview(q, rgba0) }); } catch (e) {}
@@ -4518,10 +4556,21 @@ function wkMain() {
     ST.f35 = f35;
     for (const k of LOGS) self[k] = null; self.RS_T = {}; self.TC_T = {}; if (self.DET_PROF) self.DET_T = {};
     const t0 = performance.now();
-    const r = await runScan(ST.src, q, m.long, prog, { noOrient: !!m.noOrient });
+    // a free engine makes the 흑백 plane while this one makes the 컬러본 (none free: made here after it, as before)
+    let toned = null;
+    const split = !m.split || self.NO_SPLIT ? null : (ng, black, xh, W, H) => {
+      const c = ng.slice(); toned = Promise.race([new Promise((res) => TONED.set(id, res)), new Promise((res) => setTimeout(() => res({ none: true }), 15000))]);
+      post({ type: "split", id, ng: c, black, xh, W, H }, [c.buffer]);
+    };
+    const r = await runScan(ST.src, q, m.long, prog, { noOrient: !!m.noOrient, split });
     prog(93, "선명하게 다듬는 중");                       // as finishPage
     const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
+    const tm = toned ? await toned : null; TONED.delete(id); let splitUsed = false;
     if (r.photo) bw8.set(r.bw8);
+    else if (T && tm && tm.bw8 && tm.bw8.length === N) {   // the other engine's plane; the specks and edge strips it found made white here too
+      bw8.set(tm.bw8); const K = tm.mask; for (let i = 0; i < N; i++) if (K[i]) { const j = 4 * i; T[j] = T[j + 1] = T[j + 2] = 255; }
+      r.ng = r.nc = null; splitUsed = true;
+    }
     else if (T) { const B = renderToneFull(r, 1).bw; r.ng = r.nc = null; for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5; }
     else { const tc = toneCache(r); for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257; }
     const colorful = T ? colourShare(T, r.W, r.H) >= 0.06 : false;
@@ -4530,7 +4579,7 @@ function wkMain() {
     const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0 };
     const log = {}; for (const k of LOGS) log[k] = self[k];
     const sec = (performance.now() - (self.SEC_SCANONLY ? t0 : tJob)) / 1000;   // 처리시간 shown: the whole page, its corners included
-    post({ type: "done", id, res, pix: T, bw8, colorful, colorBlob, found: cr, f35, sec, gpu: GPU.used - g0, gpuBad: GPU.bad, W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, [bw8.buffer].concat(T ? [T.buffer] : []));
+    post({ type: "done", id, res, pix: T, bw8, colorful, colorBlob, found: cr, f35, sec, gpu: GPU.used - g0, gpuBad: GPU.bad, split: splitUsed, W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, [bw8.buffer].concat(T ? [T.buffer] : []));
     // 원본 for viewing: the working copy as JPEG, encoded while the next page starts
     ST.src.convertToBlob({ type: "image/jpeg", quality: 0.9 }).then((blob) => post({ type: "orig", id, blob }), () => post({ type: "orig", id, blob: null }));
   };
@@ -4542,6 +4591,7 @@ function wkMain() {
   onmessage = (e) => {
     const m = e.data;
     if (m.type === "flags") { Object.assign(self, m.flags); return; }
+    if (m.type === "toned") { const w = TONED.get(m.id); if (w) { TONED.delete(m.id); w(m); } return; }   // (not queued: the job waiting for it is running)
     if (m.type === "cancel") { const gone = queue.filter((j) => m.ids.includes(j.id)); queue = queue.filter((j) => !m.ids.includes(j.id)); gone.forEach((j) => post({ type: "cancelled", id: j.id })); return; }
     queue.push(m); ready.then(pump);
   };
@@ -4589,6 +4639,7 @@ function wkEnsure() {                                      // the workers, start
       WK.pool = ws.filter((w, i) => up[i]).map((w) => ({ w, busy: 0, alive: true }));
       for (const x of WK.pool) wkWire(x);
       if (!WK.pool.length) WK.dead = true; else WK.up = true;
+      for (const x of WK.pool) wkWarm(x);                 // (only while photos are being chosen: not when a batch waits for them)
       return WK.pool;
     } catch (e) { console.warn("workers", e); WK.dead = true; return []; }
   })();
@@ -4617,25 +4668,36 @@ function wkStop() { clearTimeout(WK.idle); WK.up = false; for (const x of WK.poo
    One table: each entry is a setting (group, kind, default, what it does when changed). The screen is drawn from
    it, so a new setting (a theme, ...) is one more entry. Kept on this phone (localStorage "bd.settings"). */
 const SET_KEY = "bd.settings";
-const SET = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SET_KEY) || "{}") || {}; localStorage.removeItem("bd.wkN"); localStorage.removeItem("bd.gpu"); } catch (e) { v = {}; } return v; })();   // (the v2.6.1-2 comparison switches: not carried over)
+const SET = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SET_KEY) || "{}") || {}; localStorage.removeItem("bd.wkN"); localStorage.removeItem("bd.gpu");
+  if (v.v !== 2) { delete v.gpu; v.v = 2; localStorage.setItem("bd.settings", JSON.stringify(v)); } } catch (e) { v = {}; } return v; })();   // (v2: GPU off by default - a choice made in v2.6.3 is not kept)   // (the v2.6.1-2 comparison switches: not carried over)
 const gpuCan = () => typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
 const GPU_SEEN = { used: 0, failed: 0 };                   // the last batch, as the engines reported it
 const SETTINGS = [
   { group: "처리", key: "wkN", kind: "seg", label: "동시 처리", def: 3, options: [[1, "1장"], [2, "2장"], [3, "3장"]],
-    desc: "사진을 여러 장 고르면 이만큼 한꺼번에 만듭니다. 많을수록 빠르지만 메모리를 더 씁니다.",
     max: () => wkTier(),
-    note: () => { const t = wkTier(), c = navigator.hardwareConcurrency, m = navigator.deviceMemory, ios = t === 1 && /iPhone|iPad|iPod|Mac/.test(navigator.userAgent);
-      return ios ? "아이폰은 메모리 한도 때문에 1장씩 만듭니다." : `이 폰: 코어 ${c || "?"}개${m ? ` · 메모리 ${m >= 8 ? "8GB 이상" : m + "GB"}` : ""} → 최대 ${t}장`; },
     apply: () => { if (!ST.working && !WK.jobs.size) wkStop(); } },      // the next batch starts with the new number
-  { group: "처리", key: "gpu", kind: "switch", label: "그래픽 칩(GPU) 사용", def: true,
-    desc: "마지막 잘라내기와 컬러 마무리를 그래픽 칩으로 처리합니다. 결과는 같습니다.",
+  // the most pages taken from one pick: by the phone's memory (a finished page keeps ~8 MB, the engines 0.3-0.5 GB each)
+  { group: "처리", key: "maxN", kind: "seg", label: "최대 장수", def: () => memTier().def, options: [[20, "20장"], [30, "30장"], [50, "50장"], [100, "100장"]],
+    max: () => memTier().max },
+  // (S23: no gain with one engine, the first page 1.2-1.5 s later with three - off unless chosen)
+  { group: "처리", key: "gpu", kind: "switch", label: "그래픽 칩(GPU) 사용", def: false,
     avail: gpuCan,
-    note: () => !gpuCan() ? "이 폰(브라우저)에서는 쓸 수 없어 평소 방식으로 처리합니다." : GPU_SEEN.failed && !GPU_SEEN.used ? "지난번 처리에서 그래픽 칩이 안 돼 평소 방식으로 처리했습니다." : "",
+    note: () => !gpuCan() ? "이 폰에서는 쓸 수 없습니다." : "",
     apply: (v) => { self.GPU_ON = !!v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: !!v } }); } },
   { group: "시험용", key: "times", kind: "switch", label: "처리 시간 위에 표시", def: true,
-    desc: "결과 화면 맨 위에 진행 시간, 전체 시간, 장별 시간을 보여 줍니다.", apply: () => timeBar() },
+    apply: () => timeBar() },
 ];
-function setGet(k) { const it = SETTINGS.find((x) => x.key === k); return Object.prototype.hasOwnProperty.call(SET, k) ? SET[k] : it ? it.def : undefined; }
+function setGet(k) { const it = SETTINGS.find((x) => x.key === k); return Object.prototype.hasOwnProperty.call(SET, k) ? SET[k] : it ? (typeof it.def === "function" ? it.def() : it.def) : undefined; }
+// memory: 4 GB or less and iPhones 20 (up to 30) · 6 GB 30 (up to 50) · 8 GB and more 50 (up to 100). The browser tells up to 8 GB
+function memTier() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1), m = navigator.deviceMemory;
+  if (ios || (m && m <= 4)) return { def: 20, max: 30 };
+  if (!m || m < 8) return { def: 30, max: 50 };
+  return { def: 50, max: 100 };
+}
+function maxPages() { return Math.min(+setGet("maxN") || 50, memTier().max); }
+const LIMIT = { cut: 0 };
+function limitNote() { const el = $("limitNote"); if (!el) return; el.hidden = !LIMIT.cut; if (LIMIT.cut) $("limitTxt").textContent = `최대 ${maxPages()}장까지만 처리합니다.`; }
 function setPut(k, v) {
   SET[k] = v; try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) {}
   const it = SETTINGS.find((x) => x.key === k); if (it && it.apply) it.apply(v);
@@ -4677,7 +4739,7 @@ function renderSettings() {
   line("버전", el("span", "si-v", ($("titleVer") && $("titleVer").textContent.trim()) || "-"));
   const a = el("a", null, "njaykim@naver.com"); a.href = "mailto:njaykim@naver.com"; const sv = el("span", "si-v"); sv.append(a); line("문의·제안", sv);
   const rb = el("button", "btn set-reset", "설정 처음대로"); rb.type = "button";
-  rb.onclick = () => { for (const k of Object.keys(SET)) delete SET[k]; try { localStorage.removeItem(SET_KEY); } catch (e) {} for (const it of SETTINGS) if (it.apply) it.apply(it.def); renderSettings(); haptic(); };
+  rb.onclick = () => { for (const k of Object.keys(SET)) delete SET[k]; try { localStorage.removeItem(SET_KEY); } catch (e) {} for (const it of SETTINGS) if (it.apply) it.apply(setGet(it.key)); renderSettings(); haptic(); };
   body.append(rb);
 }
 function openSettings() {
@@ -4693,22 +4755,18 @@ function closeSettings() {
   else if (v === "vAdjust" && ST.src) { drawPreview(); drawHandles(); }
   timeBar();
 }
-$("bSet").onclick = openSettings; $("bSetBack").onclick = closeSettings;
+$("bSet").onclick = openSettings; $("limitX").onclick = () => { LIMIT.cut = 0; limitNote(); }; $("bSetBack").onclick = closeSettings;
 /* (시험용) the processing times above the result: while a batch runs, its time so far and pages done; after it,
    the total; and the page looked at, its own time */
 const TB = { t0: 0, end: 0, n: 0, maxN: 0, timer: 0 };
-function timeBar() {
+function timeBar() {                                    // the pages and the time they took, nothing more
   const box = $("timeBar"); if (!box) return;
-  const on = !!setGet("times") && PG.list.length > 0 && (ST.working || TB.end > 0 || PG.list.some((P) => P.sec)); box.hidden = !on; if (!on) return;
+  const on = !!setGet("times") && PG.list.length > 0 && (ST.working ? !!TB.t0 : TB.end > 0); box.hidden = !on; if (!on) return;
   const fmt = (s) => s < 60 ? (s < 10 ? s.toFixed(1) : Math.round(s)) + "초" : Math.floor(s / 60) + "분 " + Math.round(s % 60) + "초";
-  const P = curPage(), L = [], n = PG.list.length;
-  if (ST.working && TB.t0) L.push(`진행 <b>${fmt((performance.now() - TB.t0) / 1000)}</b> · 완료 ${PG.list.filter((Q) => ready(Q)).length}/${n}`);
-  else if (TB.end && TB.n > 1) L.push(`${TB.n}장 총 <b>${fmt(TB.end)}</b>`);
-  const mx = ST.working ? BATCH.maxN : TB.maxN; if (mx && ST.mode !== "3d") L.push(`동시 ${mx}장`);
-  if (self.GPU_ON && ST.mode !== "3d") L.push(!ST.working && GPU_SEEN.failed && !GPU_SEEN.used ? "GPU 안 됨" : "GPU");
-  $("tbL").innerHTML = L.join(" · ");
-  $("tbR").innerHTML = P && ready(P) && P.sec ? `이 장 <b>${fmt(P.sec)}</b>` : P && (P.working || P.queued) ? "이 장 처리 중" : "";
-  if (TB.n === 1 && !ST.working) $("tbL").innerHTML = "";         // one page: its own time says it all
+  const n = PG.list.length;
+  if (ST.working) { box.classList.remove("done"); $("tbL").innerHTML = `${n}장 중 <b>${PG.list.filter((Q) => ready(Q)).length}장</b> 완료 · ${fmt((performance.now() - TB.t0) / 1000)}`; }
+  else { box.classList.add("done"); $("tbL").innerHTML = `<b>${TB.n}장</b>을 <b>${fmt(TB.end)}</b> 만에 마쳤습니다`; }
+  $("tbR").textContent = "";
 }
 function timeTick(on) { clearInterval(TB.timer); TB.timer = on ? setInterval(() => { if (!$("vResult").hidden) timeBar(); }, 500) : 0; timeBar(); }
 const wkIdleIn = (ms) => { clearTimeout(WK.idle); WK.idle = setTimeout(() => { if (!WK.jobs.size && !ST.working && !WK.picking) wkStop(); }, ms); };
@@ -4728,14 +4786,33 @@ function wkPick(file) {                                   // the least busy work
   const lo = Math.min(...a.map((x) => x.busy)), b = a.filter((x) => x.busy === lo);
   return (file && b.find((x) => x.file === file)) || b[0];
 }
-function wkSend(x, m, h) { clearTimeout(WK.idle); const id = ++WK.seq; WK.jobs.set(id, { x, ...h }); x.busy++; if (m.file) x.file = m.file; x.w.postMessage({ ...m, id }); return id; }
+function wkSend(x, m, h, tr) { clearTimeout(WK.idle); const id = ++WK.seq; WK.jobs.set(id, { x, ...h }); x.busy++; if (m.file) x.file = m.file; x.w.postMessage({ ...m, id }, tr || []); return id; }
 function wkEnd(id, m) { const j = WK.jobs.get(id); if (!j) return; WK.jobs.delete(id); j.x.busy--; j.end && j.end(m);
   if (!WK.jobs.size) wkIdleIn(self.WK_IDLE ?? 30000); }
+// a page's 흑백 plane given to an engine with nothing to do, while the page's own engine makes its 컬러본
+function wkSplit(x, m) {
+  const reply = (r, tr) => { try { x.w.postMessage({ type: "toned", id: m.id, ...r }, tr || []); } catch (e) {} };
+  const h = self.NO_SPLIT ? null : WK.pool.find((y) => y.alive && y !== x && y.busy === 0);
+  if (!h) { reply({ none: true }); return; }
+  wkSend(h, { type: "tone", ng: m.ng, black: m.black, xh: m.xh, W: m.W, H: m.H }, { kind: "tone", end: (r) => {
+    if (r.type === "toned") reply({ bw8: r.bw8, mask: r.mask }, [r.bw8.buffer, r.mask.buffer]); else reply({ none: true }); } }, [m.ng.buffer]);
+}
+// the photo as an engine opened it (size, way up) against this side's: checked once, from the first page's own job
+function wkSizeFrom(P, s) {
+  if (WK.sizeOK !== undefined || !s || ST.imgPage !== P || !ST.src) return;
+  const a = thumb16(ST.src); let dt = 0; for (let i = 0; i < 256; i++) dt += Math.abs(a[i] - s.thumb[i]); dt /= 256;
+  WK.sizeOK = s.W === ST.src.width && s.H === ST.src.height && dt < 12;
+  if (!WK.sizeOK) { console.warn("worker photo", s.W, s.H, "here", ST.src.width, ST.src.height, "thumb diff", dt); WK.dead = true;
+    for (const Q of PG.list) if (Q.unchecked) { Q.corners = null; Q.auto = null; } }   // corners found there: not in this side's photo
+}
+function wkWarm(x) { if (x.warmed || self.NO_WARM || ST.working) return; x.warmed = true; wkSend(x, { type: "warm" }, { kind: "warm", end: (m) => { x.warmMs = m.ms; } }); }
 function wkMsg(x, m) {
   const j = WK.jobs.get(m.id);
   if (m.type === "orig") { const o = WK.orig.get(m.id); if (o) { WK.orig.delete(m.id); o(m.blob); } return; }
   if (!j) return;
   if (m.type === "prog") { j.prog && j.prog(m.p, m.txt); return; }
+  if (m.type === "sz") { j.sz && j.sz(m); return; }
+  if (m.type === "split") { wkSplit(x, m); return; }
   if (m.type === "preview") { j.preview && j.preview(m.blob); return; }
   wkEnd(m.id, m);                                          // dims / corners / done / fail / cancelled
 }
@@ -4769,7 +4846,7 @@ async function wkSameSize() {
   return WK.sizeOK;
 }
 function wkCancelPrescan() {
-  for (const x of WK.pool) { const ids = [...WK.jobs].filter(([, j]) => j.x === x && j.kind !== "scan").map(([id]) => id); if (ids.length) x.w.postMessage({ type: "cancel", ids }); }
+  for (const x of WK.pool) { const ids = [...WK.jobs].filter(([, j]) => j.x === x && j.kind !== "scan" && j.kind !== "tone").map(([id]) => id); if (ids.length) x.w.postMessage({ type: "cancel", ids }); }
 }
 // one 문서 page in a worker; false when it has to be done here instead
 function wkScan(P, k, n, show) {
@@ -4777,8 +4854,10 @@ function wkScan(P, k, n, show) {
     const x = wkPick(P.file); if (!x) return resolve(false);
     let colorRes; const colorP = new Promise((r) => { colorRes = r; });
     const t0 = performance.now();
-    wkSend(x, { type: "scan", file: P.file, rot: P.rot, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, retry: !!P.wkRetried }, {
+    wkSend(x, { type: "scan", file: P.file, rot: P.rot, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, retry: !!P.wkRetried,
+      sz: WK.sizeOK === undefined, split: (() => { const a = WK.pool.filter((y) => y.alive).length, left = BATCH.pages ? BATCH.pages.length - BATCH.next : 0; return a > 1 && left < a; })() }, {
       kind: "scan",
+      sz: (s) => { P.wkSz = s; wkSizeFrom(P, s); },
       prog: (p, txt) => show.prog(P, k, p, txt),
       preview: (blob) => show.preview(P, k, blob),
       end: (m) => {
@@ -4791,7 +4870,7 @@ function wkScan(P, k, n, show) {
           P.base = { color: m.colorBlob ? Promise.resolve(m.colorBlob) : T ? rgbaBlob(T, m.res.W, m.res.H) : colorP };
           if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
           let origRes; P.origView = new Promise((r) => { origRes = r; }); WK.orig.set(m.id, origRes);
-          P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad;
+          P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = !!m.split;
           return resolve(true);
         }
         if (m.type === "fail" && !m.crash) { if (m.blank) { P.err = true; P.errBlank = true; P.res = null; return resolve(true); } console.warn("worker scan", m.msg); }
@@ -4832,7 +4911,7 @@ async function prefind() {
       const P = ahead.find((Q) => !Q.working && !Q.corners && !Q.pfTried);
       if (!P) { if (BATCH.next >= BATCH.pages.length) break; await new Promise((r) => setTimeout(r, 250)); continue; }
       // a quiet moment: nothing touched for 1.5 s, the app in view, not the corner screen
-      if (performance.now() - Math.max(PF.last, BATCH.t0 + 500) < (self.PF_WAIT ?? 1500) || document.hidden || !$("vAdjust").hidden) { await new Promise((r) => setTimeout(r, 250)); continue; }
+      if (WK.sizeOK !== true || performance.now() - Math.max(PF.last, BATCH.t0 + 500) < (self.PF_WAIT ?? 1500) || document.hidden || !$("vAdjust").hidden) { await new Promise((r) => setTimeout(r, 250)); continue; }
       P.pfTried = true; const rot = P.rot, t0 = performance.now();
       let r = null; try { r = await cornersOfFile(P.file, rot); } catch (e) { console.warn("prefind", e); }
       if (r && P.queued && !P.working && !P.corners && P.rot === rot && PG.list.includes(P) && ST.mode !== "3d") {
@@ -4844,7 +4923,11 @@ async function prefind() {
 }
 // several 문서 pages: as many at a time as there are workers; what they cannot do is done here afterwards
 async function wkScanAll(pages, n) {
-  const pool = await wkEnsure(); if (!pool.length || !(await wkSameSize()) || WK.dead) return pages;
+  const pool = await wkEnsure(); if (!pool.length || WK.dead) return pages;
+  // the size check: waited for only when corners found on this side go along (the corner screen, or found here while
+  // the engines started); otherwise the first page's own job reports what it opened (wkSizeFrom)
+  if (WK.sizeOK === undefined && (self.SIZE_FIRST || pages.some((P) => P.corners))) { if (!(await wkSameSize())) return pages; }
+  if (WK.sizeOK === false) return pages;
   wkCancelPrescan();
   const act = new Map(), prev = new Map(), left = [];
   const shown = { k: -1 }; for (const P of pages) P.pfTried = false;
@@ -4885,7 +4968,7 @@ async function wkScanAll(pages, n) {
       wkGrow().then((x) => { if (x) { BATCH.maxN = Math.max(BATCH.maxN, WK.pool.filter((y) => y.alive).length); start(); } });
     };
     const start = () => {
-      if (!WK.pool.some((x) => x.alive)) { while (BATCH.next < pages.length) { const P = pages[BATCH.next++]; P.queued = false; if (!left.includes(P)) left.push(P); } }   // no engine left: the rest done on this thread
+      if (WK.dead || !WK.pool.some((x) => x.alive)) { while (BATCH.next < pages.length) { const P = pages[BATCH.next++]; P.queued = false; if (!left.includes(P)) left.push(P); } }   // no engine left: the rest done on this thread
       grow();
       while (running < WK.pool.filter((x) => x.alive).length && BATCH.next < pages.length) {
         const P = pages[BATCH.next++], k = PG.list.indexOf(P); if (k < 0) continue; running++;
@@ -4920,8 +5003,8 @@ async function scanAll() {
   const todo = PG.list.map((P, k) => k).filter((k) => { const P = PG.list[k]; return !half(P) && (!P.res || P.key !== keyOf(P)); });
   const back = PG.cur;
   if (!todo.length) { show("vResult"); showResultPage(back, true); return; }
-  zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("toast").textContent = "";
-  const T0 = performance.now(); BATCH.maxN = 0; Object.assign(TB, { t0: T0, end: 0, n: 0, maxN: 0 }); GPU_SEEN.used = GPU_SEEN.failed = 0;
+  zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("ptime").parentElement.hidden = true; $("toast").textContent = "";
+  const T0 = performance.now(); BATCH.maxN = 0; if (ST.mode !== "3d") try { localStorage.setItem("bd.lastN", String(PG.list.length)); } catch (e) {} Object.assign(TB, { t0: T0, end: 0, n: 0, maxN: 0 }); GPU_SEEN.used = GPU_SEEN.failed = 0;
   const need = (P) => !half(P) && (!P.res || P.key !== keyOf(P)), done = [];
   let here = PG.list.filter((P) => need(P));
   for (const P of here) P.queued = true;
@@ -4934,9 +5017,13 @@ async function scanAll() {
     const P0 = PG.list[0], here0 = !P0.corners && !self.NO_FIRSTHERE && here.includes(P0) && !WK.up;
     if ((WK.sizeOK === undefined || here0) && (ST.imgPage !== P0 || !ST.src)) {
       const wk = wkEnsure();
-      try { await loadPageSrc(P0); thumbOf(P0).then(() => { if (P0.thumbUrl && !BATCH.browse && PG.cur === 0 && !(BATCH.prev && BATCH.prev.has(P0))) $("outImg").src = P0.thumbUrl; });
-        if (here0 && PG.cur === 0) { setProg(4, (PG.list.length > 1 ? `1/${PG.list.length}장 · ` : "") + "종이 찾는 중"); await nextFrame(); autoCorners(true); stash(); Object.assign(P0, { unchecked: true, wkFound: ST.found, wkShown: false }); }
-      } catch (e) { console.warn(e); }
+      const open0 = (async () => {
+        try { await loadPageSrc(P0); thumbOf(P0).then(() => { if (P0.thumbUrl && !BATCH.browse && PG.cur === 0 && !(BATCH.prev && BATCH.prev.has(P0))) $("outImg").src = P0.thumbUrl; });
+          if (here0 && PG.cur === 0) { setProg(4, (PG.list.length > 1 ? `1/${PG.list.length}장 · ` : "") + "종이 찾는 중"); await nextFrame(); autoCorners(true); stash(); Object.assign(P0, { unchecked: true, wkFound: ST.found, wkShown: false }); }
+        } catch (e) { console.warn(e); }
+        if (P0.wkSz) wkSizeFrom(P0, P0.wkSz);             // the engine's report came first
+      })();
+      if (here0 || self.SIZE_FIRST) await open0;         // (corners found here go with the page: the photo first)
       await wk;
     }
     done.push(...here); here = await wkScanAll(here, PG.list.length);   // 문서: in the workers
@@ -4956,6 +5043,7 @@ async function scanAll() {
   const bn = ST.mode === "3d" ? bookNote(done) : ""; if (bn && PG.list.length <= 1) toast(bn, true);
   if (PG.list.length > 1) {
     const sec = (performance.now() - T0) / 1000;
+    if (setGet("times") && !bad && !bn) toast(""); else
     toast(`${done.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (BATCH.maxN && ST.mode !== "3d" ? ` · 동시 ${BATCH.maxN}장` : "") + (self.GPU_ON && ST.mode !== "3d" ? (done.some((P) => P.gpu) ? " · GPU" : " · GPU 안 됨") : "") + (bad ? (PG.list.filter((P) => P.err).every((P) => P.errBlank) ? ` · ${bad}장은 빈 쪽이라 제외 (빨간 칸)` : ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)`) : "") + (bn ? " · " + bn : ""), !!bad || !!bn);
   }
 };
@@ -5076,9 +5164,10 @@ function showResultPage(k, buzz) {
   if (ST.working && !ready(P)) { PG.cur = k; renderPager(); pendingView(); return; }
   PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", +o.dataset.s === P.strength);
-  $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>` + (P.orient ? ` · ${P.orient === 180 ? "뒤집힌" : "누운"} 사진을 바로 세움` : "") + (P.book && P.book.pages ? ` · 책 ${P.book.pages === 2 ? (P.half === "R" ? "펼침면 오른쪽" : P.half === "L" ? "펼침면 왼쪽" : "한 쪽만") : P.book.skipped ? "한 쪽만 (다른 쪽은 빈 면이거나 가려짐)" : "한 쪽"} · A4` : "")
-    + (bookWeakAt(P) ? ` · <span class="weakTxt">글줄을 못 찾아 원근만 바로잡음</span>` : "")
-    + (P.unchecked && P.wkFound === false ? ` · <span class="weakTxt">종이를 못 찾아 사진 전체를 씀 — [수정]에서 모서리를 맞추세요</span>` : P.unchecked && P.uncertain ? ` · <span class="weakTxt">종이 경계가 흐릿함 — 어긋났으면 [수정]</span>` : "");
+  $("ptime").innerHTML = ([(P.orient ? `${P.orient === 180 ? "뒤집힌" : "누운"} 사진을 바로 세움` : ""), (P.book && P.book.pages ? `책 ${P.book.pages === 2 ? (P.half === "R" ? "펼침면 오른쪽" : P.half === "L" ? "펼침면 왼쪽" : "한 쪽만") : P.book.skipped ? "한 쪽만 (다른 쪽은 빈 면이거나 가려짐)" : "한 쪽"} · A4` : ""),
+    (bookWeakAt(P) ? `<span class="weakTxt">글줄을 못 찾아 원근만 바로잡음</span>` : ""),
+    (P.unchecked && P.wkFound === false ? `<span class="weakTxt">종이를 못 찾아 사진 전체를 씀 — [수정]에서 모서리를 맞추세요</span>` : P.unchecked && P.uncertain ? `<span class="weakTxt">종이 경계가 흐릿함 — 어긋났으면 [수정]</span>` : "")].filter(Boolean).join(" · "));
+  $("ptime").parentElement.hidden = !$("ptime").innerHTML;
   fillTable(); show("vResult"); resultUi(); showView(buzz); renderPager(); prefetchBw(P); printState(); timeBar();
 }
 const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
