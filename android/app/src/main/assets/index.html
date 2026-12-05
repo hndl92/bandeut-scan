@@ -149,6 +149,8 @@ p { margin: 0; }
 .pg-bar i.err { background: #e07b70; }
 .pg-bar i.cur { background: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 #vResult.working .pager { pointer-events: none; }
+#vResult.working.browse .pager { pointer-events: auto; }
+#vResult.working.browse .pager .pg-btn { opacity: 1; }
 #vResult.working .pager .pg-btn { opacity: .35; }
 #viewBar { gap: 8px; }
 #viewBar .seg button { padding: 8px 10px; }
@@ -162,7 +164,7 @@ p { margin: 0; }
 /* work view */
 .prog { height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
 .prog > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s ease; }
-.stage-txt { font-size: .92rem; }
+.stage-txt { font-size: .92rem; white-space: pre-line; }
 .mono { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
 /* result view */
@@ -243,6 +245,8 @@ td.after { color: var(--good); font-weight: 600; }
 .snack.err::before { content: "!"; color: #ff9b8a; }
 .foot { max-width: 640px; margin: -20px auto 0; padding: 0 16px 28px; text-align: center; font-size: .78rem; line-height: 1.7; color: var(--muted); }
 .foot-in { display: block; text-align: center; }   /* each line centred on its own */
+.wkpick { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
+.wkpick .seg button { min-height: 32px; padding: 5px 10px; font-size: .8rem; }
 .foot p { margin: 0; }
 .foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .prog > i { transition: none; } }
@@ -427,6 +431,8 @@ td.after { color: var(--good); font-weight: 600; }
 
 <footer class="foot" id="foot">
   <div class="foot-in">
+    <div class="wkpick" id="wkPick" hidden><span>동시 처리 (비교용)</span>
+      <div class="seg" role="group" aria-label="동시에 처리하는 장 수"><button type="button" data-n="0" aria-pressed="true">자동</button><button type="button" data-n="2" aria-pressed="false">2장</button><button type="button" data-n="1" aria-pressed="false">1장</button></div></div>
     <p>문의·제안 <a href="mailto:njaykim@naver.com">njaykim@naver.com</a></p>
   </div>
 </footer>
@@ -462,6 +468,7 @@ waitCV().then(() => {
   $("engineDot").className = "dot err"; $("engineTxt").textContent = "엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요";
 });
 
+/*@ENGINE*/
 /* ------------------------------------------------------------ numeric helpers */
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 function percentile(arr, q) {
@@ -471,6 +478,15 @@ function percentile(arr, q) {
   return s[lo] + (s[hi] - s[lo]) * (pos - lo);
 }
 const median = (a) => percentile(a, 50);
+// the same value as percentile() for many values on 0..255 (pixel levels): counted into whole-level bins, and only
+// the bin holding each wanted rank sorted - a few passes instead of sorting hundreds of thousands of values
+function percentile256(arr, q) {
+  const n = arr.length; if (!n) return 0; if (n < 4096 || self.NO_P256) return percentile(arr, q);
+  const pos = (n - 1) * q / 100, lo = Math.floor(pos), hi = Math.ceil(pos), cnt = new Int32Array(257), bin = (v) => v < 0 ? 0 : v >= 256 ? 256 : v | 0;
+  for (let i = 0; i < n; i++) cnt[bin(arr[i])]++;
+  const at = (r) => { let b = 0, s = 0; while (s + cnt[b] <= r) s += cnt[b++]; const v = new Float64Array(cnt[b]); let k = 0; for (let i = 0; i < n; i++) if (bin(arr[i]) === b) v[k++] = arr[i]; v.sort(); return v[r - s]; };
+  const a = at(lo), b = hi === lo ? a : at(hi); return a + (b - a) * (pos - lo);
+}
 function medianFilter(a, size) {                       // scipy median_filter, mode='nearest'
   const n = a.length, h = size >> 1, out = new Float64Array(n), w = new Float64Array(size);
   for (let i = 0; i < n; i++) {
@@ -581,12 +597,18 @@ function findPaper(rgb, all) {
   const feats = [new Uint8Array(N), Uint8Array.from(G), new Uint8Array(N), new Uint8Array(N)];
   const cl = [], ca = [], cb = [];
   for (let y = (h / 3) | 0; y < ((2 * h / 3) | 0); y++) for (let x = (w / 3) | 0; x < ((2 * w / 3) | 0); x++) { const i = (y * w + x) * 3; cl.push(LB[i]); ca.push(LB[i + 1]); cb.push(LB[i + 2]); }
-  const ref = [median(cl), median(ca), median(cb)];
-  for (let i = 0; i < N; i++) {
+  const ref = [percentile256(cl, 50), percentile256(ca, 50), percentile256(cb, 50)];
+  if (self.FP_HYPOT) for (let i = 0; i < N; i++) {          // (old) the same with Math.hypot (several times slower per pixel)
     const S = HS[3 * i + 1], V = HS[3 * i + 2], L = LB[3 * i], A = LB[3 * i + 1], B = LB[3 * i + 2];
     feats[0][i] = clamp(V - 1.6 * S, 0, 255);
     feats[2][i] = clamp(L - 3 * Math.hypot(A - 128, B - 128), 0, 255);
     feats[3][i] = clamp(255 - 3 * Math.hypot(L - ref[0], A - ref[1], B - ref[2]), 0, 255);
+  }
+  else for (let i = 0; i < N; i++) {
+    const S = HS[3 * i + 1], V = HS[3 * i + 2], L = LB[3 * i], A = LB[3 * i + 1] - 128, B = LB[3 * i + 2] - 128, l2 = L - ref[0], a2 = A + 128 - ref[1], b2 = B + 128 - ref[2];
+    feats[0][i] = clamp(V - 1.6 * S, 0, 255);
+    feats[2][i] = clamp(L - 3 * Math.sqrt(A * A + B * B), 0, 255);
+    feats[3][i] = clamp(255 - 3 * Math.sqrt(l2 * l2 + a2 * a2 + b2 * b2), 0, 255);
   }
   const cands = [];
   for (const f of feats) {
@@ -674,13 +696,28 @@ function paperMap(rgb, longSide, near) {
   // same numbers there as for the whole map, in a fraction of the time
   const sc = Math.min(1, longSide / Math.max(rgb.rows, rgb.cols));
   const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
-  const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab);
-  const W = sm.cols, H = sm.rows, N = W * H, LB = lab.data, P = new CV.Mat(H, W, CV.CV_8U), PD = P.data;
+  const W = sm.cols, H = sm.rows, N = W * H, P = new CV.Mat(H, W, CV.CV_8U), PD = P.data, k = (Math.max(5, Math.round(0.011 * Math.max(W, H))) | 1);
   // colour distance from grey looked up by (a, b): the same numbers as computing it per pixel, several times faster
   if (!self.CHROMA_LUT) { const T = new Float32Array(65536); for (let a = 0; a < 256; a++) for (let b = 0; b < 256; b++) T[a * 256 + b] = 2.5 * Math.hypot(a - 128, b - 128); self.CHROMA_LUT = T; }
   const CT = self.CHROMA_LUT;
-  for (let i = 0, j = 0; i < N; i++, j += 3) { const v = LB[j] - CT[(LB[j + 1] << 8) | LB[j + 2]]; PD[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
-  const k = (Math.max(5, Math.round(0.011 * Math.max(W, H))) | 1);
+  // near: the paperness only in the boxes round the sides (all that is read there; each px the same number)
+  const boxes = [];
+  if (near && !self.PM_FULL && !self.PM_FULLLAB) {
+    const D = Math.max(W, H), reach = Math.max(4, Math.round(0.015 * D)) + Math.max(2, Math.round(0.004 * D)) + 3, pad = k + 4;
+    for (let i = 0; i < 4; i++) { const a = near[i], b = near[(i + 1) % 4];
+      const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - reach)), x1 = Math.min(W, Math.ceil(Math.max(a[0], b[0]) + reach) + 1), y0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - reach)), y1 = Math.min(H, Math.ceil(Math.max(a[1], b[1]) + reach) + 1);
+      if (x1 > x0 && y1 > y0) boxes.push([Math.max(0, x0 - pad), Math.max(0, y0 - pad), Math.min(W, x1 + pad), Math.min(H, y1 + pad)]); }
+  }
+  let lab = null;
+  if (boxes.length) for (const [X0, Y0, X1, Y1] of boxes) {
+    const r = sm.roi(new CV.Rect(X0, Y0, X1 - X0, Y1 - Y0)), lb = new CV.Mat(); CV.cvtColor(r, lb, CV.COLOR_RGB2Lab); r.delete();
+    const LB = lb.data, bw = X1 - X0;
+    for (let y = Y0; y < Y1; y++) for (let x = X0, j = (y - Y0) * bw * 3; x < X1; x++, j += 3) { const v = LB[j] - CT[(LB[j + 1] << 8) | LB[j + 2]]; PD[y * W + x] = v < 0 ? 0 : v > 255 ? 255 : v; }
+    lb.delete();
+  } else {
+    lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); const LB = lab.data;
+    for (let i = 0, j = 0; i < N; i++, j += 3) { const v = LB[j] - CT[(LB[j + 1] << 8) | LB[j + 2]]; PD[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
+  }
   if (near && !self.PM_FULL) {
     const D = Math.max(W, H), reach = Math.max(4, Math.round(0.015 * D)) + Math.max(2, Math.round(0.004 * D)) + 3, pad = k + 4, out = Uint8Array.from(PD);
     const se = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(k, k));
@@ -694,7 +731,7 @@ function paperMap(rgb, longSide, near) {
       const cw = X1 - X0, cd = c.data; for (let y = y0; y < y1; y++) out.set(cd.subarray((y - Y0) * cw + (x0 - X0), (y - Y0) * cw + (x1 - X0)), y * W + x0);
       c.delete();
     }
-    se.delete(); del(sm, lab, P);
+    se.delete(); del(sm, P); if (lab) lab.delete();
     return { W, H, sc, P: out, mat: null, matA: null, matB: null, part: true };
   }
   const se = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(k, k));
@@ -775,7 +812,49 @@ function intersect(a, b) {
 const QS_H = [new Int32Array(256), new Int32Array(256), new Int32Array(256)];
 function histNth(h, k) { let c = 0; for (let v = 0; v < 256; v++) { c += h[v]; if (c > k) return v; } return 255; }   // the k-th smallest (0-based)
 function histMedian(h, n) { if (!n) return 0; const pos = (n - 1) / 2, lo = Math.floor(pos), hi = Math.ceil(pos), a = histNth(h, lo), b = histNth(h, hi); return a + (b - a) * (pos - lo); }   // = percentile(…, 50)
-function quadScore(pm, q, borders) {
+// one side's samples that do not depend on the candidate's inside (the same numbers, in the same order, as quadScore
+// takes them): the steps across it, the gradient support, the colour steps; and where the inside is compared
+function sideRaw(pm, p0, dx, dy, nx, ny, del_, CS) {
+  const { W, H, P, gx, gy, AA, BB } = pm, at = (x, y) => { const xi = Math.round(x), yi = Math.round(y); return (xi < 0 || yi < 0 || xi >= W || yi >= H) ? -1 : P[yi * W + xi]; };
+  let nsm = 0, off = 0; const gs = [], st = [], sa = [], sb = [], bk = [], pv = [], pk = [];
+  for (let j = 0; j < 24; j++) {
+    const t = 0.06 + 0.88 * j / 23, x = p0[0] + dx * t, y = p0[1] + dy * t;
+    if (x < 1 || y < 1 || x > W - 2 || y > H - 2) {
+      off++;
+      const xi = clamp(Math.round(x + nx * 2), 0, W - 1), yi = clamp(Math.round(y + ny * 2), 0, H - 1); bk.push(yi * W + xi);
+      continue;
+    }
+    nsm++;
+    let g = 0;
+    for (let o = -2; o <= 2; o++) {
+      const xi = Math.round(x + o * nx), yi = Math.round(y + o * ny);
+      if (xi < 0 || yi < 0 || xi >= W || yi >= H) continue;
+      const gg = gx[yi * W + xi] * nx + gy[yi * W + xi] * ny;
+      if (Math.abs(gg) > Math.abs(g)) g = gg;
+    }
+    gs.push(g);
+    const pin = at(x + nx * del_, y + ny * del_), pout = at(x - nx * del_, y - ny * del_);
+    if (pin >= 0 && pout >= 0) {
+      st.push(pin - pout);
+      if (CS) { const ia = Math.round(y + ny * del_) * W + Math.round(x + nx * del_), ob = Math.round(y - ny * del_) * W + Math.round(x - nx * del_); sa.push(3 * (AA[ia] - AA[ob])); sb.push(3 * (BB[ia] - BB[ob])); }
+    }
+    if (pin >= 0) { pv.push(pin); pk.push(Math.round(y + ny * del_) * W + Math.round(x + nx * del_)); }
+    const xi = Math.round(x + nx * 2), yi = Math.round(y + ny * 2);
+    if (xi >= 0 && yi >= 0 && xi < W && yi < H) bk.push(yi * W + xi);
+  }
+  const sum = st.reduce((a, b) => a + b, 0), sg = sum >= 0 ? 1 : -1;
+  const supF = gs.filter((g) => g * sg > 25).length / Math.max(1, nsm);
+  const conM = st.length ? Math.abs(sum) / st.length : 0;
+  const agree = st.length ? st.filter((v) => v * sg > 4).length / st.length : 0;
+  const col = [];
+  for (const cs of CS ? [sa, sb] : []) {
+    if (!cs.length) continue;
+    const sum2 = cs.reduce((a, b) => a + b, 0), sg2 = sum2 >= 0 ? 1 : -1, ag2 = cs.filter((v) => v * sg2 > 8).length / cs.length;
+    col.push(ag2 * ag2 * clamp(Math.abs(sum2) / cs.length / 25, 0, 1));
+  }
+  return { off, nsm, sg, supF, conM, agree, col, bk, pv, pk };
+}
+function quadScore(pm, q, borders, keys) {
   const { W, H, P, gx, gy, AA, BB } = pm, D = Math.max(W, H), del_ = Math.max(3, Math.round(0.012 * D)), CS = !self.TUNE_NOCS && AA;
   // geometry checks
   const area = Math.abs(polyArea(q)) / (W * H);
@@ -809,8 +888,23 @@ function quadScore(pm, q, borders) {
   let sideProd = 1, minSide = 1, sides = [];
   for (let i = 0; i < 4; i++) {
     const p0 = q[i], p1 = q[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) + 1e-9;
-    let nx = -dy / L, ny = dx / L;
-    if ((cx - p0[0]) * nx + (cy - p0[1]) * ny < 0) { nx = -nx; ny = -ny; }       // inward normal
+    let nx = -dy / L, ny = dx / L; const flip = (cx - p0[0]) * nx + (cy - p0[1]) * ny < 0;
+    if (flip) { nx = -nx; ny = -ny; }                                             // inward normal
+    if (keys && !self.QS_NOCACHE) {                                              // a side shared by many candidates: its samples taken once
+      const ck = keys[i] + (flip ? "-" : "+"); let R = pm.sideCache.get(ck); if (!R) { R = sideRaw(pm, p0, dx, dy, nx, ny, del_, CS); pm.sideCache.set(ck, R); }
+      const inS = (k) => Math.abs(P[k] - med) < 30 && (!CS || (Math.abs(AA[k] - mA) * 3 < 24 && Math.abs(BB[k] - mB) * 3 < 24));
+      let bc = 0, cons = 0; const bn = R.bk.length;
+      for (let a = 0; a < bn; a++) if (inS(R.bk[a])) bc++;
+      for (let a = 0; a < R.pv.length; a++) { const pin = R.pv[a]; if (Math.abs(pin - med) < 30) { const k = R.pk[a]; if (!CS || self.TUNE_NOCC || (Math.abs(AA[k] - mA) * 3 < 24 && Math.abs(BB[k] - mB) * 3 < 24)) cons++; } }
+      let s;
+      if (R.off > 16 || borders[i]) { s = 0.06; if (CS && !self.TUNE_NOBC) s *= clamp((bc / Math.max(1, bn) - 0.3) / 0.5, 0.1, 1); }
+      else {
+        const consF = cons / Math.max(1, R.nsm);
+        s = R.supF * clamp(R.conM / 25, 0, 1) * (0.4 + 0.6 * consF) * (R.sg > 0 ? 1 : 0.8) * R.agree;
+        for (const t2 of R.col) s = Math.max(s, t2 * (0.4 + 0.6 * consF) * (self.TUNE_CW2 || 0.5));
+      }
+      sides.push(s); sideProd *= (0.005 + s); minSide = Math.min(minSide, s); continue;
+    }
     let nsm = 0, off = 0, cons = 0, bn = 0, bc = 0; const gs = [], st = [], sa = [], sb = [];
     for (let j = 0; j < 24; j++) {
       const t = 0.06 + 0.88 * j / 23, x = p0[0] + dx * t, y = p0[1] + dy * t;
@@ -1041,8 +1135,9 @@ const inQuad = (q, p, tol) => {                         // p inside quad q, or w
   return inside;
 };
 function detectPaper(rgb) {
-  const pm = paperMap(rgb, 640), { horiz, vert } = lineCandidates(pm), { W, H } = pm;
-  const cands = [];
+  const DT = self.DP_T; let dt0 = performance.now(); const lap = (k) => { if (!DT) return; const n2 = performance.now(); DT[k] = Math.round((DT[k] || 0) + n2 - dt0); dt0 = n2; };
+  const pm = paperMap(rgb, 640); pm.sideCache = new Map(); lap('map'); const { horiz, vert } = lineCandidates(pm), { W, H } = pm; lap('lines');
+  const cands = []; let nq = 0;
   for (let a = 0; a < horiz.length; a++) for (let b = a + 1; b < horiz.length; b++) {
     for (let c = 0; c < vert.length; c++) for (let d = c + 1; d < vert.length; d++) {
       let h1 = horiz[a], h2 = horiz[b], v1 = vert[c], v2 = vert[d];
@@ -1052,10 +1147,12 @@ function detectPaper(rgb) {
       if (yAt(h2) - yAt(h1) < 0.2 * H || xAt(v2) - xAt(v1) < 0.2 * W) continue;
       const q = [intersect(h1, v1), intersect(h1, v2), intersect(h2, v2), intersect(h2, v1)];
       if (q.some((p) => !p)) continue;
-      const r = quadScore(pm, q, [h1.border, v2.border, h2.border, v1.border]);
+      const ia = horiz.indexOf(h1), ib = horiz.indexOf(h2), ic = vert.indexOf(v1), id = vert.indexOf(v2);   // (each side: its line, from, to)
+      const r = quadScore(pm, q, [h1.border, v2.border, h2.border, v1.border], [`h${ia}|${ic}|${id}`, `v${id}|${ia}|${ib}`, `h${ib}|${id}|${ic}`, `v${ic}|${ib}|${ia}`]); nq++;
       if (r) cands.push({ q, ...r });
     }
   }
+  lap('pairs'); if (DT) DT.nq = (DT.nq || 0) + nq;
   // big bright blobs: opening wider than pattern cells keeps the sheet, drops white checks / tiles
   for (const kf of [0.03, 0.06, 0.1]) {
     const k = Math.max(3, Math.round(kf * Math.max(W, H))) | 1, se = CV.getStructuringElement(CV.MORPH_RECT, new CV.Size(k, k));
@@ -1072,8 +1169,9 @@ function detectPaper(rgb) {
     }
     list.forEach(([, c]) => c.delete()); del(se, o, m, cs, hi);
   }
+  lap('blobs');
   // candidates from the colour-mask method as well
-  const mq = findPaper(rgb, true) || [];
+  const mq = findPaper(rgb, true) || []; lap('mask');
   for (const q0 of mq) {
     const q = q0.map(([x, y]) => [x * pm.sc, y * pm.sc]);
     const r = quadScore(pm, q, [false, false, false, false]);
@@ -1083,7 +1181,7 @@ function detectPaper(rgb) {
   cands.sort((x, y) => y.score - x.score);
   // the whole object on the table, when it is clearly bounded on all four sides and holds the best "sheet" found
   // (a dark cover, a white cover with a coloured band): the sheet scoring only sees its light, even part
-  let obj = null; try { obj = self.NO_OBJQ ? null : objectQuad(rgb, W, H); } catch (e) { console.warn("objq", e); }
+  lap('maskq'); let obj = null; try { obj = self.NO_OBJQ ? null : objectQuad(rgb, W, H); } catch (e) { console.warn("objq", e); } lap('object');
   self.OBJ_LOG = obj && { sides: obj.sides.map((v) => +v.toFixed(2)), fill: +obj.fill.toFixed(2), area: +obj.area.toFixed(2) };
   if (obj && Math.min(...obj.sides) >= 0.45 && obj.sides.reduce((a, b) => a + b, 0) / 4 >= 0.8 && obj.fill >= 0.85) {
     const top = cands[0], weak = !top || top.score < 0.1 || top.sides.filter((v) => v <= 0.06).length >= 2;
@@ -1104,7 +1202,7 @@ function detectPaper(rgb) {
     const q0 = best.q.map(([x, y]) => [clamp(x * f0, 0, W2 - 1), clamp(y * f0, 0, H2 - 1)]);
     const pm2 = paperMap(rgb, L2, q0), f = pm2.sc / pm.sc;
     let q = best.q.map(([x, y]) => [clamp(x * f, 0, pm2.W - 1), clamp(y * f, 0, pm2.H - 1)]);
-    q = refineOnMap(pm2, q);
+    lap('map2'); q = refineOnMap(pm2, q); lap('refine');
     out = q.map(([x, y]) => [x / pm2.sc, y / pm2.sc]);
     if (pm2.mat) del(pm2.mat, pm2.matA, pm2.matB);
   }
@@ -1153,6 +1251,40 @@ function mmCols(src, out, W, H, k, isMin) {          // same along columns, proc
     for (let x = 0; x < W; x++) { const u = Hh[o + x], z = G[q + x]; out[d + x] = isMin ? (u < z ? u : z) : (u > z ? u : z); }
   }
 }
+/* the same 1-D min / max for a 0/255 mask, by its runs of ink: a run [s, e] eroded by a window k (anchor a) keeps
+   [s + a, e - (k - 1 - a)], dilated covers [s - (k - 1 - a), e + a]; outside the photo counts as ink for erosion and
+   as paper for dilation (as mmRows / mmCols pad). Exactly their output, a fraction of the work: one look at each
+   pixel, the rest native fills. Every mask the guides are found from is 0/255. */
+function rlRows(src, out, W, H, k, isMin) {
+  const a = k >> 1, b = k - 1 - a;
+  out.fill(0);
+  for (let y = 0; y < H; y++) {
+    const o = y * W; let x = 0;
+    while (x < W) {
+      while (x < W && !src[o + x]) x++;
+      if (x >= W) break;
+      const s = x; while (x < W && src[o + x]) x++; const e = x - 1;
+      let lo, hi;
+      if (isMin) { lo = s === 0 ? 0 : s + a; hi = e === W - 1 ? W - 1 : e - b; }
+      else { lo = Math.max(0, s - b); hi = Math.min(W - 1, e + a); }
+      if (hi >= lo) out.fill(255, o + lo, o + hi + 1);
+    }
+  }
+}
+function rlCols(src, out, W, H, k, isMin) {          // down each column, row by row: how many rows of ink (min) or of paper (max) end here
+  const a = k >> 1, b = k - 1 - a, cnt = new Int32Array(W), on = isMin ? 255 : 0, off = 255 - on;
+  const emit = (y, r) => {                             // row y from the counts at row r: rows y-a .. r all ink (min) / all paper (max)?
+    const need = r - Math.max(y - a, 0) + 1, o = y * W;
+    for (let x = 0; x < W; x++) out[o + x] = cnt[x] >= need ? on : off;
+  };
+  for (let r = 0; r < H; r++) {
+    const o = r * W;
+    if (isMin) for (let x = 0; x < W; x++) cnt[x] = src[o + x] ? cnt[x] + 1 : 0;
+    else for (let x = 0; x < W; x++) cnt[x] = src[o + x] ? 0 : cnt[x] + 1;
+    const y = r - b; if (y >= 0) emit(y, r);
+  }
+  for (let y = Math.max(0, H - b); y < H; y++) emit(y, H - 1);
+}
 function mmRect(src, W, H, kw, kh, isMin) {
   kw = Math.max(1, kw | 0); kh = Math.max(1, kh | 0);
   let cur = src;
@@ -1168,14 +1300,20 @@ const MM_CVMAX = 18;
 function mmBox(src, W, H, kw, kh, ops) {            // ops: "e" / "d" / "ed" (open) / "de" (close)
   kw = Math.max(1, kw | 0); kh = Math.max(1, kh | 0);
   if (self.MM_JS || !CV || !CV.erode) { let cur = src; for (const op of ops) cur = mmRect(cur, W, H, kw, kh, op === "e"); return cur === src ? Uint8Array.from(src) : cur; }
+  if (self.MM_RLALL) {                                 // (test) all by the runs: slower than the engine for short windows (285 vs 215 ms)
+    let cur = src;
+    for (const op of ops) { const isMin = op === "e";
+      if (kw > 1) { const t = new Uint8Array(W * H); rlRows(cur, t, W, H, kw, isMin); cur = t; }
+      if (kh > 1) { const t = new Uint8Array(W * H); rlCols(cur, t, W, H, kh, isMin); cur = t; } }
+    return cur === src ? Uint8Array.from(src) : cur; }
   let cur = src, m = null;
   const toMat = () => { if (!m) { m = new CV.Mat(H, W, CV.CV_8U); m.data.set(cur); } }, toArr = () => { if (m) { cur = m.data.slice(); m.delete(); m = null; } };
   const bv = CV.morphologyDefaultBorderValue(), anc = new CV.Point(-1, -1);
   const cvPass = (w, h, isMin) => { toMat(); const se = CV.getStructuringElement(CV.MORPH_RECT, new CV.Size(w, h)); if (isMin) CV.erode(m, m, se, anc, 1, CV.BORDER_CONSTANT, bv); else CV.dilate(m, m, se, anc, 1, CV.BORDER_CONSTANT, bv); se.delete(); };
   for (const op of ops) { const isMin = op === "e";
     if (kw <= MM_CVMAX && kh <= MM_CVMAX) { if (kw > 1 || kh > 1) cvPass(kw, kh, isMin); continue; }
-    if (kw > 1) { if (kw <= MM_CVMAX) cvPass(kw, 1, isMin); else { toArr(); const t = new Uint8Array(W * H); mmRows(cur, t, W, H, kw, isMin); cur = t; } }
-    if (kh > 1) { if (kh <= MM_CVMAX) cvPass(1, kh, isMin); else { toArr(); const t = new Uint8Array(W * H); mmCols(cur, t, W, H, kh, isMin); cur = t; } } }
+    if (kw > 1) { if (kw <= MM_CVMAX) cvPass(kw, 1, isMin); else { toArr(); const t = new Uint8Array(W * H); (self.MM_NORL ? mmRows : rlRows)(cur, t, W, H, kw, isMin); cur = t; } }
+    if (kh > 1) { if (kh <= MM_CVMAX) cvPass(1, kh, isMin); else { toArr(); const t = new Uint8Array(W * H); (self.MM_NORL ? mmCols : rlCols)(cur, t, W, H, kh, isMin); cur = t; } } }
   toArr(); return cur === src ? Uint8Array.from(src) : cur;
 }
 const erodeR = (a, W, H, kw, kh) => mmBox(a, W, H, kw, kh, "e");
@@ -1587,16 +1725,35 @@ function bspl(x, n, L) {
   const seg = n - 3, u = clamp(x / L * seg, 0, seg - 1e-9), i = Math.floor(u), t = u - i;
   return [i, (1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t ** 2 + 4) / 6, (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) / 6, t ** 3 / 6];
 }
-function cholSolve(A, b, N) {                          // in-place Cholesky, A dense row-major SPD
+function cholSolve(A, b, N) {                          // in-place Cholesky, A dense row-major SPD (row offsets kept: the same sums)
   for (let j = 0; j < N; j++) {
-    let s = A[j * N + j]; for (let k = 0; k < j; k++) s -= A[j * N + k] ** 2;
-    const d = Math.sqrt(Math.max(s, 1e-12)); A[j * N + j] = d;
-    for (let i = j + 1; i < N; i++) { let v = A[i * N + j]; for (let k = 0; k < j; k++) v -= A[i * N + k] * A[j * N + k]; A[i * N + j] = v / d; }
+    const oj = j * N;
+    let s = A[oj + j]; for (let k = 0; k < j; k++) { const v = A[oj + k]; s -= v * v; }
+    const d = Math.sqrt(Math.max(s, 1e-12)); A[oj + j] = d;
+    for (let i = j + 1; i < N; i++) { const oi = i * N; let v = A[oi + j]; for (let k = 0; k < j; k++) v -= A[oi + k] * A[oj + k]; A[oi + j] = v / d; }
   }
   const y = new Float64Array(N);
-  for (let i = 0; i < N; i++) { let v = b[i]; for (let k = 0; k < i; k++) v -= A[i * N + k] * y[k]; y[i] = v / A[i * N + i]; }
+  for (let i = 0; i < N; i++) { const oi = i * N; let v = b[i]; for (let k = 0; k < i; k++) v -= A[oi + k] * y[k]; y[i] = v / A[oi + i]; }
   for (let i = N - 1; i >= 0; i--) { let v = y[i]; for (let k = i + 1; k < N; k++) v -= A[k * N + i] * y[k]; y[i] = v / A[i * N + i]; }
   return y;
+}
+/* the same solve with the unknowns taken in another order (perm: new -> old) and the zeros before each row's first
+   entry skipped (they stay zero: a Cholesky factor keeps its matrix's envelope). The 3D page model orders its surface
+   grid point by point and its few unknowns that touch everything last: a band plus a short dense tail. */
+function cholSolveEnv(A, b, N, perm) {
+  const M = new Float64Array(N * N), first = new Int32Array(N);
+  for (let i = 0; i < N; i++) { const oi = perm[i] * N, ni = i * N; let f = -1; for (let j = 0; j <= i; j++) { const v = A[oi + perm[j]]; M[ni + j] = v; if (f < 0 && v !== 0) f = j; } first[i] = f < 0 ? i : f; }
+  for (let j = 0; j < N; j++) {
+    const oj = j * N, fj = first[j];
+    let s = M[oj + j]; for (let k = fj; k < j; k++) { const v = M[oj + k]; s -= v * v; }
+    const d = Math.sqrt(Math.max(s, 1e-12)); M[oj + j] = d;
+    for (let i = j + 1; i < N; i++) { const fi = first[i]; if (fi > j) continue; const oi = i * N; let v = M[oi + j]; for (let k = fi > fj ? fi : fj; k < j; k++) v -= M[oi + k] * M[oj + k]; M[oi + j] = v / d; }
+  }
+  const y = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const oi = i * N; let v = b[perm[i]]; for (let k = first[i]; k < i; k++) v -= M[oi + k] * y[k]; y[i] = v / M[oi + i]; }
+  for (let i = N - 1; i >= 0; i--) { let v = y[i]; for (let k = i + 1; k < N; k++) if (first[k] <= i) v -= M[k * N + i] * y[k]; y[i] = v / M[i * N + i]; }
+  const x = new Float64Array(N); for (let i = 0; i < N; i++) x[perm[i]] = y[i];
+  return x;
 }
 function d2tD2(n) { const P = new Float64Array(n * n); for (let r = 0; r < n - 2; r++) { const v = [1, -2, 1]; for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) P[(r + a) * n + (r + c)] += v[a] * v[c]; } return P; }
 /* the shared slant of the across-lines of a flat page (px per px), weighted by length with outliers let go.
@@ -1633,7 +1790,7 @@ function flatSlant(d, W, H) {
 function polyBasis(u, v, horizontal) {          // cubic terms that bend a line; a term in the height alone only moves lines apart
   return horizontal ? [u, u * u, u * u * u, u * v, u * u * v, u * v * v] : [v, v * v, v * v * v, u * v, u * v * v, u * u * v];
 }
-function fitPoly(guides, horizontal, xh, W, H) {
+function fitPoly(guides, horizontal, xh, W, H, px = 1) {
   if (guides.length < (horizontal ? 3 : 2)) return null;
   const NB = 6, K = guides.length, N = NB + K, rows = [];
   guides.forEach((g, k) => {
@@ -1653,7 +1810,7 @@ function fitPoly(guides, horizontal, xh, W, H) {
     for (let i = 0; i < NB; i++) A[i * N + i] += 1e-3 * rows.length;
     sol = cholSolve(A, rhs, N);
     const res = rows.map((r) => { let v = sol[NB + r.k]; for (let a = 0; a < NB; a++) v += sol[a] * r.b[a]; return r.c - v; });
-    const sg = 1.4826 * median(res.map(Math.abs)) + 0.3;
+    const sg = 1.4826 * median(res.map(Math.abs)) + 0.3 * px;
     w = Float64Array.from(res, (v) => 1 / Math.sqrt(1 + (v / (2.5 * sg)) ** 2));
   }
   let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
@@ -1705,7 +1862,7 @@ function surfaceStiffness(guides, xh, W, H) {
   if (beats("free", mode)) mode = "free";
   return { mode, flat: +err.flat.toFixed(2), smooth: +err.smooth.toFixed(2), free: +err.free.toFixed(2) };
 }
-function fitSurface(guides, horizontal, xh, W, H) {
+function fitSurface(guides, horizontal, xh, W, H, px = 1) {   // px: this copy's size over the full page's (the noise floor is in full-size px)
   if (guides.length < (horizontal ? 3 : 2)) return null;
   // a printed rule is drawn straight to the last pixel; a text line only on the whole: rules count more
   const X = [], Y = [], KK = [], B = [], BW = [], RW = self.TUNE_RULEW_SURF ?? 3;
@@ -1743,7 +1900,7 @@ function fitSurface(guides, horizontal, xh, W, H) {
     sol = cholSolve(A, rhs, N);
     const res = new Float64Array(R);
     for (let r = 0; r < R; r++) { let v = 0; for (let a = 0; a < 17; a++) v += rowsVal[r * 17 + a] * sol[rowsIdx[r * 17 + a]]; res[r] = B[r] - v; }
-    const sg = 1.4826 * median(Array.from(res, Math.abs)) + 0.3;
+    const sg = 1.4826 * median(Array.from(res, Math.abs)) + 0.3 * px;
     w = Float64Array.from(res, (v) => 1 / Math.sqrt(1 + (v / (2.5 * sg)) ** 2));
   }
   if (self.SURF_ONLYMODEL) return { sol, nx, ny, W, H, K };
@@ -1778,6 +1935,7 @@ function fitSurface(guides, horizontal, xh, W, H) {
 // text lines enter the finishing pass by their foot, and give way to a ruled line close by
 const finishText = (tl) => self.TUNE_MIDTEXT ? tl : tl.filter((g) => g.base).map((g) => ({ p: g.p, c: g.base, weak: "foot" }));
 function localField(guides, horizontal, xh, W, H) {
+  const LT = self.LF_T, lt0 = performance.now(); let ltp = lt0; const lap = (k) => { if (!LT) return; const n = performance.now(); LT[k] = Math.round((LT[k] || 0) + n - ltp); ltp = n; };
   const L = horizontal ? W : H, M = horizontal ? H : W, step = 4, NC = Math.ceil(L / step) + 1;
   const taper = (self.TUNE_TAPER ?? 5) * xh, ext = 1.0 * xh, fadeLen = 1.5 * xh, maxR = (self.TUNE_LMAX || 0.6) * xh, G = [];
   for (const g of guides) {
@@ -1844,6 +2002,7 @@ function localField(guides, horizontal, xh, W, H) {
     }
     fill(pts, col, j * M);
   }
+  lap('cols');
   if (split) {
     // letters are rigid: what the text lines add on top of the ruled lines is smoothed along the line (over a
     // letter or two), so a text line that ends or splits mid-row cannot bend the letter it ends on; ruled
@@ -1851,18 +2010,40 @@ function localField(guides, horizontal, xh, W, H) {
     const sg = split * xh / step, r = Math.ceil(2.5 * sg), wk = []; let ws = 0;
     for (let i = -r; i <= r; i++) { const w = Math.exp(-0.5 * (i / sg) ** 2); wk.push(w); ws += w; }
     const T = new Float32Array(NC * M); for (let i = 0; i < T.length; i++) T[i] = col[i] - colR[i];
-    for (let j = 0; j < NC; j++) for (let y = 0; y < M; y++) {
+    if (self.LF_JSSPLIT) for (let j = 0; j < NC; j++) for (let y = 0; y < M; y++) {
       let a = 0, wsum = 0; for (let i = -r; i <= r; i++) { const jj = j + i; if (jj < 0 || jj >= NC) continue; a += wk[i + r] * T[jj * M + y]; wsum += wk[i + r]; }
       col[j * M + y] = colR[j * M + y] + a / wsum;
     }
+    else {                                                        // the same weighted sum by OpenCV (zeros outside, each column over its own weights)
+      const tm = f32Mat(T, NC, M), o = new CV.Mat(), kx = CV.matFromArray(1, 1, CV.CV_32F, [1]), ky = CV.matFromArray(2 * r + 1, 1, CV.CV_32F, wk);
+      CV.sepFilter2D(tm, o, CV.CV_32F, kx, ky, new CV.Point(-1, -1), 0, CV.BORDER_CONSTANT); const O = o.data32F;
+      for (let j = 0; j < NC; j++) { let wsum = 0; for (let i = -r; i <= r; i++) { const jj = j + i; if (jj >= 0 && jj < NC) wsum += wk[i + r]; }
+        for (let y = 0, o2 = j * M; y < M; y++) col[o2 + y] = colR[o2 + y] + O[o2 + y] / wsum; }
+      del(tm, o, kx, ky);
+    }
   }
-  const F = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const pp = horizontal ? x : y, m = horizontal ? y : x, u = pp / step, j = Math.min(NC - 2, u | 0), t = u - j;
-    F[y * W + x] = col[j * M + m] * (1 - t) + col[(j + 1) * M + m] * t;
-  }
+  lap('split');
   const al = self.TUNE_LFALONG ?? 0;                     // along the line: a letter is rigid, the shift may not change inside one
-  const out = al > 0 ? blurXY(F, W, H, (horizontal ? al : 0.15) * xh, (horizontal ? 0.15 : al) * xh) : blurF(F, W, H, Math.max(1, 0.15 * xh));
+  let out;
+  if (self.LF_JSF || al > 0) {
+    const F = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const pp = horizontal ? x : y, m = horizontal ? y : x, u = pp / step, j = Math.min(NC - 2, u | 0), t = u - j;
+      F[y * W + x] = col[j * M + m] * (1 - t) + col[(j + 1) * M + m] * t;
+    }
+    lap('F');
+    out = al > 0 ? blurXY(F, W, H, (horizontal ? al : 0.15) * xh, (horizontal ? 0.15 : al) * xh) : blurF(F, W, H, Math.max(1, 0.15 * xh));
+  } else {
+    // the same field by OpenCV: the columns stretched along the line (every page px between two columns 4 px apart:
+    // weights of a quarter, exact in OpenCV's fixed-point steps), then the same blur
+    const cm = f32Mat(col, NC, M), src = horizontal ? new CV.Mat() : cm; if (horizontal) CV.transpose(cm, src);
+    const Mt = CV.matFromArray(2, 3, CV.CV_64F, horizontal ? [1 / step, 0, 0, 0, 1, 0] : [1, 0, 0, 0, 1 / step, 0]), F = new CV.Mat();
+    CV.warpAffine(src, F, Mt, new CV.Size(W, H), CV.INTER_LINEAR | CV.WARP_INVERSE_MAP, CV.BORDER_REPLICATE, new CV.Scalar());
+    lap('F');
+    const sg = Math.max(1, 0.15 * xh), B = new CV.Mat(); CV.GaussianBlur(F, B, new CV.Size(0, 0), sg); out = Float32Array.from(B.data32F);
+    del(Mt, F, B, cm); if (src !== cm) src.delete();
+  }
+  lap('blur');
   if (self.LF_STATS) {                                      // how much the shift changes across one letter width (debug)
     const k = Math.max(1, Math.round(xh)), d = []; for (let y = 0; y < H; y += 3) for (let x = 0; x + k < W; x += 3) { const i = y * W + x; d.push(Math.abs(horizontal ? out[i + k] - out[i] : (y + k < H ? out[i + k * W] - out[i] : 0))); }
     d.sort((u, v) => u - v); self.LF_STATS.push({ hor: horizontal, xh, p99: +d[Math.floor(0.99 * d.length)].toFixed(2), p999: +d[Math.floor(0.999 * d.length)].toFixed(2), max: +d[d.length - 1].toFixed(2) });
@@ -1924,12 +2105,12 @@ function trueColor(cur, xh, black) {
         const Q = new Int32Array(n); let qh = 0, qt = 0;
         for (let i = 0; i < n; i++) if (M[i]) Q[qt++] = i;
         const ok = (i) => { const j = 3 * i, r = S[j] * ti[0], gg = S[j + 1] * ti[1], b = S[j + 2] * ti[2], mx = Math.max(r, gg, b); return G[i] > 40 && mx - Math.min(r, gg, b) <= 0.1 * mx + 10; };
-        while (qh < qt) {
+        while (qh < qt) {                                // (the four neighbours: left, right, up, down)
           const i = Q[qh++], x = i % w, gi = G[i], tol = Math.max(2, 0.025 * gi);
-          for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-            if (j < 0 || j >= n || M[j]) continue;
-            if (Math.abs(G[j] - gi) <= tol && ok(j)) { M[j] = 1; cnt++; Q[qt++] = j; }
-          }
+          let j = i - 1; if (x > 0 && !M[j] && Math.abs(G[j] - gi) <= tol && ok(j)) { M[j] = 1; cnt++; Q[qt++] = j; }
+          j = i + 1; if (x < w - 1 && !M[j] && Math.abs(G[j] - gi) <= tol && ok(j)) { M[j] = 1; cnt++; Q[qt++] = j; }
+          j = i - w; if (j >= 0 && !M[j] && Math.abs(G[j] - gi) <= tol && ok(j)) { M[j] = 1; cnt++; Q[qt++] = j; }
+          j = i + w; if (j < n && !M[j] && Math.abs(G[j] - gi) <= tol && ok(j)) { M[j] = 1; cnt++; Q[qt++] = j; }
         }
       }
     }
@@ -1975,17 +2156,25 @@ function trueColor(cur, xh, black) {
       const yy = Math.max(y, 1) / 255, y2 = clamp((yy - bk) / (1 - bk), 0, 1), k = c < 2 ? 1 : Math.max(0.25, 1 - (c - 1) / 3);
       R[y * 8 + c] = (yy + (y2 - yy) * k) / yy;
     }
-    for (let j = 0; j < 4 * N; j += 4) {
-      const r = out[j], gg = out[j + 1], b = out[j + 2], y = (77 * r + 150 * gg + 29 * b) >> 8, ch = Math.min(7, (Math.max(r, gg, b) - Math.min(r, gg, b)) / 20 | 0), f = R[y * 8 + ch];
-      if (f < 0.999) { out[j] = r * f; out[j + 1] = gg * f; out[j + 2] = b * f; }
+    // (one pass with the next step: near-white, colourless specks of paper texture -> white)
+    if (self.TC_ONEPASS) for (let j = 0; j < 4 * N; j += 4) {
+      let r = out[j], gg = out[j + 1], b = out[j + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      const f = R[((77 * r + 150 * gg + 29 * b) >> 8) * 8 + Math.min(7, (mx - mn) / 20 | 0)];
+      if (f < 0.999) { out[j] = r * f; out[j + 1] = gg * f; out[j + 2] = b * f; r = out[j]; gg = out[j + 1]; b = out[j + 2]; mx = Math.max(r, gg, b); mn = Math.min(r, gg, b); }
+      out[j + 3] = 255;
+      if (mn > 212 && mx - mn < 22) { const t = Math.min(1, (mn - 212) / 28); out[j] += (255 - r) * t; out[j + 1] += (255 - gg) * t; out[j + 2] += (255 - b) * t; }
+    }
+    else {
+      for (let j = 0; j < 4 * N; j += 4) {
+        const r = out[j], gg = out[j + 1], b = out[j + 2], y = (77 * r + 150 * gg + 29 * b) >> 8, ch = Math.min(7, (Math.max(r, gg, b) - Math.min(r, gg, b)) / 20 | 0), f = R[y * 8 + ch];
+        if (f < 0.999) { out[j] = r * f; out[j + 1] = gg * f; out[j + 2] = b * f; }
+      }
+      for (let i = 0, j = 0; i < N; i++, j += 4) {
+        out[j + 3] = 255; const r = out[j], gg = out[j + 1], b = out[j + 2], mn = Math.min(r, gg, b);
+        if (mn > 212 && Math.max(r, gg, b) - mn < 22) { const t = Math.min(1, (mn - 212) / 28); out[j] += (255 - r) * t; out[j + 1] += (255 - gg) * t; out[j + 2] += (255 - b) * t; }
+      }
     }
     TCL('ink');
-    // near-white, colourless specks of paper texture -> white
-    for (let i = 0, j = 0; i < N; i++, j += 4) {
-      out[j + 3] = 255; const r = out[j], gg = out[j + 1], b = out[j + 2], mn = Math.min(r, gg, b);
-      if (mn > 212 && Math.max(r, gg, b) - mn < 22) { const t = Math.min(1, (mn - 212) / 28); out[j] += (255 - r) * t; out[j + 1] += (255 - gg) * t; out[j + 2] += (255 - b) * t; }
-    }
-    TCL('speck');
     return out;
   } catch (e) { console.warn("trueColor", e); return null; } finally { del(...mats); }
 }
@@ -2008,6 +2197,7 @@ function renderToneFull(res, strength) {   // reference implementation (strength
   // strength = gamma on the ink tones (연하게 0.6 / 보통 1 / 진하게 1.8); near-white paper (> 0.85) is
   // blended back to the 보통 curve so stains and shadows never turn grey. No thickening of strokes.
   const { W, H, ng, nc, black, xh } = res, N = W * H, white = 0.9, gam = strength;
+  const RT = self.RT_T; let rt = performance.now(); const lap = (k) => { if (!RT) return; const n2 = performance.now(); RT[k] = Math.round((RT[k] || 0) + n2 - rt); rt = n2; };
   const bw = new Float32Array(N), col = nc ? [new Float32Array(N), new Float32Array(N), new Float32Array(N)] : null;
   for (let i = 0; i < N; i++) {
     const y0 = clamp((ng[i] - black) / (white - black), 0, 1);
@@ -2026,13 +2216,13 @@ function renderToneFull(res, strength) {   // reference implementation (strength
     else for (let i = 0; i < N; i++) x[i] = B[i] < 0 ? 0 : B[i] > 1 ? 1 : B[i];
     del(a, b);
   };
-  sharpen(bw, true); if (col) col.forEach((c) => sharpen(c, false));
+  lap('tone'); sharpen(bw, true); if (col) col.forEach((c) => sharpen(c, false)); lap('sharpen');
   // despeckle: tiny isolated dark dots
   let cc = ccStats(m); const amin = Math.max(4, (0.004 * xh * xh) | 0), kill = new Uint8Array(cc.n);
   for (let k = 1; k < cc.n; k++) if (cc.S[5 * k + 4] < amin) kill[k] = 1;
   const T = res.tru, white1 = (i) => { bw[i] = 1; if (col) col[0][i] = col[1][i] = col[2][i] = 1; if (T) T[4 * i] = T[4 * i + 1] = T[4 * i + 2] = 255; };
   let LB = cc.lab.data32S; for (let i = 0; i < N; i++) if (kill[LB[i]]) white1(i);
-  del(cc.lab, cc.st, m);
+  del(cc.lab, cc.st, m); lap('speck');
   // border leftovers (desk, frame, shadow strips) inside a thin outer band. Such a blob lies wholly in one
   // band strip, so each strip is labelled on its own (a strip blob that does not reach the strip's inner
   // edge is a whole blob of the page) - the same result as labelling the whole page, at a seventh of the work
@@ -2056,11 +2246,13 @@ function renderToneFull(res, strength) {   // reference implementation (strength
     if (any) { const L2 = c2.lab.data32S; for (let y = 0; y < h; y++) { const o = (sy0 + y) * W + sx0, q = y * w; for (let x = 0; x < w; x++) if (kill2[L2[q + x]]) white1(o + x); } }
     del(c2.lab, c2.st);
   }
+  lap('border');
   for (let y = 0; y < H; y++) {                          // a thin frame all round
     const o = y * W;
     if (y < e || y >= H - e) { for (let x = 0; x < W; x++) white1(o + x); continue; }
     for (let x = 0; x < e; x++) { white1(o + x); white1(o + W - 1 - x); }
   }
+  lap('frame');
   return { bw, col };
 }
 /* Tone without redoing the heavy work: sharpening and the speck / border clean-up are done once at
@@ -2314,7 +2506,7 @@ function photoFinish(rgb) {
 
 /* ------------------------------------------------------------ full pipeline */
 const TIMES = {}; const tick = (k, t0) => { TIMES[k] = (TIMES[k] || 0) + performance.now() - t0; };
-async function runScan(srcCanvas, corners, longSide, progress) {
+async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   let rsT = performance.now(); const RSL = (k) => { const n = performance.now(); (self.RS_T = self.RS_T || {})[k] = ((self.RS_T || {})[k] || 0) + n - rsT; rsT = n; };
   const src0 = srcCanvas, corners0 = corners;
   // the page is cut from the photo at its own resolution, not from the 2600 px working copy: a 12 MP photo
@@ -2355,16 +2547,16 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   W = base.cols; H = base.rows; let N = W * H;
   // paper colour for pixels pulled from outside the photo
   const BD = base.data, gs = []; for (let i = 0; i < N; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
-  const g60 = percentile(gs, 60), pr = [], pg = [], pb = [];
+  const g60 = percentile256(gs, 60), pr = [], pg = [], pb = [];
   for (let i = 0, j = 0; i < N; i += 13, j++) if (gs[j] >= g60) { pr.push(BD[3 * i]); pg.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
-  const paperRGB = [median(pr), median(pg), median(pb)], paper = new CV.Scalar(paperRGB[0], paperRGB[1], paperRGB[2], 255);
+  const paperRGB = [percentile256(pr, 50), percentile256(pg, 50), percentile256(pb, 50)], paper = new CV.Scalar(paperRGB[0], paperRGB[1], paperRGB[2], 255);
   RSL('paper');
   // not a sheet of paper with print on it (a book cover, a poster, a photo): the commonest tone of the page is far
   // darker than its light parts. Such pages are only cut out and straightened, with a light overall colour
   // correction - no paper whitening, no ink darkening. Documents, white or coloured paper, measure 0.83-0.98, a dark cover 0.28.
   { const hb = new Float32Array(64); for (const v of gs) hb[Math.min(63, v >> 2)]++;
     let mb = 0, best = -1; for (let b = 0; b < 64; b++) { let t = 0; for (let k = -2; k <= 2; k++) { const j = b + k; if (j >= 0 && j < 64) t += hb[j] * (3 - Math.abs(k)); } if (t > best) { best = t; mb = b; } }
-    const p95 = percentile(gs, 95), ratio = (mb * 4 + 2) / Math.max(p95, 1);
+    const p95 = percentile256(gs, 95), ratio = (mb * 4 + 2) / Math.max(p95, 1);
     self.LAST_BG = { mode: mb * 4 + 2, p95: Math.round(p95), ratio: +ratio.toFixed(2) };
     if (!self.NO_PHOTOMODE && (self.PHOTOMODE || ratio < 0.6)) {
       progress(84, "색 보정 중"); await nextFrame();
@@ -2375,22 +2567,52 @@ async function runScan(srcCanvas, corners, longSide, progress) {
 
   // the lines are found and the page's shape worked out on a smaller copy (like the 책 pages: a fraction of the
   // pixels, the same lines); only the final picture is cut at full size, from the photo in one step
-  const DS = self.DOC_S ?? 0.5, WF0 = W, HF0 = H; let baseF = null, sx2 = 1, sy2 = 1, carryRules = false;
+  const DS = self.DOC_S ?? 0.5; let WF0 = W, HF0 = H, baseF = null, sx2 = 1, sy2 = 1, carryRules = false;
   if (DS < 1 && Math.max(W, H) * DS >= 900) {
-    const sm = new CV.Mat(); CV.resize(base, sm, new CV.Size(Math.round(W * DS), Math.round(H * DS)), 0, 0, CV.INTER_AREA);
+    const sm = new CV.Mat();
+    if (self.DOC_MINPOOL) {                                // (test) dark-keeping shrink: each small pixel the darkest of its block, so thin faint rules keep their ink
+      const kk = self.DOC_MINPOOL | 0, ker = CV.getStructuringElement(CV.MORPH_RECT, new CV.Size(kk, kk)), er = new CV.Mat();
+      CV.erode(base, er, ker, new CV.Point(-1, -1), 1, CV.BORDER_REPLICATE, new CV.Scalar()); ker.delete();
+      CV.resize(er, sm, new CV.Size(Math.round(W * DS), Math.round(H * DS)), 0, 0, CV.INTER_AREA); er.delete();
+    } else CV.resize(base, sm, new CV.Size(Math.round(W * DS), Math.round(H * DS)), 0, 0, CV.INTER_AREA);
     baseF = base; sx2 = sm.cols / W; sy2 = sm.rows / H; base = sm; W = sm.cols; H = sm.rows; N = W * H;
   }
   let pxs = baseF ? (sx2 + sy2) / 2 : 1;                   // px thresholds below are full-size px
+  // which way up: a page photographed on its side or upside down (and not turned by hand) is set upright on the page
+  // already cut - turned by a quarter or a half with the map to the photo turned along; nothing is cut or read again.
+  // On its side is told first (from the small copy), so the lines are looked for once, the right way up; upside down
+  // is told from that first look's lines, and they are turned along with the page.
+  const orientOn = !opts.noOrient && !self.NO_DOCORIENT; let orientDeg = 0, oSide = false;
+  const turnPage = (deg) => {
+    const k = deg / 90, code = [0, CV.ROTATE_90_CLOCKWISE, CV.ROTATE_180, CV.ROTATE_90_COUNTERCLOCKWISE][k];
+    const Wu = WF0 + 2 * trim, Hu = HF0 + 2 * trim;      // the page as cut, before its edge was trimmed (the photo's map starts there)
+    HiA = mul3(HiA, k === 1 ? [0, 1, 0, -1, 0, Hu - 1, 0, 0, 1] : k === 2 ? [-1, 0, Wu - 1, 0, -1, Hu - 1, 0, 0, 1] : [0, -1, Wu - 1, 1, 0, 0, 0, 0, 1]);
+    const rot = (m) => { const o = new CV.Mat(); CV.rotate(m, o, code); m.delete(); return o; };
+    base = rot(base); if (baseF) baseF = rot(baseF);
+    if (k % 2) { [WF0, HF0] = [HF0, WF0]; [sx2, sy2] = [sy2, sx2]; }
+    W = base.cols; H = base.rows; N = W * H; orientDeg = (orientDeg + deg) % 360;
+  };
+  if (orientOn) {
+    const sd = docSide(base, () => longLines(detect(base), W).length);
+    self.ORIENT_LOG = sd.log; oSide = sd.side;
+    if (sd.deg) { progress(18, "바로 세우는 중"); await nextFrame(); turnPage(sd.deg); }
+    RSL('orient');
+  }
   progress(18, "표선·글자줄 찾는 중");
   await nextFrame();
   // the first look at full size: what the page is (flat or bent, its frame put right) is judged from it - on the
   // small copy the lines' few px of noise weigh as much as a slight bend. The passes after it work on the copy.
-  let t0 = performance.now(); const d0 = detect(baseF || base); tick('detect', t0); const rows = [stageRow(d0)];
+  const lookAt = (img, k) => {                            // (test DOC_D0S) the first look on a copy k times the size, its lines in full-size px
+    const sm = new CV.Mat(); CV.resize(img, sm, new CV.Size(Math.round(img.cols * k), Math.round(img.rows * k)), 0, 0, CV.INTER_AREA);
+    const kx = sm.cols / img.cols, ky = sm.rows / img.rows, ds = detect(sm); sm.delete();
+    const up = (g, hor) => ({ ...g, p: g.p.map((v) => (v + 0.5) / (hor ? kx : ky) - 0.5), c: g.c.map((v) => (v + 0.5) / (hor ? ky : kx) - 0.5), base: g.base && g.base.map((v) => (v + 0.5) / (hor ? ky : kx) - 0.5) });
+    return { ...ds, xh: ds.xh / ((kx + ky) / 2), rulesH: ds.rulesH.map((g) => up(g, true)), tlines: ds.tlines.map((g) => up(g, true)), rulesV: ds.rulesV.map((g) => up(g, false)), rowlines: (ds.rowlines || []).map((g) => up(g, true)) }; };
+  let t0 = performance.now(); const d0 = baseF && self.DOC_D0S ? lookAt(baseF, self.DOC_D0S) : detect(baseF || base); tick('detect', t0); const rows = [stageRow(d0)];
   RSL('detect0');
   const rowF = (r) => { if (!baseF) return r; for (const k of ["h", "v", "t"]) if (r[k]) r[k] = { ...r[k], med: r[k].med / pxs, max: r[k].max / pxs }; return r; };   // in full-size px
-  // faint thin rules (a notebook's lines) the small copy loses: the passes would bend the page to the handwriting
-  // alone - such a page is worked at full size
-  if (baseF && !self.DOC_KEEPS && d0.rulesH.length + d0.rulesV.length >= 3) { const nr = (x) => x.rulesH.length + x.rulesV.length, dS0 = detect(base);
+  // (old, off) faint thin rules (a notebook's lines) the small copy loses: the page was worked at full size. The
+  // stretched top it was for came from the surface fit's noise floor, which is now set in full-size px (fitSurface px)
+  if (baseF && self.DOC_FULLFALLBACK && d0.rulesH.length + d0.rulesV.length >= 3) { const nr = (x) => x.rulesH.length + x.rulesV.length, dS0 = detect(base);
     self.DOC_NR = [d0.rulesH.length, d0.rulesV.length, dS0.rulesH.length, dS0.rulesV.length, d0.tlines.length, dS0.tlines.length];
     if (nr(d0) >= 3 && nr(dS0) < 0.8 * nr(d0)) { if (!self.DOC_CARRY) { base.delete(); base = baseF; baseF = null; W = WF0; H = HF0; N = W * H; sx2 = sy2 = 1; pxs = 1; } else carryRules = true; self.DOC_FULL = [nr(d0), nr(dS0)]; } }
   const toS = (dd) => { if (!baseF) return dd; const dn = (g, hor) => ({ ...g, p: g.p.map((v) => (v + 0.5) * (hor ? sx2 : sy2) - 0.5), c: g.c.map((v) => (v + 0.5) * (hor ? sy2 : sx2) - 0.5), base: g.base && g.base.map((v) => (v + 0.5) * (hor ? sy2 : sx2) - 0.5) });
@@ -2415,7 +2637,25 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       rows[0] = stageRow(d0); self.REFRAME_LOG.applied = true;
     }
   }
-  let d = toS(d0); const xh = d.xh, d0S = d;
+  let d = toS(d0);
+  if (orientOn && !oSide && !orientDeg) {
+    // upside down: the page (already put right) and its lines turned by a half
+    const f = docFlip(base, d);
+    self.ORIENT_LOG = { ...self.ORIENT_LOG, ...f.log };
+    if (f.deg === 180) {
+      turnPage(180);
+      const flip = (L, hor) => L.map((g) => {
+        const n = g.p.length, P = (hor ? WF0 : HF0) - 1, C = (hor ? HF0 : WF0) - 1, o = { ...g, p: g.p.map((_, i) => P - g.p[n - 1 - i]), c: g.c.map((_, i) => C - g.c[n - 1 - i]) };
+        if (g.base) o.base = g.base.map((_, i) => 2 * o.c[i] - (C - g.base[n - 1 - i]));   // the letters' foot: the band's other edge
+        if (g.t) o.t = g.t.slice().reverse(); if (g.T != null) o.T = C - g.T;
+        return o; });
+      Object.assign(d0, { rulesH: flip(d0.rulesH, true), tlines: flip(d0.tlines, true), rulesV: flip(d0.rulesV, false), rowlines: flip(d0.rowlines || [], true) });
+      rows[0] = stageRow(d0); d = toS(d0);
+    }
+    RSL('orient');
+  }
+  if (self.ORIENT_STOP) { del(base, baseF, photo); return { orientOnly: true, orient: orientDeg, log: self.ORIENT_LOG }; }
+  const xh = d.xh, d0S = d;
   // faint thin rules seen at full size only (the small copy loses them): carried through each pass's map to where
   // they now lie on the flattened copy and added to what that pass found there - the passes keep the page's rules
   const withRules = (dd) => {
@@ -2436,24 +2676,38 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     self.LAST_W0 = w0 / Math.max(WF0, HF0);
     if (!self.NO_HYB && self.runScanHyb && w0 > (self.HYB_T || 0.012) * Math.max(WF0, HF0)) {
       base.delete(); if (baseF) baseF.delete();
-      photo.delete();
-      const fc = fullCanvas(self.CAP3D || 3400), h = HiA, pre = self.NO_HYBPRE ? null : { d: d0, W: WF0, k: (fc ? fc.c.width : src0.width) / PW0, toPhoto: (x, y) => { const X = x + trim, Y = y + trim, w = h[6] * X + h[7] * Y + h[8]; return [(h[0] * X + h[1] * Y + h[2]) / w, (h[3] * X + h[4] * Y + h[5]) / w]; } };
-      const res = await self.runScanHyb(fc ? fc.c : src0, fc ? fc.q : corners0, longSide, progress, pre); res.engine = "3d";
-      if (fc) fc.c.width = fc.c.height = 1;
+      const h = HiA, k3 = orientDeg / 90, turnQ = (q) => [0, 1, 2, 3].map((i) => q[(i - k3 + 4) % 4]);
+      if (self.HYB_REREAD) {                             // (old) the photo read again at 3400 px
+        photo.delete();
+        const fc = fullCanvas(self.CAP3D || 3400), pre = self.NO_HYBPRE ? null : { d: d0, W: WF0, k: (fc ? fc.c.width : src0.width) / PW0, toPhoto: (x, y) => { const X = x + trim, Y = y + trim, w = h[6] * X + h[7] * Y + h[8]; return [(h[0] * X + h[1] * Y + h[2]) / w, (h[3] * X + h[4] * Y + h[5]) / w]; } };
+        const res = await self.runScanHyb(fc ? fc.c : src0, turnQ(fc ? fc.q : corners0), longSide, progress, pre); res.engine = "3d"; res.orient = orientDeg;
+        if (fc) fc.c.width = fc.c.height = 1;
+        return res;
+      }
+      // the photo already read is handed over (3400 px at most, the size the 3D model works at) - not read again
+      const k3s = Math.min(1, (self.CAP3D || 3400) / Math.max(photo.cols, photo.rows)); let ph3 = photo;
+      if (k3s < 1) { ph3 = new CV.Mat(); CV.resize(photo, ph3, new CV.Size(Math.round(photo.cols * k3s), Math.round(photo.rows * k3s)), 0, 0, CV.INTER_AREA); photo.delete(); }
+      const kq = ph3.cols / PW0, pre = self.NO_HYBPRE ? null : { d: d0, W: WF0, k: kq, toPhoto: (x, y) => { const X = x + trim, Y = y + trim, w = h[6] * X + h[7] * Y + h[8]; return [(h[0] * X + h[1] * Y + h[2]) / w, (h[3] * X + h[4] * Y + h[5]) / w]; } };
+      const res = await self.runScanHyb(ph3, turnQ(corners.map((p) => [p[0] * kq, p[1] * kq])), longSide, progress, pre); res.engine = "3d"; res.orient = orientDeg;
       return res;
     } }
-  const stiff = self.TUNE_NOCV ? { mode: "free" } : surfaceStiffness(d0.rulesH.concat(d0.tlines), d0.xh, WF0, HF0); self.CV_LOG = stiff;   // (after the 3D check: not needed there)
+  // a card (licence, ID, bank card: all one size, 85.6 x 54 mm, shot lying flat on its long side) never bends: only
+  // the frame is put right (see below) - its surface is not weighed at all
+  const isCard = !self.TUNE_NOCARD && W > H && W / H >= 1.55 && W / H <= 1.63;
+  const stiff = isCard ? { mode: "flat" } : self.TUNE_NOCV ? { mode: "free" } : surfaceStiffness(d0.rulesH.concat(d0.tlines), d0.xh, WF0, HF0); self.CV_LOG = stiff;   // (after the 3D check: not needed there)
+  RSL('surfstiff');
   let MX = null, MY = null, cur = base;
   if (!MX) {
     MX = new CV.Mat(H, W, CV.CV_32F); MY = new CV.Mat(H, W, CV.CV_32F);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { MX.data32F[y * W + x] = x; MY.data32F[y * W + x] = y; }
+    const AX = MX.data32F, AY = MY.data32F;             // views taken once (each .data32F read makes a new one), after both Mats exist
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { AX[i] = x; AY[i] = y; }
   }
   // passes until the lines are nearly straight (the finishing pass takes the last few px): plain pages
   // stop after 2, curled or bent ones go on while they still improve (up to 7)
   // a card (licence, ID, bank card: all one size, 85.6 x 54 mm, shot lying flat on its long side) never bends: only
   // the frame is put right. Its curved security lines and the photo would otherwise lead the held-out test to a
   // bent surface whenever the corners sit a few px off - the same card came out flat or bent by a 13 px corner.
-  const card = !self.TUNE_NOCARD && W > H && W / H >= 1.55 && W / H <= 1.63;
+  const card = isCard;
   if (card) { stiff.card = true; stiff.mode = "flat"; }
   const forceFlat = stiff.mode === "flat", MAXP = forceFlat ? 0 : (self.TUNE_PASSES || 7), worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
   for (let it = 0; it < MAXP; it++) {
@@ -2463,8 +2717,8 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     }
     progress(Math.round(70 - 45 * Math.pow(0.6, it)), `굴곡 펴는 중 (${it + 1}회차)`);
     await nextFrame();
-    t0 = performance.now(); const smooth = stiff.mode === "smooth", pm = (g, hor) => { const m = fitPoly(g, hor, d.xh, W, H); return m ? polyField(m, W, H) : null; };
-    const dy = smooth ? pm(d.rulesH.concat(d.tlines), true) : fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = smooth ? pm(d.rulesV, false) : fitSurface(d.rulesV, false, d.xh, W, H); tick('fit', t0); t0 = performance.now();
+    t0 = performance.now(); const smooth = stiff.mode === "smooth", pm = (g, hor) => { const m = fitPoly(g, hor, d.xh, W, H, pxs); return m ? polyField(m, W, H) : null; };
+    const dy = smooth ? pm(d.rulesH.concat(d.tlines), true) : fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H, pxs), dx = smooth ? pm(d.rulesV, false) : fitSurface(d.rulesV, false, d.xh, W, H, pxs); tick('fit', t0); t0 = performance.now();
     if (!dy && !dx) break;
     const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + (dx ? dx[i] : 0); RY[i] = y + (dy ? dy[i] : 0); }
@@ -2476,6 +2730,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     if (cur !== base) cur.delete(); cur = nxt;
     tick('remap', t0); t0 = performance.now(); d = withRules(detect(cur)); tick('detect', t0); rows.push(rowF(stageRow(d)));
   }
+  RSL('passes');
   if (!self.TUNE_NOLOCAL && (stiff.mode === "free" || self.TUNE_LOCALALWAYS)) {
     progress(72, "세부 굴곡 다듬는 중"); await nextFrame();
     const dy = localField(d.rulesH.concat(finishText(d.tlines), d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
@@ -2491,6 +2746,8 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       d = withRules(detect(cur)); rows.push(rowF(stageRow(d)));
     }
   }
+  RSL('local');
+  progress(80, "반듯하게 잘라내는 중"); await nextFrame();      // the keep-or-not check, the letters' lean, the final cut from the photo
   // a page that was nearly flat to begin with (lines within ~0.4 % of the page) and that the passes did not make
   // measurably straighter (a card's curved security lines, big display letters): keep it as it was. On such pages the passes only chase noise - on a cover with big
   // display letters they bend the letters themselves.
@@ -2521,7 +2778,13 @@ async function runScan(srcCanvas, corners, longSide, progress) {
           for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + ks.av * (y - H / 2); RY[i] = y + ks.a * (x - W / 2); }
           del(MX, MY); MX = rx; MY = ry;
           cur = new CV.Mat(); CV.remap(base, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
-          d = detect(cur); rows.push(rowF(stageRow(d)));
+          if (self.FLAT_REDETECT) d = detect(cur);
+          else {                                         // the lines already found, carried through the slant (not looked for again)
+            const mv = (g, hor) => { const q = g.p.map((v, i) => { const x = hor ? v : g.c[i], y = hor ? g.c[i] : v; return [x - ks.av * (y - H / 2), y - ks.a * (x - W / 2)]; });
+              return { ...g, p: q.map((v) => hor ? v[0] : v[1]), c: q.map((v) => hor ? v[1] : v[0]), base: g.base && g.base.map((v, i) => hor ? v - ks.a * (g.p[i] - W / 2) : v) }; };
+            d = { ...d, rulesH: d.rulesH.map((g) => mv(g, true)), tlines: d.tlines.map((g) => mv(g, true)), rulesV: d.rulesV.map((g) => mv(g, false)), rowlines: (d.rowlines || []).map((g) => mv(g, true)) };
+          }
+          rows.push(rowF(stageRow(d)));
         }
         self.FLAT_LOG_KS = ks;
       }
@@ -2633,9 +2896,164 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   const tru = self.NO_TRUE ? null : trueColor(cur, xhF, black);
   RSL('truecolor');
   if (cur !== base) cur.delete(); base.delete();
-  return { W, H, ng, nc, black, xh: xhF, rows, guides: d, tru };
+  return { W, H, ng, nc, black, xh: xhF, rows, guides: d, tru, orient: orientDeg };
 }
 
+/* the corner points pulled onto the sheet's own tips (moved here from the corner screen: the workers use it too) */
+function cornerTips(rgb, q, skip) {
+  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 1000 / D0), sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+  const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); sm.delete();
+  const W = lab.cols, H = lab.rows, L = lab.data, D = Math.max(W, H), out = [], log = [];
+  const at = (x, y) => { const i = 3 * (Math.round(clamp(y, 0, H - 1)) * W + Math.round(clamp(x, 0, W - 1))); return [L[i] * 0.6, L[i + 1], L[i + 2]]; };
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const u = (a) => { const l = Math.hypot(a[0], a[1]) || 1; return [a[0] / l, a[1] / l]; };
+  const Q = q.map((p) => [p[0] * sc, p[1] * sc]);
+  for (let i = 0; i < 4; i++) {
+    const c = Q[i], keep = (why) => { log.push(why); out.push(q[i]); };
+    if (skip && skip.includes(i)) { keep("gutter"); continue; }   // 책스캔: the page edge there curls into the binding, no tip to follow
+    if (c[0] < 0.01 * D || c[1] < 0.01 * D || c[0] > W - 1 - 0.01 * D || c[1] > H - 1 - 0.01 * D) { keep("edge"); continue; }
+    const sides = [Q[(i + 3) % 4], Q[(i + 1) % 4]].map((p) => u([p[0] - c[0], p[1] - c[1]]));
+    const inS = []; for (let a = 0.025; a <= 0.07; a += 0.009) for (let b = 0.025; b <= 0.07; b += 0.009) inS.push(at(c[0] + (sides[0][0] * a + sides[1][0] * b) * D, c[1] + (sides[0][1] * a + sides[1][1] * b) * D));
+    const paper = [0, 1, 2].map((k) => median(inS.map((v) => v[k]))), spread = percentile(inS.map((v) => dist(v, paper)), 80), need = Math.max(12, 2.5 * spread);
+    // the edge step at p across normal n (n into the page), best offset within +-w of o0
+    // (the inside of a followed edge must be this very paper: a light wall or a second sheet beside it is not)
+    const stepAt = (p, n, o0, w, inMax = need) => { let best = 0, bo = o0;
+      for (let o = o0 - w; o <= o0 + w; o++) { let ins = 0, outs = 0;
+        for (const e of [2, 3, 4]) { ins += dist(at(p[0] + n[0] * (o + e), p[1] + n[1] * (o + e)), paper); outs += dist(at(p[0] + n[0] * (o - e), p[1] + n[1] * (o - e)), paper); }
+        const st = (outs - ins) / 3; if (st > best && ins / 3 < inMax) { best = st; bo = o; } }
+      return [best, bo]; };
+    // how clearly each side's own edge is there at the corner: a side whose edge stands right at the corner closes
+    // it - the other side does not run on past it (a book page's corner against the stack of pages beside it)
+    const nOf = (k) => { const d = sides[k], other = sides[1 - k]; let n = [-d[1], d[0]]; if (n[0] * other[0] + n[1] * other[1] < 0) n = [-n[0], -n[1]]; return n; };
+    const atCorner = [0, 1].map((k) => stepAt([c[0] + sides[k][0] * 0.02 * D, c[1] + sides[k][1] * 0.02 * D], nOf(k), 0, Math.round(0.01 * D), Math.max(self.TIP_INMAX || 8, 1.5 * spread))[0]);
+    const ends = [];
+    for (let k = 0; k < 2; k++) {
+      if (atCorner[1 - k] >= (self.TIP_CLOSE || 0.5) * need) { ends.push(null); continue; }
+      const d = sides[k], other = sides[1 - k];
+      let n = [-d[1], d[0]]; if (n[0] * other[0] + n[1] * other[1] < 0) n = [-n[0], -n[1]];
+      // the edge must be there at the corner itself (a little way in along the side) to be followed out
+      const s0 = stepAt([c[0] + d[0] * 0.02 * D, c[1] + d[1] * 0.02 * D], n, 0, Math.round(0.01 * D));
+      if (s0[0] < need) { ends.push(null); continue; }
+      let p = [c[0] + d[0] * 0.02 * D + n[0] * s0[1], c[1] + d[1] * 0.02 * D + n[1] * s0[1]], dir = [-d[0], -d[1]], nn = n, last = null, miss = 0, h = Math.max(2, 0.005 * D), went = 0; const insideD = [];
+      while (went < 0.14 * D) {
+        const q2 = [p[0] + dir[0] * h, p[1] + dir[1] * h]; went += h;
+        const [st, o] = stepAt(q2, nn, 0, Math.max(2, Math.round(0.004 * D)), Math.max(self.TIP_INMAX || 8, 1.5 * spread));
+        if (st < need) { if (++miss >= 2) break; p = q2; continue; }
+        miss = 0; const np = [q2[0] + nn[0] * o, q2[1] + nn[1] * o];
+        insideD.push(dist(at(np[0] + nn[0] * 5, np[1] + nn[1] * 5), paper));
+        const nd = u([np[0] - p[0], np[1] - p[1]]);
+        if (nd[0] * -d[0] + nd[1] * -d[1] < Math.cos(25 * Math.PI / 180)) break;      // a sharp turn: another edge, not this one running on
+        dir = u([dir[0] * 0.7 + nd[0] * 0.3, dir[1] * 0.7 + nd[1] * 0.3]); nn = [-dir[1], dir[0]]; if (nn[0] * n[0] + nn[1] * n[1] < 0) nn = [-nn[0], -nn[1]];
+        p = np; last = np;
+      }
+      const runOut = last ? (last[0] - c[0]) * -d[0] + (last[1] - c[1]) * -d[1] : 0;   // how far past the corner along this side
+      // the paper it runs on along is this sheet's own paper all the way (not a stack of pages of nearly its colour)
+      const same = insideD.length && median(insideD) <= Math.max(3.5, 1.3 * spread);
+      ends.push(last && runOut > 0.012 * D && same ? { p: last, run: runOut } : null);
+    }
+    const e = ends.filter(Boolean).sort((a, b) => b.run - a.run)[0];
+    if (!e) { keep("ends here"); continue; }
+    const tip = e.p, mv = Math.hypot(tip[0] - c[0], tip[1] - c[1]);
+    log.push("tip " + (mv / D * 100).toFixed(1) + "%");
+    out.push([tip[0] / sc, tip[1] / sc]);
+  }
+  lab.delete(); self.TIP_LOG = log;
+  return out;
+}
+function thumb16(c) {                                     // a 16 x 16 grey thumbnail: which way up a photo was opened
+  const t = new OffscreenCanvas(16, 16), x = t.getContext("2d", { willReadFrequently: true }); x.drawImage(c, 0, 0, 16, 16);
+  const d = x.getImageData(0, 0, 16, 16).data, g = new Uint8Array(256); for (let i = 0; i < 256; i++) g[i] = (d[4 * i] * 77 + d[4 * i + 1] * 150 + d[4 * i + 2] * 29) >> 8; return g;
+}
+/* 문서: which way up the page lies, on the small squared-up copy and the lines already found there.
+   On its side (lines run down the page): the lightness swings little going down, and turned a quarter the page shows
+   many more lines across (8 or more, 2.5 times as many). Which quarter, and upside down, are told by two things that
+   hold for Korean and English pages set left to right: lines start at one left edge and end raggedly on the right, and
+   full stops and commas sit low on a line; on its side also by the letters themselves (Hangul puts more ink in the left
+   half of a letter). Only a clear answer turns the page: an unsure one leaves it as photographed. */
+function inkPieces(ink, W, H) { const m = u8Mat(ink, W, H), cc = ccStats(m); m.delete(); return cc; }   // (the mask given back)
+function orientAxis(ink, W, H) {                         // > 1: lines across, < 1: lines down
+  const cv = (rowsDown) => { let s2 = 0, n = 0; const A = rowsDown ? H : W, B = rowsDown ? W : H, strips = 8;
+    for (let k = 0; k < strips; k++) { const b0 = Math.round(B * (0.08 + 0.84 * k / strips)), b1 = Math.round(B * (0.08 + 0.84 * (k + 1) / strips)), pr = [];
+      for (let a = Math.round(0.06 * A); a < 0.94 * A; a++) { let m = 0; if (rowsDown) { const o = a * W; for (let b = b0; b < b1; b++) if (ink[o + b]) m++; } else for (let b = b0; b < b1; b++) if (ink[b * W + a]) m++; pr.push(m); }
+      const mean = pr.reduce((x, y) => x + y, 0) / pr.length; if (mean < 0.02 * (b1 - b0)) continue;
+      const sd = Math.sqrt(pr.reduce((x, y) => x + (y - mean) ** 2, 0) / pr.length); s2 += sd / mean; n++; }
+    return n ? s2 / n : 0; };
+  const down = cv(true), acr = cv(false); return acr > 0 ? down / acr : 1;
+}
+const longLines = (d, W) => d.tlines.filter((g) => g.p.length >= 4 && g.p[g.p.length - 1] - g.p[0] > 0.12 * W);
+function orientCues(d, ink, W, H, cc0) {                 // > 0: the right way up; < 0: upside down (cc0: the ink's pieces, if counted already)
+  const xh = d.xh, rows = longLines(d, W).map((g) => ({ x0: g.p[0], x1: g.p[g.p.length - 1], at: (x) => { let i = 0; while (i < g.p.length - 2 && g.p[i + 1] < x) i++; return g.c[i] + (g.c[i + 1] - g.c[i]) * (x - g.p[i]) / ((g.p[i + 1] - g.p[i]) || 1); } }));
+  if (rows.length < 3) return { n: rows.length, score: 0 };
+  const mL = percentile(rows.map((r) => r.x0), 15), mR = percentile(rows.map((r) => r.x1), 85);
+  const gR = rows.filter((r) => mR - r.x1 > 4 * xh).length, gL = rows.filter((r) => r.x0 - mL > 4 * xh).length, para = (gR - gL) / Math.max(4, gR + gL);
+  const cc = cc0 || inkPieces(ink, W, H), S = cc.S; let lo = 0, hi = 0;
+  for (let c = 1; c < cc.n; c++) { const w = S[5 * c + 2], h = S[5 * c + 3], a = S[5 * c + 4]; if (w > 0.35 * xh || h > 0.35 * xh || a < 3 || a < 0.4 * w * h) continue;
+    const cx = S[5 * c] + w / 2, cy = S[5 * c + 1] + h / 2; for (const r of rows) { if (cx < r.x0 - xh || cx > r.x1 + xh) continue; const dy = (cy - r.at(cx)) / xh; if (Math.abs(dy) > 0.8) continue; if (dy > 0.2) lo++; else if (dy < -0.2) hi++; break; } }
+  if (!cc0) del(cc.lab, cc.st);
+  const punct = (lo - hi) / Math.max(10, lo + hi);
+  return { n: rows.length, para: +para.toFixed(2), punct: +punct.toFixed(2), score: para + punct, lo, hi, gR, gL };
+}
+function glyphTilt(ink, W, H, lr, cc0) {                 // letters' ink: top half against bottom half (lr: left half against right half)
+  const cc = cc0 || inkPieces(ink, W, H), S = cc.S, L = [];
+  for (let c = 1; c < cc.n; c++) { const x = S[5 * c], y = S[5 * c + 1], w = S[5 * c + 2], h = S[5 * c + 3], a = S[5 * c + 4]; if (h < 5 || h > H / 12 || w > W / 8 || a < 8) continue; L.push([x, y, w, h]); }
+  if (!cc0) del(cc.lab, cc.st); if (L.length < 30) return 0;
+  const hs = L.map((l) => (lr ? l[2] : l[3])).sort((a, b) => a - b), hm = hs[hs.length >> 1]; let t = 0, b = 0;
+  for (const [x, y, w, h] of L) { const e = lr ? w : h; if (e < 0.6 * hm || e > 1.6 * hm) continue;
+    if (lr) { const xm = x + (w - 1) / 2; for (let yy = y; yy < y + h; yy++) { const o = yy * W; for (let xx = x; xx < x + w; xx++) if (xx !== xm && ink[o + xx]) { if (xx < xm) t++; else b++; } } }
+    else { const ym = y + (h - 1) / 2; for (let yy = y; yy < y + h; yy++) { if (yy === ym) continue; const o = yy * W; let n = 0; for (let xx = x; xx < x + w; xx++) if (ink[o + xx]) n++; if (yy < ym) t += n; else b += n; } } }
+  return (t - b) / Math.max(1, t + b);
+}
+// printed Hangul puts more ink in the right half of a letter (the long vowel strokes): turned on its side that half is
+// at the top or the bottom, upside down it is on the left. Handwriting does not keep to it, so the lines' cues can overrule.
+function orientInk(img, xh) {                          // the ink of a page copy (xh: letter height, else measured as detect does)
+  const W = img.cols, H = img.rows, gray = new CV.Mat(); CV.cvtColor(img, gray, CV.COLOR_RGB2GRAY);
+  const x = xh || textHeight(inkMask(gray), W, H), ink = inkMask(gray, x); gray.delete(); return { ink, xh: x };
+}
+// on its side: which quarter (0, 90 or 270 degrees to turn clockwise). nAf: the page's long lines as it lies (counted
+// only when needed). Done before the first full-size look, so a page on its side is turned before its lines are found.
+function docSide(img, nAf) {
+  // which way the lines run, from a plain ink mask (the letters' size is measured only when the page may lie on its side)
+  const W = img.cols, H = img.rows, gray = new CV.Mat(); CV.cvtColor(img, gray, CV.COLOR_RGB2GRAY);
+  const ink0 = inkMask(gray), ax = orientAxis(ink0, W, H), log = { ax: +ax.toFixed(2) }; let deg = 0;
+  const turned = (m, code) => { const o = new CV.Mat(); CV.rotate(m, o, code); return o; };
+  if (ax >= (self.OR_AX ?? 1.0)) gray.delete();
+  else {
+    const ink = inkMask(gray, textHeight(ink0, W, H)); gray.delete();
+    const iA = turned(img, CV.ROTATE_90_CLOCKWISE), dA = detect(iA), nR = longLines(dA, iA.cols).length; log.nR = nR;
+    // the lines as it lies are counted only when the answer depends on them (it does not when they run clearly down,
+    // or when turned there are too few lines for either test)
+    const nA = self.OR_FORCE || ax < 0.7 || nR < 5 ? 0 : nAf(); log.nA = nA;
+    if (self.OR_FORCE || ax < 0.7 || nR >= Math.max(8, 2.5 * nA) || (ax < 0.85 && nR >= Math.max(5, 2 * nA))) {   // on its side: which quarter
+      const km = u8Mat(ink, W, H), kA = turned(km, CV.ROTATE_90_CLOCKWISE), inkA = Uint8Array.from(kA.data); km.delete(); kA.delete();
+      const cA = orientCues(dA, inkA, iA.cols, iA.rows);
+      const iB = turned(iA, CV.ROTATE_180), dB = detect(iB), inkB = Uint8Array.from(inkA).reverse(), cB = orientCues(dB, inkB, iB.cols, iB.rows); iB.delete();
+      const diff = cA.score - cB.score, tb = glyphTilt(ink, W, H), g = tb >= 0.02 ? 1 : tb <= -0.02 ? -1 : 0;
+      Object.assign(log, { side: true, sA: +cA.score.toFixed(2), sB: +cB.score.toFixed(2), tb: +tb.toFixed(3), cA: [cA.n, cA.gR, cA.gL, cA.lo, cA.hi], cB: [cB.n, cB.gR, cB.gL, cB.lo, cB.hi] });
+      // the letters' tilt first (a strong opposite word from the lines leaves the page as it is); without it, the lines -
+      // clearly, or a little less clearly when many marks (full stops, commas) were counted
+      // (marks: a few per line, as full stops and commas are - dozens per line are the dots and accents of other scripts)
+      const marks = Math.max(cA.lo + cA.hi || 0, cB.lo + cB.hi || 0), perLine = marks / Math.max(1, cA.n, cB.n);
+      const pick = g ? (diff * g <= -0.8 ? 0 : g) : (Math.abs(diff) >= 1 || (Math.abs(diff) >= 0.6 && marks >= 30 && perLine <= 8) ? Math.sign(diff) : 0);
+      deg = pick > 0 ? 90 : pick < 0 ? 270 : 0;
+    }
+    iA.delete();
+  }
+  log.deg = deg; return { deg, side: !!log.side || ax < 1, log };   // side: the page lies across or unsure - not looked at for upside down
+}
+// upside down (0 or 180), from the lines of the first look (d, on img's scale)
+function docFlip(img, d, ink0) {
+  const W = img.cols, H = img.rows, ink = ink0 || orientInk(img, d.xh).ink, nA = longLines(d, W).length;
+  const cc = inkPieces(ink, W, H), lr = glyphTilt(ink, W, H, true, cc), c0 = nA >= 3 ? orientCues(d, ink, W, H, cc) : { score: 0 }; del(cc.lab, cc.st);
+  const log = { nA, lr: +lr.toFixed(3), s0: +c0.score.toFixed(2) };
+  const deg = (lr >= 0.02 && c0.score < 0.3) || (Math.abs(lr) < 0.02 && nA >= 12 && c0.para <= -0.4 && c0.punct <= -0.4) ? 180 : 0;
+  log.deg = deg; return { deg, log };
+}
+function docOrient(img, d) {                             // (the two together, for tests) degrees to turn the page clockwise
+  const s = docSide(img, () => longLines(d, img.cols).length);
+  if (s.deg || s.side) return { deg: s.deg, log: s.log };
+  const f = docFlip(img, d); return { deg: f.deg, log: { ...s.log, ...f.log } };
+}
+/*@ENGINE_END*/
 /* ------------------------------------------------------------ UI: views */
 function show(v) { for (const id of ["vStart", "vAdjust", "vResult"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); dockRoom(); }
 function dockRoom() {                                     // room under the page for the bar of buttons fixed at the bottom
@@ -3051,81 +3469,34 @@ function snugCorners(rgb, q) {
     });
   } finally { lab.delete(); self.SNUG_LOG = log; }
 }
-function cornerTips(rgb, q, skip) {
-  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 1000 / D0), sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
-  const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); sm.delete();
-  const W = lab.cols, H = lab.rows, L = lab.data, D = Math.max(W, H), out = [], log = [];
-  const at = (x, y) => { const i = 3 * (Math.round(clamp(y, 0, H - 1)) * W + Math.round(clamp(x, 0, W - 1))); return [L[i] * 0.6, L[i + 1], L[i + 2]]; };
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  const u = (a) => { const l = Math.hypot(a[0], a[1]) || 1; return [a[0] / l, a[1] / l]; };
-  const Q = q.map((p) => [p[0] * sc, p[1] * sc]);
-  for (let i = 0; i < 4; i++) {
-    const c = Q[i], keep = (why) => { log.push(why); out.push(q[i]); };
-    if (skip && skip.includes(i)) { keep("gutter"); continue; }   // 책스캔: the page edge there curls into the binding, no tip to follow
-    if (c[0] < 0.01 * D || c[1] < 0.01 * D || c[0] > W - 1 - 0.01 * D || c[1] > H - 1 - 0.01 * D) { keep("edge"); continue; }
-    const sides = [Q[(i + 3) % 4], Q[(i + 1) % 4]].map((p) => u([p[0] - c[0], p[1] - c[1]]));
-    const inS = []; for (let a = 0.025; a <= 0.07; a += 0.009) for (let b = 0.025; b <= 0.07; b += 0.009) inS.push(at(c[0] + (sides[0][0] * a + sides[1][0] * b) * D, c[1] + (sides[0][1] * a + sides[1][1] * b) * D));
-    const paper = [0, 1, 2].map((k) => median(inS.map((v) => v[k]))), spread = percentile(inS.map((v) => dist(v, paper)), 80), need = Math.max(12, 2.5 * spread);
-    // the edge step at p across normal n (n into the page), best offset within +-w of o0
-    // (the inside of a followed edge must be this very paper: a light wall or a second sheet beside it is not)
-    const stepAt = (p, n, o0, w, inMax = need) => { let best = 0, bo = o0;
-      for (let o = o0 - w; o <= o0 + w; o++) { let ins = 0, outs = 0;
-        for (const e of [2, 3, 4]) { ins += dist(at(p[0] + n[0] * (o + e), p[1] + n[1] * (o + e)), paper); outs += dist(at(p[0] + n[0] * (o - e), p[1] + n[1] * (o - e)), paper); }
-        const st = (outs - ins) / 3; if (st > best && ins / 3 < inMax) { best = st; bo = o; } }
-      return [best, bo]; };
-    // how clearly each side's own edge is there at the corner: a side whose edge stands right at the corner closes
-    // it - the other side does not run on past it (a book page's corner against the stack of pages beside it)
-    const nOf = (k) => { const d = sides[k], other = sides[1 - k]; let n = [-d[1], d[0]]; if (n[0] * other[0] + n[1] * other[1] < 0) n = [-n[0], -n[1]]; return n; };
-    const atCorner = [0, 1].map((k) => stepAt([c[0] + sides[k][0] * 0.02 * D, c[1] + sides[k][1] * 0.02 * D], nOf(k), 0, Math.round(0.01 * D), Math.max(self.TIP_INMAX || 8, 1.5 * spread))[0]);
-    const ends = [];
-    for (let k = 0; k < 2; k++) {
-      if (atCorner[1 - k] >= (self.TIP_CLOSE || 0.5) * need) { ends.push(null); continue; }
-      const d = sides[k], other = sides[1 - k];
-      let n = [-d[1], d[0]]; if (n[0] * other[0] + n[1] * other[1] < 0) n = [-n[0], -n[1]];
-      // the edge must be there at the corner itself (a little way in along the side) to be followed out
-      const s0 = stepAt([c[0] + d[0] * 0.02 * D, c[1] + d[1] * 0.02 * D], n, 0, Math.round(0.01 * D));
-      if (s0[0] < need) { ends.push(null); continue; }
-      let p = [c[0] + d[0] * 0.02 * D + n[0] * s0[1], c[1] + d[1] * 0.02 * D + n[1] * s0[1]], dir = [-d[0], -d[1]], nn = n, last = null, miss = 0, h = Math.max(2, 0.005 * D), went = 0; const insideD = [];
-      while (went < 0.14 * D) {
-        const q2 = [p[0] + dir[0] * h, p[1] + dir[1] * h]; went += h;
-        const [st, o] = stepAt(q2, nn, 0, Math.max(2, Math.round(0.004 * D)), Math.max(self.TIP_INMAX || 8, 1.5 * spread));
-        if (st < need) { if (++miss >= 2) break; p = q2; continue; }
-        miss = 0; const np = [q2[0] + nn[0] * o, q2[1] + nn[1] * o];
-        insideD.push(dist(at(np[0] + nn[0] * 5, np[1] + nn[1] * 5), paper));
-        const nd = u([np[0] - p[0], np[1] - p[1]]);
-        if (nd[0] * -d[0] + nd[1] * -d[1] < Math.cos(25 * Math.PI / 180)) break;      // a sharp turn: another edge, not this one running on
-        dir = u([dir[0] * 0.7 + nd[0] * 0.3, dir[1] * 0.7 + nd[1] * 0.3]); nn = [-dir[1], dir[0]]; if (nn[0] * n[0] + nn[1] * n[1] < 0) nn = [-nn[0], -nn[1]];
-        p = np; last = np;
-      }
-      const runOut = last ? (last[0] - c[0]) * -d[0] + (last[1] - c[1]) * -d[1] : 0;   // how far past the corner along this side
-      // the paper it runs on along is this sheet's own paper all the way (not a stack of pages of nearly its colour)
-      const same = insideD.length && median(insideD) <= Math.max(3.5, 1.3 * spread);
-      ends.push(last && runOut > 0.012 * D && same ? { p: last, run: runOut } : null);
-    }
-    const e = ends.filter(Boolean).sort((a, b) => b.run - a.run)[0];
-    if (!e) { keep("ends here"); continue; }
-    const tip = e.p, mv = Math.hypot(tip[0] - c[0], tip[1] - c[1]);
-    log.push("tip " + (mv / D * 100).toFixed(1) + "%");
-    out.push([tip[0] / sc, tip[1] / sc]);
-  }
-  lab.delete(); self.TIP_LOG = log;
-  return out;
+/* (test, off: corners moved on 6 of 30 GT photos, s15 / s17 by 30-37 %) 문서: the corners looked for on a copy of at most 1600 px drawn straight from the decoded photo (nothing in
+   the search reads finer than 1400 px), not on the 2600 px working copy: a third of the pixels to read out and to
+   shrink again, and no read-back of the shown canvas */
+function cornerCopy(L) {
+  const im = ST.img, s = L / Math.max(im.naturalWidth, im.naturalHeight), r = ST.rot % 360;
+  const w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s);
+  const c = document.createElement("canvas"); c.width = (r % 180) ? h : w; c.height = (r % 180) ? w : h;
+  const ctx = c.getContext("2d", { willReadFrequently: true }); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(r * Math.PI / 180); ctx.drawImage(im, -w / 2, -h / 2, w, h);
+  return c;
 }
 function autoCorners(silent) {
   if (!CV || !ST.src) return;
-  const rgba = CV.imread(ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
-  const W = rgb.cols, H = rgb.rows; let q, msg;
+  const CL = self.CORNER_L ?? 0, small = ST.mode !== "3d" && CL && ST.img && Math.max(ST.src.width, ST.src.height) > CL * 1.05 ? cornerCopy(CL) : null;
+  const rgba = CV.imread(small || ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
+  const ks = small ? ST.src.width / small.width : 1;           // copy px -> working-copy px
+  const W = small ? ST.src.width : rgb.cols, H = small ? ST.src.height : rgb.rows; let q, msg;
   try { const r = detectPaper(rgb); q = r.corners; ST.uncertain = !q || r.info.uncertain; } catch (e) { console.error(e); q = null; ST.uncertain = true; }
   self.SPREAD_LOG = null;
   let gut = null;
   if (q && ST.mode === "3d" && !self.NO_SPREAD) {                      // 책스캔: both pages of an open book
     try { const q0 = orderQuad(q), sq = spreadQuad(rgb, q0); if (sq) q = sq; else if (self.SPREAD_LOG && self.SPREAD_LOG.gut) { q = q0; gut = self.SPREAD_LOG.gut; } } catch (e) { console.error(e); } }
   if (q && !self.NO_TIPS) { try { q = cornerTips(rgb, orderQuad(q), gut); } catch (e) { console.error(e); } }
+  if (q && ks !== 1) q = q.map(([x, y]) => [(x + 0.5) * ks - 0.5, (y + 0.5) * ks - 0.5]);
   if (q && ST.mode === "3d" && self.BOOK_SNUG) { try { q = snugCorners(rgb, orderQuad(q)); } catch (e) { console.error(e); } }   // off: it moved sharp book corners in 1-3 %
   // 책스캔: the gutter line - the spread found by its pages, or a spread framed whole
   let gutter = null;
   if (q && ST.mode === "3d" && !self.NO_SPREAD) { try { gutter = self.SPREAD_LOG && self.SPREAD_LOG.used ? self.SPREAD_LOG.gutter : findGutter(rgb, orderQuad(q)); } catch (e) { console.error(e); } }
-  rgb.delete();
+  rgb.delete(); ST.found = !!q;
   if (!q) { q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; msg = "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요."; }
   else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
   ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice()); ST.pins = []; ST.an = null;
@@ -3419,8 +3790,10 @@ const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.
 function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins, gutter: ST.gutter, an: ST.an, blocks: ST.blocks, bans: ST.bans, blocksEdited: ST.blocksEdited }); }
 function renderPager() {
   const n = PG.list.length, inAdj = !$("vAdjust").hidden, done = PG.list.filter((P) => P.res).length;
+  // a page corrected while the rest are still being made: that page alone (no paging, no mode change there)
+  $("aDoc").parentElement.hidden = ST.working; if (ST.working) $("adjUnseen").hidden = true;
   for (const id of ["pagerA", "pagerR"]) {
-    const el = $(id); el.hidden = n < 2; if (n < 2) continue;
+    const el = $(id); el.hidden = n < 2 || (id === "pagerA" && ST.working); if (el.hidden) continue;
     el.querySelector(".pg-n").textContent = PG.cur + 1; el.querySelector(".pg-t").textContent = n;
     const bar = el.querySelector(".pg-bar");
     if (bar.children.length !== n) { bar.textContent = ""; for (let k = 0; k < n; k++) { const c = document.createElement("i"); c.title = `${k + 1}장`; c.onclick = () => goPage(k, true); bar.appendChild(c); } }
@@ -3434,8 +3807,8 @@ function renderPager() {
   }
   // scan button: how many pages still need scanning
   const todo = PG.list.filter((P) => P.key !== keyOf(P) || !P.res).length;
-  $("bScan").textContent = n < 2 ? "스캔하기" : todo === n ? `모두 스캔 (${n}장)` : todo ? `스캔 (${todo}장)` : "결과 보기";
-  $("bDrop").hidden = n < 2; $("pgHintA").hidden = n < 2; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
+  $("bScan").textContent = ST.working ? "이 장 다시 스캔" : n < 2 ? "스캔하기" : todo === n ? `모두 스캔 (${n}장)` : todo ? `스캔 (${todo}장)` : "결과 보기";
+  $("bDrop").hidden = n < 2 || ST.working; $("pgHintA").hidden = n < 2 || ST.working; $("bBack1").textContent = ST.working ? "결과로" : "새 사진"; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = `모두 저장 (${done}장)`;
   $("actGrid").classList.toggle("multi", n > 1); dockRoom();
   if (n > 1) $("bSave").textContent = ST.view === "orig" ? "이 원본 저장" : "이 스캔 저장";
@@ -3443,9 +3816,9 @@ function renderPager() {
 function goPage(k, buzz) {
   // corners are set on the left page of a spread (in 책 2D each half keeps its own block, so both are shown)
   if (!$("vAdjust").hidden && !(ST.mode === "3d" && !self.BOOK3D) && PG.list[k] && PG.list[k].half === "R" && PG.list.includes(PG.list[k].twin)) k += k > PG.cur ? 1 : -1;
-  if (k < 0 || k >= PG.list.length || k === PG.cur || ST.working) return;
+  if (k < 0 || k >= PG.list.length || k === PG.cur || (ST.working && !(BATCH.browse && !$("vResult").hidden))) return;
   if (!$("vAdjust").hidden) { stash(); enterAdjust(k, buzz); }
-  else if (!$("vResult").hidden) { if (PG.list[k].res) showResultPage(k, buzz); else { stash(); enterAdjust(k, buzz); show("vAdjust"); } }
+  else if (!$("vResult").hidden) { if (ready(PG.list[k])) showResultPage(k, buzz); else if (ST.working) { PG.cur = k; zoomReset(); renderPager(); pendingView(); if (buzz) haptic(); } else { stash(); enterAdjust(k, buzz); show("vAdjust"); } }
 }
 for (const el of document.querySelectorAll(".pager .pg-btn")) el.onclick = () => goPage(PG.cur + +el.dataset.d, true);
 // a sideways swipe anywhere on the corner / result screen turns the page, not only on the photo: the text
@@ -3457,10 +3830,15 @@ for (const id of ["vAdjust", "vResult"]) {
   sec.addEventListener("touchstart", (e) => { st = e.touches.length === 1 && !skip(e.target) ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null; }, { passive: true });
   sec.addEventListener("touchmove", (e) => { if (st && e.touches.length > 1) st = null; }, { passive: true });
   sec.addEventListener("touchend", (e) => {
-    if (!st || e.touches.length || PG.list.length < 2 || ST.working) { st = null; return; }
+    if (!st || e.touches.length || PG.list.length < 2 || (ST.working && !(BATCH.browse && id === "vResult"))) { st = null; return; }
     const t = e.changedTouches[0], dx = t.clientX - st[0], dy = t.clientY - st[1], ms = Date.now() - st[2]; st = null;
     if (Math.abs(dx) > 60 && Math.abs(dy) < 0.6 * Math.abs(dx) && ms < 900) goPage(PG.cur + (dx < 0 ? 1 : -1));
   }, { passive: true });
+}
+function thumbOf(P) {                                     // the photo itself, small: on screen while its page is made (encoded off this thread)
+  if (P.thumbUrl || ST.imgPage !== P || !ST.src) return Promise.resolve();
+  return new Promise((res) => { try { const k2 = 900 / Math.max(ST.src.width, ST.src.height), c = document.createElement("canvas"); c.width = Math.round(ST.src.width * k2); c.height = Math.round(ST.src.height * k2);
+    c.getContext("2d").drawImage(ST.src, 0, 0, c.width, c.height); c.toBlob((b) => { if (b) P.thumbUrl = URL.createObjectURL(b); res(); }, "image/jpeg", 0.7); } catch (e) { res(); } });
 }
 async function loadPageSrc(P) { ST.img = await pumped(loadImage(P.file));   // the photo file opened with the screen kept awake (an idle phone was slow to hand it over)
   ST.imgPage = P; ST.rot = P.rot; makeSrc(); }
@@ -3468,6 +3846,7 @@ let ADJ_ID = 0;
 async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light buzz once it is done
   if (!(ST.mode === "3d" && !self.BOOK3D) && PG.list[k] && PG.list[k].half === "R" && PG.list.includes(PG.list[k].twin)) k = PG.list.indexOf(PG.list[k].twin);   // a spread's corners are on its left page
   const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++;
+  P.view = "color";                                                  // back on the result after a correction: the 컬러본 again
   await loadPageSrc(P); if (id !== ADJ_ID) return; ST.res = null;
   ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.pins = P.pins || []; ST.gutter = P.gutter || null; ST.an = P.an || null; ST.blocks = P.blocks || null; ST.bans = P.bans || null; ST.blocksEdited = !!P.blocksEdited; ST.snap = [];
   ST.half = ST.mode === "3d" && !self.BOOK3D && P.half && P.twin && PG.list.includes(P.twin) ? P.half : null;   // 책 2D: this screen is one page of a spread
@@ -3481,10 +3860,15 @@ async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light
     $("adjNote").textContent = "모서리를 찾는 중입니다…"; $("adjNote").className = "note"; $("bScan").disabled = true;
     await nextFrame(); await nextFrame(); if (id !== ADJ_ID) return;
     autoCorners(); stash(); $("bScan").disabled = false; renderPager();
+  } else if (P.wkFound !== undefined && !P.wkShown && P.auto && JSON.stringify(P.auto) === JSON.stringify(P.corners)) {   // found in a worker while the first photo was checked: said as if found now
+    P.wkShown = true; drawHandles(); scheduleSnap(); $("bScan").disabled = false;
+    $("adjNote").textContent = !P.wkFound ? "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요." : P.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
+    $("adjNote").className = !P.wkFound || P.uncertain ? "note warn" : "note";
   } else { drawHandles(); scheduleSnap(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다."; $("adjNote").className = "note"; }
   if (buzz) haptic();
 }
 for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => {
+  WK.picking = 0; clearTimeout(WK.pickGuard);
   const fs = Array.from(e.target.files || []); e.target.value = ""; if (!fs.length) return;
   openPhotos(fs);
 });
@@ -3493,9 +3877,15 @@ async function openPhotos(files) {
   if (ST.working) return;
   try {
     PG.list = files.map(newPage); PG.cur = 0; ST.res = null;
-    // 책: straight to the result (corners, surface, pages found on their own); [수정] opens the corner screen
+    // 책, and 문서 too: straight to the result (corners, surface, pages found on their own); [수정] opens the corner screen
     if (ST.mode === "3d" && CV && !self.BOOK_ADJUSTFIRST) { ST.img = null; ST.imgPage = null; ST.corners = null; ST.an = null; await scanAll(); return; }
+    if (ST.mode !== "3d" && CV && !self.DOC_ADJUSTFIRST) {
+      if (!self.NO_WORKER) wkEnsure();                            // (started already when the photo picker opened)
+      ST.img = null; ST.imgPage = null; ST.corners = null; ST.an = null; await scanAll(); return;
+    }
+    if (ST.mode !== "3d" && !self.NO_WORKER) wkEnsure();          // 문서: the workers start while the first photo opens
     show("vAdjust"); await enterAdjust(0, true);                      // a light buzz once the corners are found
+    if (ST.mode !== "3d" && !self.NO_WORKER) wkPrescan();          // the other photos' corners found meanwhile
   } catch (err) { console.error(err); show("vStart"); }
 }
 const openPhoto = (f) => openPhotos([f]);
@@ -3509,14 +3899,14 @@ window.addSharedImage = async (dataUrl, i, n) => {
   } catch (e) { console.error(e); }
 };
 $("bDrop").onclick = () => {
-  if (PG.list.length < 2) return;
+  if (PG.list.length < 2 || ST.working) return;
   const P = PG.list[PG.cur]; PG.list.splice(PG.cur, 1);
   if (P.twin && PG.list.includes(P.twin)) { if (P.half === "L") PG.list.splice(PG.list.indexOf(P.twin), 1); else { P.twin.twin = null; P.twin.half = null; } }   // a spread goes as one photo
   if (!PG.list.length) { show("vStart"); return; }
   enterAdjust(Math.min(PG.cur, PG.list.length - 1), true);
 };
 window.appBack = () => {
-  if (ST.working) return true;
+  if (ST.working) { if (!$("vAdjust").hidden && BATCH.browse) { ready(curPage()) ? showResultPage(PG.cur) : (show("vResult"), pendingView()); } return true; }
   if (!$("vResult").hidden) { show("vAdjust"); enterAdjust(PG.cur); return true; }
   if (!$("vAdjust").hidden) { show("vStart"); return true; }
   return false;
@@ -3566,8 +3956,8 @@ $("m3D").onclick = () => setMode("3d");
 $("aDoc").onclick = () => setMode("doc");
 $("a3D").onclick = () => setMode("3d");
 setMode("doc");                                     // the app always opens on 문서; 책 only when pressed
-$("bBack1").onclick = () => $("file").click();
-$("bBack2").onclick = () => { if (ST.working) return; show("vAdjust"); enterAdjust(PG.cur, true); };
+$("bBack1").onclick = () => { if (ST.working) { ready(curPage()) ? showResultPage(PG.cur) : (show("vResult"), pendingView()); return; } $("file").click(); };
+$("bBack2").onclick = () => { if ($("bBack2").disabled) return; show("vAdjust"); enterAdjust(PG.cur, true); };
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
 (function barh() { const f = () => { const a = document.querySelector(".appbar"); if (a) document.documentElement.style.setProperty("--barh", a.offsetHeight + "px"); }; addEventListener("resize", f); addEventListener("load", f); f(); })();
@@ -3586,11 +3976,30 @@ function placeWorkBox() {
 addEventListener("scroll", placeWorkBox, { passive: true }); addEventListener("resize", placeWorkBox);
 /* the result view doubles as the progress view: the photo (dimmed) with the stage over it,
    the slim bar above it, every control off until the scan is done */
-function setWorking(on) {
-  ST.working = on; $("vResult").classList.toggle("working", on); $("workMsg").hidden = !on; if (on) { $("tChip").hidden = true; $("outCv").hidden = true; $("outImg").style.display = ""; requestAnimationFrame(placeWorkBox); }
-  for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bSaveAll, #bShare, #bBack2, #showGuides")) b.disabled = on;
+function setWorking(on) { ST.working = on; if (!on) { BATCH.browse = false; BATCH.pages = null; for (const P of PG.list) P.queued = false; } resultUi(); }
+// 문서: the pages are made in the workers one after another; the first one done is shown at once and the finished
+// ones can be looked at, saved and corrected ([수정]) while the rest are still being made (BATCH.browse)
+const BATCH = { browse: false, pages: null, next: 0, kick: null, act: null, prev: null };
+const ready = (P) => !!(P && P.res && !P.working && !P.queued);
+function resultUi() {
+  const P = curPage(), lock = ST.working && !(BATCH.browse && ready(P));
+  $("vResult").classList.toggle("working", lock); $("vResult").classList.toggle("browse", ST.working && BATCH.browse); $("workMsg").hidden = !lock;
+  if (lock) { $("tChip").hidden = true; $("outCv").hidden = true; $("outImg").style.display = ""; $("guideCv").hidden = true; requestAnimationFrame(placeWorkBox); }
+  for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bShare, #showGuides")) b.disabled = lock;
+  $("bBack2").disabled = lock && !(BATCH.browse && P && P.err && !P.working && !P.queued);   // 수정: a finished page (or one that failed) while the rest go on
+  $("bSaveAll").disabled = ST.working; $("bNew").setAttribute("aria-disabled", ST.working);
   printState();
-  $("bNew").setAttribute("aria-disabled", on);
+}
+// a page looked at while the batch goes on that is not finished yet: its straightened preview and its own progress
+function pendingView() {
+  if (!ST.working || !BATCH.browse || $("vResult").hidden) return;
+  const P = curPage(); if (ready(P)) { resultUi(); return; }
+  const s = BATCH.act && BATCH.act.get(P), u = BATCH.prev && BATCH.prev.get(P), k = PG.cur, n = PG.list.length;
+  if (u) $("outImg").src = u; else if (P && P.thumbUrl) $("outImg").src = P.thumbUrl;
+  $("ptime").textContent = ""; if (P) { ST.view = P.view || "color"; for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", ST.view === kk); }
+  resultUi();
+  const txt = s ? s.txt : P && P.err ? "이 장은 처리하지 못했습니다.\n[수정]에서 모서리를 맞춰 다시 스캔하세요." : "차례를 기다리는 중";
+  setProg(s ? s.p : 0, (n > 1 ? `${k + 1}/${n}장 · ` : "") + txt);
 }
 async function previewSrc() {                          // the chosen part of the photo, straightened, as a placeholder
   const q = orderQuad(ST.corners), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -3621,7 +4030,7 @@ async function finishPage(P, r, prog, t0) {
     try { const oc = new OffscreenCanvas(ST.src.width, ST.src.height); oc.getContext("2d").drawImage(ST.src, 0, 0); P.origView = jpeg(oc, 0.9); } catch (e) { P.origView = null; }
     r.tru = null; r.bw8 = null;
     r.tc = null; r.ng = r.nc = null;
-    P.res = r; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
+    P.res = r; P.view = "color"; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
 }
 /* one page: corners (auto if never looked at), the scan, then the 보통 컬러본/흑백본 and the photo as kept blobs;
    the big working arrays are dropped so many pages fit in memory */
@@ -3633,7 +4042,7 @@ async function processPage(P, k, n) {
   if (!P.corners) {                                   // the new photo on screen at once (not the last scan), then its paper and text found
     try { const k2 = 900 / Math.max(ST.src.width, ST.src.height), c = document.createElement("canvas"); c.width = Math.round(ST.src.width * k2); c.height = Math.round(ST.src.height * k2); c.getContext("2d").drawImage(ST.src, 0, 0, c.width, c.height); $("outImg").src = c.toDataURL("image/jpeg", 0.8); } catch (e) {}
     prog(4, ST.mode === "3d" ? "본문 영역 찾는 중" : "종이 찾는 중"); await nextFrame(); await nextFrame();
-    autoCorners(true); stash(); }
+    autoCorners(true); stash(); if (ST.mode !== "3d") Object.assign(P, { unchecked: true, wkFound: ST.found, wkShown: false }); }
   ST.corners = P.corners;
   try { $("outImg").src = await previewSrc(); } catch (e) { $("outImg").removeAttribute("src"); }
   if (P.f35 === undefined) { try { P.f35 = self.S3 && S3.exifF35 ? S3.exifF35(await P.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { P.f35 = null; } }
@@ -3679,7 +4088,7 @@ async function processPage(P, k, n) {
           if (b.kind === "text") { const reg = D3.blockRegion(b.q); rk = await D3.page2d(ST.src, reg.quad, ST.long, prog, { block: reg.block, shape: D3.blockOutline(b), keep: P.blocksEdited || self.NO_KEEP ? null : b.keep, lines: b.lines }); logs.push(D3.page2dLog); }
           else logs.push({ why: b.why || b.kind });
           const q = b.kind === "page" ? (b.page || b.q) : b.q;
-          if (!rk) rk = await runScan(ST.src, q, ST.long, prog);   // squared up by its corners (a box round a figure, a few words)
+          if (!rk) rk = await runScan(ST.src, q, ST.long, prog, { noOrient: true });   // (책: the photo is turned before, by its spread) squared up by its corners (a box round a figure, a few words)
           const pk = D3.bookExact(rk, { pxPhoto: wOf(q) / rk.W, refPaperPhoto: refPaper || (b.page ? wOf(b.page) : null), outLong: Math.round(1.15 * ST.long) });
           if (pk) res.push(pk);
         } catch (e) { console.error(e); }
@@ -3709,7 +4118,7 @@ async function processPage(P, k, n) {
         try {
           let rk = res[k];
           if (!rk) {                                              // squared up by its corners, its block as wide in the page as its partner's
-            rk = await runScan(ST.src, quads[k], ST.long, prog); const pl = logs[1 - k]; if (pl && pl.rho) rk.refBlockFrac = pl.rho;
+            rk = await runScan(ST.src, quads[k], ST.long, prog, { noOrient: true }); const pl = logs[1 - k]; if (pl && pl.rho) rk.refBlockFrac = pl.rho;
           }
           const pk = D3.book(rk); if (pk && pk.length) pages.push(pk[0]);
         } catch (e) { console.error(e); }
@@ -3740,12 +4149,12 @@ async function processPage(P, k, n) {
       an = await D3.analyze(ST.src, oq, { step: (msg) => prog(30, msg) }); an.rot = P.rot; an.frame0 = oq.map((p) => p.slice()); P.an = an;
     }
     if (!parts) {
-      r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, an) : await runScan(ST.src, oq, ST.long, prog);
+      r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, an) : await runScan(ST.src, oq, ST.long, prog, { noOrient: !!P.handTurned });
       // a book page found on the whole sheet (no text blocks): laid out on the paper the same way
       if (ST.mode === "3d" && self.D3 && D3.book && !r.photo) { try { parts = D3.book(r); } catch (e) { console.error(e); parts = null; } }
       P.book = parts ? D3.bookLog : null;
     }
-    P.engine = ST.mode;
+    P.engine = ST.mode; P.orient = (r && r.orient) || 0;
     if (parts) r = parts[0];
     if (parts && parts.length === 2) {
       let Q = P.twin && PG.list.includes(P.twin) ? P.twin : null;
@@ -3759,31 +4168,378 @@ async function processPage(P, k, n) {
   P.working = false; if (PG.dec && PG.dec.P === P) PG.dec = null; if (P.pix) PG.dec = { P, kind: "color", C: P.pix };
   renderPager();
 }
+/* ------------------------------------------------------------ 작업 스레드 (Web Worker) for 문서
+   The engine (everything between the ENGINE marks, and the 3D model) is started again in one or two workers. A
+   문서 page is then scanned off the screen's thread, two pages at a time, and the corners of the photos after the
+   first are found while the first one is being checked. Anything the workers cannot do (no OffscreenCanvas, an
+   engine that does not start, a worker that dies) is done here on the screen's thread as before. 책 stays here. */
+const WK = { pool: [], ready: null, dead: false, seq: 0, jobs: new Map(), cvText: null };
+// how many pages are made at once, by the phone: its cores and its memory (the browser says up to 8 GB). An engine
+// grows to 0.25-0.5 GB while it makes a page; a page that runs out of memory ends the whole app, not one engine.
+//   iPhone (no memory figure; a web app's limit is tight): 1 · under 6 cores or 4 GB or less: 1 · 8 cores and 8 GB: 3 · else 2
+function wkTier() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) return 1;
+  const c = navigator.hardwareConcurrency || 4, m = navigator.deviceMemory;
+  if (c < 6 || (m && m <= 4)) return 1;
+  return c >= 8 && m >= 8 ? 3 : 2;
+}
+function wkChoice() { try { const v = localStorage.getItem("bd.wkN"); return v === "1" || v === "2" ? +v : 0; } catch (e) { return 0; } }   // 0: 자동
+function wkMax() { return Math.max(1, Math.min(self.WK_N ?? Math.min(wkChoice() || 9, wkTier()), WK.cap || 9)); }
+function wkWanted() {                                       // started at once (the third, if any, when 3 or more pages wait)
+  if (self.NO_WORKER || typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") return 0;
+  return Math.min(2, wkMax());
+}
+// runs inside the worker (its source is sent as text)
+function wkMain() {
+  const ready = new Promise((res) => { const chk = () => { const c = self.cv; if (c && c.Mat && c.getStructuringElement && c.connectedComponentsWithStats) { CV = c; res(); } else setTimeout(chk, 30); }; chk(); });
+  let photo = null, queue = [], busyNow = false;
+  const WARN = [], cw = console.warn.bind(console), ce = console.error.bind(console);   // what the engine warns of, sent along with a result
+  console.warn = (...a) => { WARN.push(a.map((x) => String(x && x.stack || x)).join(" ").slice(0, 300)); cw(...a); };
+  console.error = (...a) => { WARN.push(a.map((x) => String(x && x.stack || x)).join(" ").slice(0, 300)); ce(...a); };
+  const post = (m, tr) => postMessage(m, tr || []);
+  const open = async (file, rot) => {
+    if (photo && photo.file === file && photo.rot === rot) return;
+    if (photo) { try { photo.bm.close(); } catch (e) {} photo.src.width = photo.src.height = 1; photo = null; ST.img = ST.src = null; }
+    let bm; try { bm = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { bm = await createImageBitmap(file); }   // (older engines: no such option; the turn is then checked by the thumbnail)
+    Object.defineProperties(bm, { naturalWidth: { value: bm.width }, naturalHeight: { value: bm.height } });
+    const s = Math.min(1, 2600 / Math.max(bm.width, bm.height)), w = Math.round(bm.width * s), h = Math.round(bm.height * s), r = rot % 360;   // as makeSrc
+    const c = document.createElement("canvas"); c.width = (r % 180) ? h : w; c.height = (r % 180) ? w : h;
+    const x = c.getContext("2d"); x.translate(c.width / 2, c.height / 2); x.rotate(r * Math.PI / 180); x.drawImage(bm, -w / 2, -h / 2, w, h);
+    photo = { file, rot, bm, src: c }; ST.img = bm; ST.src = c; ST.rot = rot;
+  };
+  const corners = (rgba0) => {                           // as autoCorners for 문서 (rgba0: the working copy read already)
+    const rgba = rgba0 || CV.imread(ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); if (!rgba0) rgba.delete();
+    const W = rgb.cols, H = rgb.rows; let q = null, uncertain = true;
+    try { const r = detectPaper(rgb); q = r.corners; uncertain = !q || r.info.uncertain; } catch (e) { console.warn("paper", e); q = null; uncertain = true; }
+    if (q && !self.NO_TIPS) { try { q = cornerTips(rgb, orderQuad(q), null); } catch (e) { console.warn("tips", e); } }
+    rgb.delete();
+    const found = !!q; if (!q) q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]];
+    return { corners: q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]), uncertain, found };
+  };
+  const preview = async (q, rgba0) => {                  // as previewSrc: the chosen part, straightened, 900 px
+    const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), w0 = (d(q[0], q[1]) + d(q[3], q[2])) / 2, h0 = (d(q[0], q[3]) + d(q[1], q[2])) / 2, k = 900 / Math.max(w0, h0), W = Math.round(w0 * k), H = Math.round(h0 * k);
+    const rgba = rgba0 ? rgba0.clone() : CV.imread(ST.src), sp = CV.matFromArray(4, 1, CV.CV_32FC2, q.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+    const M = CV.getPerspectiveTransform(sp, dp), out = new CV.Mat(); CV.warpPerspective(rgba, out, M, new CV.Size(W, H), CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+    const c = new OffscreenCanvas(W, H); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(out.data), W, H), 0, 0); del(rgba, sp, dp, M, out);
+    return c.convertToBlob({ type: "image/jpeg", quality: 0.8 });
+  };
+  const LOGS = ["ORIENT_LOG", "RS_T", "TC_T", "HYB_T3", "DOC_FULL", "DOC_NR", "LAST_W0", "CV_LOG", "FLAT_LOG", "FLAT_LOG_KS", "REFRAME_LOG", "UPRIGHT_LOG", "LAST_BG", "DET_T"];
+  const job = async (m) => {
+    const id = m.id, prog = (p, txt) => post({ type: "prog", id, p, txt });
+    if (m.type === "dims") { await open(m.file, m.rot); post({ type: "dims", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) }); return; }
+    if (m.type === "corners") { await open(m.file, m.rot); WARN.length = 0; const cr = corners(); post({ type: "corners", id, ...cr, W: ST.src.width, H: ST.src.height, warn: WARN.slice(0, 5) }); return; }
+    // m.type === "scan"
+    if (self.WK_FAILTEST) throw new Error("test failure");                    // (tests: the page is then done on the screen's thread)
+    if (self.WK_CRASHTEST || (self.WK_CRASHFILE && !m.retry && m.file && String(m.file.name).includes(self.WK_CRASHFILE))) { setTimeout(() => { throw new Error("test crash"); }, 0); await new Promise(() => {}); }
+    WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot);
+    let cr = null, rgba0 = null; if (!m.corners) { prog(4, "종이 찾는 중"); rgba0 = CV.imread(ST.src); cr = corners(rgba0); }
+    const q = orderQuad(m.corners || cr.corners);
+    try { post({ type: "preview", id, blob: await preview(q, rgba0) }); } catch (e) {}
+    if (rgba0) rgba0.delete();
+    let f35 = m.f35; if (f35 === undefined) { try { f35 = self.S3 && S3.exifF35 ? S3.exifF35(await m.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { f35 = null; } }
+    ST.f35 = f35;
+    for (const k of LOGS) self[k] = null; self.RS_T = {}; self.TC_T = {}; if (self.DET_PROF) self.DET_T = {};
+    const t0 = performance.now();
+    const r = await runScan(ST.src, q, m.long, prog, { noOrient: !!m.noOrient });
+    prog(93, "선명하게 다듬는 중");                       // as finishPage
+    const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
+    if (r.photo) bw8.set(r.bw8);
+    else if (T) { const B = renderToneFull(r, 1).bw; r.ng = r.nc = null; for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5; }
+    else { const tc = toneCache(r); for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257; }
+    const colorful = T ? colourShare(T, r.W, r.H) >= 0.06 : false;
+    prog(97, "마무리하는 중");
+    let colorBlob = null; if (!T) colorBlob = await toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D));   // (test path: no true colour)
+    const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0 };
+    const log = {}; for (const k of LOGS) log[k] = self[k];
+    const sec = (performance.now() - t0) / 1000;
+    post({ type: "done", id, res, pix: T, bw8, colorful, colorBlob, found: cr, f35, sec, W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, [bw8.buffer].concat(T ? [T.buffer] : []));
+    // 원본 for viewing: the working copy as JPEG, encoded while the next page starts
+    ST.src.convertToBlob({ type: "image/jpeg", quality: 0.9 }).then((blob) => post({ type: "orig", id, blob }), () => post({ type: "orig", id, blob: null }));
+  };
+  const pump = async () => {
+    if (busyNow) return; busyNow = true;
+    while (queue.length) { const m = queue.shift(); try { await job(m); } catch (e) { post({ type: "fail", id: m.id, msg: String(e && e.message || e), blank: !!(e && e.blank) }); } }
+    busyNow = false;
+  };
+  onmessage = (e) => {
+    const m = e.data;
+    if (m.type === "flags") { Object.assign(self, m.flags); return; }
+    if (m.type === "cancel") { const gone = queue.filter((j) => m.ids.includes(j.id)); queue = queue.filter((j) => !m.ids.includes(j.id)); gone.forEach((j) => post({ type: "cancelled", id: j.id })); return; }
+    queue.push(m); ready.then(pump);
+  };
+  ready.then(() => {
+    // no DOM here: pixels read and shown through ImageData
+    CV.imread = (c) => CV.matFromImageData(c.getContext("2d").getImageData(0, 0, c.width, c.height));
+    CV.imshow = (c, m) => { let r = m; if (m.channels() !== 4) { r = new CV.Mat(); CV.cvtColor(m, r, m.channels() === 1 ? CV.COLOR_GRAY2RGBA : CV.COLOR_RGB2RGBA); }
+      c.width = r.cols; c.height = r.rows; c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.data), r.cols, r.rows), 0, 0); if (r !== m) r.delete(); };
+    post({ type: "ready" });
+  });
+}
+async function wkSource() {
+  const sc = [...document.scripts], main = sc.find((s) => s.textContent.includes("/*@ENGINE*/")), s3 = sc.find((s) => s !== main && s.textContent.includes("3D page model that 문서 uses"));
+  const t = main.textContent, eng = t.slice(t.indexOf("/*@ENGINE*/"), t.indexOf("/*@ENGINE_END*/"));
+  if (!WK.cvText) {                                      // the engine file, as the page loaded it (in the app: from its own files)
+    const el = document.querySelector('script[src*="opencv"]'); const r = await fetch(el.src); if (!r.ok) throw new Error("opencv " + r.status);
+    WK.cvURL = URL.createObjectURL(new Blob([await r.text()], { type: "text/javascript" })); WK.cvText = true;
+  }
+  const pre = '"use strict";\nself.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;\n' +
+    'self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };\n' +
+    'const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;\n' +
+    "importScripts(" + JSON.stringify(WK.cvURL) + ");\n";
+  return pre + eng + "\n" + (s3 ? s3.textContent : "") + "\n(" + wkMain.toString() + ")();\n";
+}
+function wkFlags() {                                       // the test switches set on this page go along
+  const f = {}; for (const k of Object.keys(self)) { const v = self[k]; if (/^[A-Z][A-Z0-9_]+$/.test(k) && (typeof v === "number" || typeof v === "boolean" || typeof v === "string")) f[k] = v; }
+  return f;
+}
+function wkEnsure() {                                      // the workers, started once (a few seconds, while the corners are checked)
+  if (WK.dead) return Promise.resolve([]);
+  clearTimeout(WK.idle);
+  if (WK.ready && WK.pool.length && !WK.pool.some((x) => x.alive) && !WK.restarted) { WK.restarted = true; wkStop(); }   // all died (memory?): started again once
+  if (WK.ready) return WK.ready;
+  const n = wkWanted(); if (!n) { WK.dead = true; return Promise.resolve([]); }
+  WK.ready = (async () => {
+    try {
+      const url = WK.url || (WK.url = URL.createObjectURL(new Blob([await wkSource()], { type: "text/javascript" })));
+      const ws = []; for (let i = 0; i < n; i++) ws.push(new Worker(url));
+      const up = await Promise.all(ws.map((w, i) => new Promise((res) => {
+        const tm = setTimeout(() => res(false), 45000);
+        w.onmessage = (e) => { if (e.data.type === "ready") { clearTimeout(tm); res(true); } };
+        w.onerror = (e) => { console.warn("worker", e.message); clearTimeout(tm); res(false); };
+      })));
+      ws.forEach((w, i) => { if (!up[i]) w.terminate(); });
+      WK.pool = ws.filter((w, i) => up[i]).map((w) => ({ w, busy: 0, alive: true }));
+      for (const x of WK.pool) wkWire(x);
+      if (!WK.pool.length) WK.dead = true; else WK.up = true;
+      return WK.pool;
+    } catch (e) { console.warn("workers", e); WK.dead = true; return []; }
+  })();
+  return WK.ready;
+}
+function wkWire(x) {
+  x.w.postMessage({ type: "flags", flags: wkFlags() });
+  x.w.onmessage = (e) => wkMsg(x, e.data);
+  x.w.onerror = (e) => { console.warn("worker died", e.message); x.alive = false; WK.cap = Math.max(1, WK.pool.filter((y) => y.alive).length);   // one gone: fewer from now on
+    for (const [id, j] of WK.jobs) if (j.x === x) wkEnd(id, { type: "fail", id, msg: "worker died", crash: true }); };
+}
+// one engine more, while a batch has pages enough for it (a phone allowed 3); null when it could not start
+async function wkGrow() {
+  if (WK.growing || !WK.url || WK.pool.filter((x) => x.alive).length >= wkMax()) return null;
+  WK.growing = true;
+  try {
+    const w = new Worker(WK.url), ok = await new Promise((res) => { const tm = setTimeout(() => res(false), 45000);
+      w.onmessage = (e) => { if (e.data.type === "ready") { clearTimeout(tm); res(true); } }; w.onerror = () => { clearTimeout(tm); res(false); }; });
+    if (!ok || !WK.pool.length) { w.terminate(); return null; }
+    const x = { w, busy: 0, alive: true }; wkWire(x); WK.pool.push(x); return x;
+  } catch (e) { return null; } finally { WK.growing = false; }
+}
+// their memory (an engine each, grown to 0.3-0.5 GB by a page) is given back half a minute after the last job
+function wkStop() { clearTimeout(WK.idle); WK.up = false; for (const x of WK.pool) { try { x.w.terminate(); } catch (e) {} } for (const [id] of WK.jobs) wkEnd(id, { type: "fail", id, msg: "stopped", crash: true }); WK.pool = []; WK.ready = null; for (const o of WK.orig.values()) o(null); WK.orig.clear(); }
+(function wkPickUi() {
+  const box = $("wkPick"); if (!box) return;
+  const can = !(self.NO_WORKER || typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") && wkTier() >= 2;
+  box.hidden = !can; if (!can) return;
+  const paint = () => { const v = wkChoice(); for (const b of box.querySelectorAll("button")) { b.setAttribute("aria-pressed", +b.dataset.n === v); if (b.dataset.n === "0") b.textContent = `자동 (${wkTier()}장)`; } };
+  for (const b of box.querySelectorAll("button")) b.onclick = () => {
+    try { if (b.dataset.n === "0") localStorage.removeItem("bd.wkN"); else localStorage.setItem("bd.wkN", b.dataset.n); } catch (e) {}
+    paint(); if (!ST.working && !WK.jobs.size) wkStop();          // the next batch starts with the new number
+  };
+  paint();
+})();
+const wkIdleIn = (ms) => { clearTimeout(WK.idle); WK.idle = setTimeout(() => { if (!WK.jobs.size && !ST.working && !WK.picking) wkStop(); }, ms); };
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { if (!WK.jobs.size && !WK.picking) wkStop(); return; }
+  // back from the photo picker: photos chosen arrive in a moment; none - the picking is over
+  if (WK.picking) setTimeout(() => { if (WK.picking && Date.now() - WK.picking > 2500) { WK.picking = 0; if (!WK.jobs.size && !ST.working) wkIdleIn(60000); } }, 3000);
+});
+for (const id of ["pickLbl", "camLbl", "bNew"]) $(id).addEventListener("click", () => {
+  if (ST.mode === "3d" || ST.working || self.NO_WORKER || self.NO_PREWARM || WK.dead) return;
+  WK.picking = Date.now(); clearTimeout(WK.pickGuard);
+  WK.pickGuard = setTimeout(() => { WK.picking = 0; if (!WK.jobs.size && !ST.working) wkStop(); }, 600000);
+  wkEnsure();
+});
+function wkPick(file) {                                   // the least busy worker; of those, one that has this photo open already
+  const a = WK.pool.filter((x) => x.alive); if (!a.length) return null;
+  const lo = Math.min(...a.map((x) => x.busy)), b = a.filter((x) => x.busy === lo);
+  return (file && b.find((x) => x.file === file)) || b[0];
+}
+function wkSend(x, m, h) { clearTimeout(WK.idle); const id = ++WK.seq; WK.jobs.set(id, { x, ...h }); x.busy++; if (m.file) x.file = m.file; x.w.postMessage({ ...m, id }); return id; }
+function wkEnd(id, m) { const j = WK.jobs.get(id); if (!j) return; WK.jobs.delete(id); j.x.busy--; j.end && j.end(m);
+  if (!WK.jobs.size) wkIdleIn(self.WK_IDLE ?? 30000); }
+function wkMsg(x, m) {
+  const j = WK.jobs.get(m.id);
+  if (m.type === "orig") { const o = WK.orig.get(m.id); if (o) { WK.orig.delete(m.id); o(m.blob); } return; }
+  if (!j) return;
+  if (m.type === "prog") { j.prog && j.prog(m.p, m.txt); return; }
+  if (m.type === "preview") { j.preview && j.preview(m.blob); return; }
+  wkEnd(m.id, m);                                          // dims / corners / done / fail / cancelled
+}
+WK.orig = new Map();
+// the corners of the photos after the first: found in the workers while the first one is checked on screen
+async function wkPrescan() {
+  if (ST.mode === "3d") return;
+  const list = PG.list.slice(), pool = await wkEnsure(); if (!pool.length || PG.list !== list && PG.list.length !== list.length) return;
+  if (!(await wkSameSize())) return;                       // (the first photo is then open in a worker: its scan needs no second decode)
+  if (PG.list.length < 2) return;
+  for (const P of list) {
+    if (P === PG.list[0] || P.corners || P.wkCorners || !PG.list.includes(P)) continue;
+    const x = wkPick(P.file); if (!x) return; const rot = P.rot;
+    P.wkCorners = wkSend(x, { type: "corners", file: P.file, rot }, { end: (m) => {
+      P.wkCorners = null;
+      if (m.type !== "corners" || P.corners || P.rot !== rot || !PG.list.includes(P) || ST.mode === "3d") return;
+      Object.assign(P, { corners: m.corners, auto: m.corners.map((p) => p.slice()), uncertain: m.uncertain, pins: [], gutter: null, an: null, blocks: null, bans: null, blocksEdited: false, wkFound: m.found, wkDims: [m.W, m.H] });
+      renderPager();
+    } });
+  }
+}
+// a photo turned by its EXIF mark is opened turned the same way in a worker (createImageBitmap from-image) - checked
+// once on the photo open here: otherwise every corner found there would be in other coordinates
+async function wkSameSize() {
+  if (WK.sizeOK !== undefined) return WK.sizeOK;
+  const P = ST.imgPage, x = wkPick(P && P.file); if (!P || !ST.src || !x) return false;
+  const W = ST.src.width, H = ST.src.height, m = await new Promise((r) => wkSend(x, { type: "dims", file: P.file, rot: ST.rot }, { end: r }));
+  let dt = 255; if (m.thumb) { const a = thumb16(ST.src); dt = 0; for (let i = 0; i < 256; i++) dt += Math.abs(a[i] - m.thumb[i]); dt /= 256; }
+  WK.sizeOK = m.type === "dims" && m.W === W && m.H === H && dt < 12;   // same size and the same way up (a square photo too)
+  if (!WK.sizeOK) { console.warn("worker photo", m.W, m.H, "here", W, H, "thumb diff", dt); WK.dead = true; }
+  return WK.sizeOK;
+}
+function wkCancelPrescan() {
+  for (const x of WK.pool) { const ids = [...WK.jobs].filter(([, j]) => j.x === x && j.kind !== "scan").map(([id]) => id); if (ids.length) x.w.postMessage({ type: "cancel", ids }); }
+}
+// one 문서 page in a worker; false when it has to be done here instead
+function wkScan(P, k, n, show) {
+  return new Promise((resolve) => {
+    const x = wkPick(P.file); if (!x) return resolve(false);
+    let colorRes; const colorP = new Promise((r) => { colorRes = r; });
+    const t0 = performance.now();
+    wkSend(x, { type: "scan", file: P.file, rot: P.rot, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, retry: !!P.wkRetried }, {
+      kind: "scan",
+      prog: (p, txt) => show.prog(P, k, p, txt),
+      preview: (blob) => show.preview(P, k, blob),
+      end: (m) => {
+        if (m.type === "done") {
+          if (m.found) Object.assign(P, { corners: m.found.corners, auto: m.found.corners.map((p) => p.slice()), uncertain: m.found.uncertain, pins: [], gutter: null, an: null, blocks: null, bans: null, blocksEdited: false, wkFound: m.found.found, wkShown: false, unchecked: true });
+          if (P.wkDims && (P.wkDims[0] !== m.W || P.wkDims[1] !== m.H)) console.warn("worker photo size", P.wkDims, m.W, m.H);
+          P.f35 = m.f35; P.wlog = m.log; if (m.warn && m.warn.length) console.warn("worker", m.warn.join(" | "));
+          P.bw8 = m.bw8; P.cache = {}; P.ready = {}; P.origP = null; P.colorful = m.colorful;
+          const T = m.pix;
+          P.base = { color: m.colorBlob ? Promise.resolve(m.colorBlob) : T ? rgbaBlob(T, m.res.W, m.res.H) : colorP };
+          if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
+          let origRes; P.origView = new Promise((r) => { origRes = r; }); WK.orig.set(m.id, origRes);
+          P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000;
+          return resolve(true);
+        }
+        if (m.type === "fail" && !m.crash) { if (m.blank) { P.err = true; P.errBlank = true; P.res = null; return resolve(true); } console.warn("worker scan", m.msg); }
+        resolve(m.crash ? "crash" : false);
+      } });
+  });
+}
+// several 문서 pages: as many at a time as there are workers; what they cannot do is done here afterwards
+async function wkScanAll(pages, n) {
+  const pool = await wkEnsure(); if (!pool.length || !(await wkSameSize()) || WK.dead) return pages;
+  wkCancelPrescan();
+  const act = new Map(), prev = new Map(), left = [];
+  const shown = { k: -1 };
+  Object.assign(BATCH, { act, prev, pages, next: 0 });
+  const paint = () => {
+    if (!$("vAdjust").hidden) return;                     // a page being corrected meanwhile: its screen is left alone
+    if (BATCH.browse) { pendingView(); return; }
+    const a = [...act.entries()].sort((p, q) => p[1].k - q[1].k); if (!a.length) return;
+    const lo = a[0][1]; if (PG.cur !== lo.k) { PG.cur = lo.k; renderPager(); }
+    if (shown.k !== lo.k && prev.has(lo.P)) { shown.k = lo.k; $("outImg").src = prev.get(lo.P); }
+    const tag = (s) => (n > 1 ? `${s.k + 1}/${n}장 · ` : "") + s.txt;
+    setProg(lo.p, a.map(([, s]) => tag(s)).join("\n"));
+  };
+  const show = {
+    prog: (P, k, p, txt) => { const s = act.get(P); if (s) { s.p = p; s.txt = txt; paint(); } },
+    preview: (P, k, blob) => { const u = URL.createObjectURL(blob); if (prev.has(P)) URL.revokeObjectURL(prev.get(P)); prev.set(P, u); shown.k = -1; paint(); },
+  };
+  // a page done: the first one is put on screen at once (the rest go on); later ones when they are the one looked at
+  const landed = (P, ok) => {
+    if (!ok || !P.res || self.NO_PROGRESSIVE || !$("vAdjust").hidden || !PG.list.includes(P)) return;
+    const k = PG.list.indexOf(P);
+    if (!BATCH.browse) { BATCH.browse = true; showResultPage(k, true); }
+    else if (PG.cur === k) showResultPage(k);
+  };
+  BATCH.maxN = WK.pool.filter((x) => x.alive).length;
+  await new Promise((done) => {
+    let running = 0;
+    const grow = () => {
+      if (WK.growing || pages.length - BATCH.next + running < 3 || WK.pool.filter((x) => x.alive).length >= wkMax()) return;
+      wkGrow().then((x) => { if (x) { BATCH.maxN = Math.max(BATCH.maxN, WK.pool.filter((y) => y.alive).length); start(); } });
+    };
+    const start = () => {
+      if (!WK.pool.some((x) => x.alive)) { while (BATCH.next < pages.length) { const P = pages[BATCH.next++]; P.queued = false; if (!left.includes(P)) left.push(P); } }   // no engine left: the rest done on this thread
+      grow();
+      while (running < WK.pool.filter((x) => x.alive).length && BATCH.next < pages.length) {
+        const P = pages[BATCH.next++], k = PG.list.indexOf(P); if (k < 0) continue; running++;
+        P.working = true; P.queued = false; P.err = false; act.set(P, { P, k, p: 1, txt: "사진 여는 중" }); renderPager(); paint();
+        wkScan(P, k, n, show).then((ok) => {
+          running--; act.delete(P); P.working = false;
+          if (ok === "crash" && !P.wkRetried && WK.pool.some((x) => x.alive)) { P.wkRetried = true; P.queued = true; pages.splice(BATCH.next, 0, P); ok = false; }   // made again by an engine still running
+          else if (!ok || ok === "crash") { left.push(P); ok = false; }
+          landed(P, ok); renderPager(); paint(); start(); if (!running && BATCH.next >= pages.length) done();
+        });
+      }
+      if (!running && BATCH.next >= pages.length) done();
+    };
+    BATCH.kick = start; start();
+  });
+  BATCH.kick = null;
+  for (const u of prev.values()) setTimeout(() => URL.revokeObjectURL(u), 3000);
+  return left;
+}
 $("bScan").onclick = () => scanAll();
 async function scanAll() {
-  if (!CV || ST.working || !PG.list.length) return;
+  if (!CV || !PG.list.length) return;
+  if (ST.working) {                                        // a page corrected while the batch goes on: made next
+    if (!BATCH.browse || !BATCH.pages || !BATCH.kick) return;
+    stash(); const P = curPage();
+    if (P && !P.working && !P.queued && (!P.res || P.key !== keyOf(P))) { P.queued = true; P.err = false; BATCH.pages.splice(BATCH.next, 0, P); }
+    show("vResult"); zoomReset(); renderPager(); pendingView(); BATCH.kick(); return;
+  }
   stash();
   const half = (P) => P.half === "R" && PG.list.includes(P.twin) && !(ST.mode === "3d" && !self.BOOK3D);   // the right page of a spread is made with its left (책 2D: on its own)
   const todo = PG.list.map((P, k) => k).filter((k) => { const P = PG.list[k]; return !half(P) && (!P.res || P.key !== keyOf(P)); });
   const back = PG.cur;
   if (!todo.length) { show("vResult"); showResultPage(back, true); return; }
   zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("toast").textContent = "";
-  setWorking(true); show("vResult");
-  const T0 = performance.now();
+  const T0 = performance.now(); BATCH.maxN = 0;
   const need = (P) => !half(P) && (!P.res || P.key !== keyOf(P)), done = [];
-  for (let k = 0; k < PG.list.length; k++) if (need(PG.list[k]) && !done.includes(PG.list[k])) { done.push(PG.list[k]); await processPage(PG.list[k], k, PG.list.length); }
+  let here = PG.list.filter((P) => need(P));
+  for (const P of here) P.queued = true;
+  setWorking(true); show("vResult"); renderPager(); if (!$("outImg").getAttribute("src") || ST.mode !== "3d") $("outImg").removeAttribute("src");
+  setProg(1, (PG.list.length > 1 ? `1/${PG.list.length}장 · ` : "") + "사진 여는 중");
+  if (ST.mode !== "3d" && !self.NO_WORKER) {
+    // the first photo opened here while the workers start (a photo's turn as they open it is checked against it
+    // once), and its corners found here meanwhile: the first page goes to a worker ready to be made
+    // (only while the workers are still starting: once they are up, a worker finds them as quickly, off this thread)
+    const P0 = PG.list[0], here0 = !P0.corners && !self.NO_FIRSTHERE && here.includes(P0) && !WK.up;
+    if ((WK.sizeOK === undefined || here0) && (ST.imgPage !== P0 || !ST.src)) {
+      const wk = wkEnsure();
+      try { await loadPageSrc(P0); thumbOf(P0).then(() => { if (P0.thumbUrl && !BATCH.browse && PG.cur === 0 && !(BATCH.prev && BATCH.prev.has(P0))) $("outImg").src = P0.thumbUrl; });
+        if (here0 && PG.cur === 0) { setProg(4, (PG.list.length > 1 ? `1/${PG.list.length}장 · ` : "") + "종이 찾는 중"); await nextFrame(); autoCorners(true); stash(); Object.assign(P0, { unchecked: true, wkFound: ST.found, wkShown: false }); }
+      } catch (e) { console.warn(e); }
+      await wk;
+    }
+    done.push(...here); here = await wkScanAll(here, PG.list.length);   // 문서: in the workers
+  }
+  for (const P of here) { const k = PG.list.indexOf(P); if (!done.includes(P)) done.push(P); await processPage(P, k, PG.list.length); }
+  const browsed = BATCH.browse;
   setWorking(false); busy(false);
   const ok = PG.list.filter((P) => P.res), bad = PG.list.filter((P) => P.err).length;
+  if (!$("vAdjust").hidden && browsed) { renderPager(); return; }    // a page being corrected when the rest finished: left there
   if (!ok.length) {
     show("vAdjust"); await enterAdjust(back); haptic(true);
     $("adjNote").textContent = done.every((P) => P.errBlank) ? "빈 쪽이라 제외했습니다. 넣으려면 회색 점선 영역을 끌어서 맞춘 뒤 다시 스캔하세요." : "처리 중 문제가 생겼습니다. 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn"; return;
   }
-  const land = done.length === 1 && done[0].res ? PG.list.indexOf(done[0]) : PG.list.findIndex((P) => P.res);
-  showResultPage(land, !bad); if (bad) haptic(true);          // some pages failed: two taps
+  const land = browsed && curPage() && curPage().res ? PG.cur : done.length === 1 && done[0].res ? PG.list.indexOf(done[0]) : PG.list.findIndex((P) => P.res);
+  showResultPage(land, !bad && !browsed); if (bad) haptic(true);          // some pages failed: two taps (the first one done was buzzed already)
   const bn = ST.mode === "3d" ? bookNote(done) : ""; if (bn && PG.list.length <= 1) toast(bn, true);
   if (PG.list.length > 1) {
     const sec = (performance.now() - T0) / 1000;
-    toast(`${done.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (bad ? (PG.list.filter((P) => P.err).every((P) => P.errBlank) ? ` · ${bad}장은 빈 쪽이라 제외 (빨간 칸)` : ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)`) : "") + (bn ? " · " + bn : ""), !!bad || !!bn);
+    toast(`${done.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (BATCH.maxN && ST.mode !== "3d" ? ` · 동시 ${BATCH.maxN}장` : "") + (bad ? (PG.list.filter((P) => P.err).every((P) => P.errBlank) ? ` · ${bad}장은 빈 쪽이라 제외 (빨간 칸)` : ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)`) : "") + (bn ? " · " + bn : ""), !!bad || !!bn);
   }
 };
 let BUILD = 0;
@@ -3900,11 +4656,13 @@ async function viewBlob(kind) { const P = curPage(); return P ? pageBlob(P, kind
 function setUrls() { if (ST.urls) for (const k in ST.urls) if (ST.urls[k]) URL.revokeObjectURL(ST.urls[k]); ST.urls = {}; ST.blobs = {}; }
 function showResultPage(k, buzz) {
   const P = PG.list[k]; if (!P || !P.res) return;
+  if (ST.working && !ready(P)) { PG.cur = k; renderPager(); pendingView(); return; }
   PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", +o.dataset.s === P.strength);
-  $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>` + (P.book && P.book.pages ? ` · 책 ${P.book.pages === 2 ? (P.half === "R" ? "펼침면 오른쪽" : P.half === "L" ? "펼침면 왼쪽" : "한 쪽만") : P.book.skipped ? "한 쪽만 (다른 쪽은 빈 면이거나 가려짐)" : "한 쪽"} · A4` : "")
-    + (bookWeakAt(P) ? ` · <span class="weakTxt">글줄을 못 찾아 원근만 바로잡음</span>` : "");
-  fillTable(); show("vResult"); showView(buzz); renderPager(); prefetchBw(P); printState();
+  $("ptime").innerHTML = `처리시간 <b>${P.sec < 10 ? P.sec.toFixed(1) : Math.round(P.sec)}초</b>` + (P.orient ? ` · ${P.orient === 180 ? "뒤집힌" : "누운"} 사진을 바로 세움` : "") + (P.book && P.book.pages ? ` · 책 ${P.book.pages === 2 ? (P.half === "R" ? "펼침면 오른쪽" : P.half === "L" ? "펼침면 왼쪽" : "한 쪽만") : P.book.skipped ? "한 쪽만 (다른 쪽은 빈 면이거나 가려짐)" : "한 쪽"} · A4` : "")
+    + (bookWeakAt(P) ? ` · <span class="weakTxt">글줄을 못 찾아 원근만 바로잡음</span>` : "")
+    + (P.unchecked && P.wkFound === false ? ` · <span class="weakTxt">종이를 못 찾아 사진 전체를 씀 — [수정]에서 모서리를 맞추세요</span>` : P.unchecked && P.uncertain ? ` · <span class="weakTxt">종이 경계가 흐릿함 — 어긋났으면 [수정]</span>` : "");
+  fillTable(); show("vResult"); resultUi(); showView(buzz); renderPager(); prefetchBw(P); printState();
 }
 const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
 /* the result picture is an <img> (a JPEG: zoom, long-press save); a picture just made is first put on a canvas
@@ -4088,7 +4846,7 @@ $("zoomReset").onclick = () => { zoomReset(); haptic(); };
   window.addEventListener("mousemove", (e) => { if (md) { ZM.x = md.x + e.clientX - md.a[0]; ZM.y = md.y + e.clientY - md.a[1]; zoomApply(); } });
   window.addEventListener("mouseup", () => { md = null; });
 })();
-$("outImg").addEventListener("load", drawGuides);
+$("outImg").addEventListener("load", drawGuides); $("outImg").addEventListener("load", () => { if (ST.working) placeWorkBox(); });
 
 /* saving: the Claude viewer's downloads capability, or a normal browser download / share sheet */
 let DL = null; const IN_CLAUDE = !!(window.claude && window.claude.use);
@@ -4286,8 +5044,138 @@ $("bShare").onclick = async () => {
   }
 
   /* observations: {hor, k (guide), q (free coordinate along the line), px, py (photo), w} + corners */
-  function fit(model, obs, corners, nK, kInit, opt) {
+  function fit(model, obs, corners, nK, kInit, opt) { return self.F3_OLDFIT || self.F3_DENSE ? fitOld(model, obs, corners, nK, kInit, opt) : fitFast(model, obs, corners, nK, kInit, opt); }
+  // the same fit, its sums made without temporary arrays: each observation's Jacobian into fixed buffers, the
+  // per-point unknown eliminated in the same pass that adds the point in, and only the half of the (symmetric)
+  // normal matrix the solve reads (each block's unknowns come in the solve's order, so that half is "b <= a")
+  function fitFast(model, obs, corners, nK, kInit, opt) {
+    const nc = model.nc, iA = 6, iB = 6 + nc, iZ = 6 + 2 * nc, iH = 6 + 3 * nc, iK = iH + 1, G = iK + nK, No = obs.length;
+    const perm = new Int32Array(G); { let n = 0; for (let j = 0; j < nc; j++) { perm[n++] = iA + j; perm[n++] = iB + j; perm[n++] = iZ + j; } for (let k = 0; k < nK; k++) perm[n++] = iK + k; perm[n++] = iH; for (let k = 0; k < 6; k++) perm[n++] = k; }
+    const kv = Float64Array.from(kInit), q = Float64Array.from(obs.map((o) => o.q));
+    const wIso = opt.wIso ?? 60, lam = opt.lam ?? 0.3, iters = opt.iters ?? 25, tol = opt.tol ?? 1e-4;
+    const iso = []; const ns = 2 * model.nu, nt = 2 * model.nv;
+    for (let a = 0; a <= ns; a++) for (let c = 0; c <= nt; c++) iso.push([a / ns * model.Wp, c / nt * model.Hp]);
+    const OH = new Uint8Array(No), OK = new Int32Array(No), OW = new Float64Array(No), OX = new Float64Array(No), OY = new Float64Array(No);
+    obs.forEach((o, i) => { OH[i] = o.hor ? 1 : 0; OK[i] = o.k; OW[i] = o.w; OX[i] = o.px; OY[i] = o.py; });
+    // scratch: a surface point (value, d/ds, d/dt, its 16 control points) and its projection
+    const BS = new Float64Array(8), BT = new Float64Array(8), SP = { X: new Float64Array(3), Xs: new Float64Array(3), Xt: new Float64Array(3), idx: new Int32Array(16), w: new Float64Array(16), ws: new Float64Array(16), wt: new Float64Array(16) }, PR = new Float64Array(5);
+    const bbI = (x, n, L, o) => { const seg = n - 3, u = clamp(x / L * seg, 0, seg - 1e-9), i = Math.floor(u), t = u - i, k = seg / L;
+      o[0] = (1 - t) ** 3 / 6; o[1] = (3 * t ** 3 - 6 * t ** 2 + 4) / 6; o[2] = (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) / 6; o[3] = t ** 3 / 6;
+      o[4] = -((1 - t) ** 2) / 2 * k; o[5] = (1.5 * t * t - 2 * t) * k; o[6] = (-1.5 * t * t + t + 0.5) * k; o[7] = t * t / 2 * k; return i; };
+    const surfI = (m, s, t, deriv) => {
+      const i0 = bbI(s, m.nu, m.Wp, BS), j0 = bbI(t, m.nv, m.Lt, BT), A = m.A, B = m.B, Z = m.Z, nu = m.nu, r = SP;
+      let X0 = s, X1 = t, X2 = 0, S0 = 1, S1 = 0, S2 = 0, T0 = 0, T1 = 1, T2 = 0, n = 0;
+      for (let c = 0; c < 4; c++) for (let a = 0; a < 4; a++, n++) {
+        const j = (j0 + c) * nu + i0 + a, v = BS[a] * BT[c]; r.idx[n] = j; r.w[n] = v;
+        X0 += v * A[j]; X1 += v * B[j]; X2 += v * Z[j];
+        if (deriv) { const vs = BS[4 + a] * BT[c], vt = BS[a] * BT[4 + c]; r.ws[n] = vs; r.wt[n] = vt; S0 += vs * A[j]; S1 += vs * B[j]; S2 += vs * Z[j]; T0 += vt * A[j]; T1 += vt * B[j]; T2 += vt * Z[j]; }
+      }
+      r.X[0] = X0; r.X[1] = X1; r.X[2] = X2; if (deriv) { r.Xs[0] = S0; r.Xs[1] = S1; r.Xs[2] = S2; r.Xt[0] = T0; r.Xt[1] = T1; r.Xt[2] = T2; }
+    };
+    const projI = (m, X) => { const R = m.R, T = m.T, x = R[0] * X[0] + R[1] * X[1] + R[2] * X[2] + T[0], y = R[3] * X[0] + R[4] * X[1] + R[5] * X[2] + T[1], z = R[6] * X[0] + R[7] * X[1] + R[8] * X[2] + T[2];
+      PR[0] = m.f * x / z + m.cx; PR[1] = m.f * y / z + m.cy; PR[2] = x; PR[3] = y; PR[4] = z; };
+    // one 2D residual's Jacobian: the 16 control points (A, B, Z each), an extra unknown (a line's offset or the page
+    // height; extraId < 0: none) along dX, then the pose - in the solve's order
+    const IDS = new Int32Array(64), JX = new Float64Array(64), JY = new Float64Array(64), EV = new Float64Array(64), QB = new Float64Array(6);
+    const fillJ = (m, extraId, dX) => {
+      const f = m.f, x = PR[2], y = PR[3], z = PR[4], R = m.R, P0 = f / z, P2 = -f * x / (z * z), P4 = f / z, P5 = -f * y / (z * z);
+      const Q0 = P0 * R[0] + P2 * R[6], Q1 = P0 * R[1] + P2 * R[7], Q2 = P0 * R[2] + P2 * R[8], Q3 = P4 * R[3] + P5 * R[6], Q4 = P4 * R[4] + P5 * R[7], Q5 = P4 * R[5] + P5 * R[8];
+      QB[0] = Q0; QB[1] = Q1; QB[2] = Q2; QB[3] = Q3; QB[4] = Q4; QB[5] = Q5;
+      let n = 0; const idx = SP.idx, w = SP.w, X = SP.X;
+      for (let a = 0; a < 16; a++) { const j = idx[a], v = w[a];
+        IDS[n] = iA + j; JX[n] = Q0 * v; JY[n] = Q3 * v; n++; IDS[n] = iB + j; JX[n] = Q1 * v; JY[n] = Q4 * v; n++; IDS[n] = iZ + j; JX[n] = Q2 * v; JY[n] = Q5 * v; n++; }
+      if (extraId >= 0) { IDS[n] = extraId; JX[n] = Q0 * dX[0] + Q1 * dX[1] + Q2 * dX[2]; JY[n] = Q3 * dX[0] + Q4 * dX[1] + Q5 * dX[2]; n++; }
+      IDS[n] = 0; JX[n] = -(Q1 * X[2] - Q2 * X[1]); JY[n] = -(Q4 * X[2] - Q5 * X[1]); n++;
+      IDS[n] = 1; JX[n] = -(Q2 * X[0] - Q0 * X[2]); JY[n] = -(Q5 * X[0] - Q3 * X[2]); n++;
+      IDS[n] = 2; JX[n] = -(Q0 * X[1] - Q1 * X[0]); JY[n] = -(Q3 * X[1] - Q4 * X[0]); n++;
+      IDS[n] = 3; JX[n] = P0; JY[n] = 0; n++; IDS[n] = 4; JX[n] = 0; JY[n] = P4; n++; IDS[n] = 5; JX[n] = P2; JY[n] = P5; n++;
+      return n;
+    };
+    let robust = new Float64Array(No).fill(1);
+    const sOf = (i, kv_, q_) => OH[i] ? q_[i] : kv_[OK[i]], tOf = (i, kv_, q_) => OH[i] ? kv_[OK[i]] : q_[i];
+    const costRest = (m) => {
+      let e = 0;
+      for (const c of corners) { surfI(m, c.s, c.tb ? m.Hp : 0, false); projI(m, SP.X); e += c.w * ((PR[0] - c.px) ** 2 + (PR[1] - c.py) ** 2); }
+      const w2 = wIso * wIso;
+      for (const [s, t] of iso) { surfI(m, s, t, true); const Xs = SP.Xs, Xt = SP.Xt, e1 = Xs[0] ** 2 + Xs[1] ** 2 + Xs[2] ** 2 - 1, e2 = Xt[0] ** 2 + Xt[1] ** 2 + Xt[2] ** 2 - 1, e3 = Xs[0] * Xt[0] + Xs[1] * Xt[1] + Xs[2] * Xt[2]; e += w2 * (e1 * e1 + e2 * e2 + e3 * e3); }
+      for (const Arr of [m.A, m.B, m.Z]) e += lam * lam * smooth2(Arr, m.nu, m.nv);
+      return e;
+    };
+    const cost = (m, kv_, q_) => {
+      let e = 0;
+      for (let i = 0; i < No; i++) { surfI(m, sOf(i, kv_, q_), tOf(i, kv_, q_), false); projI(m, SP.X); e += robust[i] * OW[i] * ((PR[0] - OX[i]) ** 2 + (PR[1] - OY[i]) ** 2); }
+      return e + costRest(m);
+    };
+    const resid = (m) => { const r = new Float64Array(No); for (let i = 0; i < No; i++) { surfI(m, sOf(i, kv, q), tOf(i, kv, q), false); projI(m, SP.X); r[i] = Math.hypot(PR[0] - OX[i], PR[1] - OY[i]); } return r; };
+    let mu = 1e-3, cur = cost(model, kv, q), lastGood = cur;
+    const t0 = performance.now(), NE = 56, EIi = new Int32Array(No * NE), EIv = new Float64Array(No * NE), EIn = new Uint8Array(No), cI = new Float64Array(No), dI = new Float64Array(No);
+    const S = new Float64Array(G * G), g = new Float64Array(G), j1 = new Float64Array(48), j2 = new Float64Array(48), j3 = new Float64Array(48), ii = new Int32Array(48);
+    for (let it = 0; it < iters; it++) { S3._its = it + 1;
+      // robust weights from the current residuals (the cost at them from the same residuals)
+      const res = resid(model), sg = 1.4826 * median(Array.from(res)) + 0.5;
+      robust = Float64Array.from(res, (r) => 1 / (1 + (r / (2.5 * sg)) ** 2));
+      { let e = 0; for (let i = 0; i < No; i++) e += robust[i] * OW[i] * res[i] * res[i]; cur = e + costRest(model); }
+      S.fill(0); g.fill(0);
+      for (let i = 0; i < No; i++) {
+        const hor = OH[i], s = hor ? q[i] : kv[OK[i]], t = hor ? kv[OK[i]] : q[i];
+        surfI(model, s, t, true); projI(model, SP.X);
+        const dXq = hor ? SP.Xs : SP.Xt, dXk = hor ? SP.Xt : SP.Xs, n = fillJ(model, iK + OK[i], dXk);
+        const qx = QB[0] * dXq[0] + QB[1] * dXq[1] + QB[2] * dXq[2], qy = QB[3] * dXq[0] + QB[4] * dXq[1] + QB[5] * dXq[2];
+        const w = robust[i] * OW[i], rx = PR[0] - OX[i], ry = PR[1] - OY[i], c = w * (qx * qx + qy * qy) + 1e-6, d = w * (qx * rx + qy * ry), o = i * NE;
+        for (let a = 0; a < n; a++) { const v = w * (JX[a] * qx + JY[a] * qy); EV[a] = v; EIi[o + a] = IDS[a]; EIv[o + a] = v; }
+        EIn[i] = n; cI[i] = c; dI[i] = d;
+        // this point's rows, with its own coordinate along the line eliminated: J'WJ - e e'/c, J'Wr - e d/c
+        for (let a = 0; a < n; a++) {
+          const ia = IDS[a], ax = w * JX[a], ay = w * JY[a], ea = EV[a] / c; g[ia] += ax * rx + ay * ry - ea * d;
+          const row = ia * G; for (let b = 0; b <= a; b++) S[row + IDS[b]] += ax * JX[b] + ay * JY[b] - ea * EV[b];
+        }
+      }
+      for (const c of corners) {
+        const t = c.tb ? model.Hp : 0; surfI(model, c.s, t, true); projI(model, SP.X);
+        const n = fillJ(model, c.tb ? iH : -1, SP.Xt), rx = PR[0] - c.px, ry = PR[1] - c.py, w = c.w;
+        for (let a = 0; a < n; a++) { const ia = IDS[a], ax = w * JX[a], ay = w * JY[a]; g[ia] += ax * rx + ay * ry; const row = ia * G; for (let b = 0; b <= a; b++) S[row + IDS[b]] += ax * JX[b] + ay * JY[b]; }
+      }
+      const w2 = wIso * wIso;
+      for (const [s, t] of iso) {                             // isometry, three scalar residuals
+        surfI(model, s, t, true); const Xs = SP.Xs, Xt = SP.Xt;
+        const e1 = Xs[0] ** 2 + Xs[1] ** 2 + Xs[2] ** 2 - 1, e2 = Xt[0] ** 2 + Xt[1] ** 2 + Xt[2] ** 2 - 1, e3 = Xs[0] * Xt[0] + Xs[1] * Xt[1] + Xs[2] * Xt[2];
+        let n = 0;
+        for (let a = 0; a < 16; a++) { const j = SP.idx[a], vs = SP.ws[a], vt = SP.wt[a];
+          ii[n] = iA + j; j1[n] = 2 * Xs[0] * vs; j2[n] = 2 * Xt[0] * vt; j3[n] = Xt[0] * vs + Xs[0] * vt; n++;
+          ii[n] = iB + j; j1[n] = 2 * Xs[1] * vs; j2[n] = 2 * Xt[1] * vt; j3[n] = Xt[1] * vs + Xs[1] * vt; n++;
+          ii[n] = iZ + j; j1[n] = 2 * Xs[2] * vs; j2[n] = 2 * Xt[2] * vt; j3[n] = Xt[2] * vs + Xs[2] * vt; n++; }
+        for (let a = 0; a < n; a++) {
+          const ia = ii[a], a1 = w2 * j1[a], a2 = w2 * j2[a], a3 = w2 * j3[a]; g[ia] += a1 * e1 + a2 * e2 + a3 * e3;
+          const row = ia * G; for (let b = 0; b <= a; b++) S[row + ii[b]] += a1 * j1[b] + a2 * j2[b] + a3 * j3[b];
+        }
+      }
+      const l2 = lam * lam;
+      for (const off of [iA, iB, iZ]) addSmooth(S, g, G, off, off === iA ? model.A : off === iB ? model.B : model.Z, model.nu, model.nv, l2);
+      let accepted = false;
+      for (let tries = 0; tries < 6 && !accepted; tries++) {
+        const A2 = Float64Array.from(S); for (let i = 0; i < G; i++) A2[i * G + i] += mu * (S[i * G + i] + 1e-6) + 1e-9;
+        const dg = cholSolveEnv(A2, g.map((v) => -v), G, perm);
+        const m2 = model.clone(); m2.R = mm3(model.R, rod([dg[0], dg[1], dg[2]])); m2.T = [model.T[0] + dg[3], model.T[1] + dg[4], model.T[2] + dg[5]];
+        for (let j = 0; j < nc; j++) { m2.A[j] += dg[iA + j]; m2.B[j] += dg[iB + j]; m2.Z[j] += dg[iZ + j]; }
+        m2.Hp = model.Hp + dg[iH];
+        const kv2 = kv.map((v, k) => v + dg[iK + k]);
+        const q2 = new Float64Array(No); for (let i = 0; i < No; i++) { const o = i * NE, n = EIn[i]; let s2 = dI[i]; for (let a = 0; a < n; a++) s2 += EIv[o + a] * dg[EIi[o + a]]; q2[i] = q[i] - s2 / cI[i]; }
+        const c2 = cost(m2, kv2, q2);
+        if (c2 < cur) { Object.assign(model, { R: m2.R, T: m2.T, A: m2.A, B: m2.B, Z: m2.Z, Hp: m2.Hp }); kv.set(kv2); q.set(q2); mu = Math.max(1e-7, mu / 3); accepted = true; lastGood = c2; }
+        else mu *= 5;
+      }
+      if (!accepted) break;
+      if (it > 2 && (cur - lastGood) / cur < tol) break;
+    }
+    const res = Array.from(resid(model));
+    S3.log.push({ its: S3._its, fitMs: Math.round(performance.now() - t0), G, n: No, medRes: +median(res).toFixed(2), p90: +percentile(res, 90).toFixed(2), Hp: +model.Hp.toFixed(1), zMax: +Math.max(...model.Z.map(Math.abs)).toFixed(1) });
+    return { kv, q };
+  }
+  function fitOld(model, obs, corners, nK, kInit, opt) {
     const nc = model.nc, iA = 6, iB = 6 + nc, iZ = 6 + 2 * nc, iH = 6 + 3 * nc, iK = iH + 1, G = iK + nK;
+    // the solve's order: each grid point's three numbers together, grid row by grid row (a band), then the lines'
+    // offsets, the page height and the camera pose (each touches much of the page)
+    const perm = new Int32Array(G); { let n = 0; for (let j = 0; j < nc; j++) { perm[n++] = iA + j; perm[n++] = iB + j; perm[n++] = iZ + j; } for (let k = 0; k < nK; k++) perm[n++] = iK + k; perm[n++] = iH; for (let k = 0; k < 6; k++) perm[n++] = k; }
     const kv = Float64Array.from(kInit);
     const q = Float64Array.from(obs.map((o) => o.q));
     const wIso = opt.wIso ?? 60, lam = opt.lam ?? 0.3, iters = opt.iters ?? 25, tol = opt.tol ?? 1e-4;
@@ -4362,7 +5250,7 @@ $("bShare").onclick = async () => {
       let accepted = false;
       for (let tries = 0; tries < 6 && !accepted; tries++) {
         const A2 = Float64Array.from(S); for (let i = 0; i < G; i++) A2[i * G + i] += mu * (S[i * G + i] + 1e-6) + 1e-9;
-        const dg = cholSolve(A2, g.map((v) => -v), G);
+        const dg = self.F3_DENSE ? cholSolve(A2, g.map((v) => -v), G) : cholSolveEnv(A2, g.map((v) => -v), G, perm);
         const m2 = model.clone(); m2.R = mm3(model.R, rod([dg[0], dg[1], dg[2]])); m2.T = [model.T[0] + dg[3], model.T[1] + dg[4], model.T[2] + dg[5]];
         for (let j = 0; j < nc; j++) { m2.A[j] += dg[iA + j]; m2.B[j] += dg[iB + j]; m2.Z[j] += dg[iZ + j]; }
         m2.Hp = model.Hp + dg[iH];
@@ -4423,9 +5311,9 @@ $("bShare").onclick = async () => {
   }
 
   /* flat page -> photo coordinates for every output pixel (computed on a 4 px grid, interpolated) */
-  function pageMaps(model, W, H, sx, sy, off) {
+  function pageMaps(model, W, H, sx, sy, ox, oy) {       // output pixel (x, y) shows page point (x sx + ox, y sy + oy)
     const g = 4, gw = Math.ceil((W - 1) / g) + 1, gh = Math.ceil((H - 1) / g) + 1, GX = new Float32Array(gw * gh), GY = new Float32Array(gw * gh);
-    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const p = model.proj(model.surf((i * g + off) * sx, (j * g + off) * sy).X); GX[j * gw + i] = p[0]; GY[j * gw + i] = p[1]; }
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const p = model.proj(model.surf(i * g * sx + ox, j * g * sy + oy).X); GX[j * gw + i] = p[0]; GY[j * gw + i] = p[1]; }
     const MX = new CV.Mat(H, W, CV.CV_32F), MY = new CV.Mat(H, W, CV.CV_32F), X = MX.data32F, Y = MY.data32F;
     for (let y = 0; y < H; y++) {
       const fy = y / g, j = Math.min(gh - 2, fy | 0), ty = fy - j;
@@ -4440,9 +5328,11 @@ $("bShare").onclick = async () => {
   }
   const bil = (A, W, H, x, y) => { if (x < 0 || y < 0 || x > W - 1 || y > H - 1) return null; const i = Math.min(W - 2, x | 0), j = Math.min(H - 2, y | 0), tx = x - i, ty = y - j, o = j * W + i; return A[o] * (1 - tx) * (1 - ty) + A[o + 1] * tx * (1 - ty) + A[o + W] * (1 - tx) * ty + A[o + W + 1] * tx * ty; };
 
-  self.runScanHyb = async function (srcCanvas, corners, longSide, progress, pre) {
+  self.runScanHyb = async function (src, corners, longSide, progress, pre) {
     S3.log = []; const T0 = performance.now(), tm = {};
-    const rgba = CV.imread(srcCanvas), photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete();
+    // the photo: handed over already read (the 문서 path's, an RGB Mat this takes over), or read from a canvas
+    let photo = src; if (typeof src.cols !== "number") { const rgba = CV.imread(src); photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete(); }
+    tm.read = performance.now() - T0;
     // focal length: from the photo's EXIF (35 mm equivalent) when present, else a typical phone main camera (~26 mm)
     const PW = photo.cols, PH = photo.rows, cx = PW / 2, cy = PH / 2;
     const f = self.F3_FOCAL ? self.F3_FOCAL * Math.max(PW, PH) : ST.f35 ? ST.f35 / 43.27 * Math.hypot(PW, PH) : 0.72 * Math.max(PW, PH);
@@ -4457,9 +5347,9 @@ $("bShare").onclick = async () => {
     del(sp, dp, Mp, Mi);
     // paper colour
     const BD = warped.data, gs = []; for (let i = 0; i < W * H; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
-    const g60 = percentile(gs, 60), pr = [], pgc = [], pb = [];
+    const g60 = percentile256(gs, 60), pr = [], pgc = [], pb = [];
     for (let i = 0, j = 0; i < W * H; i += 13, j++) if (gs[j] > g60) { pr.push(BD[3 * i]); pgc.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
-    const paper = new CV.Scalar(median(pr), median(pgc), median(pb), 255);
+    const paper = new CV.Scalar(percentile256(pr, 50), percentile256(pgc, 50), percentile256(pb, 50), 255);
     progress(18, "표선·글자줄 찾는 중"); await nextFrame();
     // the lines the 문서 path already found at full size (it sent the page here) are used, not looked for again
     const toPhotoPre = pre && ((x, y) => { const q = pre.toPhoto(x, y); return q && [q[0] * pre.k, q[1] * pre.k]; }), toPageM = (q) => { const z = M[6] * q[0] + M[7] * q[1] + M[8]; return [(M[0] * q[0] + M[1] * q[1] + M[2]) / z, (M[3] * q[0] + M[4] * q[1] + M[5]) / z]; };
@@ -4485,45 +5375,101 @@ $("bShare").onclick = async () => {
     progress(35, "종이 모양 계산 중 (1/2)"); await nextFrame();
     let o = pre ? observations(d, toPhotoPre, (x, y) => toPageM(toPhotoPre(x, y)), self.F3_PTS || 3000) : observations(d, toPhoto0, (x, y) => [x, y], self.F3_PTS || 3000);
     t = performance.now(); fit(model, o.obs, cornersObs, o.K, o.kInit, opt); tm.fit1 = performance.now() - t;
-    // render, detect again on the (nearly) flat page, refit
-    const render = () => { const Wo = Math.round(model.Wp) + 1, Ho = Math.round(model.Hp) + 1; const m = pageMaps(model, Wo, Ho, 1, 1, 0); const out = new CV.Mat(); CV.remap(photo, out, m.MX, m.MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); return { out, ...m, Wo, Ho }; };
-    t = performance.now(); let rd = render(); tm.render1 = performance.now() - t;
-    for (let round = 2; round <= (self.F3_ROUNDS ?? 2); round++) {
-      progress(55, `종이 모양 계산 중 (${round}/2)`); await nextFrame();
-      t = performance.now(); d = look(rd.out); tm['detect' + round] = performance.now() - t; rows.push(stageRow(d));
-      const mx = rd.MX.data32F, my = rd.MY.data32F, Wo = rd.Wo, Ho = rd.Ho;
-      o = observations(d, (x, y) => { const a = bil(mx, Wo, Ho, x, y), b = bil(my, Wo, Ho, x, y); return a == null ? null : [a, b]; }, (x, y) => [x, y], self.F3_PTS || 3000);
-      t = performance.now(); fit(model, o.obs, cornersObs, o.K, o.kInit, opt); tm['fit' + round] = performance.now() - t;
-      del(rd.out, rd.MX, rd.MY); t = performance.now(); rd = render(); tm['render' + round] = performance.now() - t;
+    // render, detect again on the (nearly) flat page, refit. The page is rendered and looked at on a half-size copy
+    // (cut from a half-size photo: a quarter of the pixels, the same lines - as the 문서 path works), and the
+    // finishing passes work there too; only the final picture is cut at full size, from the photo, once.
+    const DS = self.F3_DS ?? 0.5;
+    let photoH = null, kpx = 1, kpy = 1;
+    if (DS < 1 && Math.max(Math.round(model.Wp) + 1, Math.round(model.Hp) + 1) * DS >= 900) {
+      t = performance.now(); photoH = new CV.Mat(); CV.resize(photo, photoH, new CV.Size(Math.round(PW * DS), Math.round(PH * DS)), 0, 0, CV.INTER_AREA);
+      kpx = photoH.cols / PW; kpy = photoH.rows / PH; tm.photoH = performance.now() - t;
     }
-    let cur = rd.out; W = rd.Wo; H = rd.Ho; let MX = rd.MX, MY = rd.MY;
-    t = performance.now(); d = look(cur); tm.detectF = performance.now() - t; rows.push(stageRow(d));
-    // polish with the v2 passes (line straightening on the flat page), then the v2 finishing pass
-    const apply = (dy, dx) => {
-      const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + (dx ? dx[i] : 0); RY[i] = y + (dy ? dy[i] : 0); }
-      const A2 = new CV.Mat(), B2 = new CV.Mat();
-      CV.remap(MX, A2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); CV.remap(MY, B2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
-      del(rx, ry, MX, MY, cur); MX = A2; MY = B2; cur = new CV.Mat(); CV.remap(photo, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
-      const t1 = performance.now(); d = look(cur); tm.detectP = (tm.detectP || 0) + performance.now() - t1; rows.push(stageRow(d));
+    // G: the grid the page is worked on (full size, or the half-size copy): maps to the photo (full-size photo px)
+    let G = null;
+    const mapsAt = (full) => {                           // (the page's size as the model has it now: its height is fitted)
+      const Wo = Math.round(model.Wp) + 1, Ho = Math.round(model.Hp) + 1;
+      if (full || !photoH) { const m = pageMaps(model, Wo, Ho, 1, 1, 0, 0); return { ...m, Wo, Ho, Wr: Wo, Hr: Ho, kx: 1, ky: 1 }; }
+      const Wr = Math.round(Wo * DS), Hr = Math.round(Ho * DS), kx = Wr / Wo, ky = Hr / Ho;
+      return { ...pageMaps(model, Wr, Hr, 1 / kx, 1 / ky, 0.5 / kx - 0.5, 0.5 / ky - 0.5), Wo, Ho, Wr, Hr, kx, ky };
     };
+    // the grid's picture. On the half-size grid: cut from the half-size photo (quick; enough for the shape fits), or
+    // (viaFull, for the finishing passes, whose lines must sit to a fraction of a px) cut at full size and shrunk -
+    // a picture cut straight from the small photo places thin lines less exactly (measured: rules 0.15 px less
+    // straight). The full-size picture is kept: when the grid does not change again it is the final picture.
+    let lastFull = null;
+    const dropFull = () => { if (lastFull) { lastFull.delete(); lastFull = null; } };
+    const renderG = (viaFull) => {
+      const out = new CV.Mat();
+      if (G.kx === 1) { CV.remap(photo, out, G.MX, G.MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); return out; }
+      if ((viaFull && !self.F3_HALFONLY) || self.F3_HALFVIAFULL) {
+        const A = new CV.Mat(), B = new CV.Mat(), f = new CV.Mat(); CV.resize(G.MX, A, new CV.Size(G.Wo, G.Ho), 0, 0, CV.INTER_LINEAR); CV.resize(G.MY, B, new CV.Size(G.Wo, G.Ho), 0, 0, CV.INTER_LINEAR);
+        CV.remap(photo, f, A, B, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); CV.resize(f, out, new CV.Size(G.Wr, G.Hr), 0, 0, CV.INTER_AREA); del(A, B); dropFull(); lastFull = f; return out; }
+      const ax = new CV.Mat(), ay = new CV.Mat(); G.MX.convertTo(ax, CV.CV_32F, kpx, 0.5 * kpx - 0.5); G.MY.convertTo(ay, CV.CV_32F, kpy, 0.5 * kpy - 0.5);
+      CV.remap(photoH, out, ax, ay, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); del(ax, ay); return out;
+    };
+    const gridToFull = () => {                           // the half-size maps brought to full size (the page as the grid has it)
+      dropFull(); if (G.kx === 1) return; const A = new CV.Mat(), B = new CV.Mat(), Wo = G.Wo, Ho = G.Ho;
+      CV.resize(G.MX, A, new CV.Size(Wo, Ho), 0, 0, CV.INTER_LINEAR); CV.resize(G.MY, B, new CV.Size(Wo, Ho), 0, 0, CV.INTER_LINEAR);
+      del(G.MX, G.MY); G = { MX: A, MY: B, Wo, Ho, Wr: Wo, Hr: Ho, kx: 1, ky: 1 };
+    };
+    const upD = (ds, kx, ky) => { const up = (g, hor) => ({ ...g, p: g.p.map((v) => (v + 0.5) / (hor ? kx : ky) - 0.5), c: g.c.map((v) => (v + 0.5) / (hor ? ky : kx) - 0.5), base: g.base && g.base.map((v) => (v + 0.5) / (hor ? ky : kx) - 0.5) });
+      return { ...ds, xh: ds.xh / ((kx + ky) / 2), rulesH: ds.rulesH.map((g) => up(g, true)), tlines: ds.tlines.map((g) => up(g, true)), rulesV: ds.rulesV.map((g) => up(g, false)), rowlines: (ds.rowlines || []).map((g) => up(g, true)) }; };
+    const downD = (dd, kx, ky) => { const dn = (g, hor) => ({ ...g, p: g.p.map((v) => (v + 0.5) * (hor ? kx : ky) - 0.5), c: g.c.map((v) => (v + 0.5) * (hor ? ky : kx) - 0.5), base: g.base && g.base.map((v) => (v + 0.5) * (hor ? ky : kx) - 0.5) });
+      return { ...dd, xh: dd.xh * (kx + ky) / 2, rulesH: dd.rulesH.map((g) => dn(g, true)), tlines: dd.tlines.map((g) => dn(g, true)), rulesV: dd.rulesV.map((g) => dn(g, false)), rowlines: (dd.rowlines || []).map((g) => dn(g, true)) }; };
+    // the lines on the grid's picture (img), in full-size page px; a half-size look that loses rules the first
+    // full-size look found (faint thin ones) sends the work to full size
+    const lookG = () => {                                // (cur: the grid's picture)
+      if (G.kx === 1) return look(cur);
+      const ds = detect(cur);
+      if (nR0 >= 3 && ds.rulesH.length + ds.rulesV.length < 0.8 * nR0) { tm.full = (tm.full || 0) + 1; gridToFull(); cur.delete(); cur = renderG(); return detect(cur); }
+      return upD(ds, G.kx, G.ky);
+    };
+    const toPhotoG = () => { const mx = G.MX.data32F, my = G.MY.data32F, { Wr, Hr, kx, ky } = G;
+      return (x, y) => { const u = (x + 0.5) * kx - 0.5, v = (y + 0.5) * ky - 0.5, a = bil(mx, Wr, Hr, u, v), b = bil(my, Wr, Hr, u, v); return a == null ? null : [a, b]; }; };
+    const full0 = !!self.F3_FULLRENDER;
+    t = performance.now(); G = mapsAt(full0); let cur = renderG(); tm.render1 = performance.now() - t;
+    const ROUNDS = self.F3_ROUNDS ?? 2;
+    for (let round = 2; round <= ROUNDS; round++) {
+      progress(55, `종이 모양 계산 중 (${round}/2)`); await nextFrame();
+      t = performance.now(); d = lookG(); tm['detect' + round] = performance.now() - t; rows.push(stageRow(d));
+      o = observations(d, toPhotoG(), (x, y) => [x, y], self.F3_PTS || 3000);
+      t = performance.now(); fit(model, o.obs, cornersObs, o.K, o.kInit, opt); tm['fit' + round] = performance.now() - t;
+      const wasFull = G.kx === 1; del(cur, G.MX, G.MY); dropFull(); t = performance.now(); G = mapsAt(full0 || wasFull); cur = renderG(round === ROUNDS); tm['render' + round] = performance.now() - t;
+    }
+    W = G.Wo; H = G.Ho;
+    if (self.F3_FINISHFULL && G.kx !== 1) { cur.delete(); gridToFull(); cur = renderG(); }   // (test) the finishing passes at full size
+    t = performance.now(); d = lookG(); tm.detectF = performance.now() - t; rows.push(stageRow(d));
+    // polish with the v2 passes (line straightening on the flat page), then the v2 finishing pass - on the grid
+    const apply = (dy, dx) => {                          // dy, dx on the grid, in its px
+      const Wr = G.Wr, Hr = G.Hr, rx = new CV.Mat(Hr, Wr, CV.CV_32F), ry = new CV.Mat(Hr, Wr, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
+      for (let y = 0, i = 0; y < Hr; y++) for (let x = 0; x < Wr; x++, i++) { RX[i] = x + (dx ? dx[i] : 0); RY[i] = y + (dy ? dy[i] : 0); }
+      const A2 = new CV.Mat(), B2 = new CV.Mat();
+      CV.remap(G.MX, A2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); CV.remap(G.MY, B2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
+      del(rx, ry, G.MX, G.MY, cur); dropFull(); G = { ...G, MX: A2, MY: B2 }; cur = renderG(true);
+      const t1 = performance.now(); d = lookG(); tm.detectP = (tm.detectP || 0) + performance.now() - t1; rows.push(stageRow(d));
+    };
+    const onG = () => G.kx === 1 ? d : downD(d, G.kx, G.ky), pxG = () => (G.kx + G.ky) / 2;
     const worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
     const P = self.F3_POLISH ?? 4; let np = 0;
     for (let it = 0; it < P; it++) {
       const b = worst(rows[rows.length - 1]), a = rows.length > 1 ? worst(rows[rows.length - 2]) : Infinity;
       if (b <= (self.F3_STOPB ?? 3) || (it >= 2 && b > 0.8 * a)) break;
       progress(Math.min(78, 62 + it * 5), `굴곡 다듬는 중 (${it + 1}회차)`); await nextFrame();
-      const dy = fitSurface(d.rulesH.concat(d.tlines), true, d.xh, W, H), dx = fitSurface(d.rulesV, false, d.xh, W, H);
+      const g = onG(), dy = fitSurface(g.rulesH.concat(g.tlines), true, g.xh, G.Wr, G.Hr, pxG()), dx = fitSurface(g.rulesV, false, g.xh, G.Wr, G.Hr, pxG());
       if (!dy && !dx) break; apply(dy, dx); np++;
     }
     tm.polishPasses = np;
     if (self.F3_FINISH ?? 1) {
       progress(79, "세부 굴곡 다듬는 중"); await nextFrame();
-      const dy = localField(d.rulesH.concat(finishText(d.tlines), d.rowlines || []), true, d.xh, W, H), dx = localField(d.rulesV, false, d.xh, W, H);
+      t = performance.now(); const g = onG(), dy = localField(g.rulesH.concat(finishText(g.tlines), g.rowlines || []), true, g.xh, G.Wr, G.Hr), dx = localField(g.rulesV, false, g.xh, G.Wr, G.Hr); tm.local = performance.now() - t;
       if (dy || dx) apply(dy, dx);
     }
-    rd = { MX, MY };
-    del(rd.MX, rd.MY, photo);
+    // the final picture: the grid's map at full size, the page cut from the photo once
+    t = performance.now();
+    if (G.kx !== 1) { cur.delete(); if (lastFull) { cur = lastFull; lastFull = null; } else { gridToFull(); cur = renderG(); } }
+    dropFull(); if (photoH) photoH.delete(); tm.renderF = performance.now() - t;
+    let MX = G.MX, MY = G.MY;
+    del(MX, MY, photo);
     // trim the outer 0.4 % like v2
     const trim = (0.004 * Math.max(W, H)) | 0, base = cur.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); cur.delete(); cur = base;
     W = cur.cols; H = cur.rows; const N = W * H;
@@ -5329,7 +6275,7 @@ $("bShare").onclick = async () => {
       let r;
       if (self.B2_POLISH) {                                      // the 문서 passes once more (slow; the lines are straight already)
         const rgbaO = new CV.Mat(); CV.cvtColor(cur, rgbaO, CV.COLOR_RGB2RGBA); cur.delete(); const cv2 = document.createElement("canvas"); CV.imshow(cv2, rgbaO); rgbaO.delete();
-        r = await runScan2D(cv2, [[0, 0], [Wo - 1, 0], [Wo - 1, Ho - 1], [0, Ho - 1]], longSide, (p, msg) => progress(50 + Math.round(p * 0.48), msg)); cv2.width = cv2.height = 1;
+        r = await runScan2D(cv2, [[0, 0], [Wo - 1, 0], [Wo - 1, Ho - 1], [0, Ho - 1]], longSide, (p, msg) => progress(50 + Math.round(p * 0.48), msg), { noOrient: true }); cv2.width = cv2.height = 1;
       } else {                                                  // the page's tone only: white paper, true colour
         progress(84, "그림자·얼룩 지우는 중"); await nextFrame();
         const N = Wo * Ho, xo = Math.max(6, xh * so), gr = new CV.Mat(); CV.cvtColor(cur, gr, CV.COLOR_RGB2GRAY);
@@ -5922,7 +6868,7 @@ $("bShare").onclick = async () => {
     const cur = new CV.Mat(); CV.remap(photo, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); del(MX, MY, photo);
     const rgbaO = new CV.Mat(); CV.cvtColor(cur, rgbaO, CV.COLOR_RGB2RGBA); cur.delete();
     const cv2 = document.createElement("canvas"); CV.imshow(cv2, rgbaO); rgbaO.delete();
-    const r = await runScan2D(cv2, [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], longSide, (p, msg) => progress(50 + Math.round(p * 0.48), msg));
+    const r = await runScan2D(cv2, [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], longSide, (p, msg) => progress(50 + Math.round(p * 0.48), msg), { noOrient: true });
     cv2.width = cv2.height = 1;
     const fx = r.W / rw, fy = r.H / rh;
     r.frame = { L: (frame.u0 - region.u0) * fx, R: (frame.u1 - region.u0) * fx, T: (frame.v0 - region.v0) * fy, B: (frame.v1 - region.v0) * fy };
@@ -6187,7 +7133,7 @@ $("bShare").onclick = async () => {
     D3.model = null; D3.photoSize = [an.PW, an.PH];
     if (an.photo || (an.kind === "flat" && !self.D3_FLAT3D)) {
       D3.log = { kind: "flat", photo: !!an.photo, err: an.err, via: "문서" };
-      const r = await runScan2D(srcCanvas, corners, longSide, (p, msg) => progress(Math.max(35, p), msg));
+      const r = await runScan2D(srcCanvas, corners, longSide, (p, msg) => progress(Math.max(35, p), msg), { noOrient: true });
       const g = (an.pins || []).filter((p) => p.gut);
       if (g.length && !an.photo) { const q = corners, us = g.map((p) => { const a = p.side === 2 ? q[3] : q[0], b = p.side === 2 ? q[2] : q[1], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1; return ((p.px - a[0]) * (b[0] - a[0]) + (p.py - a[1]) * (b[1] - a[1])) / L2; });
         const u = us.reduce((a, b) => a + b, 0) / us.length; if (u > 0.2 && u < 0.8) r.gutterU = u; }
@@ -6221,7 +7167,7 @@ $("bShare").onclick = async () => {
     const rgbaO = new CV.Mat(); CV.cvtColor(cur, rgbaO, CV.COLOR_RGB2RGBA); cur.delete();
     const cv2 = document.createElement("canvas"); CV.imshow(cv2, rgbaO); rgbaO.delete();
     t = performance.now();
-    const r = await runScan2D(cv2, [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], longSide, (p, msg) => progress(50 + Math.round(p * 0.48), msg));
+    const r = await runScan2D(cv2, [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], longSide, (p, msg) => progress(50 + Math.round(p * 0.48), msg), { noOrient: true });
     tm.polish = performance.now() - t; cv2.width = cv2.height = 1;
     D3.log.polish = { cv: self.CV_LOG && self.CV_LOG.mode, flat: self.FLAT_LOG && self.FLAT_LOG.kept };
     D3.log.times = Object.fromEntries(Object.entries(tm).map(([k2, v]) => [k2, Math.round(v)])); D3.log.total = Math.round(performance.now() - T0);
