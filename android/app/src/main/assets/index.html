@@ -280,16 +280,6 @@ td.after { color: var(--good); font-weight: 600; }
 .switch:disabled { opacity: .45; cursor: default; }
 .switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .set-reset { align-self: flex-start; margin-top: 6px; }
-.warmbox { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.wb-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .84rem; flex-wrap: wrap; }
-.wb-st { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; }
-#warmDot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
-#warmDot.warming, .dot.warming { background: #f0b44c; animation: wpulse 1s ease-in-out infinite; }
-#warmDot.done { background: #2fae6b; }
-@keyframes wpulse { 50% { opacity: .35; } }
-#warmSeg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
-#warmSeg button { padding: 7px 4px; font-size: .82rem; min-height: 34px; }
-#warmSeg button[aria-pressed="true"] { color: var(--accent); }
 .limitnote { display: flex; gap: 8px; align-items: center; background: #fff4e0; border: 1px solid #f0c987; color: #4a2e00; border-radius: 10px; padding: 8px 8px 8px 12px; font-size: .9rem; }
 .limitnote .x { margin-left: auto; border: 0; background: none; font-size: 1.2rem; line-height: 1; color: #9a6a20; padding: 4px 8px; cursor: pointer; }
 .si .seg button[aria-pressed="true"] { color: var(--accent); }
@@ -303,6 +293,63 @@ td.after { color: var(--good); font-weight: 600; }
 .foot p { margin: 0; }
 .foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .prog > i { transition: none; } }
+
+/* ---- v2.6.7: the message bar - the first row of the bottom bar on every screen ---- */
+.msgbar { grid-column: 1 / -1; position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; min-height: 38px; box-sizing: border-box;
+  padding: 0 12px; margin-bottom: 1px; border-radius: 10px; border: 1px solid transparent; background: var(--surface-2); color: var(--fg);
+  font: 600 min(.86rem, 3.7vw) var(--font-ui); letter-spacing: -.2px; white-space: nowrap; }
+.msgbar.long { white-space: normal; padding-top: 7px; padding-bottom: 7px; line-height: 1.35; }
+.mb-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: color-mix(in srgb, var(--accent) 18%, transparent); transition: width .3s ease; }
+.mb-ic, .mb-t, .mb-r { position: relative; }
+.mb-ic { flex: none; display: flex; } .mb-ic svg { width: 17px; height: 17px; display: block; }
+/* (no spinning icon: anything moving inside the blurred bottom bar has it blurred again every frame - 14 pages 1.5 s slower on the PC) */
+.mb-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mb-r { flex: none; font-weight: 500; opacity: .75; font-variant-numeric: tabular-nums; }
+.msgbar.ok { background: color-mix(in srgb, var(--good) 14%, var(--surface)); border-color: color-mix(in srgb, var(--good) 45%, transparent); color: color-mix(in srgb, var(--good) 72%, var(--fg)); }
+.msgbar.warn { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-color: color-mix(in srgb, var(--warn) 60%, transparent); color: color-mix(in srgb, var(--warn) 45%, var(--fg)); }
+.msgbar.err { background: color-mix(in srgb, #e0564a 13%, var(--surface)); border-color: color-mix(in srgb, #e0564a 50%, transparent); color: color-mix(in srgb, #e0564a 70%, var(--fg)); }
+/* the start screen in the same frame: [문서|책] / one line / the big picture, then the bottom bar */
+#vStart { padding-bottom: 16px; }                      /* its card ends just above the bottom bar: the frame is fitted to that */
+.sinfo { text-align: center; font-size: .92rem; color: var(--muted); margin: -2px 0; }
+.sinfo b { color: var(--fg); }
+.sframe { position: relative; background: var(--surface-2); border-radius: 10px; padding: 10px; height: 300px; box-sizing: border-box; }
+.sframe .in { position: relative; width: 100%; height: 100%; border-radius: 4px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+.sframe svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sframe .after { animation: sreveal 4.4s linear infinite; }
+.sframe .beam, .workmsg .scanbeam { position: absolute; inset: 0; pointer-events: none; }
+.sframe .beam { animation: sbeam 4.4s linear infinite; }
+.sframe .beam::before, .workmsg .scanbeam::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 90px; background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, .36)); }
+.sframe .beam::after, .workmsg .scanbeam::after { content: ""; position: absolute; left: -8px; right: -8px; bottom: -2px; height: 4px; border-radius: 2px; background: #f4fff9;
+  box-shadow: 0 0 14px 5px rgba(47, 190, 120, .75), 0 0 40px 12px rgba(47, 190, 120, .35); }
+@keyframes sreveal { 0% { clip-path: inset(0 0 100% 0); opacity: 1; } 50% { clip-path: inset(0 0 0 0); opacity: 1; } 82% { clip-path: inset(0 0 0 0); opacity: 1; }
+  94% { clip-path: inset(0 0 0 0); opacity: 0; } 95%, 100% { clip-path: inset(0 0 100% 0); opacity: 0; } }
+@keyframes sbeam { 0% { transform: translateY(-100%); opacity: 1; } 50% { transform: translateY(0); opacity: 1; } 54%, 100% { transform: translateY(0); opacity: 0; } }
+.sdock { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; }
+.sdock > .btn { width: 100%; min-width: 0; white-space: nowrap; grid-column: span 12; min-height: 50px; font-size: min(.95rem, 4.1vw); }
+.sdock > .tool { min-height: 42px; font-size: min(.88rem, 3.8vw); }
+/* a page being made: the photo with less colour and a scanner light going over it; a page waiting: no light */
+.workmsg, :root .workmsg { background: transparent !important; overflow: hidden; }
+.workmsg .scanbeam { animation: wsweep 1.6s ease-in-out infinite alternate; }
+.workmsg.wait .scanbeam { display: none; }
+@keyframes wsweep { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+#vResult.working .workbox { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#vResult.working .sheet img { filter: saturate(.55) brightness(.96); opacity: 1; }
+#vResult.working .redraw { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sframe .after { animation: none; clip-path: none; } .sframe .beam { display: none; }
+  .workmsg .scanbeam { animation: mbpulse 2s ease-in-out infinite; transform: translateY(-50%); }
+}
+@keyframes mbpulse { 50% { opacity: .35; } }
+/* narrow phones: the 결과 toggles stay on one row (the gaps, then the letters, shrink) and every bottom button keeps
+   its label on one line; several photos: [새 사진 3][이 스캔 저장 4][모두 저장 5] of 12 - the main one the widest */
+#viewBar { flex-wrap: nowrap; gap: 6px; }
+#viewBar .seg { flex: 0 1 auto; min-width: 0; }
+#viewBar .seg button { min-width: 0; white-space: nowrap; font-size: clamp(.75rem, 3.9vw, .88rem); padding: 8px clamp(4px, 2.2vw, 10px); }
+.agrid > .btn, .adock > .btn { font-size: min(.95rem, 4.1vw); }
+.adock.multi > .btn:not(.tool), .agrid.multi > .btn:not(.tool) { font-size: min(.9rem, 3.8vw); }
+.agrid > .tool, .adock > .tool { font-size: min(.88rem, 3.8vw); }
+.agrid.multi > #bNew { grid-column: span 3; } .agrid.multi > #bSave { grid-column: span 4; } .agrid.multi > #bSaveAll { grid-column: span 5; }
+@media (max-width: 350px) { .dock { padding-left: 12px; padding-right: 12px; } .agrid, .adock, .sdock { gap: 6px; } }
 </style>
 
 <header class="appbar">
@@ -321,59 +368,19 @@ td.after { color: var(--good); font-weight: 600; }
 
   <!-- 1. start -->
   <section class="panel" id="vStart">
-    <div class="demo" aria-hidden="true" id="demoDoc">
-      <svg viewBox="0 0 120 150">
-        <rect width="120" height="150" rx="8" fill="#8a6a4a"/>
-        <path d="M22 18 L102 12 L110 136 L14 140 Z" fill="#f4f2ec"/>
-        <path d="M30 40 Q62 34 96 38 M30 56 Q62 50 97 54 M29 72 Q62 66 98 70 M29 88 Q62 82 99 86 M28 104 Q62 98 100 102 M28 120 Q62 114 101 118" stroke="#3a3f3c" stroke-width="2.2" fill="none"/>
-        <path d="M14 140 L110 136 L110 150 L14 150Z" fill="#000" opacity=".12"/>
-      </svg>
-      <span class="arrow">→</span>
-      <svg viewBox="0 0 120 150">
-        <rect width="120" height="150" rx="8" fill="var(--surface-2)"/>
-        <rect x="14" y="10" width="92" height="130" fill="#ffffff" stroke="var(--line)"/>
-        <path d="M24 34 H96 M24 50 H96 M24 66 H96 M24 82 H96 M24 98 H96 M24 114 H96" stroke="#111" stroke-width="2.2"/>
-        <path d="M54 34 V114" stroke="#111" stroke-width="2.2"/>
-      </svg>
-    </div>
-    <div class="demo" aria-hidden="true" id="demoBook" hidden>
-      <svg viewBox="0 0 120 150">
-        <rect width="120" height="150" rx="8" fill="#8a6a4a"/>
-        <path d="M8 38 Q34 28 60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Q34 106 8 116 Z" fill="#000" opacity=".15" transform="translate(0 4)"/>
-        <path d="M8 38 Q34 28 60 40 L60 120 Q34 106 8 116 Z" fill="#f4f2ec"/>
-        <path d="M60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Z" fill="#efece4"/>
-        <path d="M60 40 V120" stroke="#b9b2a2" stroke-width="1.5"/>
-        <path d="M15 52 Q36 45 55 55 M15 60 Q36 53 55 63 M15 68 Q36 61 55 71 M15 76 Q36 69 55 79 M15 84 Q36 77 55 87 M15 92 Q36 85 55 95 M15 100 Q36 93 55 103 M65 55 Q84 45 105 52 M65 63 Q84 53 105 60 M65 71 Q84 61 105 68 M65 79 Q84 69 105 76 M65 87 Q84 77 105 84 M65 95 Q84 85 105 92 M65 103 Q84 93 105 100" stroke="#3a3f3c" stroke-width="1.8" fill="none"/>
-      </svg>
-      <span class="arrow">→</span>
-      <svg viewBox="0 0 120 150">
-        <rect width="120" height="150" rx="8" fill="var(--surface-2)"/>
-        <rect x="6" y="40" width="50" height="71" fill="#ffffff" stroke="var(--line)"/>
-        <rect x="64" y="40" width="50" height="71" fill="#ffffff" stroke="var(--line)"/>
-        <path d="M12 52 H50 M12 59 H50 M12 66 H50 M12 73 H50 M12 80 H50 M12 87 H50 M12 94 H50 M70 52 H108 M70 59 H108 M70 66 H108 M70 73 H108 M70 80 H108 M70 87 H108 M70 94 H108" stroke="#111" stroke-width="1.8"/>
-        <path d="M29 104 H33 M87 104 H91" stroke="#111" stroke-width="1.6"/>
-      </svg>
-    </div>
     <div class="seg modeseg" role="group" aria-label="스캔 종류">
       <button type="button" id="mDoc" aria-pressed="true">문서</button>
       <button type="button" id="m3D" aria-pressed="false">책</button>
     </div>
-    <p class="note" id="note3D" hidden>책 스캔 전용입니다.</p>
-    <ol class="steps" id="stepsDoc">
-      <li>문서를 갤러리에서 고르거나 카메라로 찍습니다.</li>
-      <li>모서리 점을 종이 네 귀퉁이에 맞춥니다. 대부분 자동으로 맞춰집니다.</li>
-      <li>스캔하면 굴곡을 펴고, 그림자·얼룩을 지운 흑백본과 컬러본이 나옵니다.</li>
-      <li>사진을 여러 장 골라서 한꺼번에 스캔할 수 있습니다.</li>
-    </ol>
-    <div class="pickrow">
-      <label class="btn primary big" for="file" id="pickLbl">갤러리 열기</label>
-      <label class="btn big" for="cam" id="camLbl">카메라로 찍기</label>
+    <p class="sinfo" id="sInfo"></p>
+    <div class="sframe" id="sFrame"><div class="in"><svg class="before" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M14 140 L110 136 L112 150 L12 150Z" fill="#000" opacity=".12"/><path d="M22 18 L102 12 L110 136 L14 140 Z" fill="#f4f2ec"/><path d="M30 40 Q62 34 96 38 M30 56 Q62 50 97 54 M29 72 Q62 66 98 70 M29 88 Q62 82 99 86 M28 104 Q62 98 100 102 M28 120 Q62 114 101 118" stroke="#3a3f3c" stroke-width="1.6" fill="none"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M8 38 Q34 28 60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Q34 106 8 116 Z" fill="#000" opacity=".15" transform="translate(0 4)"/><path d="M8 38 Q34 28 60 40 L60 120 Q34 106 8 116 Z" fill="#f4f2ec"/><path d="M60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Z" fill="#efece4"/><path d="M60 40 V120" stroke="#b9b2a2" stroke-width="1"/><path d="M15 52 Q36 45 55 55 M15 60 Q36 53 55 63 M15 68 Q36 61 55 71 M15 76 Q36 69 55 79 M15 84 Q36 77 55 87 M15 92 Q36 85 55 95 M15 100 Q36 93 55 103 M65 55 Q84 45 105 52 M65 63 Q84 53 105 60 M65 71 Q84 61 105 68 M65 79 Q84 69 105 76 M65 87 Q84 77 105 84 M65 95 Q84 85 105 92 M65 103 Q84 93 105 100" stroke="#3a3f3c" stroke-width="1.3" fill="none"/></g></g></svg><svg class="after" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="12" y="8" width="96" height="134" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M22 32 H98 M22 48 H98 M22 64 H98 M22 80 H98 M22 96 H98 M22 112 H98 M22 128 H98" stroke="#111" stroke-width="1.5"/><path d="M52 32 V128" stroke="#111" stroke-width="1.5"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="5" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><rect x="63" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M11 48 H51 M11 55 H51 M11 62 H51 M11 69 H51 M11 76 H51 M11 83 H51 M11 90 H51 M69 48 H109 M69 55 H109 M69 62 H109 M69 69 H109 M69 76 H109 M69 83 H109 M69 90 H109" stroke="#111" stroke-width="1.3"/><path d="M29 102 H33 M87 102 H91" stroke="#111" stroke-width="1.2"/></g></g></svg><div class="beam"></div></div></div>
+    <div class="sdock dock" id="startDock">
+      <div class="msgbar" id="msgBar" role="status" aria-live="polite"><i class="mb-fill" id="mbFill"></i><span class="mb-ic" id="mbIc"></span><span class="mb-t" id="mbT"></span><span class="mb-r" id="mbR"></span></div>
+      <label class="btn tool" for="cam" id="camLbl">카메라로 찍기</label>
+      <label class="btn primary" for="file" id="pickLbl">갤러리 열기</label>
     </div>
-    <div class="warmbox" id="warmBox"><div class="wb-row"><b>엔진 예열 (시험)</b><span class="wb-st"><i id="warmDot"></i><span id="warmTxt"></span></span></div>
-      <div class="seg" id="warmSeg" role="group" aria-label="엔진 예열 방법"><button type="button" data-w="off">끔</button><button type="button" data-w="light">깨우기</button><button type="button" data-w="page">기본</button><button type="button" data-w="full">실제 크기</button></div></div>
     <input id="file" type="file" accept="image/*" multiple hidden>
     <input id="cam" type="file" accept="image/*" capture="environment" hidden>
-    <p class="note">사진은 이 휴대폰 안에서만 처리되고 어디에도 올라가지 않습니다. 인터넷 연결 없이 작동합니다.</p>
   </section>
 
   <!-- 2. adjust corners -->
@@ -398,11 +405,6 @@ td.after { color: var(--good); font-weight: 600; }
       <canvas id="loupe" width="236" height="236" hidden></canvas>
       <button class="zoomreset" id="adjZoomReset" type="button" hidden>원래 크기</button>
     </div>
-    <p class="note zoomhint">두 손가락으로 확대·축소하고, 툭툭 치면 확대·원래 크기로 바뀝니다.</p>
-    <p class="note" id="adjNote">모서리 점을 끌어서 종이 귀퉁이에 맞추세요. 변 가운데 막대를 끌면 변이 통째로 움직이고, 표선·종이 끝·글자줄 시작선에 가까이 가면 자석처럼 붙습니다.</p>
-    <p class="note" id="note3Dadj" hidden></p>
-    <p class="note" id="adjUnseen" hidden>넘겨 보지 않은 장은 자동 모서리로 스캔합니다.</p>
-    <p class="note pg-hint" id="pgHintA" hidden>화면을 옆으로 밀면 다음·이전 장으로 넘어갑니다.</p>
     <div class="adock dock" id="adjDock">
       <button class="btn tool" id="bRotL" type="button" aria-label="왼쪽으로 90도 회전">↺ 왼쪽</button>
       <button class="btn tool" id="bAuto" type="button">자동 맞춤</button>
@@ -417,8 +419,6 @@ td.after { color: var(--good); font-weight: 600; }
 
   <!-- 4. result -->
   <section class="panel" id="vResult" hidden>
-    <div class="limitnote" id="limitNote" hidden><span aria-hidden="true">⚠</span><b id="limitTxt"></b><button class="x" id="limitX" type="button" aria-label="닫기">×</button></div>
-    <div class="tbar" id="timeBar" hidden><span id="tbL"></span><span id="tbR"></span></div>
     <div class="pager" id="pagerR" hidden>
       <button class="pg-btn" type="button" data-d="-1" aria-label="이전 장">‹</button>
       <div class="pg-mid">
@@ -447,6 +447,7 @@ td.after { color: var(--good); font-weight: 600; }
           <img id="outImg" alt="스캔 결과">
           <canvas id="outCv" hidden></canvas>
           <div class="workmsg" id="workMsg" hidden>
+            <div class="scanbeam" aria-hidden="true"></div>
             <div class="workbox" id="workBox">
               <p class="stage-txt" id="stageTxt">준비 중</p>
             </div>
@@ -456,16 +457,9 @@ td.after { color: var(--good); font-weight: 600; }
       </div>
       <button class="zoomreset" id="zoomReset" type="button" hidden>원래 크기</button>
     </div>
-    <p class="note zoomhint">두 손가락으로 확대·축소하고, 툭툭 치면 확대·원래 크기로 바뀝니다.</p>
-    <div class="actions">
-      <p class="note" id="saveHint">저장이 안 되면 이미지를 길게 눌러 저장하세요.</p>
-      <p class="toast" id="toast" aria-live="polite"></p>
-      <div class="snack" id="snack" role="status" hidden></div>
-    </div>
 
-    <div class="bar">
+    <div class="bar" hidden>
       <label class="chk" hidden><input type="checkbox" id="showGuides"> 보정한 선 표시</label>
-      <span class="ptime" id="ptime"></span>
     </div>
     <div class="curv" id="curvBox" hidden>
       <div class="legend"><span><i style="background:#e0312b"></i>가로선</span><span><i style="background:#1f9d3a"></i>글자줄</span><span><i style="background:#2457d6"></i>세로선</span></div>
@@ -494,7 +488,7 @@ td.after { color: var(--good); font-weight: 600; }
   </section>
 </div>
 
-<footer class="foot" id="foot">
+<footer class="foot" id="foot" hidden>
   <div class="foot-in">
     <p>문의·제안 <a href="mailto:njaykim@naver.com">njaykim@naver.com</a></p>
   </div>
@@ -525,11 +519,11 @@ function waitCV() {
   });
 }
 waitCV().then(() => {
-  $("engineDot").className = "dot ok"; $("engineTxt").textContent = "스캔 엔진 준비됨";
+  $("engineDot").className = "dot ok"; $("engineTxt").textContent = "스캔 엔진 준비됨"; msgRender();
   setTimeout(() => { if (typeof wkPrep === "function") wkPrep(); }, 300);
   if (ST.src && !$("vAdjust").hidden) { autoCorners(); if (typeof stash === "function") stash(); $("bScan").disabled = false; }
 }).catch(() => {
-  $("engineDot").className = "dot err"; $("engineTxt").textContent = "엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요";
+  $("engineDot").className = "dot err"; $("engineTxt").textContent = "엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요"; msgRender();
 });
 
 /*@ENGINE*/
@@ -3337,11 +3331,120 @@ function docOrient(img, d) {                             // (the two together, f
 /* ------------------------------------------------------------ UI: views */
 function show(v, force) {
   if (SETS.open && !force) { SETS.ret = v; return; }                // 설정 open: the screen asked for is where its 돌아가기 goes
-  for (const id of ["vStart", "vAdjust", "vResult", "vSettings"]) $(id).hidden = id !== v; $("foot").hidden = v !== "vStart"; window.scrollTo({ top: 0 }); dockRoom();
+  for (const id of ["vStart", "vAdjust", "vResult", "vSettings"]) $(id).hidden = id !== v; window.scrollTo({ top: 0 }); dockRoom();
 }
 const SETS = { open: false, ret: "vStart" };
 function dockRoom() {                                     // room under the page for the bar of buttons fixed at the bottom
-  requestAnimationFrame(() => { const d = [...document.querySelectorAll(".dock")].find((e) => e.offsetParent || e.getClientRects().length); if (d) document.documentElement.style.setProperty("--dockh", d.offsetHeight + "px"); });
+  requestAnimationFrame(() => { const d = [...document.querySelectorAll(".dock")].find((e) => e.offsetParent || e.getClientRects().length);
+    if (d) { const m = $("msgBar"); if (m && m.parentNode !== d) { d.prepend(m); MSG.key = ""; } msgRender(true); document.documentElement.style.setProperty("--dockh", d.offsetHeight + "px"); }
+    startFit(); });
+}
+/* the message bar: one line on top of the bottom bar of every screen, never empty. Highest first: a short notice
+   (saved, too many photos, the batch done - a few seconds; a failure until the next tap), the page looked at (its
+   warning), the batch (its progress, then its time - kept), the page's note, and the screen's own line */
+const MSG = { ev: null, timer: 0, key: "", ic: "", h: 0, pp: 0, an: null, n3: null };
+const MSG_IC = {
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  spin: '<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="8" opacity=".25"/><path d="M12 4a8 8 0 0 1 8 8"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3 2 20h20Z" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.3v.2"/></svg>',
+  err: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>',
+  i: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.2"/></svg>',
+};
+const msgFmt = (s) => s < 60 ? (s < 10 ? s.toFixed(1) : Math.round(s)) + "초" : Math.floor(s / 60) + "분 " + Math.round(s % 60) + "초";
+function msgEvent(t, k = "ok", ms = 2500) {               // a short notice over whatever the bar says; none: the notice off
+  clearTimeout(MSG.timer); MSG.ev = t ? { t, k, until: performance.now() + ms } : null;
+  if (t) MSG.timer = setTimeout(() => { MSG.ev = null; msgRender(); }, ms + 30); msgRender();
+}
+// a failure stays until the next tap on a button
+document.addEventListener("pointerdown", (e) => { if (MSG.ev && MSG.ev.k === "err" && e.target.closest && e.target.closest("button, label, .seg, .pg-btn")) msgEvent(null); }, true);
+function pageNote(P) {                                   // the page looked at: what it needs to say about itself
+  if (!P) return null;
+  if (P.err && !P.working && !P.queued) return { k: "err", t: "이 장은 처리하지 못했습니다 · [수정]에서 다시" };
+  if (!P.res) return null;
+  if (P.unchecked && P.wkFound === false) return { k: "warn", t: "종이를 못 찾아 사진 전체를 썼습니다" };
+  if (P.unchecked && P.uncertain) return { k: "warn", t: "종이 경계가 흐릿함 · 어긋났으면 수정" };
+  if (typeof bookWeakAt === "function" && bookWeakAt(P)) return { k: "warn", t: "글줄을 못 찾아 원근만 바로잡았습니다" };
+  if (P.orient) return { k: "", i: "i", t: `${P.orient === 180 ? "뒤집힌" : "누운"} 사진을 바로 세웠습니다` };
+  if (P.book && P.book.skipped) return { k: "", i: "i", t: "한 쪽만 스캔했습니다 (다른 쪽은 빈 면)" };
+  return null;
+}
+function msgDone() {
+  const bad = PG.list.filter((P) => P.err).length, n = TB.n || PG.list.length;
+  return bad ? { k: "warn", t: `${n}장 중 ${n - bad}장을 ${msgFmt(TB.end)} 만에 마쳤습니다` } : { k: "ok", t: `${n}장을 ${msgFmt(TB.end)} 만에 마쳤습니다` };
+}
+function msgNow() {
+  if (MSG.ev && performance.now() < MSG.ev.until) return MSG.ev;
+  const on = (id) => !$(id).hidden;
+  if (on("vAdjust")) return (ST.mode === "3d" && MSG.n3) || MSG.an || { k: "", i: "i", t: "원·막대를 끌어 종이 귀퉁이에 맞추세요" };
+  if (on("vResult")) {
+    const P = curPage(), pn = pageNote(P), n = PG.list.length;
+    if (pn && pn.k) return pn;
+    if (ST.working) {
+      const d = PG.list.filter((Q) => ready(Q)).length, el = TB.t0 ? msgFmt((performance.now() - TB.t0) / 1000) : "";
+      return n > 1 ? { k: "", i: "spin", t: `${n}장 중 ${d}장 완료`, r: el, f: 100 * d / n } : { k: "", i: "spin", t: "스캔하는 중", r: el, f: MSG.pp };
+    }
+    if (pn) return pn;
+    if (TB.end > 0) return msgDone();
+  }
+  if (!CV) return $("engineDot").classList.contains("err") ? { k: "err", t: "스캔 엔진을 불러오지 못했습니다" } : { k: "", i: "spin", t: "스캔 엔진을 준비하는 중…" };
+  return { k: "", i: "lock", t: "사진은 이 휴대폰 안에서만 처리됩니다" };
+}
+function msgRender(force) {
+  const el = $("msgBar"); if (!el) return;
+  let m; try { m = msgNow(); } catch (e) { return; }
+  const ic = m.i || { ok: "ok", warn: "warn", err: "err" }[m.k] || "i", f = Math.round(m.f || 0), key = [m.k, ic, m.t, m.r || "", f].join("|");
+  if (key === MSG.key && !force) return; MSG.key = key;
+  el.className = "msgbar" + (m.k ? " " + m.k : "");
+  if (ic !== MSG.ic || !$("mbIc").firstChild) { $("mbIc").innerHTML = MSG_IC[ic]; MSG.ic = ic; }
+  $("mbT").textContent = m.t; $("mbR").textContent = m.r || ""; $("mbFill").style.width = f + "%";
+  if ($("mbT").scrollWidth > $("mbT").clientWidth + 1) el.classList.add("long");     // a long one: two lines rather than cut
+  const h = el.offsetHeight; if (h && h !== MSG.h) { const was = MSG.h; MSG.h = h; if (was) dockRoom(); }
+}
+setInterval(() => { if (!document.hidden) msgRender(); }, 1000);
+dockRoom(); addEventListener("load", dockRoom);              // the start screen is up before any show(): its bar and frame now
+// 수정: what the screen says about the corners, short (the old long notes kept their meaning)
+function adjShort(t) {
+  const m = String(t || "");
+  if (/찾지 못해/.test(m)) return ["종이를 못 찾았습니다 · 직접 맞춰 주세요", "warn"];
+  if (/뚜렷하지 않아/.test(m)) return ["종이 경계가 흐릿합니다 · 확인해 주세요", "warn"];
+  if (/자동으로 맞췄|수정할 수 있/.test(m) || !m) return [null, ""];
+  if (/불러오는 중/.test(m)) return ["스캔 엔진을 불러오는 중…", "", "spin"];
+  if (/모서리를 찾는 중/.test(m)) return ["모서리를 찾는 중…", "", "spin"];
+  if (/빈 쪽이라 제외/.test(m)) return ["빈 쪽이라 뺐습니다 · 점선을 끌면 넣음", "warn"];
+  if (/처리 중 문제가/.test(m)) return ["처리하지 못했습니다 · 다시 맞춰 주세요", "err"];
+  return [m.split(/[.\n]/)[0], ""];
+}
+const ADJN = {                                            // stands in for the old note under the photo
+  _t: "", _k: "",
+  set textContent(v) { this._t = v; this.put(); }, get textContent() { return this._t; },
+  set className(v) { this._k = /warn/.test(v) ? "warn" : ""; this.put(); },
+  put() { const [t, k, i] = adjShort(this._t); MSG.an = t ? { t, k: k || this._k, i } : null; msgRender(); },
+};
+function note3Short(m) {
+  if (/분석하는 중/.test(m)) return { t: "종이 면을 분석하는 중…", k: "", i: "spin" };
+  if (/실패/.test(m)) return { t: "면 분석 실패 · 스캔할 때 다시 시도", k: "warn" };
+  if (/사진·표지/.test(m)) return { t: "사진·표지: 펴지 않고 잘라냅니다", k: "" };
+  if (/평평하게/.test(m)) return { t: "평평한 책 · 주황 테두리에 맞추세요", k: "" };
+  if (/휜 책/.test(m)) return { t: "휜 책 면 · 주황 테두리에 맞추세요", k: "" };
+  if (/영역을 직접/.test(m)) return { t: "영역을 직접 맞췄습니다", k: "" };
+  if (/회색 점선/.test(m)) return { t: "회색 점선 쪽은 빈 쪽이라 뺍니다", k: "" };
+  if (/펼침면: 쪽마다/.test(m)) return { t: "펼침면 두 쪽 영역을 잡았습니다", k: "" };
+  if (/스캔할 영역/.test(m)) return { t: "스캔할 영역을 잡았습니다", k: "" };
+  return { t: m.split(/[.\n]/)[0], k: "" };
+}
+// 시작: the picture of the kind chosen, the line above it, and its frame as tall as the screen leaves
+function startArt() {
+  const book = ST.mode === "3d";
+  for (const g of document.querySelectorAll("#sFrame [data-art]")) g.style.display = (g.dataset.art === "book") === book ? "" : "none";
+  let n = 50; try { n = maxPages(); } catch (e) {}          // (setMode runs once before the settings exist)
+  $("sInfo").innerHTML = (book ? "펼친 면은 두 쪽으로" : "여러 장도 한 번에") + ` · 최대 <b>${n}장</b>`;
+}
+function startFit() {
+  const f = $("sFrame"), d = $("startDock"); if (!f || !d || $("vStart").hidden) return;
+  try { startArt(); } catch (e) {}
+  const top = f.getBoundingClientRect().top + scrollY, h = Math.round(innerHeight - d.offsetHeight - top - 28);   // (16 the card's padding, 12 clear of the bar)
+  f.style.height = Math.max(200, Math.min(620, h)) + "px";
 }
 addEventListener("resize", dockRoom);
 function loadImage(file) {
@@ -3406,7 +3509,7 @@ function gutPins(q, gutter, any) {
 }
 const allPins = (q, pins, gutter) => (pins || []).concat(gutPins(q, gutter));
 let anGen = 0;
-function note3D(msg) { const n = $("note3Dadj"); if (!n) return; n.hidden = !msg || ST.mode !== "3d"; n.textContent = msg || ""; }
+function note3D(msg) { MSG.n3 = msg && ST.mode === "3d" ? note3Short(msg) : null; msgRender(); }
 function analysisNote(an) {
   if (!an) return "";
   if (an.photo) return "사진·표지로 인식했습니다. 펴지 않고 모서리대로 잘라냅니다.";
@@ -3789,7 +3892,7 @@ function autoCorners(silent) {
   orientNow(silent);                                               // a book photographed sideways or upside down: turned
   if (!silent) analyzeSoon();
   if (silent) return;
-  $("adjNote").textContent = msg; $("adjNote").className = ST.uncertain ? "note warn" : "note";
+  ADJN.textContent = msg; ADJN.className = ST.uncertain ? "note warn" : "note";
   drawHandles(); scheduleSnap();
 }
 /* 책: a book photographed sideways or upside down is turned the right way up by itself, once per photo (a turn the
@@ -4075,7 +4178,7 @@ function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot:
 function renderPager() {
   const n = PG.list.length, inAdj = !$("vAdjust").hidden, done = PG.list.filter((P) => P.res).length;
   // a page corrected while the rest are still being made: that page alone (no paging, no mode change there)
-  $("aDoc").parentElement.hidden = ST.working; if (ST.working) $("adjUnseen").hidden = true;
+  $("aDoc").parentElement.hidden = ST.working; 
   for (const id of ["pagerA", "pagerR"]) {
     const el = $(id); el.hidden = n < 2 || (id === "pagerA" && ST.working); if (el.hidden) continue;
     el.querySelector(".pg-n").textContent = PG.cur + 1; el.querySelector(".pg-t").textContent = n;
@@ -4092,7 +4195,7 @@ function renderPager() {
   // scan button: how many pages still need scanning
   const todo = PG.list.filter((P) => P.key !== keyOf(P) || !P.res).length;
   $("bScan").textContent = ST.working ? "이 장 다시 스캔" : n < 2 ? "스캔하기" : todo === n ? `모두 스캔 (${n}장)` : todo ? `스캔 (${todo}장)` : "결과 보기";
-  $("bDrop").hidden = n < 2 || ST.working; $("pgHintA").hidden = n < 2 || ST.working; $("bBack1").textContent = ST.working ? "결과로" : "새 사진"; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
+  $("bDrop").hidden = n < 2 || ST.working; $("bBack1").textContent = ST.working ? "결과로" : "새 사진"; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = `모두 저장 (${done}장)`;
   $("actGrid").classList.toggle("multi", n > 1); dockRoom();
   if (n > 1) $("bSave").textContent = ST.view === "orig" ? "이 원본 저장" : "이 스캔 저장";
@@ -4137,18 +4240,17 @@ async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light
   if (ST.mode === "3d" && !self.BOOK3D) { if (ST.corners && !ST.blocks) blocks2dNow(); else if (ST.blocks) note3D(blocksNote()); }
   else if (ST.mode === "3d" && (!ST.an || ST.an.rot !== ST.rot)) analyzeSoon(); else note3D(analysisNote(ST.an));
   drawPreview(); drawHandles();                                     // the photo first (with its corners if known)
-  $("adjUnseen").hidden = !(PG.list.length > 1 && PG.list.some((Q) => !Q.seen));
   renderPager(); kickPaint();
-  if (!CV) { $("adjNote").textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; if (buzz) haptic(); return; }
+  if (!CV) { ADJN.textContent = "스캔 엔진을 불러오는 중입니다. 잠시만 기다려 주세요."; $("bScan").disabled = true; if (buzz) haptic(); return; }
   if (!ST.corners) {                                                 // then the corners, once the photo is on screen
-    $("adjNote").textContent = "모서리를 찾는 중입니다…"; $("adjNote").className = "note"; $("bScan").disabled = true;
+    ADJN.textContent = "모서리를 찾는 중입니다…"; ADJN.className = "note"; $("bScan").disabled = true;
     await nextFrame(); await nextFrame(); if (id !== ADJ_ID) return;
     autoCorners(); stash(); $("bScan").disabled = false; renderPager();
   } else if (P.wkFound !== undefined && !P.wkShown && P.auto && JSON.stringify(P.auto) === JSON.stringify(P.corners)) {   // found in a worker while the first photo was checked: said as if found now
     P.wkShown = true; drawHandles(); scheduleSnap(); $("bScan").disabled = false;
-    $("adjNote").textContent = !P.wkFound ? "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요." : P.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
-    $("adjNote").className = !P.wkFound || P.uncertain ? "note warn" : "note";
-  } else { drawHandles(); scheduleSnap(); $("bScan").disabled = false; $("adjNote").textContent = "모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다."; $("adjNote").className = "note"; }
+    ADJN.textContent = !P.wkFound ? "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요." : P.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
+    ADJN.className = !P.wkFound || P.uncertain ? "note warn" : "note";
+  } else { drawHandles(); scheduleSnap(); $("bScan").disabled = false; ADJN.textContent = "모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다."; ADJN.className = "note"; }
   if (buzz) haptic();
 }
 for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => {
@@ -4205,7 +4307,7 @@ const turn = (deg) => {
   ST.rot = (ST.rot + deg + 360) % 360; makeSrc(); drawPreview();
   if (self.TURN_REDETECT) { autoCorners(); stash(); renderPager(); haptic(); return; }
   if (!old || !CV) {                         // looks again: the turned photo first, then its corners
-    const id = ++ADJ_ID; ST.corners = null; drawHandles(); $("adjNote").textContent = "모서리를 찾는 중입니다…"; $("adjNote").className = "note"; $("bScan").disabled = true; kickPaint();
+    const id = ++ADJ_ID; ST.corners = null; drawHandles(); ADJN.textContent = "모서리를 찾는 중입니다…"; ADJN.className = "note"; $("bScan").disabled = true; kickPaint();
     (async () => { await nextFrame(); await nextFrame(); if (id !== ADJ_ID || !CV) return; autoCorners(); stash(); $("bScan").disabled = false; renderPager(); haptic(); })();
     return;
   }
@@ -4233,7 +4335,7 @@ function setMode(m) {
   ST.mode = m === "3d" ? "3d" : "doc"; if (ST.mode === "doc") setTimeout(() => { if (typeof wkPrep === "function") wkPrep(); }, 300);
   $("mDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("m3D").setAttribute("aria-pressed", ST.mode === "3d");
   $("aDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("a3D").setAttribute("aria-pressed", ST.mode === "3d");
-  $("note3D").hidden = ST.mode !== "3d"; $("demoDoc").hidden = ST.mode === "3d"; $("demoBook").hidden = ST.mode !== "3d"; $("stepsDoc").hidden = ST.mode === "3d";
+  startArt();
   if (ST.corners && !$("vAdjust").hidden) { drawHandles(); if (ST.mode === "3d" && !ST.an && !ST.anBusy) analyzeSoon(); }
   note3D(ST.mode === "3d" ? (ST.anBusy ? "종이 면을 분석하는 중입니다…" : analysisNote(ST.an)) : "");
 }
@@ -4247,7 +4349,7 @@ $("bBack2").onclick = () => { if ($("bBack2").disabled) return; show("vAdjust");
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
 (function barh() { const f = () => { const a = document.querySelector(".appbar"); if (a) document.documentElement.style.setProperty("--barh", a.offsetHeight + "px"); }; addEventListener("resize", f); addEventListener("load", f); f(); })();
-function setProg(p, txt) { busy(true, p); $("stageTxt").textContent = txt; placeWorkBox(); kickPaint(); }
+function setProg(p, txt) { busy(true, p); MSG.pp = p; $("stageTxt").textContent = txt; placeWorkBox(); kickPaint(); }
 function placeWorkBox() {
   if (!ST.working) return;
   const wm = $("workMsg").getBoundingClientRect(), box = $("workBox"), bh = box.offsetHeight || 80;
@@ -4270,6 +4372,7 @@ const ready = (P) => !!(P && P.res && !P.working && !P.queued);
 function resultUi() {
   const P = curPage(), lock = ST.working && !(BATCH.browse && ready(P));
   $("vResult").classList.toggle("working", lock); $("vResult").classList.toggle("browse", ST.working && BATCH.browse); $("workMsg").hidden = !lock;
+  if (lock && !BATCH.browse) $("workMsg").classList.remove("wait");
   if (lock) { $("tChip").hidden = true; $("outCv").hidden = true; $("outImg").style.display = ""; $("guideCv").hidden = true; requestAnimationFrame(placeWorkBox); }
   for (const b of document.querySelectorAll("#vResult .seg button, #bSave, #bShare, #showGuides")) b.disabled = lock;
   $("bBack2").disabled = lock && !(BATCH.browse && P && P.err && !P.working && !P.queued);   // 수정: a finished page (or one that failed) while the rest go on
@@ -4282,9 +4385,10 @@ function pendingView() {
   const P = curPage(); if (ready(P)) { resultUi(); return; }
   const s = BATCH.act && BATCH.act.get(P), u = BATCH.prev && BATCH.prev.get(P), k = PG.cur, n = PG.list.length;
   if (u) $("outImg").src = u; else if (P && P.thumbUrl) $("outImg").src = P.thumbUrl;
-  $("ptime").textContent = ""; $("ptime").parentElement.hidden = true; if (P) { ST.view = P.view || "color"; for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", ST.view === kk); }
+  if (P) { ST.view = P.view || "color"; for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", ST.view === kk); }
   resultUi();
   const txt = s ? s.txt : P && P.err ? "이 장은 처리하지 못했습니다.\n[수정]에서 모서리를 맞춰 다시 스캔하세요." : "차례를 기다리는 중";
+  $("workMsg").classList.toggle("wait", !s);              // a page waiting its turn (or failed): no light
   setProg(s ? s.p : 0, (n > 1 ? `${k + 1}/${n}장 · ` : "") + txt); timeBar();
 }
 async function previewSrc() {                          // the chosen part of the photo, straightened, as a placeholder
@@ -4694,14 +4798,6 @@ const SETTINGS = [
     avail: gpuCan,
     note: () => !gpuCan() ? "이 폰에서는 쓸 수 없습니다." : "",
     apply: (v) => { self.GPU_ON = !!v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: !!v } }); } },
-  { group: "시험용", key: "eng", kind: "info", label: "엔진 상태", value: () => { const a = WK.pool.filter((x) => x.alive); if (!a.length) return "꺼짐";
-      const w = a.filter((x) => x.warmMs != null && x.warmMs >= 0).length; return `${a.length}개 켜짐 · 예열 끝 ${w}개` + (w ? ` (${Math.max(...a.map((x) => x.warmMs || 0))}ms)` : ""); } },
-  // (시험용) off: as v2.6.3 (engines started as the picker opens) · light: one engine started with the app, woken by a tiny page
-  // · page: as v2.6.5 (all engines, a small page each) · full: one engine, a page at a real size
-  { group: "시험용", key: "warm", kind: "seg", label: "엔진 예열", def: "light", options: [["off", "끔"], ["light", "깨우기"], ["page", "기본"], ["full", "실제 크기"]], apply: () => warmRestart() },
-  { group: "시험용", key: "split", kind: "switch", label: "흑백본 나눠 만들기", def: false },
-  { group: "시험용", key: "times", kind: "switch", label: "처리 시간 위에 표시", def: true,
-    apply: () => timeBar() },
 ];
 function setGet(k) { const it = SETTINGS.find((x) => x.key === k); return Object.prototype.hasOwnProperty.call(SET, k) ? SET[k] : it ? (typeof it.def === "function" ? it.def() : it.def) : undefined; }
 // memory: 4 GB or less and iPhones 20 (up to 30) · 6 GB 30 (up to 50) · 8 GB and more 50 (up to 100). The browser tells up to 8 GB
@@ -4713,7 +4809,7 @@ function memTier() {
 }
 function maxPages() { return Math.min(+setGet("maxN") || 50, memTier().max); }
 const LIMIT = { cut: 0 };
-function limitNote() { const el = $("limitNote"); if (!el) return; el.hidden = !LIMIT.cut; if (LIMIT.cut) $("limitTxt").textContent = `최대 ${maxPages()}장까지만 처리합니다.`; }
+function limitNote() { if (LIMIT.cut) msgEvent(`최대 ${maxPages()}장까지만 처리합니다`, "warn", 4000); }
 function setPut(k, v) {
   SET[k] = v; try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) {}
   const it = SETTINGS.find((x) => x.key === k); if (it && it.apply) it.apply(v);
@@ -4772,48 +4868,23 @@ function closeSettings() {
   else if (v === "vAdjust" && ST.src) { drawPreview(); drawHandles(); }
   timeBar();
 }
-$("bSet").onclick = openSettings; $("limitX").onclick = () => { LIMIT.cut = 0; limitNote(); }; $("bSetBack").onclick = closeSettings;
+$("bSet").onclick = openSettings; $("bSetBack").onclick = closeSettings;
 /* (시험용) the processing times above the result: while a batch runs, its time so far and pages done; after it,
    the total; and the page looked at, its own time */
 const TB = { t0: 0, end: 0, n: 0, maxN: 0, timer: 0 };
-function timeBar() {                                    // the pages and the time they took, nothing more
-  const box = $("timeBar"); if (!box) return;
-  const on = !!setGet("times") && PG.list.length > 0 && (ST.working ? !!TB.t0 : TB.end > 0); box.hidden = !on; if (!on) return;
-  const fmt = (s) => s < 60 ? (s < 10 ? s.toFixed(1) : Math.round(s)) + "초" : Math.floor(s / 60) + "분 " + Math.round(s % 60) + "초";
-  const n = PG.list.length;
-  if (ST.working) { box.classList.remove("done"); $("tbL").innerHTML = `${n}장 중 <b>${PG.list.filter((Q) => ready(Q)).length}장</b> 완료 · ${fmt((performance.now() - TB.t0) / 1000)}`; }
-  else { box.classList.add("done"); const P0 = PG.list[0], W = { used: "앞서 일한 엔진", done: "예열된 엔진", busy: "예열 중이던 엔진", none: "예열 안 된 엔진" };
-    $("tbL").innerHTML = `<b>${TB.n}장</b>을 <b>${fmt(TB.end)}</b> 만에 마쳤습니다` + (P0 && P0.warmEng ? `<small class="tb2">첫 장: 엔진 ${fmt(P0.sec || 0)} · ${W[P0.warmEng]}${P0.split ? " · 흑백 나눔" : ""}</small>` : ""); }
-  $("tbR").textContent = "";
-}
+function timeBar() { msgRender(); }                      // the pages and their time: in the message bar
 function timeTick(on) { clearInterval(TB.timer); TB.timer = on ? setInterval(() => { if (!$("vResult").hidden) timeBar(); }, 500) : 0; timeBar(); }
 const wkIdleIn = (ms) => { clearTimeout(WK.idle); WK.idle = setTimeout(() => { if (!WK.jobs.size && !ST.working && !WK.picking) wkStop(); }, ms); };
 /* the engines started and warmed while the app is on screen - not when the photo picker opens: a phone slows or
    freezes an app sent behind the picker, so engines started then were still cold (or half warmed) when the photo
    came. Kept while the app is in view (5 minutes untouched at most), stopped when it is sent away (not to pick) */
-// (시험용) the title bar's chip: the engines and their warm-up, kept current every half second
-function engineChip() {
-  if (!CV || !$("engineTxt") || $("engineDot").classList.contains("err")) return;
-  const a = WK.pool.filter((x) => x.alive), n = a.length, w = a.filter((x) => x.warmMs != null && x.warmMs >= 0).length, ing = a.filter((x) => x.warmed && x.warmMs == null).length;
-  const t = n ? (ing ? `엔진 ${n}개 · 예열 중 ${w}/${n}` : w ? `엔진 ${n}개 · 예열 끝 ${w}/${n}` : `엔진 ${n}개 · 예열 안 됨`) : WK.ready ? "엔진 켜는 중" : "엔진 꺼짐";
-  const st = ing || (WK.ready && !n) ? "warming" : n && w ? "done" : "idle";
-  if ($("engineTxt").textContent !== t) $("engineTxt").textContent = t;
-  $("engineDot").className = "dot ok " + st;
-  const wt = $("warmTxt"); if (wt) {
-    const ms = a.map((x) => x.warmMs).filter((v) => v != null && v >= 0), mode = setGet("warm");
-    const tt = mode === "off" ? (n ? `엔진 ${n}개 켜짐 · 예열 안 함` : "예열 안 함 (갤러리를 열 때 엔진을 켬)") : t + (ms.length && !ing ? ` · ${(Math.max(...ms) / 1000).toFixed(1)}초 걸림` : "");
-    if (wt.textContent !== tt) wt.textContent = tt; $("warmDot").className = st;
-    for (const b of document.querySelectorAll("#warmSeg button")) b.setAttribute("aria-pressed", String(b.dataset.w === mode));
-  }
-}
-// a new warm-up way: the engines started again with it at once
-for (const b of document.querySelectorAll("#warmSeg button")) b.onclick = () => { setPut("warm", b.dataset.w); haptic(); engineChip(); };
-function warmRestart() { if (ST.working) return; wkStop(); setTimeout(() => { wkPrep(); engineChip(); }, 100); }
-setInterval(() => { if (!document.hidden) engineChip(); }, 500);
+// the warm-up is fixed: one engine started with the app and woken by a tiny page (light; PC and S23: a page at a real
+// size or every engine warmed gave the same first page, only more heat). Test switch WARM_MODE: off / light / page / full
+function warmMode() { return self.WARM_MODE || "light"; }
 function wkPrep() {
-  if (setGet("warm") === "off") return;                    // 끔: as v2.6.3 - the engines start when the photo picker opens, not warmed
+  if (warmMode() === "off") return;                    // 끔: as v2.6.3 - the engines start when the photo picker opens, not warmed
   if (self.NO_PREP || self.NO_WORKER || WK.dead || ST.mode === "3d" || document.hidden || ST.working || !CV) return;
-  wkEnsure(setGet("warm") === "page" ? 0 : 1); wkIdleIn(self.WK_KEEP ?? 300000);   // (one engine is enough to wait with; a batch adds the rest)
+  wkEnsure(warmMode() === "page" ? 0 : 1); wkIdleIn(self.WK_KEEP ?? 300000);   // (one engine is enough to wait with; a batch adds the rest)
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (!WK.jobs.size && !WK.picking) wkIdleIn(60000); return; }
@@ -4851,7 +4922,7 @@ function wkSizeFrom(P, s) {
   if (!WK.sizeOK) { console.warn("worker photo", s.W, s.H, "here", ST.src.width, ST.src.height, "thumb diff", dt); WK.dead = true;
     for (const Q of PG.list) if (Q.unchecked) { Q.corners = null; Q.auto = null; } }   // corners found there: not in this side's photo
 }
-function wkWarm(x) { const mode = setGet("warm"); if (x.warmed || self.NO_WARM || mode === "off" || ST.working || (mode !== "page" && x !== WK.pool[0])) return; x.warmed = true; x.warmMode = mode; wkSend(x, { type: "warm", mode, long: ST.long }, { kind: "warm", end: (m) => { x.warmMs = m.ms; engineChip(); } }); }
+function wkWarm(x) { const mode = warmMode(); if (x.warmed || self.NO_WARM || mode === "off" || ST.working || (mode !== "page" && x !== WK.pool[0])) return; x.warmed = true; x.warmMode = mode; wkSend(x, { type: "warm", mode, long: ST.long }, { kind: "warm", end: (m) => { x.warmMs = m.ms; } }); }
 function wkMsg(x, m) {
   const j = WK.jobs.get(m.id);
   if (m.type === "orig") { const o = WK.orig.get(m.id); if (o) { WK.orig.delete(m.id); o(m.blob); } return; }
@@ -5051,7 +5122,7 @@ async function scanAll() {
   const todo = PG.list.map((P, k) => k).filter((k) => { const P = PG.list[k]; return !half(P) && (!P.res || P.key !== keyOf(P)); });
   const back = PG.cur;
   if (!todo.length) { show("vResult"); showResultPage(back, true); return; }
-  zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; $("ptime").textContent = ""; $("ptime").parentElement.hidden = true; $("toast").textContent = "";
+  zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; msgEvent(null);
   const T0 = performance.now(); BATCH.maxN = 0; if (ST.mode !== "3d") try { localStorage.setItem("bd.lastN", String(PG.list.length)); } catch (e) {} Object.assign(TB, { t0: T0, end: 0, n: 0, maxN: 0 }); GPU_SEEN.used = GPU_SEEN.failed = 0;
   const need = (P) => !half(P) && (!P.res || P.key !== keyOf(P)), done = [];
   let here = PG.list.filter((P) => need(P));
@@ -5084,16 +5155,12 @@ async function scanAll() {
   if (!$("vAdjust").hidden && browsed) { renderPager(); return; }    // a page being corrected when the rest finished: left there
   if (!ok.length) {
     show("vAdjust"); await enterAdjust(back); haptic(true);
-    $("adjNote").textContent = done.every((P) => P.errBlank) ? "빈 쪽이라 제외했습니다. 넣으려면 회색 점선 영역을 끌어서 맞춘 뒤 다시 스캔하세요." : "처리 중 문제가 생겼습니다. 모서리를 다시 맞춘 뒤 시도해 주세요."; $("adjNote").className = "note warn"; return;
+    ADJN.textContent = done.every((P) => P.errBlank) ? "빈 쪽이라 제외했습니다. 넣으려면 회색 점선 영역을 끌어서 맞춘 뒤 다시 스캔하세요." : "처리 중 문제가 생겼습니다. 모서리를 다시 맞춘 뒤 시도해 주세요."; ADJN.className = "note warn"; return;
   }
   const land = browsed && curPage() && curPage().res ? PG.cur : done.length === 1 && done[0].res ? PG.list.indexOf(done[0]) : PG.list.findIndex((P) => P.res);
   showResultPage(land, !bad && !browsed); if (bad) haptic(true);          // some pages failed: two taps (the first one done was buzzed already)
-  const bn = ST.mode === "3d" ? bookNote(done) : ""; if (bn && PG.list.length <= 1) toast(bn, true);
-  if (PG.list.length > 1) {
-    const sec = (performance.now() - T0) / 1000;
-    if (setGet("times") && !bad && !bn) toast(""); else
-    toast(`${done.length}장 처리 · 총 ${sec < 60 ? Math.round(sec) + "초" : Math.floor(sec / 60) + "분 " + Math.round(sec % 60) + "초"}` + (BATCH.maxN && ST.mode !== "3d" ? ` · 동시 ${BATCH.maxN}장` : "") + (self.GPU_ON && ST.mode !== "3d" ? (done.some((P) => P.gpu) ? " · GPU" : " · GPU 안 됨") : "") + (bad ? (PG.list.filter((P) => P.err).every((P) => P.errBlank) ? ` · ${bad}장은 빈 쪽이라 제외 (빨간 칸)` : ` · ${bad}장은 처리하지 못했습니다 (빨간 칸)`) : "") + (bn ? " · " + bn : ""), !!bad || !!bn);
-  }
+  const bn = ST.mode === "3d" ? bookNote(done) : "";
+  if (bn) msgEvent(bn, "warn", 6000); else { const m = msgDone(); msgEvent(m.t, m.k, 4000); }
 };
 let BUILD = 0;
 function busy(on, pct, spin) {
@@ -5212,10 +5279,6 @@ function showResultPage(k, buzz) {
   if (ST.working && !ready(P)) { PG.cur = k; renderPager(); pendingView(); return; }
   PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", +o.dataset.s === P.strength);
-  $("ptime").innerHTML = ([(P.orient ? `${P.orient === 180 ? "뒤집힌" : "누운"} 사진을 바로 세움` : ""), (P.book && P.book.pages ? `책 ${P.book.pages === 2 ? (P.half === "R" ? "펼침면 오른쪽" : P.half === "L" ? "펼침면 왼쪽" : "한 쪽만") : P.book.skipped ? "한 쪽만 (다른 쪽은 빈 면이거나 가려짐)" : "한 쪽"} · A4` : ""),
-    (bookWeakAt(P) ? `<span class="weakTxt">글줄을 못 찾아 원근만 바로잡음</span>` : ""),
-    (P.unchecked && P.wkFound === false ? `<span class="weakTxt">종이를 못 찾아 사진 전체를 씀 — [수정]에서 모서리를 맞추세요</span>` : P.unchecked && P.uncertain ? `<span class="weakTxt">종이 경계가 흐릿함 — 어긋났으면 [수정]</span>` : "")].filter(Boolean).join(" · "));
-  $("ptime").parentElement.hidden = !$("ptime").innerHTML;
   fillTable(); show("vResult"); resultUi(); showView(buzz); renderPager(); prefetchBw(P); printState(); timeBar();
 }
 const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
@@ -5311,7 +5374,7 @@ $("tCol").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "colo
 for (const b of document.querySelectorAll("#toneSeg [data-s]")) b.onclick = () => {
   const P = curPage(); if (!P || !P.res || b.getAttribute("aria-pressed") === "true") return;
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", o === b);
-  P.strength = ST.strength = +b.dataset.s; $("toast").textContent = "";
+  P.strength = ST.strength = +b.dataset.s;
   for (const kk of ["color", "bw"]) if (ST.urls[kk]) { URL.revokeObjectURL(ST.urls[kk]); ST.urls[kk] = null; }
   showView(true);
 };
@@ -5412,20 +5475,18 @@ function bookWeakAt(P) { const b = P.book; if (!b || !b.weak) return false; cons
 function bookNote(list) {
   const msg = [];
   for (const P of list) { const b = P.book; if (!b || !b.weak || P.half === "R") continue; const side = (k) => b.pages === 2 ? (k ? "오른쪽" : "왼쪽") + " 쪽" : "이 쪽";
-    b.weak.forEach((w, k) => { if (w) msg.push(`${side(k)}은 글줄을 찾지 못해 원근만 바로잡았습니다`); });
+    b.weak.forEach((w, k) => { if (w) msg.push(`${side(k)}은 글줄을 못 찾아 원근만 바로잡음`); });
     if (b.pages === 2) b.blank.forEach((v, k) => { if (v && !b.blank[1 - k]) msg.push(`${side(k)}은 빈 쪽이라 뺐습니다`); }); }
-  return msg.length ? [...new Set(msg)].join(" · ") + (msg.some((m) => /원근만/.test(m)) ? ". 다시 찍으면 더 좋아질 수 있습니다." : ".") : "";
+  return msg.length ? [...new Set(msg)].join(" · ") : "";
 }
-function toast(msg, err) { const t = $("toast"); t.className = err ? "toast err" : "toast"; t.textContent = msg; }
+function toast(msg, err) { msgEvent(msg, err ? "err" : "", err ? 8000 : 6000); }
 function haptic(fail) {                                  // done: one light tap; failed: two
   const one = () => { try { if (APP && APP.haptic) APP.haptic(); else if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} };
   one(); if (fail) setTimeout(one, 160);
 }
 let SNACK = 0;
-function pop(msg, err) {                                  // a short notice over the screen, where it is seen
-  toast(msg, err); const s = $("snack"); s.textContent = msg; s.className = err ? "snack err" : "snack"; s.hidden = false;
-  requestAnimationFrame(() => s.classList.add("on")); haptic(!!err);
-  clearTimeout(SNACK); SNACK = setTimeout(() => { s.classList.remove("on"); setTimeout(() => { if (!s.classList.contains("on")) s.hidden = true; }, 250); }, err ? 3600 : 2400);
+function pop(msg, err) {                                  // a short notice in the message bar
+  msgEvent(String(msg).replace(/[.\s]+$/, ""), err ? "err" : "ok", err ? 8000 : 2500); haptic(!!err);
 }
 const APP = window.AndroidBridge || null;                 // running inside the Android app
 try { const v = APP ? String(APP.version()) : self.WEB_VER; if (v && /^[\d.]+$/.test(v)) $("titleVer").textContent = `v${v}`; } catch (e) {}
@@ -5498,8 +5559,6 @@ $("bSaveAll").onclick = saveAll;
 $("bSave").onclick = saveCurrent;
 const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "t.jpg", { type: "image/jpeg" })] }); } catch (e) { return false; } };
 if (canShareFiles() || APP) $("bShare").hidden = false; else $("actGrid").classList.add("noshare");
-if (APP) $("saveHint").hidden = true;
-else if (IOS) $("saveHint").textContent = "저장을 누르고 공유창에서 '이미지 저장'을 고르면 사진 앱에 들어갑니다.";
 /* 인쇄: the app hands the picture to Android's print screen (on when a print service is installed - which
    printers are on the Wi-Fi only that screen finds out); a browser prints the picture alone, fitted to the paper */
 function canPrint() {
