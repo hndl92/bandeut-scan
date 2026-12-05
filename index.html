@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.5.11";</script>
+<script>self.WEB_VER = "2.6.0";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1899,6 +1899,7 @@ function background(ch, xh) {                          // ch: CV_8U single chann
    paper alone (the 컬러본 divides each spot by its own surroundings, which bleaches big colour fills).
    Returns RGBA bytes, or null on failure. */
 function trueColor(cur, xh, black) {
+  let tcT = performance.now(); const TCL = (k) => { const n2 = performance.now(); (self.TC_T = self.TC_T || {})[k] = ((self.TC_T || {})[k] || 0) + n2 - tcT; tcT = n2; };
   const W = cur.cols, H = cur.rows, N = W * H, f = Math.min(1, 512 / Math.max(W, H));
   const mats = [];
   try {
@@ -1944,6 +1945,7 @@ function trueColor(cur, xh, black) {
         }
       }
     }
+    TCL('mask');
     const L = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
     if (cnt < 0.02 * n) {                              // hardly any bare paper: fall back to the envelope
       for (let i = 0; i < n; i++) L[0][i] = L[1][i] = L[2][i] = Math.max(E[i], 1);
@@ -1960,15 +1962,24 @@ function trueColor(cur, xh, black) {
         }
       }
     }
+    TCL('light');
     // light sharpening of the full picture (the warp softens a little)
     const sh = new CV.Mat(), a = 0.2, kr = CV.matFromArray(3, 3, CV.CV_32F, [0, -a, 0, -a, 1 + 4 * a, -a, 0, -a, 0]); mats.push(sh, kr);
-    CV.filter2D(cur, sh, -1, kr, new CV.Point(-1, -1), 0, CV.BORDER_REPLICATE);
+    if (self.CV_JSTC) CV.filter2D(cur, sh, -1, kr, new CV.Point(-1, -1), 0, CV.BORDER_REPLICATE);
     const D = sh.data, out = new Uint8ClampedArray(4 * N), lo = self.TC_LO ?? 0.04, hi = self.TC_HI ?? 0.96, sc = 255 / (hi - lo);
-    for (let c = 0; c < 3; c++) {
+    TCL('sharpen');
+    if (!self.CV_JSTC) {                               // sharpened and divided by the light in one float pass, by OpenCV
+      const lv = new CV.MatVector(); for (let c = 0; c < 3; c++) { const lm = f32Mat(L[c], h, w); lv.push_back(lm); lm.delete(); }
+      const l3 = new CV.Mat(), up = new CV.Mat(), fl = new CV.Mat(), q = new CV.Mat(), rgba = new CV.Mat(); CV.merge(lv, l3); lv.delete();
+      CV.resize(l3, up, new CV.Size(W, H), 0, 0, CV.INTER_LINEAR); l3.delete();
+      CV.filter2D(cur, fl, CV.CV_32F, kr, new CV.Point(-1, -1), 0, CV.BORDER_REPLICATE); CV.divide(fl, up, fl); fl.convertTo(q, CV.CV_8U, sc, -lo * sc); del(up, fl);
+      CV.cvtColor(q, rgba, CV.COLOR_RGB2RGBA); out.set(rgba.data); del(q, rgba);
+    } else for (let c = 0; c < 3; c++) {
       const lm = f32Mat(L[c], h, w), up = new CV.Mat(); CV.resize(lm, up, new CV.Size(W, H), 0, 0, CV.INTER_LINEAR); lm.delete();
       const U = up.data32F; for (let i = 0; i < N; i++) out[4 * i + c] = (D[3 * i + c] / U[i] - lo) * sc;
       up.delete();
     }
+    TCL('divide');
     // ink as dark as on the 흑백/컬러 scans: the page's ink level becomes black (brightness only, hue kept);
     // strongly coloured areas take a quarter of it, so fills keep their printed shade
     const bk = self.TC_INK === 0 ? 0 : clamp(0.85 * black, 0, 0.6), R = new Float32Array(256 * 8);
@@ -1980,11 +1991,13 @@ function trueColor(cur, xh, black) {
       const r = out[j], gg = out[j + 1], b = out[j + 2], y = (77 * r + 150 * gg + 29 * b) >> 8, ch = Math.min(7, (Math.max(r, gg, b) - Math.min(r, gg, b)) / 20 | 0), f = R[y * 8 + ch];
       if (f < 0.999) { out[j] = r * f; out[j + 1] = gg * f; out[j + 2] = b * f; }
     }
+    TCL('ink');
     // near-white, colourless specks of paper texture -> white
     for (let i = 0, j = 0; i < N; i++, j += 4) {
       out[j + 3] = 255; const r = out[j], gg = out[j + 1], b = out[j + 2], mn = Math.min(r, gg, b);
       if (mn > 212 && Math.max(r, gg, b) - mn < 22) { const t = Math.min(1, (mn - 212) / 28); out[j] += (255 - r) * t; out[j + 1] += (255 - gg) * t; out[j + 2] += (255 - b) * t; }
     }
+    TCL('speck');
     return out;
   } catch (e) { console.warn("trueColor", e); return null; } finally { del(...mats); }
 }
@@ -2314,6 +2327,7 @@ function photoFinish(rgb) {
 /* ------------------------------------------------------------ full pipeline */
 const TIMES = {}; const tick = (k, t0) => { TIMES[k] = (TIMES[k] || 0) + performance.now() - t0; };
 async function runScan(srcCanvas, corners, longSide, progress) {
+  let rsT = performance.now(); const RSL = (k) => { const n = performance.now(); (self.RS_T = self.RS_T || {})[k] = ((self.RS_T || {})[k] || 0) + n - rsT; rsT = n; };
   const src0 = srcCanvas, corners0 = corners;
   // the page is cut from the photo at its own resolution, not from the 2600 px working copy: a 12 MP photo
   // holds the page at ~2400-2900 px, the copy at ~1600, and enlarging that again to 2800 blurs the letters
@@ -2327,8 +2341,10 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     const k = c.width / src0.width; return { c, q: corners0.map((p) => [p[0] * k, p[1] * k]) };
   };
   { const fc = fullCanvas(); if (fc) { srcCanvas = fc.c; corners = fc.q; } }
+  RSL('fullCanvas');
   const rgba = CV.imread(srcCanvas), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
-  progress(8, "원근 보정");
+  progress(8, "원근 보정");  RSL('imread');
+
   await nextFrame();
   const [tl, tr, br, bl] = corners, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   let w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2;
@@ -2342,17 +2358,19 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   const sp = CV.matFromArray(4, 1, CV.CV_32FC2, corners.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
   const Mp = CV.getPerspectiveTransform(sp, dp), warped = new CV.Mat();
   CV.warpPerspective(rgb, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
+  RSL('warp');
   const MpA = Array.from(Mp.data64F);
   del(sp, dp, Mp); const PW0 = srcCanvas.width, PH0 = srcCanvas.height; if (srcCanvas !== src0) { srcCanvas.width = srcCanvas.height = 1; }   // the full-size canvas is not needed again
   const photo = rgb; let HiA = inv3(MpA);                       // kept: the final picture is cut from the photo in one step
   const trim = (0.004 * Math.max(W, H)) | 0;
-  const base = warped.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); warped.delete();
+  let base = warped.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); warped.delete();
   W = base.cols; H = base.rows; let N = W * H;
   // paper colour for pixels pulled from outside the photo
   const BD = base.data, gs = []; for (let i = 0; i < N; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
   const g60 = percentile(gs, 60), pr = [], pg = [], pb = [];
   for (let i = 0, j = 0; i < N; i += 13, j++) if (gs[j] >= g60) { pr.push(BD[3 * i]); pg.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
   const paperRGB = [median(pr), median(pg), median(pb)], paper = new CV.Scalar(paperRGB[0], paperRGB[1], paperRGB[2], 255);
+  RSL('paper');
   // not a sheet of paper with print on it (a book cover, a poster, a photo): the commonest tone of the page is far
   // darker than its light parts. Such pages are only cut out and straightened, with a light overall colour
   // correction - no paper whitening, no ink darkening. Documents, white or coloured paper, measure 0.83-0.98, a dark cover 0.28.
@@ -2367,15 +2385,35 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       return { W, H, ng: null, nc: null, black: 0, xh: 20, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru: out.rgba, bw8: out.bw8, photo: true };
     } }
 
+  // the lines are found and the page's shape worked out on a smaller copy (like the 책 pages: a fraction of the
+  // pixels, the same lines); only the final picture is cut at full size, from the photo in one step
+  const DS = self.DOC_S ?? 0.5, WF0 = W, HF0 = H; let baseF = null, sx2 = 1, sy2 = 1, carryRules = false;
+  if (DS < 1 && Math.max(W, H) * DS >= 900) {
+    const sm = new CV.Mat(); CV.resize(base, sm, new CV.Size(Math.round(W * DS), Math.round(H * DS)), 0, 0, CV.INTER_AREA);
+    baseF = base; sx2 = sm.cols / W; sy2 = sm.rows / H; base = sm; W = sm.cols; H = sm.rows; N = W * H;
+  }
+  let pxs = baseF ? (sx2 + sy2) / 2 : 1;                   // px thresholds below are full-size px
   progress(18, "표선·글자줄 찾는 중");
   await nextFrame();
-  let t0 = performance.now(); let d = detect(base); tick('detect', t0); const rows = [stageRow(d)]; const xh = d.xh, d0 = d;
+  // the first look at full size: what the page is (flat or bent, its frame put right) is judged from it - on the
+  // small copy the lines' few px of noise weigh as much as a slight bend. The passes after it work on the copy.
+  let t0 = performance.now(); const d0 = detect(baseF || base); tick('detect', t0); const rows = [stageRow(d0)];
+  RSL('detect0');
+  const rowF = (r) => { if (!baseF) return r; for (const k of ["h", "v", "t"]) if (r[k]) r[k] = { ...r[k], med: r[k].med / pxs, max: r[k].max / pxs }; return r; };   // in full-size px
+  // faint thin rules (a notebook's lines) the small copy loses: the passes would bend the page to the handwriting
+  // alone - such a page is worked at full size
+  if (baseF && !self.DOC_KEEPS && d0.rulesH.length + d0.rulesV.length >= 3) { const nr = (x) => x.rulesH.length + x.rulesV.length, dS0 = detect(base);
+    self.DOC_NR = [d0.rulesH.length, d0.rulesV.length, dS0.rulesH.length, dS0.rulesV.length, d0.tlines.length, dS0.tlines.length];
+    if (nr(d0) >= 3 && nr(dS0) < 0.8 * nr(d0)) { if (!self.DOC_CARRY) { base.delete(); base = baseF; baseF = null; W = WF0; H = HF0; N = W * H; sx2 = sy2 = 1; pxs = 1; } else carryRules = true; self.DOC_FULL = [nr(d0), nr(dS0)]; } }
+  const toS = (dd) => { if (!baseF) return dd; const dn = (g, hor) => ({ ...g, p: g.p.map((v) => (v + 0.5) * (hor ? sx2 : sy2) - 0.5), c: g.c.map((v) => (v + 0.5) * (hor ? sy2 : sx2) - 0.5), base: g.base && g.base.map((v) => (v + 0.5) * (hor ? sy2 : sx2) - 0.5) });
+    return { ...dd, xh: dd.xh * pxs, rulesH: dd.rulesH.map((g) => dn(g, true)), tlines: dd.tlines.map((g) => dn(g, true)), rulesV: dd.rulesV.map((g) => dn(g, false)), rowlines: (dd.rowlines || []).map((g) => dn(g, true)) }; };
   if (!self.NO_REFRAME) {
-    const F = refineFrame(d0, W, H);
+    const F = refineFrame(d0, WF0, HF0);
     if (F) {
       // the page is turned / un-tilted in one perspective step; the lines found are carried along (not searched
       // again) and the final picture is still cut from the photo in one step (the fix is folded into its map)
-      const Fm = CV.matFromArray(3, 3, CV.CV_64F, F), b2 = new CV.Mat();
+      const Sd = [sx2, 0, 0, 0, sy2, 0, 0, 0, 1], Fs = baseF ? mul3(Sd, mul3(F, inv3(Sd))) : F;
+      const Fm = CV.matFromArray(3, 3, CV.CV_64F, Fs), b2 = new CV.Mat();
       CV.warpPerspective(base, b2, Fm, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar()); Fm.delete();
       base.data.set(b2.data); b2.delete();
       const Fi = inv3(F), Tt = [1, 0, trim, 0, 1, trim, 0, 0, 1], Tti = [1, 0, -trim, 0, 1, -trim, 0, 0, 1];
@@ -2385,22 +2423,38 @@ async function runScan(srcCanvas, corners, longSide, progress) {
         const q = g.p.map((p, i) => mv(hor ? p : g.c[i], hor ? g.c[i] : p)), o = q.map((_, i) => i).sort((a, b) => (hor ? q[a][0] - q[b][0] : q[a][1] - q[b][1]));
         g.p = o.map((i) => hor ? q[i][0] : q[i][1]); g.c = o.map((i) => hor ? q[i][1] : q[i][0]); if (g.t) g.t = o.map((i) => g.t[i]);
       });
-      carry(d.rulesH, true); carry(d.tlines, true); carry(d.rulesV, false); if (d.rowlines) carry(d.rowlines, true);
-      rows[0] = stageRow(d); self.REFRAME_LOG.applied = true;
+      carry(d0.rulesH, true); carry(d0.tlines, true); carry(d0.rulesV, false); if (d0.rowlines) carry(d0.rowlines, true);
+      rows[0] = stageRow(d0); self.REFRAME_LOG.applied = true;
     }
   }
-  const stiff = self.TUNE_NOCV ? { mode: "free" } : surfaceStiffness(d0.rulesH.concat(d0.tlines), xh, W, H); self.CV_LOG = stiff;
+  let d = toS(d0); const xh = d.xh, d0S = d;
+  // faint thin rules seen at full size only (the small copy loses them): carried through each pass's map to where
+  // they now lie on the flattened copy and added to what that pass found there - the passes keep the page's rules
+  const withRules = (dd) => {
+    if (!carryRules || !MX) return dd;
+    const X = MX.data32F, Y = MY.data32F, at = (A, x, y) => { const fx = clamp(x, 0, W - 1.001), fy = clamp(y, 0, H - 1.001), i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * W + i; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + W] * (1 - u) + A[k + W + 1] * u) * v; };
+    const fwd = (bx, by) => { let x = bx, y = by; for (let it = 0; it < 8; it++) { const ex = bx - at(X, x, y), ey = by - at(Y, x, y); x += ex; y += ey; if (Math.abs(ex) + Math.abs(ey) < 0.05) break; } return [x, y]; };
+    const move = (g, hor) => { const q = g.p.map((v, i) => fwd(hor ? v : g.c[i], hor ? g.c[i] : v)).sort((a, b) => hor ? a[0] - b[0] : a[1] - b[1]); return { ...g, p: q.map((v) => hor ? v[0] : v[1]), c: q.map((v) => hor ? v[1] : v[0]) }; };
+    const add = (mine, old, hor) => { const out = mine.slice();
+      for (const g of old) { const m = move(g, hor), mc = median(m.c), a = m.p[0], b = m.p[m.p.length - 1];
+        if (!mine.some((h) => Math.abs(median(h.c) - mc) < 0.6 * dd.xh && Math.min(b, h.p[h.p.length - 1]) - Math.max(a, h.p[0]) > 0.3 * (b - a))) out.push(m); }
+      return out; };
+    if (self.DOC_CARRYALL) return { ...d0S, rulesH: d0S.rulesH.map((g) => move(g, true)), rulesV: d0S.rulesV.map((g) => move(g, false)), tlines: d0S.tlines.map((g) => move(g, true)), rowlines: (d0S.rowlines || []).map((g) => move(g, true)) };
+    return { ...dd, rulesH: add(dd.rulesH, d0S.rulesH, true), rulesV: add(dd.rulesV, d0S.rulesV, false) }; };
+  RSL('stiff');
   // strongly bent or curled sheets (lines bowed by more than ~1.2 % of the page) go to the 3D page model,
   // which also restores letter size where the paper tilted away; everything else stays on this path
   { const r0 = rows[0], w0 = Math.max(r0.h ? r0.h.max : 0, r0.v ? r0.v.max : 0);
-    self.LAST_W0 = w0 / Math.max(W, H);
-    if (!self.NO_HYB && self.runScanHyb && w0 > (self.HYB_T || 0.012) * Math.max(W, H)) {
-      base.delete();
+    self.LAST_W0 = w0 / Math.max(WF0, HF0);
+    if (!self.NO_HYB && self.runScanHyb && w0 > (self.HYB_T || 0.012) * Math.max(WF0, HF0)) {
+      base.delete(); if (baseF) baseF.delete();
       photo.delete();
-      const fc = fullCanvas(self.CAP3D || 3400), res = await self.runScanHyb(fc ? fc.c : src0, fc ? fc.q : corners0, longSide, progress); res.engine = "3d";
+      const fc = fullCanvas(self.CAP3D || 3400), h = HiA, pre = self.NO_HYBPRE ? null : { d: d0, W: WF0, k: (fc ? fc.c.width : src0.width) / PW0, toPhoto: (x, y) => { const X = x + trim, Y = y + trim, w = h[6] * X + h[7] * Y + h[8]; return [(h[0] * X + h[1] * Y + h[2]) / w, (h[3] * X + h[4] * Y + h[5]) / w]; } };
+      const res = await self.runScanHyb(fc ? fc.c : src0, fc ? fc.q : corners0, longSide, progress, pre); res.engine = "3d";
       if (fc) fc.c.width = fc.c.height = 1;
       return res;
     } }
+  const stiff = self.TUNE_NOCV ? { mode: "free" } : surfaceStiffness(d0.rulesH.concat(d0.tlines), d0.xh, WF0, HF0); self.CV_LOG = stiff;   // (after the 3D check: not needed there)
   let MX = null, MY = null, cur = base;
   if (!MX) {
     MX = new CV.Mat(H, W, CV.CV_32F); MY = new CV.Mat(H, W, CV.CV_32F);
@@ -2432,7 +2486,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
     del(MX, MY, rx, ry); MX = MX2; MY = MY2;
     const nxt = new CV.Mat(); CV.remap(base, nxt, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
     if (cur !== base) cur.delete(); cur = nxt;
-    tick('remap', t0); t0 = performance.now(); d = detect(cur); tick('detect', t0); rows.push(stageRow(d));
+    tick('remap', t0); t0 = performance.now(); d = withRules(detect(cur)); tick('detect', t0); rows.push(rowF(stageRow(d)));
   }
   if (!self.TUNE_NOLOCAL && (stiff.mode === "free" || self.TUNE_LOCALALWAYS)) {
     progress(72, "세부 굴곡 다듬는 중"); await nextFrame();
@@ -2446,7 +2500,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       del(MX, MY, rx, ry); MX = MX2; MY = MY2;
       const nxt = new CV.Mat(); CV.remap(base, nxt, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
       if (cur !== base) cur.delete(); cur = nxt;
-      d = detect(cur); rows.push(stageRow(d));
+      d = withRules(detect(cur)); rows.push(rowF(stageRow(d)));
     }
   }
   // a page that was nearly flat to begin with (lines within ~0.4 % of the page) and that the passes did not make
@@ -2454,36 +2508,39 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   // display letters they bend the letters themselves.
   let flatKept = false;
   if ((rows.length > 1 || forceFlat) && !self.TUNE_NOFLATKEEP) {
-    const w0 = worst(rows[0]), w1 = worst(rows[rows.length - 1]);
+    // before / after measured alike: on the small copy when the passes ran there (its lines are noisier than the
+    // full-size first look's - a page that was straightened would otherwise look as if the passes gained nothing)
+    const w0 = baseF && rows.length > 1 ? worst(rowF(stageRow(detect(base)))) : worst(rows[0]), w1 = worst(rows[rows.length - 1]);
     // or: only a handful of lines to go by at all (a business card: two sides of a small box, a few short text
     // lines). Their few px of noise point every which way, and the passes bend the page to fit the noise.
     // Only when those lines already lie level: a few lines that are tilted mean the page still needs work.
     const nG = d0.rulesH.length + d0.rulesV.length + d0.tlines.length;
     const tiltOf = (L) => L.filter((g) => g.p.length >= 10).map((g) => { const f = polyfit(g.p, g.c, 1), a = g.p[0], b = g.p[g.p.length - 1]; return Math.abs(f(b) - f(a)); });
-    const tH = tiltOf(d0.rulesH.concat(d0.tlines)), tV = tiltOf(d0.rulesV), lim = 0.004 * Math.max(W, H);
+    const tH = tiltOf(d0.rulesH.concat(d0.tlines)), tV = tiltOf(d0.rulesV), lim = 0.004 * Math.max(WF0, HF0);
     const level = (!tH.length || median(tH) <= lim) && (!tV.length || median(tV) <= lim);
     const few = nG <= 15 && level && !self.TUNE_NOFEW;
     // a page on the smooth surface is not judged by its own lines' worst spot (a rule's end, a few letters) - the
     // held-out lines already said the smooth fit is right; only a handful of lines keeps it as it was
     const gainless = stiff.mode === "smooth" && !self.TUNE_SMOOTHKEEP ? false : w0 - w1 < Math.max(1, 0.3 * w0);
     if (forceFlat || (w0 > 0 && w0 <= lim && (gainless || few))) {   // (0: nothing measured, not flat)
-      flatKept = true; if (cur !== base) cur.delete(); cur = base; d = d0; rows.splice(1);
+      flatKept = true; if (cur !== base) cur.delete(); cur = base; d = toS(d0); rows.splice(1);
       // a flat page whose print sits a hair crooked on the sheet (a business card cut a little off, corners a
       // hair off): its lines are levelled by one shared slant - one number, so a few noisy lines cannot bend it
       if (!self.TUNE_NODESKEW) {
-        const ks = flatSlant(d0, W, H);
+        const ks = flatSlant(d0, WF0, HF0);
         if (ks) {
           const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
           for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; RX[i] = x + ks.av * (y - H / 2); RY[i] = y + ks.a * (x - W / 2); }
           del(MX, MY); MX = rx; MY = ry;
           cur = new CV.Mat(); CV.remap(base, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
-          d = detect(cur); rows.push(stageRow(d));
+          d = detect(cur); rows.push(rowF(stageRow(d)));
         }
         self.FLAT_LOG_KS = ks;
       }
     }
     self.FLAT_LOG = { w0: +w0.toFixed(2), w1: +w1.toFixed(2), nG, few, kept: flatKept };
   }
+  RSL('flatkeep');
   for (let gi = 0; gi < (self.TUNE_NOGUT || flatKept ? 0 : 2); gi++) {   // a second look takes what the first left
     let sx = null;
     try {                                                   // measured on a half-size copy: letter widths are plenty there
@@ -2504,6 +2561,7 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       if (cur !== base) cur.delete(); cur = nxt;
     }
   }
+  RSL('gutter');
   if (!self.NO_UPRIGHT) {
     // the upright strokes of the letters (ㅣ ㅏ ㅓ, numbers, the sides of boxes) stand straight in print; where they
     // lean more at the bottom than at the top (a sheet that lifts at an edge, the lens near a corner) the page is
@@ -2522,7 +2580,38 @@ async function runScan(srcCanvas, corners, longSide, progress) {
       if (cur !== base) cur.delete(); cur = nxt;
     }
   }
-  if (cur !== base && !self.NO_ONESTEP) {
+  RSL('upright');
+  if (baseF) {
+    // the small copy's map (or none: the page as cut) brought to full size, then the picture cut from the photo once
+    // (every Mat made first, the arrays taken after: a new Mat can move the engine's memory under an array taken earlier)
+    const WF = baseF.cols, HF = baseF.rows, h = HiA, Hm = mul3(h, [1, 0, trim, 0, 1, trim, 0, 0, 1]), one = new CV.Mat();
+    if (cur === base && !self.CV_JSMAP) {                // the page as cut: one perspective step from the photo
+      const Hmat = CV.matFromArray(3, 3, CV.CV_64F, Hm); CV.warpPerspective(photo, one, Hmat, new CV.Size(WF, HF), CV.INTER_CUBIC + CV.WARP_INVERSE_MAP, CV.BORDER_CONSTANT, paper); Hmat.delete();
+    } else if (!self.CV_JSMAP) {                         // the small copy's map at full size, carried to the photo by OpenCV
+      const MXF = new CV.Mat(), MYF = new CV.Mat(); CV.resize(MX, MXF, new CV.Size(WF, HF), 0, 0, CV.INTER_LINEAR); CV.resize(MY, MYF, new CV.Size(WF, HF), 0, 0, CV.INTER_LINEAR);
+      MXF.convertTo(MXF, CV.CV_32F, 1 / sx2, 0.5 / sx2 - 0.5); MYF.convertTo(MYF, CV.CV_32F, 1 / sy2, 0.5 / sy2 - 0.5);
+      // outside the page as cut: no picture (as the per-pixel loop did)
+      const okx = new CV.Mat(), oky = new CV.Mat(), lo = new CV.Mat(HF, WF, CV.CV_32F, new CV.Scalar(-0.5)), hix = new CV.Mat(HF, WF, CV.CV_32F, new CV.Scalar(WF - 0.5)), hiy = new CV.Mat(HF, WF, CV.CV_32F, new CV.Scalar(HF - 0.5));
+      CV.inRange(MXF, lo, hix, okx); CV.inRange(MYF, lo, hiy, oky); CV.bitwise_and(okx, oky, okx); del(oky, lo, hix, hiy);
+      const vec = new CV.MatVector(); vec.push_back(MXF); vec.push_back(MYF); const xy = new CV.Mat(); CV.merge(vec, xy); vec.delete(); del(MXF, MYF);
+      const Hmat = CV.matFromArray(3, 3, CV.CV_64F, Hm), pq = new CV.Mat(); CV.perspectiveTransform(xy, pq, Hmat); del(Hmat, xy);
+      const bad = new CV.Mat(); CV.bitwise_not(okx, bad); pq.setTo(new CV.Scalar(-1e5, -1e5), bad); del(okx, bad);
+      CV.remap(photo, one, pq, new CV.Mat(), CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); pq.delete();
+    } else {
+      let MXF = null, MYF = null;
+      if (cur !== base) { MXF = new CV.Mat(); MYF = new CV.Mat(); CV.resize(MX, MXF, new CV.Size(WF, HF), 0, 0, CV.INTER_LINEAR); CV.resize(MY, MYF, new CV.Size(WF, HF), 0, 0, CV.INTER_LINEAR); }
+      const B0 = WF, B1 = HF, PX = new CV.Mat(HF, WF, CV.CV_32F), PY = new CV.Mat(HF, WF, CV.CV_32F), A = PX.data32F, Bv = PY.data32F, X0 = MXF ? MXF.data32F : null, Y0 = MYF ? MYF.data32F : null;
+      for (let y = 0, i = 0; y < HF; y++) for (let x = 0; x < WF; x++, i++) {
+        const bx = X0 ? (X0[i] + 0.5) / sx2 - 0.5 : x, by = Y0 ? (Y0[i] + 0.5) / sy2 - 0.5 : y;
+        if (bx < -0.5 || by < -0.5 || bx > B0 - 0.5 || by > B1 - 0.5) { A[i] = Bv[i] = -1e5; continue; }
+        const X = bx + trim, Y = by + trim, w = h[6] * X + h[7] * Y + h[8]; A[i] = (h[0] * X + h[1] * Y + h[2]) / w; Bv[i] = (h[3] * X + h[4] * Y + h[5]) / w;
+      }
+      if (MXF) del(MXF, MYF);
+      CV.remap(photo, one, PX, PY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); del(PX, PY);
+    }
+    if (cur !== base) cur.delete(); base.delete(); base = baseF; cur = one; W = WF; H = HF; N = W * H;
+  }
+  else if (cur !== base && !self.NO_ONESTEP) {
     // one resampling from the photo instead of two (photo -> straightened page -> flattened page)
     const B0 = base.cols, B1 = base.rows, Wc = cur.cols, Hc = cur.rows, PX = new CV.Mat(Hc, Wc, CV.CV_32F), PY = new CV.Mat(Hc, Wc, CV.CV_32F), A = PX.data32F, Bv = PY.data32F, X0 = MX.data32F, Y0 = MY.data32F, h = HiA;
     for (let i = 0; i < Wc * Hc; i++) {
@@ -2535,20 +2624,28 @@ async function runScan(srcCanvas, corners, longSide, progress) {
   }
   photo.delete();
   del(MX, MY);
+  RSL('onestep');
   progress(84, "그림자·얼룩 지우는 중");
   await nextFrame();
+  const xhF = xh / pxs;
+  if (baseF) {                                           // the lines found on the small copy, in full-size px (the 보정한 선 overlay)
+    const up = (g, hor) => ({ ...g, p: g.p.map((v) => (v + 0.5) / (hor ? sx2 : sy2) - 0.5), c: g.c.map((v) => (v + 0.5) / (hor ? sy2 : sx2) - 0.5), base: g.base && g.base.map((v) => (v + 0.5) / (hor ? sy2 : sx2) - 0.5) });
+    d = { ...d, xh: xhF, rulesH: d.rulesH.map((g) => up(g, true)), tlines: d.tlines.map((g) => up(g, true)), rulesV: d.rulesV.map((g) => up(g, false)), rowlines: (d.rowlines || []).map((g) => up(g, true)) };
+  }
   const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
-  const bgg = background(gray, xh), G = gray.data, ng = new Float32Array(N);
+  const bgg = background(gray, xhF), G = gray.data, ng = new Float32Array(N);
   for (let i = 0; i < N; i++) ng[i] = clamp(G[i] / Math.max(bgg[i], 1), 0, 1.2);
   gray.delete();
   let nc = null;                                         // the old 컬러본 (each channel over its own background): test only
   if (self.OLD_COLOR) { const chans = new CV.MatVector(); CV.split(cur, chans); nc = [];
-    for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xh), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
+    for (let c = 0; c < 3; c++) { const ch = chans.get(c), bg = background(ch, xhF), D = ch.data, a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = clamp(D[i] / Math.max(bg[i], 1), 0, 1.2); nc.push(a); ch.delete(); }
     chans.delete(); }
   const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
-  const tru = self.NO_TRUE ? null : trueColor(cur, xh, black);
+  RSL('bgnorm');
+  const tru = self.NO_TRUE ? null : trueColor(cur, xhF, black);
+  RSL('truecolor');
   if (cur !== base) cur.delete(); base.delete();
-  return { W, H, ng, nc, black, xh, rows, guides: d, tru };
+  return { W, H, ng, nc, black, xh: xhF, rows, guides: d, tru };
 }
 
 /* ------------------------------------------------------------ UI: views */
@@ -4355,7 +4452,7 @@ $("bShare").onclick = async () => {
   }
   const bil = (A, W, H, x, y) => { if (x < 0 || y < 0 || x > W - 1 || y > H - 1) return null; const i = Math.min(W - 2, x | 0), j = Math.min(H - 2, y | 0), tx = x - i, ty = y - j, o = j * W + i; return A[o] * (1 - tx) * (1 - ty) + A[o + 1] * tx * (1 - ty) + A[o + W] * (1 - tx) * ty + A[o + W + 1] * tx * ty; };
 
-  self.runScanHyb = async function (srcCanvas, corners, longSide, progress) {
+  self.runScanHyb = async function (srcCanvas, corners, longSide, progress, pre) {
     S3.log = []; const T0 = performance.now(), tm = {};
     const rgba = CV.imread(srcCanvas), photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete();
     // focal length: from the photo's EXIF (35 mm equivalent) when present, else a typical phone main camera (~26 mm)
@@ -4376,8 +4473,18 @@ $("bShare").onclick = async () => {
     for (let i = 0, j = 0; i < W * H; i += 13, j++) if (gs[j] > g60) { pr.push(BD[3 * i]); pgc.push(BD[3 * i + 1]); pb.push(BD[3 * i + 2]); }
     const paper = new CV.Scalar(median(pr), median(pgc), median(pb), 255);
     progress(18, "표선·글자줄 찾는 중"); await nextFrame();
-    let t = performance.now(); let d = detect(warped); tm.detect0 = performance.now() - t; warped.delete();
-    const rows = [stageRow(d)], xh = d.xh;
+    // the lines the 문서 path already found at full size (it sent the page here) are used, not looked for again
+    const toPhotoPre = pre && ((x, y) => { const q = pre.toPhoto(x, y); return q && [q[0] * pre.k, q[1] * pre.k]; }), toPageM = (q) => { const z = M[6] * q[0] + M[7] * q[1] + M[8]; return [(M[0] * q[0] + M[1] * q[1] + M[2]) / z, (M[3] * q[0] + M[4] * q[1] + M[5]) / z]; };
+    let t = performance.now(); let d = pre ? pre.d : detect(warped); tm.detect0 = performance.now() - t; warped.delete();
+    const rows = [stageRow(d)], xh = pre ? pre.d.xh * W / pre.W : d.xh;
+    // the later looks (on the page as rendered) on a half-size copy, the lines brought back to full size - unless
+    // the copy loses rules the full-size look found (faint thin ones): then at full size
+    const nR0 = d.rulesH.length + d.rulesV.length;
+    const look = (img) => { const DS = self.F3_DS ?? 0.5; if (DS >= 1 || Math.max(img.cols, img.rows) * DS < 900) return detect(img);
+      const sm = new CV.Mat(); CV.resize(img, sm, new CV.Size(Math.round(img.cols * DS), Math.round(img.rows * DS)), 0, 0, CV.INTER_AREA); const kx = sm.cols / img.cols, ky = sm.rows / img.rows, ds = detect(sm); sm.delete();
+      if (nR0 >= 3 && ds.rulesH.length + ds.rulesV.length < 0.8 * nR0) { tm.full = (tm.full || 0) + 1; return detect(img); }
+      const up = (g, hor) => ({ ...g, p: g.p.map((v) => (v + 0.5) / (hor ? kx : ky) - 0.5), c: g.c.map((v) => (v + 0.5) / (hor ? ky : kx) - 0.5), base: g.base && g.base.map((v) => (v + 0.5) / (hor ? ky : kx) - 0.5) });
+      return { ...ds, xh: ds.xh / ((kx + ky) / 2), rulesH: ds.rulesH.map((g) => up(g, true)), tlines: ds.tlines.map((g) => up(g, true)), rulesV: ds.rulesV.map((g) => up(g, false)), rowlines: (ds.rowlines || []).map((g) => up(g, true)) }; };
     const toPhoto0 = (x, y) => { const z = Minv[6] * x + Minv[7] * y + Minv[8]; return [(Minv[0] * x + Minv[1] * y + Minv[2]) / z, (Minv[3] * x + Minv[4] * y + Minv[5]) / z]; };
     // model, initial pose from the corner homography (page units = warped pixels)
     const Wp = W - 1, Hp = H - 1, gd = self.F3_GRID || 4.5, cap = Math.sqrt(Math.min(1, (self.F3_NCMAX || 280) / ((W / (gd * xh)) * (H / (gd * xh))))),
@@ -4388,21 +4495,21 @@ $("bShare").onclick = async () => {
     const cornersObs = [{ s: 0, tb: false, px: tl[0], py: tl[1], w: cw }, { s: Wp, tb: false, px: tr[0], py: tr[1], w: cw }, { s: Wp, tb: true, px: br[0], py: br[1], w: cw }, { s: 0, tb: true, px: bl[0], py: bl[1], w: cw }];
     const opt = { wIso: self.F3_WISO ?? 20, lam: self.F3_LAM ?? 0.05, iters: self.F3_IT ?? 25, tol: self.F3_TOL ?? 1e-3 };
     progress(35, "종이 모양 계산 중 (1/2)"); await nextFrame();
-    let o = observations(d, toPhoto0, (x, y) => [x, y], self.F3_PTS || 3000);
+    let o = pre ? observations(d, toPhotoPre, (x, y) => toPageM(toPhotoPre(x, y)), self.F3_PTS || 3000) : observations(d, toPhoto0, (x, y) => [x, y], self.F3_PTS || 3000);
     t = performance.now(); fit(model, o.obs, cornersObs, o.K, o.kInit, opt); tm.fit1 = performance.now() - t;
     // render, detect again on the (nearly) flat page, refit
     const render = () => { const Wo = Math.round(model.Wp) + 1, Ho = Math.round(model.Hp) + 1; const m = pageMaps(model, Wo, Ho, 1, 1, 0); const out = new CV.Mat(); CV.remap(photo, out, m.MX, m.MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); return { out, ...m, Wo, Ho }; };
     t = performance.now(); let rd = render(); tm.render1 = performance.now() - t;
     for (let round = 2; round <= (self.F3_ROUNDS ?? 2); round++) {
       progress(55, `종이 모양 계산 중 (${round}/2)`); await nextFrame();
-      t = performance.now(); d = detect(rd.out); tm['detect' + round] = performance.now() - t; rows.push(stageRow(d));
+      t = performance.now(); d = look(rd.out); tm['detect' + round] = performance.now() - t; rows.push(stageRow(d));
       const mx = rd.MX.data32F, my = rd.MY.data32F, Wo = rd.Wo, Ho = rd.Ho;
       o = observations(d, (x, y) => { const a = bil(mx, Wo, Ho, x, y), b = bil(my, Wo, Ho, x, y); return a == null ? null : [a, b]; }, (x, y) => [x, y], self.F3_PTS || 3000);
       t = performance.now(); fit(model, o.obs, cornersObs, o.K, o.kInit, opt); tm['fit' + round] = performance.now() - t;
       del(rd.out, rd.MX, rd.MY); t = performance.now(); rd = render(); tm['render' + round] = performance.now() - t;
     }
     let cur = rd.out; W = rd.Wo; H = rd.Ho; let MX = rd.MX, MY = rd.MY;
-    t = performance.now(); d = detect(cur); tm.detectF = performance.now() - t; rows.push(stageRow(d));
+    t = performance.now(); d = look(cur); tm.detectF = performance.now() - t; rows.push(stageRow(d));
     // polish with the v2 passes (line straightening on the flat page), then the v2 finishing pass
     const apply = (dy, dx) => {
       const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), RX = rx.data32F, RY = ry.data32F;
@@ -4410,7 +4517,7 @@ $("bShare").onclick = async () => {
       const A2 = new CV.Mat(), B2 = new CV.Mat();
       CV.remap(MX, A2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); CV.remap(MY, B2, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
       del(rx, ry, MX, MY, cur); MX = A2; MY = B2; cur = new CV.Mat(); CV.remap(photo, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper);
-      const t1 = performance.now(); d = detect(cur); tm.detectP = (tm.detectP || 0) + performance.now() - t1; rows.push(stageRow(d));
+      const t1 = performance.now(); d = look(cur); tm.detectP = (tm.detectP || 0) + performance.now() - t1; rows.push(stageRow(d));
     };
     const worst = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
     const P = self.F3_POLISH ?? 4; let np = 0;
@@ -4444,7 +4551,7 @@ $("bShare").onclick = async () => {
       chans.delete(); }
     const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3;
     const tru = self.NO_TRUE || typeof trueColor !== "function" ? null : trueColor(cur, xh, black); cur.delete();
-    S3.times = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); S3.times.total = Math.round(performance.now() - T0);
+    S3.times = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); S3.times.total = Math.round(performance.now() - T0); self.HYB_T3 = S3.times;
     return { W, H, ng, nc, black, xh, rows, guides: d, tru };
   };
   S3.Model = Model; S3.jac = jac; S3.rod = rod; S3.mm3 = mm3;
