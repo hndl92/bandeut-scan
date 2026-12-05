@@ -3369,9 +3369,9 @@ function pageNote(P) {                                   // the page looked at: 
   if (P.book && P.book.skipped) return { k: "", i: "i", t: "한 쪽만 스캔했습니다 (다른 쪽은 빈 면)" };
   return null;
 }
-function msgDone() {
-  const bad = PG.list.filter((P) => P.err).length, n = TB.n || PG.list.length;
-  return bad ? { k: "warn", t: `${n}장 중 ${n - bad}장을 ${msgFmt(TB.end)} 만에 마쳤습니다` } : { k: "ok", t: `${n}장을 ${msgFmt(TB.end)} 만에 마쳤습니다` };
+function msgDone() {                                     // (책: counted in pages - a spread is two)
+  const book = ST.mode === "3d", u = book ? "쪽" : "장", bad = PG.list.filter((P) => P.err).length, n = TB.n || PG.list.length;
+  return bad ? { k: "warn", t: `${n}${u} 중 ${n - bad}${u}을 ${msgFmt(TB.end)} 만에 마쳤습니다` } : { k: "ok", t: `${n}${u}을 ${msgFmt(TB.end)} 만에 마쳤습니다` };
 }
 function msgNow() {
   if (MSG.ev && performance.now() < MSG.ev.until) return MSG.ev;
@@ -3382,7 +3382,8 @@ function msgNow() {
     if (pn && pn.k) return pn;
     if (ST.working) {
       const d = PG.list.filter((Q) => ready(Q)).length, el = TB.t0 ? msgFmt((performance.now() - TB.t0) / 1000) : "";
-      return n > 1 ? { k: "", i: "spin", t: `${n}장 중 ${d}장 완료`, r: el, f: 100 * d / n } : { k: "", i: "spin", t: "스캔하는 중", r: el, f: MSG.pp };
+      const u = ST.mode === "3d" ? "쪽" : "장";
+      return n > 1 ? { k: "", i: "spin", t: `${n}${u} 중 ${d}${u} 완료`, r: el, f: 100 * d / n } : { k: "", i: "spin", t: "스캔하는 중", r: el, f: MSG.pp };
     }
     if (pn) return pn;
     if (TB.end > 0) return msgDone();
@@ -3438,7 +3439,7 @@ function startArt() {
   const book = ST.mode === "3d";
   for (const g of document.querySelectorAll("#sFrame [data-art]")) g.style.display = (g.dataset.art === "book") === book ? "" : "none";
   let n = 50; try { n = maxPages(); } catch (e) {}          // (setMode runs once before the settings exist)
-  $("sInfo").innerHTML = (book ? "펼친 면은 두 쪽으로" : "여러 장도 한 번에") + ` · 최대 <b>${n}장</b>`;
+  $("sInfo").innerHTML = (book ? "펼친 면은 두 쪽으로" : "여러 장도 한 번에") + ` · 최대 <b>${n}${book ? "쪽" : "장"}</b>`;
 }
 function startFit() {
   const f = $("sFrame"), d = $("startDock"); if (!f || !d || $("vStart").hidden) return;
@@ -4332,7 +4333,7 @@ $("bRotL").onclick = () => { if (ST.imgPage) ST.imgPage.handTurned = true; turn(
 $("bAuto").onclick = () => { autoCorners(); stash(); renderPager(); haptic(); };
 /* 문서 / 책 */
 function setMode(m) {
-  ST.mode = m === "3d" ? "3d" : "doc"; if (ST.mode === "doc") setTimeout(() => { if (typeof wkPrep === "function") wkPrep(); }, 300);
+  ST.mode = m === "3d" ? "3d" : "doc"; setTimeout(() => { if (typeof wkPrep === "function") wkPrep(); }, 300);
   $("mDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("m3D").setAttribute("aria-pressed", ST.mode === "3d");
   $("aDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("a3D").setAttribute("aria-pressed", ST.mode === "3d");
   startArt();
@@ -4408,7 +4409,7 @@ async function finishPage(P, r, prog, t0) {
       const B = renderToneFull(r, 1).bw; r.ng = r.nc = null;
       for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5;
     } else { const tc = toneCache(r); for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257; }
-    P.bw8 = bw8; P.cache = {}; P.ready = {}; P.origP = null;
+    P.bw8 = bw8; P.bw8z = null; P.cache = {}; P.ready = {}; P.origP = null;
     P.colorful = T ? colourShare(T, r.W, r.H) >= 0.06 : false;   // covers, cards, charts: 진하게 deepens their colour
     prog(97, "마무리하는 중"); await nextFrame();
     // the 컬러본 JPEG is made in the background: the result shows at once from its pixels (kept as the page's
@@ -4424,6 +4425,100 @@ async function finishPage(P, r, prog, t0) {
 }
 /* one page: corners (auto if never looked at), the scan, then the 보통 컬러본/흑백본 and the photo as kept blobs;
    the big working arrays are dropped so many pages fit in memory */
+/* the scan of one photo once its corners are known: 책 - its page or the two pages of its spread (parts), 문서 - the
+   page. The same function on this thread and in the engines (they get its text) */
+async function scanParts(P, oq, an, prog) {
+  // 책: each page's text block unrolled on its own surface (found from its lines), the page around it carried along;
+  // a page with little text on the whole sheet's surface, its block its partner's. Each becomes one page on the paper.
+  let parts = null, r = null;
+  // 책 2D: each page squared up by its corners, then set straight by its own lines and glyph pitch
+  if (ST.mode === "3d" && !self.BOOK3D && D3.page2d && !P.blocks) { ST.corners = P.corners; ST.gutter = P.gutter; blocks2dNow(true); P.blocks = ST.blocks; }
+  // 책 (2D) from the text blocks: each block carried out to its page (margins, running head, page number)
+  if (ST.mode === "3d" && !self.BOOK3D && D3.page2d && P.blocks && P.blocks.length) {
+    const res = [], logs = [];
+    const only = P.half === "R" ? [1] : P.half === "L" ? [0] : P.blocks.map((b, k) => k);
+    // what was boxed is what is scanned: each box unrolled, the rest of the page left out, then laid on the paper
+    // at one size for both pages (the paper as wide as the widest text box and its margins)
+    const wOf = (q) => (Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) + Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1])) / 2, mB = self.BOOK_MARGIN || 0.12;
+    const texts = P.blocks.filter((b) => b.kind === "text"), refPaper = texts.length ? Math.max(...texts.map((b) => wOf(b.q))) / (1 - 2 * mB) : null;
+    if (only.every((k) => P.blocks[k].kind === "blank")) throw Object.assign(new Error("blank page"), { blank: true });   // nothing on it: left out
+    for (const k of only) {
+      const b = P.blocks[k];
+      if (b.kind === "blank") { logs.push({ why: "blank" }); continue; }
+      try {
+        prog(10 + 40 * k / P.blocks.length, (P.blocks.length > 1 ? (k ? "오른쪽 쪽 " : "왼쪽 쪽 ") : "") + "본문 펴는 중"); await nextFrame();
+        let rk = null;
+        if (b.kind === "text") { const reg = D3.blockRegion(b.q); rk = await D3.page2d(ST.src, reg.quad, ST.long, prog, { block: reg.block, shape: D3.blockOutline(b), keep: P.blocksEdited || self.NO_KEEP ? null : b.keep, lines: b.lines }); logs.push(D3.page2dLog); }
+        else logs.push({ why: b.why || b.kind });
+        const q = b.kind === "page" ? (b.page || b.q) : b.q;
+        if (!rk) rk = await runScan(ST.src, q, ST.long, prog, { noOrient: true });   // (책: the photo is turned before, by its spread) squared up by its corners (a box round a figure, a few words)
+        const pk = D3.bookExact(rk, { pxPhoto: wOf(q) / rk.W, refPaperPhoto: refPaper || (b.page ? wOf(b.page) : null), outLong: Math.round(1.15 * ST.long) });
+        if (pk) res.push(pk);
+      } catch (e) { console.error(e); }
+    }
+    self.B2_LOG = logs;
+    if (res.length) { parts = res; r = res[0]; P.book = { pages: P.blocks.length, skipped: only.length - res.length, b2: logs, weak: P.blocks.map((b) => b.kind === "ink" || b.kind === "page"), blank: P.blocks.map((b) => b.kind === "blank") }; }
+  }
+  if (!parts && ST.mode === "3d" && !self.BOOK3D && D3.page2d) {
+    const g = P.gutter && gutPins(oq, P.gutter, true).length === 2 ? P.gutter.slice().sort((a, b) => a[1] - b[1]) : null;
+    // each page up to the gutter; its top and bottom on the spread's own top and bottom sides (the gutter's ends dip
+    // into the fold: a page cut there would lose its first line near the gutter)
+    const cross = (a, b, c, d2) => { const den = (b[0] - a[0]) * (d2[1] - c[1]) - (b[1] - a[1]) * (d2[0] - c[0]); if (Math.abs(den) < 1e-9) return null; const t2 = ((c[0] - a[0]) * (d2[1] - c[1]) - (c[1] - a[1]) * (d2[0] - c[0])) / den; return [a[0] + t2 * (b[0] - a[0]), a[1] + t2 * (b[1] - a[1])]; };
+    const gt = g && (cross(oq[0], oq[1], g[0], g[1]) || g[0]), gb = g && (cross(oq[3], oq[2], g[0], g[1]) || g[1]);
+    const quads = g ? [[oq[0], gt, gb, oq[3]], [gt, oq[1], oq[2], gb]] : [oq], res = [], logs = [];
+    let failed = false;
+    for (let k = 0; k < quads.length && !failed; k++) {
+      try {
+        prog(10 + 40 * k / quads.length, (quads.length > 1 ? (k ? "오른쪽 쪽 " : "왼쪽 쪽 ") : "") + "본문 펴는 중"); await nextFrame();
+        const rk = await D3.page2d(ST.src, quads[k], ST.long, prog); logs.push(D3.page2dLog); res.push(rk);
+        // a page with little text (a chart, a few lines, tables) beside a text page is boxed and set by its ink;
+        // a page without its text block on its own fails the 2D pass
+        if (!rk && !(quads.length === 2 && logs[k] && /few lines|not a text block|few body|few full/.test(logs[k].why || ""))) failed = true;
+      } catch (e) { console.error(e); failed = true; }
+    }
+    const pages = [];
+    if (!failed && res.some(Boolean)) for (let k = 0; k < quads.length; k++) {
+      try {
+        let rk = res[k];
+        if (!rk) {                                              // squared up by its corners, its block as wide in the page as its partner's
+          rk = await runScan(ST.src, quads[k], ST.long, prog, { noOrient: true }); const pl = logs[1 - k]; if (pl && pl.rho) rk.refBlockFrac = pl.rho;
+        }
+        const pk = D3.book(rk); if (pk && pk.length) pages.push(pk[0]);
+      } catch (e) { console.error(e); }
+    }
+    self.B2_LOG = logs;
+    if (pages.length) { parts = pages; r = pages[0]; P.book = { pages: pages.length, skipped: quads.length - pages.length, b2: logs }; }
+  }
+  if (!parts && ST.mode === "3d" && P.blocks && P.blocks.length && an && !an.photo && D3.renderBlock) {
+    const pages = [], logs = [];
+    for (let k = 0; k < P.blocks.length; k++) {
+      try {
+        const b = P.blocks[k], tag2 = P.blocks.length > 1 ? (k ? "오른쪽 쪽 " : "왼쪽 쪽 ") : ""; let model, region, frame;
+        prog(35 + 30 * k / P.blocks.length, tag2 + "본문 펴는 중"); await nextFrame();
+        if (b.kind === "mirror" || (self.BLK_PAPER && b.pg)) { if (!b.pg) continue; model = an.m; region = { u0: b.pg.ra, u1: b.pg.rb, v0: 0, v1: b.pg.Hp }; frame = { u0: b.pg.L, u1: b.pg.R, v0: b.pg.T, v1: b.pg.B }; }
+        else {
+          const ba = (P.bans && P.bans[k]) || D3.analyzeBlock(an, b.q); model = ba.m; const [Wb, Hb] = model.size();
+          let eL = 0.12, eR = 0.12, eT = 0.18, eB = 0.18;
+          if (b.pg) { const bw = b.pg.R - b.pg.L, bh = b.pg.B - b.pg.T; eL = clamp((b.pg.L - b.pg.ra) / bw, 0.03, 0.2); eR = clamp((b.pg.rb - b.pg.R) / bw, 0.03, 0.2); eT = clamp(b.pg.T / bh, 0.05, 0.18); eB = clamp((b.pg.Hp - b.pg.B) / bh, 0.05, 0.18); }
+          region = { u0: -eL * Wb, u1: (1 + eR) * Wb, v0: -eT * Hb, v1: (1 + eB) * Hb }; frame = { u0: 0, u1: Wb, v0: 0, v1: Hb };
+        }
+        const rk = await D3.renderBlock(ST.src, model, region, frame, ST.long, prog), pk = D3.book(rk); logs.push(D3.bookLog);
+        if (pk && pk.length) pages.push(pk[0]);
+      } catch (e) { console.error(e); }
+    }
+    if (pages.length) { parts = pages; r = pages[0]; P.book = { pages: pages.length, skipped: P.blocks.length - pages.length, blocks: logs }; }
+  }
+  if (!parts && ST.mode === "3d" && !an && self.D3) {           // 책 2D did not hold: the surface after all
+    an = await D3.analyze(ST.src, oq, { step: (msg) => prog(30, msg) }); an.rot = P.rot; an.frame0 = oq.map((p) => p.slice()); P.an = an;
+  }
+  if (!parts) {
+    r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, an) : await runScan(ST.src, oq, ST.long, prog, { noOrient: !!P.handTurned });
+    // a book page found on the whole sheet (no text blocks): laid out on the paper the same way
+    if (ST.mode === "3d" && self.D3 && D3.book && !r.photo) { try { parts = D3.book(r); } catch (e) { console.error(e); parts = null; } }
+    P.book = parts ? D3.bookLog : null;
+  }
+  return { parts, r, an };
+}
 async function processPage(P, k, n) {
   const tPage = performance.now();
   PG.cur = k; P.working = true; P.err = false; renderPager();
@@ -4456,95 +4551,7 @@ async function processPage(P, k, n) {
       try { const fb = D3.findBlocks(an, P.gutter && gutPins(oq, P.gutter, true).length === 2 ? P.gutter : null), bl = fb ? fb.blocks.filter((b) => b.kind !== "none") : [];
         P.blocks = bl.length ? bl.map((b) => ({ q: b.q, kind: b.kind, pg: { L: b.L, R: b.R, T: b.T, B: b.B, ra: b.ra, rb: b.rb, Hp: fb.Hp } })) : null; P.bans = null; } catch (e) { console.error(e); }
     }
-    // 책: each page's text block unrolled on its own surface (found from its lines), the page around it carried along;
-    // a page with little text on the whole sheet's surface, its block its partner's. Each becomes one page on the paper.
-    let parts = null, r = null;
-    // 책 2D: each page squared up by its corners, then set straight by its own lines and glyph pitch
-    if (ST.mode === "3d" && !self.BOOK3D && D3.page2d && !P.blocks) { ST.corners = P.corners; ST.gutter = P.gutter; blocks2dNow(true); P.blocks = ST.blocks; }
-    // 책 (2D) from the text blocks: each block carried out to its page (margins, running head, page number)
-    if (ST.mode === "3d" && !self.BOOK3D && D3.page2d && P.blocks && P.blocks.length) {
-      const res = [], logs = [];
-      const only = P.half === "R" ? [1] : P.half === "L" ? [0] : P.blocks.map((b, k) => k);
-      // what was boxed is what is scanned: each box unrolled, the rest of the page left out, then laid on the paper
-      // at one size for both pages (the paper as wide as the widest text box and its margins)
-      const wOf = (q) => (Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) + Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1])) / 2, mB = self.BOOK_MARGIN || 0.12;
-      const texts = P.blocks.filter((b) => b.kind === "text"), refPaper = texts.length ? Math.max(...texts.map((b) => wOf(b.q))) / (1 - 2 * mB) : null;
-      if (only.every((k) => P.blocks[k].kind === "blank")) throw Object.assign(new Error("blank page"), { blank: true });   // nothing on it: left out
-      for (const k of only) {
-        const b = P.blocks[k];
-        if (b.kind === "blank") { logs.push({ why: "blank" }); continue; }
-        try {
-          prog(10 + 40 * k / P.blocks.length, (P.blocks.length > 1 ? (k ? "오른쪽 쪽 " : "왼쪽 쪽 ") : "") + "본문 펴는 중"); await nextFrame();
-          let rk = null;
-          if (b.kind === "text") { const reg = D3.blockRegion(b.q); rk = await D3.page2d(ST.src, reg.quad, ST.long, prog, { block: reg.block, shape: D3.blockOutline(b), keep: P.blocksEdited || self.NO_KEEP ? null : b.keep, lines: b.lines }); logs.push(D3.page2dLog); }
-          else logs.push({ why: b.why || b.kind });
-          const q = b.kind === "page" ? (b.page || b.q) : b.q;
-          if (!rk) rk = await runScan(ST.src, q, ST.long, prog, { noOrient: true });   // (책: the photo is turned before, by its spread) squared up by its corners (a box round a figure, a few words)
-          const pk = D3.bookExact(rk, { pxPhoto: wOf(q) / rk.W, refPaperPhoto: refPaper || (b.page ? wOf(b.page) : null), outLong: Math.round(1.15 * ST.long) });
-          if (pk) res.push(pk);
-        } catch (e) { console.error(e); }
-      }
-      self.B2_LOG = logs;
-      if (res.length) { parts = res; r = res[0]; P.book = { pages: P.blocks.length, skipped: only.length - res.length, b2: logs, weak: P.blocks.map((b) => b.kind === "ink" || b.kind === "page"), blank: P.blocks.map((b) => b.kind === "blank") }; }
-    }
-    if (!parts && ST.mode === "3d" && !self.BOOK3D && D3.page2d) {
-      const g = P.gutter && gutPins(oq, P.gutter, true).length === 2 ? P.gutter.slice().sort((a, b) => a[1] - b[1]) : null;
-      // each page up to the gutter; its top and bottom on the spread's own top and bottom sides (the gutter's ends dip
-      // into the fold: a page cut there would lose its first line near the gutter)
-      const cross = (a, b, c, d2) => { const den = (b[0] - a[0]) * (d2[1] - c[1]) - (b[1] - a[1]) * (d2[0] - c[0]); if (Math.abs(den) < 1e-9) return null; const t2 = ((c[0] - a[0]) * (d2[1] - c[1]) - (c[1] - a[1]) * (d2[0] - c[0])) / den; return [a[0] + t2 * (b[0] - a[0]), a[1] + t2 * (b[1] - a[1])]; };
-      const gt = g && (cross(oq[0], oq[1], g[0], g[1]) || g[0]), gb = g && (cross(oq[3], oq[2], g[0], g[1]) || g[1]);
-      const quads = g ? [[oq[0], gt, gb, oq[3]], [gt, oq[1], oq[2], gb]] : [oq], res = [], logs = [];
-      let failed = false;
-      for (let k = 0; k < quads.length && !failed; k++) {
-        try {
-          prog(10 + 40 * k / quads.length, (quads.length > 1 ? (k ? "오른쪽 쪽 " : "왼쪽 쪽 ") : "") + "본문 펴는 중"); await nextFrame();
-          const rk = await D3.page2d(ST.src, quads[k], ST.long, prog); logs.push(D3.page2dLog); res.push(rk);
-          // a page with little text (a chart, a few lines, tables) beside a text page is boxed and set by its ink;
-          // a page without its text block on its own fails the 2D pass
-          if (!rk && !(quads.length === 2 && logs[k] && /few lines|not a text block|few body|few full/.test(logs[k].why || ""))) failed = true;
-        } catch (e) { console.error(e); failed = true; }
-      }
-      const pages = [];
-      if (!failed && res.some(Boolean)) for (let k = 0; k < quads.length; k++) {
-        try {
-          let rk = res[k];
-          if (!rk) {                                              // squared up by its corners, its block as wide in the page as its partner's
-            rk = await runScan(ST.src, quads[k], ST.long, prog, { noOrient: true }); const pl = logs[1 - k]; if (pl && pl.rho) rk.refBlockFrac = pl.rho;
-          }
-          const pk = D3.book(rk); if (pk && pk.length) pages.push(pk[0]);
-        } catch (e) { console.error(e); }
-      }
-      self.B2_LOG = logs;
-      if (pages.length) { parts = pages; r = pages[0]; P.book = { pages: pages.length, skipped: quads.length - pages.length, b2: logs }; }
-    }
-    if (!parts && ST.mode === "3d" && P.blocks && P.blocks.length && an && !an.photo && D3.renderBlock) {
-      const pages = [], logs = [];
-      for (let k = 0; k < P.blocks.length; k++) {
-        try {
-          const b = P.blocks[k], tag2 = P.blocks.length > 1 ? (k ? "오른쪽 쪽 " : "왼쪽 쪽 ") : ""; let model, region, frame;
-          prog(35 + 30 * k / P.blocks.length, tag2 + "본문 펴는 중"); await nextFrame();
-          if (b.kind === "mirror" || (self.BLK_PAPER && b.pg)) { if (!b.pg) continue; model = an.m; region = { u0: b.pg.ra, u1: b.pg.rb, v0: 0, v1: b.pg.Hp }; frame = { u0: b.pg.L, u1: b.pg.R, v0: b.pg.T, v1: b.pg.B }; }
-          else {
-            const ba = (P.bans && P.bans[k]) || D3.analyzeBlock(an, b.q); model = ba.m; const [Wb, Hb] = model.size();
-            let eL = 0.12, eR = 0.12, eT = 0.18, eB = 0.18;
-            if (b.pg) { const bw = b.pg.R - b.pg.L, bh = b.pg.B - b.pg.T; eL = clamp((b.pg.L - b.pg.ra) / bw, 0.03, 0.2); eR = clamp((b.pg.rb - b.pg.R) / bw, 0.03, 0.2); eT = clamp(b.pg.T / bh, 0.05, 0.18); eB = clamp((b.pg.Hp - b.pg.B) / bh, 0.05, 0.18); }
-            region = { u0: -eL * Wb, u1: (1 + eR) * Wb, v0: -eT * Hb, v1: (1 + eB) * Hb }; frame = { u0: 0, u1: Wb, v0: 0, v1: Hb };
-          }
-          const rk = await D3.renderBlock(ST.src, model, region, frame, ST.long, prog), pk = D3.book(rk); logs.push(D3.bookLog);
-          if (pk && pk.length) pages.push(pk[0]);
-        } catch (e) { console.error(e); }
-      }
-      if (pages.length) { parts = pages; r = pages[0]; P.book = { pages: pages.length, skipped: P.blocks.length - pages.length, blocks: logs }; }
-    }
-    if (!parts && ST.mode === "3d" && !an && self.D3) {           // 책 2D did not hold: the surface after all
-      an = await D3.analyze(ST.src, oq, { step: (msg) => prog(30, msg) }); an.rot = P.rot; an.frame0 = oq.map((p) => p.slice()); P.an = an;
-    }
-    if (!parts) {
-      r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, an) : await runScan(ST.src, oq, ST.long, prog, { noOrient: !!P.handTurned });
-      // a book page found on the whole sheet (no text blocks): laid out on the paper the same way
-      if (ST.mode === "3d" && self.D3 && D3.book && !r.photo) { try { parts = D3.book(r); } catch (e) { console.error(e); parts = null; } }
-      P.book = parts ? D3.bookLog : null;
-    }
+    let parts = null, r = null; ({ parts, r, an } = await scanParts(P, oq, an, prog));
     P.engine = ST.mode; P.orient = (r && r.orient) || 0;
     if (parts) r = parts[0];
     if (parts && parts.length === 2) {
@@ -4591,7 +4598,7 @@ function wkMain() {
   console.error = (...a) => { WARN.push(a.map((x) => String(x && x.stack || x)).join(" ").slice(0, 300)); ce(...a); };
   const post = (m, tr) => postMessage(m, tr || []);
   const open = async (file, rot) => {
-    if (photo && photo.file === file && photo.rot === rot) return;
+    if (photo && photo.file === file && photo.rot === rot) { ST.img = photo.bm; ST.src = photo.src; ST.rot = rot; return; }   // (a 책 turned since: its own copy again)
     if (photo) { try { photo.bm.close(); } catch (e) {} photo.src.width = photo.src.height = 1; photo = null; ST.img = ST.src = null; }
     let bm; try { bm = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { bm = await createImageBitmap(file); }   // (older engines: no such option; the turn is then checked by the thumbnail)
     Object.defineProperties(bm, { naturalWidth: { value: bm.width }, naturalHeight: { value: bm.height } });
@@ -4645,10 +4652,81 @@ function wkMain() {
     finally { ST.src = S0; ST.img = I0; ST.f35 = F0; }
     return cut ? -1 : Math.round(performance.now() - t0);
   };
+  // 책: the steps only a book page takes (its text block, the page set straight by its lines), once on a made-up page
+  const warmBook = async () => {
+    const t0 = performance.now(), S0 = ST.src, I0 = ST.img, M0 = ST.mode; let cut = false;
+    try {
+      const k = 0.8, c = new OffscreenCanvas(Math.round(1000 * k), Math.round(1300 * k)), x = c.getContext("2d"); x.scale(k, k);
+      x.fillStyle = "#5f5040"; x.fillRect(0, 0, 1000, 1300); x.fillStyle = "#f3f0e8"; x.fillRect(90, 80, 820, 1140); x.fillStyle = "#26231f";
+      for (let j = 0; j < 30; j++) { const y = 170 + j * 31 + Math.sin(j / 4) * 3; for (let w = 0; w < 11; w++) { const L = 22 + ((j * 7 + w * 13) % 26); x.fillRect(160 + w * 62, y, L, 11); } }
+      x.fillRect(480, 1160, 30, 12);
+      ST.src = c; ST.img = null; ST.mode = "3d";
+      const stop = () => { if (queue.length) throw new Error("warm: a job came"); };
+      const pq = [[90 * k, 80 * k], [910 * k, 80 * k], [910 * k, 1220 * k], [90 * k, 1220 * k]], f = D3.findBlock2d(c, pq); stop();
+      if (f && f.q) { const reg = D3.blockRegion(f.q), rk = await D3.page2d(c, reg.quad, 900, stop, { block: reg.block, shape: D3.blockOutline(f), lines: f.lines }); stop();
+        if (rk) { const pk = D3.bookExact(rk, { pxPhoto: 1, outLong: 1000 }); if (pk && pk.tru) { renderToneFull(pk, 1); colourShare(pk.tru, pk.W, pk.H); } } }
+    } catch (e) { if (String(e && e.message).startsWith("warm")) cut = true; else console.warn("warm book", e); }
+    finally { ST.src = S0; ST.img = I0; ST.mode = M0; }
+    return cut ? -1 : Math.round(performance.now() - t0);
+  };
+  // a page's outputs as finishPage makes them on the screen's thread (the 흑백 plane, colour share, the 컬러본)
+  const finishOut = async (r) => {
+    const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
+    if (r.photo) bw8.set(r.bw8);
+    else if (T) { const B = renderToneFull(r, 1).bw; r.ng = r.nc = null; for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5; }
+    else { const tc = toneCache(r); for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257; }
+    const colorful = T ? colourShare(T, r.W, r.H) >= 0.06 : false;
+    let colorBlob = null; if (!T) colorBlob = await toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D));
+    const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0 };
+    return { out: { res, pix: T, bw8, colorful, colorBlob }, tr: [bw8.buffer].concat(T ? [T.buffer] : []) };
+  };
+  // 책: a photo's paper, spread, turn and text blocks, as autoCorners finds them on the screen's thread
+  const bookFind = async (m, prog) => {
+    const id = m.id; WARN.length = 0; prog(1, "사진 여는 중"); for (const k of LOGS) self[k] = null;   // (a warm-up's logs are not this photo's)
+    ST.mode = "3d"; if (m.long) ST.long = m.long; await open(m.file, m.rot);
+    if (m.sz) post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) });
+    const P = { rot: m.rot, handTurned: !!m.handTurned, corners: null, pins: [], gutter: null, blocks: null, half: null, axisDone: !!m.axisDone, orientPass: m.orientPass || 0 };
+    ST.imgPage = P; prog(4, "본문 영역 찾는 중"); autoCorners(true);
+    if (photo && photo.rot !== ST.rot) { photo.rot = ST.rot; photo.src = ST.src; }      // turned: the turned copy is the one kept open
+    const page = { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins || [], gutter: ST.gutter, blocks: ST.blocks, blocksEdited: !!ST.blocksEdited, axisDone: P.axisDone, orientPass: P.orientPass };
+    post({ type: "bookfound", id, page: JSON.parse(JSON.stringify(page)), found: !!ST.found, W: ST.src.width, H: ST.src.height, warn: WARN.slice(0, 5) });
+  };
+  // 책: one photo - its paper, spread, turn and text blocks found as on the screen's thread (unless given), then
+  // its page or both pages of the spread made, each finished as a page
+  const bookJob = async (m, prog) => {
+    const id = m.id, tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); for (const k of LOGS) self[k] = null;
+    ST.mode = "3d"; if (m.long) ST.long = m.long; await open(m.file, m.rot);
+    if (m.sz) post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) });
+    const P = { rot: m.rot, handTurned: !!m.handTurned, corners: m.corners || null, auto: m.auto || null, uncertain: !!m.uncertain, pins: m.pins || [], gutter: m.gutter || null, an: null,
+      blocks: m.blocks || null, bans: null, blocksEdited: !!m.blocksEdited, half: m.half || null, axisDone: !!m.axisDone, orientPass: m.orientPass || 0 };
+    ST.imgPage = P; let found = null;
+    if (!P.corners) {
+      prog(4, "본문 영역 찾는 중");
+      autoCorners(true);                                   // (a book on its side or upside down: the working copy is turned)
+      Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins || [], gutter: ST.gutter, blocks: ST.blocks, bans: ST.bans, blocksEdited: !!ST.blocksEdited });
+      found = { found: !!ST.found };
+      if (photo && photo.rot !== ST.rot) { photo.rot = ST.rot; photo.src = ST.src; }
+    }
+    const oq = orderQuad(P.corners);
+    try { post({ type: "preview", id, blob: await preview(oq) }); } catch (e) {}
+    let f35 = m.f35; if (f35 === undefined) { try { f35 = self.S3 && S3.exifF35 ? S3.exifF35(await m.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { f35 = null; } }
+    ST.f35 = f35;
+    self.RS_T = {}; self.TC_T = {};
+    ST.corners = P.corners; ST.gutter = P.gutter;
+    const { parts, r } = await scanParts(P, oq, null, prog);
+    const pages = [], tr = [];
+    for (const rr of (parts || [r])) { prog(93, "선명하게 다듬는 중"); const o = await finishOut(rr); pages.push(o.out); tr.push(...o.tr); }
+    prog(97, "마무리하는 중");
+    const log = {}; for (const k of LOGS) log[k] = self[k];
+    const page = { rot: P.rot, corners: P.corners, auto: P.auto, uncertain: P.uncertain, pins: P.pins, gutter: P.gutter, blocks: P.blocks, blocksEdited: P.blocksEdited, axisDone: P.axisDone, orientPass: P.orientPass, book: P.book || null, b2: self.B2_LOG || null };
+    post({ type: "done", id, book: true, pages, page: JSON.parse(JSON.stringify(page)), found, f35, sec: (performance.now() - tJob) / 1000, gpu: GPU.used - g0, gpuBad: GPU.bad,
+      W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, tr);
+    ST.src.convertToBlob({ type: "image/jpeg", quality: 0.9 }).then((blob) => post({ type: "orig", id, blob }), () => post({ type: "orig", id, blob: null }));
+  };
   const LOGS = ["ORIENT_LOG", "RS_T", "TC_T", "HYB_T3", "DOC_FULL", "DOC_NR", "LAST_W0", "CV_LOG", "FLAT_LOG", "FLAT_LOG_KS", "REFRAME_LOG", "UPRIGHT_LOG", "LAST_BG", "DET_T"];
   const job = async (m) => {
     const id = m.id, prog = (p, txt) => post({ type: "prog", id, p, txt });
-    if (m.type === "warm") { post({ type: "warm", id, ms: await warm(m.mode, m.long) }); return; }
+    if (m.type === "warm") { post({ type: "warm", id, ms: m.only === "book" ? 0 : await warm(m.mode, m.long), bookMs: m.book && !queue.length ? await warmBook() : null }); return; }
     if (m.type === "tone") {                             // another engine's page: its 흑백 plane, and which pixels it whitened
       const N = m.W * m.H, mask = new Uint8Array(N), B = renderToneFull({ W: m.W, H: m.H, ng: m.ng, nc: null, black: m.black, xh: m.xh, tru: null, mask }, 1).bw, bw8 = new Uint8Array(N);
       for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5;
@@ -4656,6 +4734,8 @@ function wkMain() {
     }
     if (m.type === "dims") { await open(m.file, m.rot); post({ type: "dims", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) }); return; }
     if (m.type === "corners") { await open(m.file, m.rot); WARN.length = 0; const cr = corners(); post({ type: "corners", id, ...cr, W: ST.src.width, H: ST.src.height, warn: WARN.slice(0, 5) }); return; }
+    if (m.type === "book") { await bookJob(m, prog); return; }
+    if (m.type === "bookfind") { await bookFind(m, prog); return; }
     // m.type === "scan"
     if (self.WK_FAILTEST) throw new Error("test failure");                    // (tests: the page is then done on the screen's thread)
     if (self.WK_CRASHTEST || (self.WK_CRASHFILE && !m.retry && m.file && String(m.file.name).includes(self.WK_CRASHFILE))) { setTimeout(() => { throw new Error("test crash"); }, 0); await new Promise(() => {}); }
@@ -4727,7 +4807,12 @@ async function wkSource() {
     'self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };\n' +
     'const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;\n' +
     "importScripts(" + JSON.stringify(WK.cvURL) + ");\n";
-  return pre + eng + "\n" + (s3 ? s3.textContent : "") + "\n(" + wkMain.toString() + ")();\n";
+  // 책: the corner, spread, turn and text-block steps and the page's scan, as written for this thread; what they
+  // would draw on screen is left out (they run silent there)
+  const book = Object.entries({ scanParts, autoCorners, sideNow, orientNow, turnFound, makeSrc, blocks2dNow, spreadQuad, findGutter, gutterEnds, snugCorners, gutPins, pageQuads, allPins, pinsKey })
+    .map(([k, f]) => { const t = f.toString(); return /^(async\s+)?function\s*\*?\s*[\w$]+\s*\(/.test(t) ? t : `const ${k} = ${t};`; }).join("\n");   // (arrow functions given their names back)
+  const quiet = "function note3D() {}\nfunction blocksNote() { return \"\"; }\nfunction drawPreview() {}\nfunction analyzeSoon() {}\nfunction drawHandles() {}\nfunction scheduleSnap() {}\n";
+  return pre + eng + "\n" + (s3 ? s3.textContent : "") + "\n" + book + "\n" + quiet + "\n(" + wkMain.toString() + ")();\n";
 }
 function wkFlags() {                                       // the test switches set on this page go along
   const f = {}; for (const k of Object.keys(self)) { const v = self[k]; if (/^[A-Z][A-Z0-9_]+$/.test(k) && (typeof v === "number" || typeof v === "boolean" || typeof v === "string")) f[k] = v; }
@@ -4809,7 +4894,7 @@ function memTier() {
 }
 function maxPages() { return Math.min(+setGet("maxN") || 50, memTier().max); }
 const LIMIT = { cut: 0 };
-function limitNote() { if (LIMIT.cut) msgEvent(`최대 ${maxPages()}장까지만 처리합니다`, "warn", 4000); }
+function limitNote() { if (LIMIT.cut) msgEvent(`최대 ${maxPages()}${ST.mode === "3d" ? "쪽" : "장"}까지만 처리합니다`, "warn", 4000); }
 function setPut(k, v) {
   SET[k] = v; try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) {}
   const it = SETTINGS.find((x) => x.key === k); if (it && it.apply) it.apply(v);
@@ -4883,8 +4968,8 @@ const wkIdleIn = (ms) => { clearTimeout(WK.idle); WK.idle = setTimeout(() => { i
 function warmMode() { return self.WARM_MODE || "light"; }
 function wkPrep() {
   if (warmMode() === "off") return;                    // 끔: as v2.6.3 - the engines start when the photo picker opens, not warmed
-  if (self.NO_PREP || self.NO_WORKER || WK.dead || ST.mode === "3d" || document.hidden || ST.working || !CV) return;
-  wkEnsure(warmMode() === "page" ? 0 : 1); wkIdleIn(self.WK_KEEP ?? 300000);   // (one engine is enough to wait with; a batch adds the rest)
+  if (self.NO_PREP || self.NO_WORKER || WK.dead || (ST.mode === "3d" && (self.BOOK3D || self.NO_BOOK_WORKER)) || document.hidden || ST.working || !CV) return;
+  wkEnsure(warmMode() === "page" ? 0 : 1).then(() => { if (ST.mode === "3d" && WK.pool[0] && WK.pool[0].alive) wkWarm(WK.pool[0]); }); wkIdleIn(self.WK_KEEP ?? 300000);   // (one engine is enough to wait with; a batch adds the rest)
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (!WK.jobs.size && !WK.picking) wkIdleIn(60000); return; }
@@ -4893,7 +4978,7 @@ document.addEventListener("visibilitychange", () => {
   if (WK.picking) setTimeout(() => { if (WK.picking && Date.now() - WK.picking > 2500) { WK.picking = 0; if (!WK.jobs.size && !ST.working) wkIdleIn(60000); } }, 3000);
 });
 for (const id of ["pickLbl", "camLbl", "bNew"]) $(id).addEventListener("click", () => {
-  if (ST.mode === "3d" || ST.working || self.NO_WORKER || self.NO_PREWARM || WK.dead) return;
+  if ((ST.mode === "3d" && (self.BOOK3D || self.NO_BOOK_WORKER)) || ST.working || self.NO_WORKER || self.NO_PREWARM || WK.dead) return;
   WK.picking = Date.now(); clearTimeout(WK.pickGuard);
   WK.pickGuard = setTimeout(() => { WK.picking = 0; if (!WK.jobs.size && !ST.working) wkStop(); }, 600000);
   wkEnsure();
@@ -4922,7 +5007,12 @@ function wkSizeFrom(P, s) {
   if (!WK.sizeOK) { console.warn("worker photo", s.W, s.H, "here", ST.src.width, ST.src.height, "thumb diff", dt); WK.dead = true;
     for (const Q of PG.list) if (Q.unchecked) { Q.corners = null; Q.auto = null; } }   // corners found there: not in this side's photo
 }
-function wkWarm(x) { const mode = warmMode(); if (x.warmed || self.NO_WARM || mode === "off" || ST.working || (mode !== "page" && x !== WK.pool[0])) return; x.warmed = true; x.warmMode = mode; wkSend(x, { type: "warm", mode, long: ST.long }, { kind: "warm", end: (m) => { x.warmMs = m.ms; } }); }
+function wkWarm(x) {
+  const mode = warmMode(), book = ST.mode === "3d" && !self.NO_BOOK_WARM && !x.bookWarmed;    // 책 mode: its own steps too (once)
+  if ((x.warmed && !book) || self.NO_WARM || mode === "off" || ST.working || (mode !== "page" && x !== WK.pool[0])) return;
+  const only = x.warmed ? "book" : null; x.warmed = true; x.warmMode = mode; if (book) x.bookWarmed = true;
+  wkSend(x, { type: "warm", mode, long: ST.long, book, only }, { kind: "warm", end: (m) => { if (!only) x.warmMs = m.ms; if (m.bookMs != null) x.bookMs = m.bookMs; } });
+}
 function wkMsg(x, m) {
   const j = WK.jobs.get(m.id);
   if (m.type === "orig") { const o = WK.orig.get(m.id); if (o) { WK.orig.delete(m.id); o(m.blob); } return; }
@@ -4967,6 +5057,7 @@ function wkCancelPrescan() {
 }
 // one 문서 page in a worker; false when it has to be done here instead
 function wkScan(P, k, n, show) {
+  if (ST.mode === "3d") return wkBook(P, k, n, show);
   return new Promise((resolve) => {
     const x = wkPick(P.file); if (!x) return resolve(false);
     P.warmEng = x.pages ? "used" : x.warmMs != null && x.warmMs >= 0 ? "done" : x.warmed ? "busy" : "none"; x.pages = (x.pages || 0) + 1;   // (시험용) the engine's warm-up when the page went to it
@@ -4983,7 +5074,7 @@ function wkScan(P, k, n, show) {
           if (m.found) Object.assign(P, { corners: m.found.corners, auto: m.found.corners.map((p) => p.slice()), uncertain: m.found.uncertain, pins: [], gutter: null, an: null, blocks: null, bans: null, blocksEdited: false, wkFound: m.found.found, wkShown: false, unchecked: true });
           if (P.wkDims && (P.wkDims[0] !== m.W || P.wkDims[1] !== m.H)) console.warn("worker photo size", P.wkDims, m.W, m.H);
           P.f35 = m.f35; P.wlog = m.log; if (m.warn && m.warn.length) console.warn("worker", m.warn.join(" | "));
-          P.bw8 = m.bw8; P.cache = {}; P.ready = {}; P.origP = null; P.colorful = m.colorful;
+          P.bw8 = m.bw8; P.bw8z = null; P.cache = {}; P.ready = {}; P.origP = null; P.colorful = m.colorful;
           const T = m.pix;
           P.base = { color: m.colorBlob ? Promise.resolve(m.colorBlob) : T ? rgbaBlob(T, m.res.W, m.res.H) : colorP };
           if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
@@ -4995,6 +5086,67 @@ function wkScan(P, k, n, show) {
         resolve(m.crash ? "crash" : false);
       } });
   });
+}
+// 책 in the engines: the photo's paper, spread and text blocks found first; a spread of two pages is then made by two
+// engines at once - its left page by the engine that found it (the photo is open there), its right by one with
+// nothing to do (none free: one engine makes both, as on the screen's thread). The result is the same either way
+async function wkBook(P, k, n, show) {
+  const x = wkPick(P.file); if (!x) return false;
+  const t0 = performance.now();
+  const call = (y, msg, mine) => new Promise((res) => wkSend(y, msg, { kind: msg.type, end: res,
+    prog: mine ? (p, txt) => show.prog(P, k, p, txt) : null, preview: mine ? (blob) => show.preview(P, k, blob) : null, sz: (s) => { P.wkSz = s; wkSizeFrom(P, s); } }));
+  const job = (Q) => ({ type: "book", file: Q.file, rot: Q.rot, long: ST.long, f35: Q.f35, handTurned: !!Q.handTurned, retry: !!Q.wkRetried, corners: Q.corners || null, auto: Q.auto || null,
+    uncertain: !!Q.uncertain, pins: Q.pins || [], gutter: Q.gutter || null, blocks: Q.blocks || null, blocksEdited: !!Q.blocksEdited, half: Q.half || null, axisDone: !!Q.axisDone, orientPass: Q.orientPass || 0 });
+  const fail = (m) => { if (m.type === "fail" && !m.crash) { if (m.blank) { P.err = true; P.errBlank = true; P.res = null; return true; } console.warn("worker book", m.msg); } return m.crash ? "crash" : false; };
+  if (!P.corners && !self.NO_BOOK_FIND) {
+    const f = await call(x, { type: "bookfind", file: P.file, rot: P.rot, long: ST.long, handTurned: !!P.handTurned, sz: WK.sizeOK === undefined, axisDone: !!P.axisDone, orientPass: P.orientPass || 0 }, true);
+    if (f.type !== "bookfound") return fail(f);
+    const g = f.page;
+    Object.assign(P, { rot: g.rot, corners: g.corners, auto: g.auto, uncertain: g.uncertain, pins: g.pins || [], gutter: g.gutter, an: null, blocks: g.blocks, bans: null, blocksEdited: !!g.blocksEdited, axisDone: g.axisDone, orientPass: g.orientPass, wkFound: f.found, wkShown: false });
+    if (ST.imgPage === P && ST.rot !== P.rot) ST.imgPage = null;
+    const two = !P.half && P.blocks && P.blocks.length === 2 && P.blocks.every((b) => b.kind !== "blank");
+    if (two && !self.NO_BOOK_SPLIT && WK.growing && !WK.pool.some((z) => z.alive && z !== x && z.busy === 0)) for (let t = 0; t < 30 && WK.growing; t++) await new Promise((r) => setTimeout(r, 50));   // a second engine still starting: worth a moment (1.5 s at most)
+    const y = two && !self.NO_BOOK_SPLIT ? WK.pool.find((z) => z.alive && z !== x && z.busy === 0) : null;
+    if (y) {
+      let Q = P.twin && PG.list.includes(P.twin) ? P.twin : null;
+      if (!Q) { Q = newPage(P.file); PG.list.splice(PG.list.indexOf(P) + 1, 0, Q); }
+      Object.assign(Q, { rot: P.rot, corners: P.corners, auto: P.auto, uncertain: P.uncertain, pins: P.pins, gutter: P.gutter, an: null, blocks: P.blocks, blocksEdited: P.blocksEdited, seen: true, half: "R", twin: P, engine: ST.mode, err: false, axisDone: P.axisDone, orientPass: P.orientPass, f35: P.f35 });
+      P.half = "L"; P.twin = Q; Q.working = true; renderPager();
+      const [a, b0] = await Promise.all([call(x, job(P), true), call(y, job(Q), false)]);
+      let b = b0; if (b.type !== "done" && x.alive) b = await call(x, job(Q), false);      // the right page again by the left's engine
+      Q.working = false;
+      if (b.type === "done") wkTakeBook(Q, b, t0); else { Q.err = true; Q.res = null; }
+      if (a.type === "done") { wkTakeBook(P, a, t0); return true; }
+      return fail(a);
+    }
+  }
+  const m = await call(x, job(P), true);
+  if (m.type === "done") { wkTakeBook(P, m, t0); return true; }
+  return fail(m);
+}
+// 책 from an engine: the page as found there (its turn, corners, spread, blocks), then its one page or both pages of
+// its spread (the right one as its twin, as processPage makes them)
+function wkTakeOut(P, o, m, t0) {
+  P.bw8 = o.bw8; P.bw8z = null; P.cache = {}; P.ready = {}; P.origP = null; P.colorful = o.colorful;
+  const T = o.pix; P.base = { color: o.colorBlob ? Promise.resolve(o.colorBlob) : rgbaBlob(T, o.res.W, o.res.H) };
+  if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
+  P.res = o.res; P.view = "color"; P.engine = ST.mode; P.orient = o.res.orient || 0; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = false;
+}
+function wkTakeBook(P, m, t0) {
+  const g = m.page;
+  Object.assign(P, { rot: g.rot, corners: g.corners, auto: g.auto, uncertain: g.uncertain, pins: g.pins || [], gutter: g.gutter, an: null, blocks: g.blocks, bans: null, blocksEdited: !!g.blocksEdited, axisDone: g.axisDone, orientPass: g.orientPass, book: g.book });
+  if (m.found) Object.assign(P, { wkFound: m.found.found, wkShown: false });
+  P.f35 = m.f35; P.wlog = m.log; if (m.warn && m.warn.length) console.warn("worker", m.warn.join(" | "));
+  if (ST.imgPage === P && ST.rot !== P.rot) ST.imgPage = null;          // (this side's copy of the photo is not the turned one)
+  let origRes; P.origView = new Promise((r) => { origRes = r; }); WK.orig.set(m.id, origRes);
+  if (m.pages.length === 2) {
+    let Q = P.twin && PG.list.includes(P.twin) ? P.twin : null;
+    if (!Q) { Q = newPage(P.file); PG.list.splice(PG.list.indexOf(P) + 1, 0, Q); }
+    Object.assign(Q, { rot: P.rot, corners: P.corners, auto: P.auto, uncertain: P.uncertain, pins: P.pins, gutter: P.gutter, an: P.an, blocks: P.blocks, blocksEdited: P.blocksEdited, seen: true, half: "R", twin: P, engine: ST.mode, book: P.book, err: false, axisDone: P.axisDone, orientPass: P.orientPass });
+    P.half = "L"; P.twin = Q;
+    wkTakeOut(Q, m.pages[1], m, t0); Q.origView = P.origView; Q.key = keyOf(Q);
+  }
+  wkTakeOut(P, m.pages[0], m, t0); P.key = keyOf(P);
 }
 // 문서, several pages: while the engines make pages, this thread (otherwise idle) finds the corners of the pages
 // next in line - the engine that takes one then starts on it at once (~0.8 s of its work). Only while the screen
@@ -5068,6 +5220,7 @@ async function wkScanAll(pages, n) {
   // Later ones are put on screen when they are the one looked at
   const okSet = new Set();
   const landed = (P, ok) => {
+    setTimeout(bwPackIdle, 400);
     if (ok && P.res) okSet.add(P);
     if (self.NO_PROGRESSIVE || !$("vAdjust").hidden) return;
     if (BATCH.browse) { if (ok && P.res && PG.list.includes(P) && PG.cur === PG.list.indexOf(P)) showResultPage(PG.cur); return; }
@@ -5083,10 +5236,15 @@ async function wkScanAll(pages, n) {
     let running = 0;
     const grow = () => {
       const alive = WK.pool.filter((x) => x.alive).length;
-      if (WK.growing || alive >= Math.min(wkMax(), pages.length - BATCH.next + running) || alive >= wkMax()) return;
+      if (WK.growing || alive >= Math.min(wkMax(), (ST.mode === "3d" ? 2 : 1) * (pages.length - BATCH.next + running)) || alive >= wkMax()) return;   // (책: a spread is two pages, made at once)
       wkGrow().then((x) => { if (x) { BATCH.maxN = Math.max(BATCH.maxN, WK.pool.filter((y) => y.alive).length); start(); } });
     };
     const start = () => {
+      if (ST.mode === "3d") {                               // ⑦ 책: counted by pages (쪽), a spread being two
+        let cut = 0; const lim = maxPages();
+        while (PG.list.length > lim && BATCH.next < pages.length) { const Q = pages.pop(); const j = PG.list.indexOf(Q); if (j >= 0) PG.list.splice(j, 1); Q.queued = false; cut++; }
+        if (cut) { LIMIT.cut += cut; LIMIT.pages = true; if (PG.cur >= PG.list.length) PG.cur = PG.list.length - 1; renderPager(); msgEvent(`최대 ${lim}쪽까지만 처리합니다`, "warn", 4000); }
+      }
       if (WK.dead || !WK.pool.some((x) => x.alive)) { while (BATCH.next < pages.length) { const P = pages[BATCH.next++]; P.queued = false; if (!left.includes(P)) left.push(P); } }   // no engine left: the rest done on this thread
       grow();
       while (running < WK.pool.filter((x) => x.alive).length && BATCH.next < pages.length) {
@@ -5123,18 +5281,18 @@ async function scanAll() {
   const back = PG.cur;
   if (!todo.length) { show("vResult"); showResultPage(back, true); return; }
   zoomReset(); $("showGuides").checked = false; $("curvBox").hidden = true; $("guideCv").hidden = true; msgEvent(null);
-  const T0 = performance.now(); BATCH.maxN = 0; if (ST.mode !== "3d") try { localStorage.setItem("bd.lastN", String(PG.list.length)); } catch (e) {} Object.assign(TB, { t0: T0, end: 0, n: 0, maxN: 0 }); GPU_SEEN.used = GPU_SEEN.failed = 0;
+  const T0 = performance.now(); BATCH.maxN = 0; try { localStorage.setItem("bd.lastN", String(PG.list.length)); } catch (e) {} Object.assign(TB, { t0: T0, end: 0, n: 0, maxN: 0 }); GPU_SEEN.used = GPU_SEEN.failed = 0;
   const need = (P) => !half(P) && (!P.res || P.key !== keyOf(P)), done = [];
   let here = PG.list.filter((P) => need(P));
   for (const P of here) P.queued = true;
   setWorking(true); show("vResult"); renderPager(); if (!$("outImg").getAttribute("src") || ST.mode !== "3d") $("outImg").removeAttribute("src");
   setProg(1, (PG.list.length > 1 ? `1/${PG.list.length}장 · ` : "") + "사진 여는 중");
-  if (ST.mode !== "3d" && !self.NO_WORKER) {
+  if (!self.NO_WORKER && !(ST.mode === "3d" && (self.BOOK3D || self.NO_BOOK_WORKER))) {
     // the first photo opened here while the workers start (a photo's turn as they open it is checked against it
     // once), and its corners found here meanwhile: the first page goes to a worker ready to be made
     // (only while the workers are still starting: once they are up, a worker finds them as quickly, off this thread)
     const P0 = PG.list[0], here0 = !P0.corners && !self.NO_FIRSTHERE && here.includes(P0) && !WK.up;
-    if ((WK.sizeOK === undefined || here0) && (ST.imgPage !== P0 || !ST.src)) {
+    if (ST.mode !== "3d" && (WK.sizeOK === undefined || here0) && (ST.imgPage !== P0 || !ST.src)) {
       const wk = wkEnsure();
       const open0 = (async () => {
         try { await loadPageSrc(P0); thumbOf(P0).then(() => { if (P0.thumbUrl && !BATCH.browse && PG.cur === 0 && !(BATCH.prev && BATCH.prev.has(P0))) $("outImg").src = P0.thumbUrl; });
@@ -5149,7 +5307,13 @@ async function scanAll() {
   }
   for (const P of here) { const k = PG.list.indexOf(P); if (!done.includes(P)) done.push(P); await processPage(P, k, PG.list.length); }
   const browsed = BATCH.browse;
-  Object.assign(TB, { end: (performance.now() - T0) / 1000, n: done.length, maxN: BATCH.maxN }); for (const P of done) { if (P.gpu) GPU_SEEN.used++; else if (P.gpuBad) GPU_SEEN.failed++; }
+  if (ST.mode === "3d" && PG.list.length > maxPages()) {     // ⑦ 책: photos already started when a spread pushed the pages over: the last ones left out whole
+    let cut = 0; while (PG.list.length > maxPages() && PG.list.length > 1) { const Q = PG.list[PG.list.length - 1], L = Q.half === "R" && Q.twin && PG.list.includes(Q.twin) && PG.list.indexOf(Q.twin) > 0 ? Q.twin : null;
+      for (const X of L ? [L, Q] : [Q]) { PG.list.splice(PG.list.indexOf(X), 1); const j = done.indexOf(X); if (j >= 0) done.splice(j, 1); } cut++; }
+    if (PG.cur >= PG.list.length) PG.cur = PG.list.length - 1; LIMIT.cut += cut; LIMIT.endCut = cut;
+  } else LIMIT.endCut = 0;
+  const madeN = ST.mode === "3d" ? done.reduce((a, P) => a + 1 + (P.half === "L" && P.twin && PG.list.includes(P.twin) && !done.includes(P.twin) ? 1 : 0), 0) : done.length;   // (책: pages, a spread two)
+  Object.assign(TB, { end: (performance.now() - T0) / 1000, n: madeN, maxN: BATCH.maxN }); for (const P of done) { if (P.gpu) GPU_SEEN.used++; else if (P.gpuBad) GPU_SEEN.failed++; }
   setWorking(false); busy(false);
   const ok = PG.list.filter((P) => P.res), bad = PG.list.filter((P) => P.err).length;
   if (!$("vAdjust").hidden && browsed) { renderPager(); return; }    // a page being corrected when the rest finished: left there
@@ -5160,7 +5324,8 @@ async function scanAll() {
   const land = browsed && curPage() && curPage().res ? PG.cur : done.length === 1 && done[0].res ? PG.list.indexOf(done[0]) : PG.list.findIndex((P) => P.res);
   showResultPage(land, !bad && !browsed); if (bad) haptic(true);          // some pages failed: two taps (the first one done was buzzed already)
   const bn = ST.mode === "3d" ? bookNote(done) : "";
-  if (bn) msgEvent(bn, "warn", 6000); else { const m = msgDone(); msgEvent(m.t, m.k, 4000); }
+  if (LIMIT.endCut) msgEvent(`최대 ${maxPages()}쪽까지만 처리합니다`, "warn", 4000);   // (then the batch's time, kept)
+  else if (bn) msgEvent(bn, "warn", 6000); else { const m = msgDone(); msgEvent(m.t, m.k, 4000); }
 };
 let BUILD = 0;
 function busy(on, pct, spin) {
@@ -5203,6 +5368,30 @@ function richFill(C, D, N) {
     D[j] = V2 - M * (V - r); D[j + 1] = V2 - M * (V - g); D[j + 2] = V2 - M * (V - b); D[j + 3] = 255;
   }
 }
+/* ⑧ memory: a finished page keeps its 흑백 plane (W x H bytes, ~5 MB) only while it is the page on screen; the others
+   keep it deflated (~4x smaller, lossless) and it is inflated again the moment it is needed (흑백, 연하게 / 진하게,
+   saving, printing: some 30-60 ms) */
+const BWZ = { busy: false };
+async function bwInflate(z) { return new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()); }
+async function bw8Of(P) {
+  if (!P || P.bw8) return P && P.bw8;
+  if (!P.bw8z) return null;
+  const z = P.bw8z, a = await bwInflate(z); if (!P.bw8 && P.bw8z === z) P.bw8 = a; return P.bw8;
+}
+async function bwPackIdle() {                              // the pages not on screen, one at a time
+  if (BWZ.busy || self.NO_BWPACK || typeof CompressionStream === "undefined") return;
+  BWZ.busy = true;
+  try {
+    for (;;) {
+      const P = PG.list.find((Q) => Q !== curPage() && Q.bw8 && Q.res && !Q.working && !Q.queued); if (!P) break;
+      const src = P.bw8;
+      if (!P.bw8z) P.bw8z = new Uint8Array(await new Response(new Blob([src]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+      if (P.bw8 === src && curPage() !== P) P.bw8 = null; else break;   // (looked at meanwhile: kept as it is)
+      await new Promise((r) => setTimeout(r, 30));
+    }
+  } catch (e) { console.warn("bw pack", e); }
+  finally { BWZ.busy = false; }
+}
 /* the pixels of a 연하게 / 진하게 copy into D (RGBA). Per pixel only table look-ups: the 흑백 curve, and for
    컬러 the darkening factor of the stroke brightness folded into a (brightest channel, channel) table - the
    same rounding as multiplying, without the arithmetic */
@@ -5219,7 +5408,7 @@ function tonePixels(P, st, kind, D, C) {
   }
 }
 async function toneFromBase(P, st, kind) {
-  const C = kind === "color" ? await decodedColor(P) : null;
+  const C = kind === "color" ? await decodedColor(P) : (await bw8Of(P), null);
   return toBlob(P.res.W, P.res.H, (D) => tonePixels(P, st, kind, D, C));
 }
 /* 원본: the photo file itself when it was not turned; otherwise the turned copy, made once when asked for */
@@ -5275,6 +5464,7 @@ function pageBlob(P, kind, forView) {
 async function viewBlob(kind) { const P = curPage(); return P ? pageBlob(P, kind) : null; }
 function setUrls() { if (ST.urls) for (const k in ST.urls) if (ST.urls[k]) URL.revokeObjectURL(ST.urls[k]); ST.urls = {}; ST.blobs = {}; }
 function showResultPage(k, buzz) {
+  setTimeout(bwPackIdle, 400);
   const P = PG.list[k]; if (!P || !P.res) return;
   if (ST.working && !ready(P)) { PG.cur = k; renderPager(); pendingView(); return; }
   PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
@@ -5306,7 +5496,7 @@ function showView(buzz) {
   // back first); the JPEG for saving is made after, off the main thread, and then takes the canvas's place
   if (!quick && v !== "orig" && !self.NO_DIRECT) {
     const st = P.strength, key = v + st, W = P.res.W, H = P.res.H;
-    (v === "color" ? decodedColor(P) : Promise.resolve(null)).then((C) => {
+    (v === "color" ? decodedColor(P) : bw8Of(P).then(() => null)).then((C) => {
       if (id !== BUILD || curPage() !== P || ST.view !== v || P.strength !== st) return;
       const cv = $("outCv"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d"), im = ctx.createImageData(W, H);
       tonePixels(P, st, v, im.data, C); ctx.putImageData(im, 0, 0); showCanvas();
