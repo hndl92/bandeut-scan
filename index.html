@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.6.5";</script>
+<script>self.WEB_VER = "2.6.6";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -292,13 +292,24 @@ td.after { color: var(--good); font-weight: 600; }
 .switch:disabled { opacity: .45; cursor: default; }
 .switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .set-reset { align-self: flex-start; margin-top: 6px; }
+.warmbox { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.wb-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .84rem; flex-wrap: wrap; }
+.wb-st { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; }
+#warmDot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+#warmDot.warming, .dot.warming { background: #f0b44c; animation: wpulse 1s ease-in-out infinite; }
+#warmDot.done { background: #2fae6b; }
+@keyframes wpulse { 50% { opacity: .35; } }
+#warmSeg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+#warmSeg button { padding: 7px 4px; font-size: .82rem; min-height: 34px; }
+#warmSeg button[aria-pressed="true"] { color: var(--accent); }
 .limitnote { display: flex; gap: 8px; align-items: center; background: #fff4e0; border: 1px solid #f0c987; color: #4a2e00; border-radius: 10px; padding: 8px 8px 8px 12px; font-size: .9rem; }
 .limitnote .x { margin-left: auto; border: 0; background: none; font-size: 1.2rem; line-height: 1; color: #9a6a20; padding: 4px 8px; cursor: pointer; }
 .si .seg button[aria-pressed="true"] { color: var(--accent); }
 /* (시험용) processing times above the result */
 .tbar { display: flex; justify-content: center; align-items: baseline; gap: 10px; font: 500 .86rem/1.4 var(--font-ui); color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 7px 12px; }
 .tbar b { color: var(--fg); font-weight: 600; font-family: var(--font-num); font-size: .84rem; }
-.tbar.done { background: var(--accent-soft); color: var(--accent); }
+.tbar.done { background: var(--accent-soft); color: var(--accent); flex-direction: column; align-items: center; gap: 2px; }
+.tbar .tb2 { display: block; font-size: .74rem; opacity: .8; text-align: center; }
 .tbar.done b { color: var(--accent); }
 .tbar:empty, #tbR:empty { display: none; }
 .foot p { margin: 0; }
@@ -370,6 +381,8 @@ td.after { color: var(--good); font-weight: 600; }
       <label class="btn primary big" for="file" id="pickLbl">갤러리 열기</label>
       <label class="btn big" for="cam" id="camLbl">카메라로 찍기</label>
     </div>
+    <div class="warmbox" id="warmBox"><div class="wb-row"><b>엔진 예열 (시험)</b><span class="wb-st"><i id="warmDot"></i><span id="warmTxt"></span></span></div>
+      <div class="seg" id="warmSeg" role="group" aria-label="엔진 예열 방법"><button type="button" data-w="off">끔</button><button type="button" data-w="light">깨우기</button><button type="button" data-w="page">기본</button><button type="button" data-w="full">실제 크기</button></div></div>
     <input id="file" type="file" accept="image/*" multiple hidden>
     <input id="cam" type="file" accept="image/*" capture="environment" hidden>
     <p class="note">사진은 이 휴대폰 안에서만 처리되고 어디에도 올라가지 않습니다. 처음 한 번은 스캔 엔진(약 10MB)을 내려받습니다.</p>
@@ -4514,30 +4527,36 @@ function wkMain() {
   const TONED = new Map();
   // a small made-up page (a sheet on a desk: rows of "words", a ruled box) through corners and the whole scan once,
   // so the engine's code is ready before the first photo; given up the moment a real job arrives
-  const warm = async () => {
-    const t0 = performance.now(), S0 = ST.src, I0 = ST.img, F0 = ST.f35;
+  // modes (시험용): page - a small page; mem - the same, then the engine's memory grown and touched to a real page's
+  // size (~0.3 GB); full - the made-up page at a real photo's size, through the scan at the real page size
+  const warm = async (mode, long) => {
+    const t0 = performance.now(), S0 = ST.src, I0 = ST.img, F0 = ST.f35, k = mode === "full" ? 2.6 : mode === "light" ? 0.4 : 1; let cut = false;
     try {
-      const c = new OffscreenCanvas(1000, 1300), x = c.getContext("2d");
+      const c = new OffscreenCanvas(Math.round(1000 * k), Math.round(1300 * k)), x = c.getContext("2d"); x.scale(k, k);
       x.fillStyle = "#5f5040"; x.fillRect(0, 0, 1000, 1300);
       x.fillStyle = "#f3f0e8"; x.beginPath(); x.moveTo(120, 100); x.lineTo(880, 130); x.lineTo(860, 1210); x.lineTo(95, 1180); x.closePath(); x.fill();
       x.fillStyle = "#26231f";
       for (let k = 0; k < 22; k++) { const y = 200 + k * 30 + Math.sin(k / 3) * 4; for (let w = 0; w < 8; w++) { const L = 28 + ((k * 7 + w * 13) % 30); x.fillRect(170 + w * 78, y + w * 0.8, L, 10); } }
       x.strokeStyle = "#26231f"; x.lineWidth = 2; x.strokeRect(170, 880, 620, 220); for (let k = 1; k < 4; k++) { x.beginPath(); x.moveTo(170, 880 + k * 55); x.lineTo(790, 880 + k * 55); x.stroke(); }
       ST.src = c; ST.img = null; ST.f35 = null;
-      if (queue.length) return -1;
+      if (queue.length) { cut = true; return -1; }
       const rgba = CV.imread(c), cr = corners(rgba); rgba.delete();
-      if (queue.length) return -1;
+      if (queue.length) { cut = true; return -1; }
       const stop = () => { if (queue.length) throw new Error("warm: a job came"); };
-      const r = await runScan(c, orderQuad(cr.found ? cr.corners : [[120, 100], [880, 130], [860, 1210], [95, 1180]]), 1400, stop, { noOrient: false });
+      const q0 = [[120, 100], [880, 130], [860, 1210], [95, 1180]].map(([a, b]) => [a * k, b * k]);
+      const r = await runScan(c, orderQuad(cr.found ? cr.corners : q0), mode === "full" ? (long || 2800) : mode === "light" ? 700 : 1400, stop, { noOrient: false });
       if (r && r.tru && !r.photo) { renderToneFull(r, 1); colourShare(r.tru, r.W, r.H); }
-    } catch (e) { if (!String(e && e.message).startsWith("warm")) console.warn("warm", e); }
+      if (mode === "mem" && !queue.length) {               // memory taken once at a real page's size and given back (it stays the engine's)
+        const ms = []; try { for (let i = 0; i < 6; i++) { const m = new CV.Mat(3000, 4000, CV.CV_8UC4); m.data.fill(i + 1); ms.push(m); } } finally { del(...ms); }
+      }
+    } catch (e) { if (String(e && e.message).startsWith("warm")) cut = true; else console.warn("warm", e); }
     finally { ST.src = S0; ST.img = I0; ST.f35 = F0; }
-    return Math.round(performance.now() - t0);
+    return cut ? -1 : Math.round(performance.now() - t0);
   };
   const LOGS = ["ORIENT_LOG", "RS_T", "TC_T", "HYB_T3", "DOC_FULL", "DOC_NR", "LAST_W0", "CV_LOG", "FLAT_LOG", "FLAT_LOG_KS", "REFRAME_LOG", "UPRIGHT_LOG", "LAST_BG", "DET_T"];
   const job = async (m) => {
     const id = m.id, prog = (p, txt) => post({ type: "prog", id, p, txt });
-    if (m.type === "warm") { post({ type: "warm", id, ms: await warm() }); return; }
+    if (m.type === "warm") { post({ type: "warm", id, ms: await warm(m.mode, m.long) }); return; }
     if (m.type === "tone") {                             // another engine's page: its 흑백 plane, and which pixels it whitened
       const N = m.W * m.H, mask = new Uint8Array(N), B = renderToneFull({ W: m.W, H: m.H, ng: m.ng, nc: null, black: m.black, xh: m.xh, tru: null, mask }, 1).bw, bw8 = new Uint8Array(N);
       for (let i = 0; i < N; i++) bw8[i] = B[i] * 255 + 0.5;
@@ -4622,12 +4641,13 @@ function wkFlags() {                                       // the test switches 
   const f = {}; for (const k of Object.keys(self)) { const v = self[k]; if (/^[A-Z][A-Z0-9_]+$/.test(k) && (typeof v === "number" || typeof v === "boolean" || typeof v === "string")) f[k] = v; }
   return f;
 }
-function wkEnsure() {                                      // the workers, started once (a few seconds, while the corners are checked)
+function wkEnsure(want) {                                  // the workers, started once (a few seconds, while the corners are checked)
   if (WK.dead) return Promise.resolve([]);
   clearTimeout(WK.idle);
   if (WK.ready && WK.pool.length && !WK.pool.some((x) => x.alive) && !WK.restarted) { WK.restarted = true; wkStop(); }   // all died (memory?): started again once
   if (WK.ready) return WK.ready;
-  const n = wkWanted(); if (!n) { WK.dead = true; return Promise.resolve([]); }
+  const n0 = wkWanted(); if (!n0) { WK.dead = true; return Promise.resolve([]); }
+  const n = want ? Math.min(want, n0) : n0;
   WK.ready = (async () => {
     try {
       const url = WK.url || (WK.url = URL.createObjectURL(new Blob([await wkSource()], { type: "text/javascript" })));
@@ -4688,6 +4708,10 @@ const SETTINGS = [
     apply: (v) => { self.GPU_ON = !!v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: !!v } }); } },
   { group: "시험용", key: "eng", kind: "info", label: "엔진 상태", value: () => { const a = WK.pool.filter((x) => x.alive); if (!a.length) return "꺼짐";
       const w = a.filter((x) => x.warmMs != null && x.warmMs >= 0).length; return `${a.length}개 켜짐 · 예열 끝 ${w}개` + (w ? ` (${Math.max(...a.map((x) => x.warmMs || 0))}ms)` : ""); } },
+  // (시험용) off: as v2.6.3 (engines started as the picker opens) · light: one engine started with the app, woken by a tiny page
+  // · page: as v2.6.5 (all engines, a small page each) · full: one engine, a page at a real size
+  { group: "시험용", key: "warm", kind: "seg", label: "엔진 예열", def: "light", options: [["off", "끔"], ["light", "깨우기"], ["page", "기본"], ["full", "실제 크기"]], apply: () => warmRestart() },
+  { group: "시험용", key: "split", kind: "switch", label: "흑백본 나눠 만들기", def: false },
   { group: "시험용", key: "times", kind: "switch", label: "처리 시간 위에 표시", def: true,
     apply: () => timeBar() },
 ];
@@ -4724,9 +4748,9 @@ function renderSettings() {
         b.onclick = () => { setPut(it.key, !setGet(it.key)); renderSettings(); haptic(); };
         c.append(b);
       } else if (it.kind === "seg") {
-        const seg = el("div", "seg"), mx = it.max ? it.max() : 99, eff = Math.min(+v, mx); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", it.label);
+        const seg = el("div", "seg"), mx = it.max ? it.max() : 99, eff = typeof v === "number" ? Math.min(v, mx) : v; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", it.label);
         for (const [val, lab] of it.options) {
-          const b = el("button", null, lab); b.type = "button"; b.disabled = val > mx; b.setAttribute("aria-pressed", String(val === eff));
+          const b = el("button", null, lab); b.type = "button"; b.disabled = typeof val === "number" && val > mx; b.setAttribute("aria-pressed", String(val === eff));
           b.onclick = () => { setPut(it.key, val); renderSettings(); haptic(); };
           seg.append(b);
         }
@@ -4770,7 +4794,8 @@ function timeBar() {                                    // the pages and the tim
   const fmt = (s) => s < 60 ? (s < 10 ? s.toFixed(1) : Math.round(s)) + "초" : Math.floor(s / 60) + "분 " + Math.round(s % 60) + "초";
   const n = PG.list.length;
   if (ST.working) { box.classList.remove("done"); $("tbL").innerHTML = `${n}장 중 <b>${PG.list.filter((Q) => ready(Q)).length}장</b> 완료 · ${fmt((performance.now() - TB.t0) / 1000)}`; }
-  else { box.classList.add("done"); $("tbL").innerHTML = `<b>${TB.n}장</b>을 <b>${fmt(TB.end)}</b> 만에 마쳤습니다`; }
+  else { box.classList.add("done"); const P0 = PG.list[0], W = { used: "앞서 일한 엔진", done: "예열된 엔진", busy: "예열 중이던 엔진", none: "예열 안 된 엔진" };
+    $("tbL").innerHTML = `<b>${TB.n}장</b>을 <b>${fmt(TB.end)}</b> 만에 마쳤습니다` + (P0 && P0.warmEng ? `<small class="tb2">첫 장: 엔진 ${fmt(P0.sec || 0)} · ${W[P0.warmEng]}${P0.split ? " · 흑백 나눔" : ""}</small>` : ""); }
   $("tbR").textContent = "";
 }
 function timeTick(on) { clearInterval(TB.timer); TB.timer = on ? setInterval(() => { if (!$("vResult").hidden) timeBar(); }, 500) : 0; timeBar(); }
@@ -4778,12 +4803,32 @@ const wkIdleIn = (ms) => { clearTimeout(WK.idle); WK.idle = setTimeout(() => { i
 /* the engines started and warmed while the app is on screen - not when the photo picker opens: a phone slows or
    freezes an app sent behind the picker, so engines started then were still cold (or half warmed) when the photo
    came. Kept while the app is in view (5 minutes untouched at most), stopped when it is sent away (not to pick) */
+// (시험용) the title bar's chip: the engines and their warm-up, kept current every half second
+function engineChip() {
+  if (!CV || !$("engineTxt") || $("engineDot").classList.contains("err")) return;
+  const a = WK.pool.filter((x) => x.alive), n = a.length, w = a.filter((x) => x.warmMs != null && x.warmMs >= 0).length, ing = a.filter((x) => x.warmed && x.warmMs == null).length;
+  const t = n ? (ing ? `엔진 ${n}개 · 예열 중 ${w}/${n}` : w ? `엔진 ${n}개 · 예열 끝 ${w}/${n}` : `엔진 ${n}개 · 예열 안 됨`) : WK.ready ? "엔진 켜는 중" : "엔진 꺼짐";
+  const st = ing || (WK.ready && !n) ? "warming" : n && w ? "done" : "idle";
+  if ($("engineTxt").textContent !== t) $("engineTxt").textContent = t;
+  $("engineDot").className = "dot ok " + st;
+  const wt = $("warmTxt"); if (wt) {
+    const ms = a.map((x) => x.warmMs).filter((v) => v != null && v >= 0), mode = setGet("warm");
+    const tt = mode === "off" ? (n ? `엔진 ${n}개 켜짐 · 예열 안 함` : "예열 안 함 (갤러리를 열 때 엔진을 켬)") : t + (ms.length && !ing ? ` · ${(Math.max(...ms) / 1000).toFixed(1)}초 걸림` : "");
+    if (wt.textContent !== tt) wt.textContent = tt; $("warmDot").className = st;
+    for (const b of document.querySelectorAll("#warmSeg button")) b.setAttribute("aria-pressed", String(b.dataset.w === mode));
+  }
+}
+// a new warm-up way: the engines started again with it at once
+for (const b of document.querySelectorAll("#warmSeg button")) b.onclick = () => { setPut("warm", b.dataset.w); haptic(); engineChip(); };
+function warmRestart() { if (ST.working) return; wkStop(); setTimeout(() => { wkPrep(); engineChip(); }, 100); }
+setInterval(() => { if (!document.hidden) engineChip(); }, 500);
 function wkPrep() {
+  if (setGet("warm") === "off") return;                    // 끔: as v2.6.3 - the engines start when the photo picker opens, not warmed
   if (self.NO_PREP || self.NO_WORKER || WK.dead || ST.mode === "3d" || document.hidden || ST.working || !CV) return;
-  wkEnsure(); wkIdleIn(self.WK_KEEP ?? 300000);
+  wkEnsure(setGet("warm") === "page" ? 0 : 1); wkIdleIn(self.WK_KEEP ?? 300000);   // (one engine is enough to wait with; a batch adds the rest)
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { if (!WK.jobs.size && !WK.picking) wkStop(); return; }
+  if (document.hidden) { if (!WK.jobs.size && !WK.picking) wkIdleIn(60000); return; }
   if (!WK.picking) setTimeout(wkPrep, 500);                // back in view: ready again
   // back from the photo picker: photos chosen arrive in a moment; none - the picking is over
   if (WK.picking) setTimeout(() => { if (WK.picking && Date.now() - WK.picking > 2500) { WK.picking = 0; if (!WK.jobs.size && !ST.working) wkIdleIn(60000); } }, 3000);
@@ -4797,7 +4842,7 @@ for (const id of ["pickLbl", "camLbl", "bNew"]) $(id).addEventListener("click", 
 function wkPick(file) {                                   // the least busy worker; of those, one that has this photo open already
   const a = WK.pool.filter((x) => x.alive); if (!a.length) return null;
   const lo = Math.min(...a.map((x) => x.busy)), b = a.filter((x) => x.busy === lo);
-  return (file && b.find((x) => x.file === file)) || b[0];
+  return (file && b.find((x) => x.file === file)) || b.find((x) => x.warmMs >= 0 || x.pages) || b[0];
 }
 function wkSend(x, m, h, tr) { clearTimeout(WK.idle); const id = ++WK.seq; WK.jobs.set(id, { x, ...h }); x.busy++; if (m.file) x.file = m.file; x.w.postMessage({ ...m, id }, tr || []); return id; }
 function wkEnd(id, m) { const j = WK.jobs.get(id); if (!j) return; WK.jobs.delete(id); j.x.busy--; j.end && j.end(m);
@@ -4818,7 +4863,7 @@ function wkSizeFrom(P, s) {
   if (!WK.sizeOK) { console.warn("worker photo", s.W, s.H, "here", ST.src.width, ST.src.height, "thumb diff", dt); WK.dead = true;
     for (const Q of PG.list) if (Q.unchecked) { Q.corners = null; Q.auto = null; } }   // corners found there: not in this side's photo
 }
-function wkWarm(x) { if (x.warmed || self.NO_WARM || ST.working) return; x.warmed = true; wkSend(x, { type: "warm" }, { kind: "warm", end: (m) => { x.warmMs = m.ms; } }); }
+function wkWarm(x) { const mode = setGet("warm"); if (x.warmed || self.NO_WARM || mode === "off" || ST.working || (mode !== "page" && x !== WK.pool[0])) return; x.warmed = true; x.warmMode = mode; wkSend(x, { type: "warm", mode, long: ST.long }, { kind: "warm", end: (m) => { x.warmMs = m.ms; engineChip(); } }); }
 function wkMsg(x, m) {
   const j = WK.jobs.get(m.id);
   if (m.type === "orig") { const o = WK.orig.get(m.id); if (o) { WK.orig.delete(m.id); o(m.blob); } return; }
@@ -4865,10 +4910,11 @@ function wkCancelPrescan() {
 function wkScan(P, k, n, show) {
   return new Promise((resolve) => {
     const x = wkPick(P.file); if (!x) return resolve(false);
+    P.warmEng = x.pages ? "used" : x.warmMs != null && x.warmMs >= 0 ? "done" : x.warmed ? "busy" : "none"; x.pages = (x.pages || 0) + 1;   // (시험용) the engine's warm-up when the page went to it
     let colorRes; const colorP = new Promise((r) => { colorRes = r; });
     const t0 = performance.now();
     wkSend(x, { type: "scan", file: P.file, rot: P.rot, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, retry: !!P.wkRetried,
-      sz: WK.sizeOK === undefined, split: (() => { const a = WK.pool.filter((y) => y.alive).length, left = BATCH.pages ? BATCH.pages.length - BATCH.next : 0; return a > 1 && left < a; })() }, {
+      sz: WK.sizeOK === undefined, split: !!setGet("split") && (() => { const a = WK.pool.filter((y) => y.alive).length, left = BATCH.pages ? BATCH.pages.length - BATCH.next : 0; return a > 1 && left < a; })() }, {
       kind: "scan",
       sz: (s) => { P.wkSz = s; wkSizeFrom(P, s); },
       prog: (p, txt) => show.prog(P, k, p, txt),
@@ -4977,7 +5023,8 @@ async function wkScanAll(pages, n) {
   await new Promise((done) => {
     let running = 0;
     const grow = () => {
-      if (WK.growing || pages.length - BATCH.next + running < 3 || WK.pool.filter((x) => x.alive).length >= wkMax()) return;
+      const alive = WK.pool.filter((x) => x.alive).length;
+      if (WK.growing || alive >= Math.min(wkMax(), pages.length - BATCH.next + running) || alive >= wkMax()) return;
       wkGrow().then((x) => { if (x) { BATCH.maxN = Math.max(BATCH.maxN, WK.pool.filter((y) => y.alive).length); start(); } });
     };
     const start = () => {
