@@ -513,6 +513,7 @@ function waitCV() {
 }
 waitCV().then(() => {
   $("engineDot").className = "dot ok"; $("engineTxt").textContent = "스캔 엔진 준비됨";
+  setTimeout(() => { if (typeof wkPrep === "function") wkPrep(); }, 300);
   if (ST.src && !$("vAdjust").hidden) { autoCorners(); if (typeof stash === "function") stash(); $("bScan").disabled = false; }
 }).catch(() => {
   $("engineDot").className = "dot err"; $("engineTxt").textContent = "엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요";
@@ -4216,7 +4217,7 @@ $("bRotL").onclick = () => { if (ST.imgPage) ST.imgPage.handTurned = true; turn(
 $("bAuto").onclick = () => { autoCorners(); stash(); renderPager(); haptic(); };
 /* 문서 / 책 */
 function setMode(m) {
-  ST.mode = m === "3d" ? "3d" : "doc";
+  ST.mode = m === "3d" ? "3d" : "doc"; if (ST.mode === "doc") setTimeout(() => { if (typeof wkPrep === "function") wkPrep(); }, 300);
   $("mDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("m3D").setAttribute("aria-pressed", ST.mode === "3d");
   $("aDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("a3D").setAttribute("aria-pressed", ST.mode === "3d");
   $("note3D").hidden = ST.mode !== "3d"; $("demoDoc").hidden = ST.mode === "3d"; $("demoBook").hidden = ST.mode !== "3d"; $("stepsDoc").hidden = ST.mode === "3d";
@@ -4511,6 +4512,7 @@ function wkMain() {
       for (let k = 0; k < 22; k++) { const y = 200 + k * 30 + Math.sin(k / 3) * 4; for (let w = 0; w < 8; w++) { const L = 28 + ((k * 7 + w * 13) % 30); x.fillRect(170 + w * 78, y + w * 0.8, L, 10); } }
       x.strokeStyle = "#26231f"; x.lineWidth = 2; x.strokeRect(170, 880, 620, 220); for (let k = 1; k < 4; k++) { x.beginPath(); x.moveTo(170, 880 + k * 55); x.lineTo(790, 880 + k * 55); x.stroke(); }
       ST.src = c; ST.img = null; ST.f35 = null;
+      if (queue.length) return -1;
       const rgba = CV.imread(c), cr = corners(rgba); rgba.delete();
       if (queue.length) return -1;
       const stop = () => { if (queue.length) throw new Error("warm: a job came"); };
@@ -4672,6 +4674,8 @@ const SETTINGS = [
     avail: gpuCan,
     note: () => !gpuCan() ? "이 폰에서는 쓸 수 없습니다." : "",
     apply: (v) => { self.GPU_ON = !!v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: !!v } }); } },
+  { group: "시험용", key: "eng", kind: "info", label: "엔진 상태", value: () => { const a = WK.pool.filter((x) => x.alive); if (!a.length) return "꺼짐";
+      const w = a.filter((x) => x.warmMs != null && x.warmMs >= 0).length; return `${a.length}개 켜짐 · 예열 끝 ${w}개` + (w ? ` (${Math.max(...a.map((x) => x.warmMs || 0))}ms)` : ""); } },
   { group: "시험용", key: "times", kind: "switch", label: "처리 시간 위에 표시", def: true,
     apply: () => timeBar() },
 ];
@@ -4701,7 +4705,8 @@ function renderSettings() {
       const row = el("div", "si" + (it.kind === "seg" ? " wide" : "")), v = setGet(it.key), ok = !it.avail || it.avail();
       row.append(el("div", "si-l", it.label));
       const c = el("div", "si-c");
-      if (it.kind === "switch") {
+      if (it.kind === "info") c.append(el("span", "si-v", it.value()));
+      else if (it.kind === "switch") {
         const b = el("button", "switch"); b.type = "button"; b.setAttribute("role", "switch"); b.setAttribute("aria-label", it.label);
         b.setAttribute("aria-checked", String(!!v && ok)); b.disabled = !ok; b.append(el("i"));
         b.onclick = () => { setPut(it.key, !setGet(it.key)); renderSettings(); haptic(); };
@@ -4758,8 +4763,16 @@ function timeBar() {                                    // the pages and the tim
 }
 function timeTick(on) { clearInterval(TB.timer); TB.timer = on ? setInterval(() => { if (!$("vResult").hidden) timeBar(); }, 500) : 0; timeBar(); }
 const wkIdleIn = (ms) => { clearTimeout(WK.idle); WK.idle = setTimeout(() => { if (!WK.jobs.size && !ST.working && !WK.picking) wkStop(); }, ms); };
+/* the engines started and warmed while the app is on screen - not when the photo picker opens: a phone slows or
+   freezes an app sent behind the picker, so engines started then were still cold (or half warmed) when the photo
+   came. Kept while the app is in view (5 minutes untouched at most), stopped when it is sent away (not to pick) */
+function wkPrep() {
+  if (self.NO_PREP || self.NO_WORKER || WK.dead || ST.mode === "3d" || document.hidden || ST.working || !CV) return;
+  wkEnsure(); wkIdleIn(self.WK_KEEP ?? 300000);
+}
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (!WK.jobs.size && !WK.picking) wkStop(); return; }
+  if (!WK.picking) setTimeout(wkPrep, 500);                // back in view: ready again
   // back from the photo picker: photos chosen arrive in a moment; none - the picking is over
   if (WK.picking) setTimeout(() => { if (WK.picking && Date.now() - WK.picking > 2500) { WK.picking = 0; if (!WK.jobs.size && !ST.working) wkIdleIn(60000); } }, 3000);
 });
@@ -4776,7 +4789,7 @@ function wkPick(file) {                                   // the least busy work
 }
 function wkSend(x, m, h, tr) { clearTimeout(WK.idle); const id = ++WK.seq; WK.jobs.set(id, { x, ...h }); x.busy++; if (m.file) x.file = m.file; x.w.postMessage({ ...m, id }, tr || []); return id; }
 function wkEnd(id, m) { const j = WK.jobs.get(id); if (!j) return; WK.jobs.delete(id); j.x.busy--; j.end && j.end(m);
-  if (!WK.jobs.size) wkIdleIn(self.WK_IDLE ?? 30000); }
+  if (!WK.jobs.size) wkIdleIn(self.WK_IDLE ?? (document.hidden ? 30000 : 300000)); }
 // a page's 흑백 plane given to an engine with nothing to do, while the page's own engine makes its 컬러본
 function wkSplit(x, m) {
   const reply = (r, tr) => { try { x.w.postMessage({ type: "toned", id: m.id, ...r }, tr || []); } catch (e) {} };
