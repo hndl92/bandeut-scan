@@ -16,6 +16,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
@@ -74,6 +75,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int REQ_PICK = 1;
     private static final int REQ_STORAGE = 2;
+    private static final int REQ_TREE = 3;
 
     private static final int BAR = 0xFF0F6B5C;   // title bar colour, continued under the status bar
     private static final int BG = 0xFFEEF0EE;
@@ -85,6 +87,8 @@ public class MainActivity extends Activity {
     private Uri cameraUri;
     private ArrayList<Uri> pendingShared;
     private boolean pageReady = false;
+    private String pickDir = null;          // 목차: the next gallery opens in this book's photo folder (set by the page just before)
+    private long pickDirAt = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -142,8 +146,10 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (pendingPick != null) pendingPick.onReceiveValue(null);
                 pendingPick = callback;
+                boolean multi = params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+                String dir = pickDir != null && System.currentTimeMillis() - pickDirAt < 5000 ? pickDir : null; pickDir = null;
                 if (params != null && params.isCaptureEnabled()) openCamera();
-                else openPicker(params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                else if (dir == null || !openDocsIn(dir, multi)) openPicker(multi);
                 return true;
             }
         });
@@ -224,6 +230,19 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 목차: the system file picker opened in the book's photo folder (Pictures/반듯스캔/<title>), several at once.
+     *  false: it could not be opened (the gallery is used instead). */
+    private boolean openDocsIn(String sub, boolean multiple) {
+        cameraUri = null;
+        Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        it.addCategory(Intent.CATEGORY_OPENABLE);
+        it.setType("image/*");
+        if (multiple) it.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        if (Build.VERSION.SDK_INT >= 26) it.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents", "primary:" + Environment.DIRECTORY_PICTURES + "/반듯스캔/" + sub));
+        try { startActivityForResult(it, REQ_PICK); return true; } catch (ActivityNotFoundException | SecurityException e) { return false; }
+    }
+
     private void openCamera() {
         cameraUri = null;
         try {
@@ -246,6 +265,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_TREE) { restoreFromTree(resultCode == RESULT_OK && data != null ? data.getData() : null); return; }
         if (requestCode != REQ_PICK || pendingPick == null) return;
         Uri[] result = null;
         if (resultCode == RESULT_OK) {
@@ -332,6 +352,102 @@ public class MainActivity extends Activity {
             final boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             web.evaluateJavascript("window.onStoragePermission && window.onStoragePermission(" + ok + ")", null);
         }
+    }
+
+    // ------------------------------------------------------------ 이전 책 되살리기
+    /** The folder the person chose (Download/반듯스캔, from an earlier install): its PDFs copied into the app's
+     *  books/ (one of the same name and size already there: left), and its 책목록.json read. The page hears
+     *  window.onRestore({ok, pdfs: [{n, s, copied}], cat: text|null}) or {ok: false, why}. */
+    private void restoreFromTree(final Uri tree) {
+        if (tree == null) { toJs("window.onRestore && window.onRestore({\"ok\":false,\"why\":\"cancel\"})"); return; }
+        new Thread(() -> {
+            JSONObject res = new JSONObject();
+            try {
+                try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { }
+                ContentResolver cr = getContentResolver();
+                Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+                JSONArray pdfs = new JSONArray(); String cat = null;
+                File dir = new File(getFilesDir(), "books");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                try (Cursor c = cr.query(kids, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE}, null, null, null)) {
+                    while (c != null && c.moveToNext()) {
+                        String id = c.getString(0), name = c.getString(1); long size = c.isNull(2) ? -1 : c.getLong(2);
+                        if (name == null) continue;
+                        Uri u = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+                        if (name.equals("책목록.json")) {
+                            try (InputStream in = cr.openInputStream(u)) { if (in != null) cat = new String(readAll(in), "UTF-8"); } catch (Exception ignored) { }
+                        } else if (name.toLowerCase().endsWith(".pdf")) {
+                            File f = new File(dir, bookName(name.substring(0, name.length() - 4)) + ".pdf");
+                            boolean copied = false;
+                            if (!f.exists() || (size > 0 && f.length() != size)) {
+                                File tmp = new File(dir, f.getName() + ".part");
+                                try (InputStream in = cr.openInputStream(u); FileOutputStream out = new FileOutputStream(tmp)) {
+                                    if (in != null) { byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n); }
+                                }
+                                if (tmp.length() > 0 && (!f.exists() || f.delete()) && tmp.renameTo(f)) copied = true;
+                                else //noinspection ResultOfMethodCallIgnored
+                                    tmp.delete();
+                            }
+                            JSONObject o = new JSONObject(); o.put("n", f.getName().substring(0, f.getName().length() - 4)); o.put("s", f.length()); o.put("copied", copied); pdfs.put(o);
+                        }
+                    }
+                }
+                res.put("ok", true); res.put("pdfs", pdfs); res.put("cat", cat == null ? JSONObject.NULL : cat);
+            } catch (Exception e) {
+                try { res.put("ok", false); res.put("why", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            toJs("window.onRestore && window.onRestore(" + res + ")");
+        }).start();
+    }
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(); byte[] buf = new byte[1 << 16]; int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        return bos.toByteArray();
+    }
+    /** 책 목록 사본: Download/반듯스캔/책목록.json (the app's own entry, written over). */
+    private void publishCatalog(byte[] bytes) throws Exception {
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentResolver cr = getContentResolver();
+            Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI, uri = null;
+            String rel = Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/";
+            try (Cursor c = cr.query(coll, new String[]{MediaStore.Downloads._ID},
+                    MediaStore.Downloads.DISPLAY_NAME + "=? AND " + MediaStore.Downloads.RELATIVE_PATH + "=?", new String[]{"책목록.json", rel}, null)) {
+                if (c != null && c.moveToFirst()) uri = Uri.withAppendedPath(coll, String.valueOf(c.getLong(0)));
+            } catch (Exception ignored) { }
+            if (uri == null) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Downloads.DISPLAY_NAME, "책목록.json");
+                v.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                v.put(MediaStore.Downloads.RELATIVE_PATH, rel);
+                uri = cr.insert(coll, v);
+                if (uri == null) return;
+            }
+            try (OutputStream out = cr.openOutputStream(uri, "wt")) { if (out != null) out.write(bytes); }
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) return;
+        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "반듯스캔");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(new File(dir, "책목록.json"))) { out.write(bytes); }
+    }
+    /** The Download copy read back (null: none this app can read - after the app was installed again it is the
+     *  person's choice of folder, 이전 책 되살리기, that reaches it). */
+    private String readCatalogCopy() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentResolver cr = getContentResolver(); Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                try (Cursor c = cr.query(coll, new String[]{MediaStore.Downloads._ID},
+                        MediaStore.Downloads.DISPLAY_NAME + "=? AND " + MediaStore.Downloads.RELATIVE_PATH + "=?", new String[]{"책목록.json", Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/"}, null)) {
+                    if (c != null && c.moveToFirst()) try (InputStream in = cr.openInputStream(Uri.withAppendedPath(coll, String.valueOf(c.getLong(0))))) { return in == null ? null : new String(readAll(in), "UTF-8"); }
+                }
+                return null;
+            }
+            File f = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "반듯스캔"), "책목록.json");
+            if (!f.exists()) return null;
+            try (InputStream in = new FileInputStream(f)) { return new String(readAll(in), "UTF-8"); }
+        } catch (Exception e) { return null; }
     }
 
     // ------------------------------------------------------------ JavaScript bridge
@@ -425,7 +541,7 @@ public class MainActivity extends Activity {
 
     private class Bridge {
         /** 글자 인식: a page (JPEG) read on the phone, in the languages given ("ko" always, then "ja", "zh", "hi"); the
-         *  answer comes back as window.onOcr(id, {s, w, h, lines: [{t, b: [l, t, r, b], w: [{t, b}]}]}) or null. */
+         *  answer comes back as window.onOcr(id, {s, w, h, lines: [{t, b: [l, t, r, b], c, w: [{t, b}]}]}) or null. */
         @JavascriptInterface
         public void ocr(final String id, final String base64, final String scripts) {
             ocrExec.execute(() -> {
@@ -443,7 +559,7 @@ public class MainActivity extends Activity {
                             JSONArray lines = new JSONArray(); int score = 0;
                             for (Text.TextBlock blk : t.getTextBlocks()) for (Text.Line ln : blk.getLines()) {
                                 Rect r = ln.getBoundingBox(); if (r == null) continue;
-                                JSONObject L = new JSONObject(); L.put("t", ln.getText()); L.put("b", box(r));
+                                JSONObject L = new JSONObject(); L.put("t", ln.getText()); L.put("b", box(r)); L.put("c", Math.round(ln.getConfidence() * 100) / 100.0);   // (c: how sure, 0-1 - text upside down reads as unsure scraps)
                                 JSONArray ws = new JSONArray();
                                 for (Text.Element el : ln.getElements()) { Rect er = el.getBoundingBox(); if (er == null) continue; JSONObject W = new JSONObject(); W.put("t", el.getText()); W.put("b", box(er)); ws.put(W); }
                                 L.put("w", ws); lines.put(L); score += scriptScore(sc, ln.getText());
@@ -674,6 +790,103 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "err:" + e.getMessage();
             }
+        }
+
+        /** 목차 [+ 넣기]: the next gallery opens in the book's photo folder (asked just before the page opens it). */
+        @JavascriptInterface
+        public void pickFrom(String title) { pickDir = bookName(title); pickDirAt = System.currentTimeMillis(); }
+
+        /** One photo in the book's folder renamed (a body page moved into 목차). "ok", "none" (not there), "kept"
+         *  (not this app's to change: written before it was installed again) or "err:<message>". */
+        @JavascriptInterface
+        public String photoRename(String title, String oldName, String newName) {
+            String on = bookName(title);
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = getContentResolver(); Uri im = MediaStore.Images.Media.EXTERNAL_CONTENT_URI; Uri u = null;
+                    try (Cursor c = cr.query(im, new String[]{MediaStore.Images.Media._ID},
+                            MediaStore.Images.Media.DISPLAY_NAME + "=? AND " + MediaStore.Images.Media.RELATIVE_PATH + "=?",
+                            new String[]{oldName, Environment.DIRECTORY_PICTURES + "/반듯스캔/" + on + "/"}, null)) {
+                        if (c != null && c.moveToFirst()) u = Uri.withAppendedPath(im, String.valueOf(c.getLong(0)));
+                    }
+                    if (u == null) return "none";
+                    ContentValues v = new ContentValues(); v.put(MediaStore.Images.Media.DISPLAY_NAME, newName);
+                    try { return cr.update(u, v, null, null) > 0 ? "ok" : "kept"; } catch (Exception e) { return "kept"; }
+                }
+                File dir = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "반듯스캔"), on);
+                File a = new File(dir, oldName), b = new File(dir, newName);
+                if (!a.exists()) return "none";
+                if (!a.renameTo(b)) return "kept";
+                MediaScannerConnection.scanFile(MainActivity.this, new String[]{a.getAbsolutePath(), b.getAbsolutePath()}, null, null);
+                return "ok";
+            } catch (Exception e) { return "err:" + e.getMessage(); }
+        }
+
+        /** 책 목록 파일: books/책목록.json written (and its copy in Download/반듯스캔). "ok" or "err:<message>". */
+        @JavascriptInterface
+        public String catalogSave(String json) {
+            try {
+                byte[] b = json.getBytes("UTF-8");
+                File dir = new File(getFilesDir(), "books");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File tmp = new File(dir, "책목록.json.part"), f = new File(dir, "책목록.json");
+                try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(b); }
+                if (!tmp.renameTo(f)) { try (FileOutputStream out = new FileOutputStream(f)) { out.write(b); } //noinspection ResultOfMethodCallIgnored
+                    tmp.delete(); }
+                try { publishCatalog(b); } catch (Exception ignored) { }
+                return "ok";
+            } catch (Exception e) { return "err:" + e.getMessage(); }
+        }
+
+        /** Both copies of 책목록.json: {"app": text|null, "dl": text|null}. */
+        @JavascriptInterface
+        public String catalogLoad() {
+            try {
+                JSONObject o = new JSONObject(); String app = null;
+                File f = new File(new File(getFilesDir(), "books"), "책목록.json");
+                if (f.exists()) try (InputStream in = new FileInputStream(f)) { app = new String(readAll(in), "UTF-8"); }
+                String dl = readCatalogCopy();
+                o.put("app", app == null ? JSONObject.NULL : app); o.put("dl", dl == null ? JSONObject.NULL : dl);
+                return o.toString();
+            } catch (Exception e) { return "{\"app\":null,\"dl\":null}"; }
+        }
+
+        /** The PDFs in the app's books/ folder: [{"n": name, "s": size}] (a book missing from the list is put back). */
+        @JavascriptInterface
+        public String bookFiles() {
+            JSONArray a = new JSONArray();
+            try {
+                File[] list = new File(getFilesDir(), "books").listFiles();
+                if (list != null) for (File x : list) { String n = x.getName(); if (!n.endsWith(".pdf")) continue; JSONObject o = new JSONObject(); o.put("n", n.substring(0, n.length() - 4)); o.put("s", x.length()); a.put(o); }
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        /** The last bytes of a book's PDF (base64): its last update tells its pages (the page reads them back). */
+        @JavascriptInterface
+        public String bookTail(String title, int n) {
+            File f = bookFile(title);
+            if (!f.exists()) return "";
+            try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r")) {
+                long len = r.length(); int k = (int) Math.min(len, Math.max(1024, n)); byte[] b = new byte[k];
+                r.seek(len - k); r.readFully(b);
+                return Base64.encodeToString(b, Base64.NO_WRAP);
+            } catch (Exception e) { return ""; }
+        }
+
+        /** 이전 책 되살리기: the system folder picker, opened at Download/반듯스캔; what was chosen is read in
+         *  restoreFromTree (window.onRestore). */
+        @JavascriptInterface
+        public void restoreFrom() {
+            runOnUiThread(() -> {
+                Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                if (Build.VERSION.SDK_INT >= 26) it.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents", "primary:" + Environment.DIRECTORY_DOWNLOADS + "/반듯스캔"));
+                it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try { startActivityForResult(it, REQ_TREE); }
+                catch (ActivityNotFoundException e) { toJs("window.onRestore && window.onRestore({\"ok\":false,\"why\":\"noapp\"})"); }
+            });
         }
 
         /** Saves a JPEG into Pictures/반듯스캔/<folder> (a book's own folder). Returns "ok:<folder>", "perm" or "err:<message>". */

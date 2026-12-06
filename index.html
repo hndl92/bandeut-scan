@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.7.6";</script>
+<script>self.WEB_VER = "2.7.7";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -415,6 +415,10 @@ td.after { color: var(--good); font-weight: 600; }
 .bk-list .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bk-list .sub { display: block; font: 500 .76rem var(--font-ui); color: var(--muted); margin-top: 2px; }
 .bk-list .dt { font: 500 .76rem var(--font-ui); color: var(--muted); white-space: nowrap; }
+.bk-list .sub .bad { color: var(--warn); font-weight: 700; }
+.bk-empty { display: flex; justify-content: center; padding: 10px 0 4px; }
+.bk-empty .btn { min-height: 40px; padding: 8px 16px; font-size: .9rem; }
+.si-btn { min-height: 34px; padding: 6px 14px; font-size: .86rem; }
 
 
 /* ---- v2.7.1: 같은 쪽입니다 - the page before and the new one side by side ---- */
@@ -489,6 +493,7 @@ td.after { color: var(--good); font-weight: 600; }
       <button type="button" class="hidt" id="bkHidT" hidden></button>
       <div class="rows" id="bkHidRows" hidden></div>
     </div>
+    <div class="bk-empty" id="bkEmpty" hidden><button type="button" class="btn ghost" id="bkRestore">이전 책 되살리기</button></div>
     <div class="sframe" id="sFrame"><div class="in"><svg class="before" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M14 140 L110 136 L112 150 L12 150Z" fill="#000" opacity=".12"/><path d="M22 18 L102 12 L110 136 L14 140 Z" fill="#f4f2ec"/><path d="M30 40 Q62 34 96 38 M30 56 Q62 50 97 54 M29 72 Q62 66 98 70 M29 88 Q62 82 99 86 M28 104 Q62 98 100 102 M28 120 Q62 114 101 118" stroke="#3a3f3c" stroke-width="1.6" fill="none"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M8 38 Q34 28 60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Q34 106 8 116 Z" fill="#000" opacity=".15" transform="translate(0 4)"/><path d="M8 38 Q34 28 60 40 L60 120 Q34 106 8 116 Z" fill="#f4f2ec"/><path d="M60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Z" fill="#efece4"/><path d="M60 40 V120" stroke="#b9b2a2" stroke-width="1"/><path d="M15 52 Q36 45 55 55 M15 60 Q36 53 55 63 M15 68 Q36 61 55 71 M15 76 Q36 69 55 79 M15 84 Q36 77 55 87 M15 92 Q36 85 55 95 M15 100 Q36 93 55 103 M65 55 Q84 45 105 52 M65 63 Q84 53 105 60 M65 71 Q84 61 105 68 M65 79 Q84 69 105 76 M65 87 Q84 77 105 84 M65 95 Q84 85 105 92 M65 103 Q84 93 105 100" stroke="#3a3f3c" stroke-width="1.3" fill="none"/></g></g></svg><svg class="after" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="12" y="8" width="96" height="134" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M22 32 H98 M22 48 H98 M22 64 H98 M22 80 H98 M22 96 H98 M22 112 H98 M22 128 H98" stroke="#111" stroke-width="1.5"/><path d="M52 32 V128" stroke="#111" stroke-width="1.5"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="5" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><rect x="63" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M11 48 H51 M11 55 H51 M11 62 H51 M11 69 H51 M11 76 H51 M11 83 H51 M11 90 H51 M69 48 H109 M69 55 H109 M69 62 H109 M69 69 H109 M69 76 H109 M69 83 H109 M69 90 H109" stroke="#111" stroke-width="1.3"/><path d="M29 102 H33 M87 102 H91" stroke="#111" stroke-width="1.2"/></g></g></svg><div class="beam"></div></div></div>
     <div class="sdock dock" id="startDock">
       <div class="msgbar" id="msgBar" role="status" aria-live="polite"><i class="mb-fill" id="mbFill"></i><span class="mb-ic" id="mbIc"></span><span class="mb-t" id="mbT"></span><span class="mb-r" id="mbR"></span></div>
@@ -989,6 +994,171 @@ function intersect(a, b) {
   const det = a.nx * b.ny - a.ny * b.nx; if (Math.abs(det) < 1e-9) return null;
   return [(a.rho * b.ny - a.ny * b.rho) / det, (a.nx * b.rho - a.rho * b.nx) / det];
 }
+/* 앞표지 모서리: 표지는 평평한 직사각형 하나 → 긴 변 512px 그림의 색 경계 직선 가운데, 네 변 모두 안팎 색이 다른
+   책 모양 사각형. 종이 찾기(밝고 고른 면)는 쓰지 않음. 선마다 '안팎 색 차이'를 한 번만 재어 누적합으로 두고,
+   사각형 후보의 변 확인은 그 누적합에서 바로 읽음. 표지 밖의 그림자·탁자 띠까지 넓게 잡았으면 안쪽 선으로 */
+function coverQuad(src) {
+  const T0 = performance.now(), CF = self.COVER_CFG || {}, LS = CF.ls || 512;
+  const sc = Math.min(1, LS / Math.max(src.width, src.height)), W = Math.max(16, Math.round(src.width * sc)), H = Math.max(16, Math.round(src.height * sc));
+  const cvs = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(W, H) : Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const g2 = cvs.getContext("2d", { willReadFrequently: true }); g2.imageSmoothingEnabled = true; g2.imageSmoothingQuality = "high"; g2.drawImage(src, 0, 0, W, H);
+  const rgba = CV.matFromImageData(g2.getImageData(0, 0, W, H)), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
+  CV.GaussianBlur(rgb, rgb, new CV.Size(3, 3), 0);
+  const lab = new CV.Mat(); CV.cvtColor(rgb, lab, CV.COLOR_RGB2Lab); rgb.delete(); const LB = lab.data.slice();
+  // 색 경계 → 직선 (밝기와 색 두 축 모두: 같은 밝기의 파란 표지와 갈색 탁자도)
+  const ch = new CV.MatVector(); CV.split(lab, ch); const cL = ch.get(0), cA = ch.get(1), cB = ch.get(2), e = new CV.Mat(), ea = new CV.Mat(), eb = new CV.Mat();
+  CV.Canny(cL, e, CF.c1 || 25, CF.c2 || 60); CV.Canny(cA, ea, 6, 14); CV.Canny(cB, eb, 6, 14); CV.bitwise_or(e, ea, e); CV.bitwise_or(e, eb, e);
+  const hl = new CV.Mat(); CV.HoughLines(e, hl, 1, Math.PI / 360, Math.round((CF.hv || 0.12) * Math.min(W, H)));
+  const nh = Math.min(hl.rows, 400), HD = hl.data32F.slice(0, 2 * nh); del(lab, ch, cL, cA, cB, e, ea, eb, hl);
+  const D = Math.max(W, H), DG = Math.hypot(W, H), cl = [];
+  for (let i = 0; i < nh; i++) {                                  // 비슷한 선은 하나로 (각 2.5° · 거리 1.2% 안)
+    let r = HD[2 * i], th = HD[2 * i + 1], nx = Math.cos(th), ny = Math.sin(th);
+    if (ny < 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; r = -r; }
+    let hit = null;
+    for (const c of cl) { const dot = c.nx * nx + c.ny * ny; if (Math.abs(dot) > 0.99905 && Math.abs(c.rho - Math.sign(dot) * r) < 0.012 * D) { hit = c; break; } }
+    if (hit) hit.n++; else cl.push({ nx, ny, rho: r, n: 1 });
+  }
+  // 선마다: 2px 간격으로 선 양쪽 ±dd의 색 차이 (3x3 평균 Lab, 색 축 1.5배) → 누적합
+  const dd = Math.max(3, Math.round(0.012 * D)), TH = CF.th || 14, ST2 = 2, NT = Math.ceil(2 * DG / ST2) + 2;
+  const col = (x, y) => { const X = Math.round(x), Y = Math.round(y); if (X < 1 || Y < 1 || X > W - 2 || Y > H - 2) return null; let l = 0, a = 0, b = 0;
+    for (let j = -1; j <= 1; j++) for (let k = 3 * ((Y + j) * W + X - 1), m = 0; m < 3; m++, k += 3) { l += LB[k]; a += LB[k + 1]; b += LB[k + 2]; }
+    return [l / 9, a / 9, b / 9]; };
+  const dE = (p, q) => Math.hypot(p[0] - q[0], 1.5 * (p[1] - q[1]), 1.5 * (p[2] - q[2]));
+  for (const c of cl) {
+    const tx = -c.ny, ty = c.nx, x0 = c.nx * c.rho, y0 = c.ny * c.rho, OK = new Float32Array(NT + 1), EV = new Float32Array(NT + 1), VA = new Float32Array(NT + 1); let tot = 0, run = 0;
+    for (let i = 0; i < NT; i++) { const t = -DG + i * ST2, x = x0 + tx * t, y = y0 + ty * t; let ok = 0, ev = 0, va = 0;
+      if (x >= 0 && y >= 0 && x < W && y < H) { const a = col(x + c.nx * dd, y + c.ny * dd), b = a && col(x - c.nx * dd, y - c.ny * dd); if (b) { const d = dE(a, b); va = 1; ev = Math.min(d, 60); if (d > TH) ok = 1; } }
+      OK[i + 1] = OK[i] + ok; EV[i + 1] = EV[i] + ev; VA[i + 1] = VA[i] + va; if (va) { run = Math.max(0, run + (ok ? 1 : -1.5)); if (run > tot) tot = run; } }
+    Object.assign(c, { tx, ty, x0, y0, OK, EV, VA, tot });   // tot: 색이 다른 곳이 가장 길게 이어진 길이 (60% 넘게 다른 구간)
+  }
+  const tOf = (c, p) => (p[0] - c.x0) * c.tx + (p[1] - c.y0) * c.ty;
+  const sup = (c, p, q) => {                                     // 선 c 위 p~q 구간(양 끝 6% 빼고)의 [색 다른 비율, 평균 차이]
+    let a = tOf(c, p), b = tOf(c, q); if (a > b) [a, b] = [b, a]; const m = 0.06 * (b - a);
+    const i0 = clamp(Math.round((a + m + DG) / ST2), 0, NT), i1 = clamp(Math.round((b - m + DG) / ST2), 0, NT), v = c.VA[i1] - c.VA[i0];
+    return v >= 8 ? [(c.OK[i1] - c.OK[i0]) / v, (c.EV[i1] - c.EV[i0]) / v] : [0, 0]; };
+  const TOPN = CF.topn || 16, rank = (a, b) => b.tot - a.tot, AX = Math.cos((CF.tilt || 35) * Math.PI / 180);   // (표지 변은 사진의 가로·세로에서 35° 안)
+  const hz = cl.filter((c) => Math.abs(c.ny) >= AX).sort(rank).slice(0, TOPN), vt = cl.filter((c) => Math.abs(c.nx) >= AX).sort(rank).slice(0, TOPN);
+  const yAt = (l) => (l.rho - l.nx * W / 2) / l.ny, xAt = (l) => (l.rho - l.ny * H / 2) / l.nx;
+  hz.sort((a, b) => yAt(a) - yAt(b)); vt.sort((a, b) => xAt(a) - xAt(b));
+  const A = W * H, ANG = CF.ang || 22, PAR = CF.par || 12;
+  const geo = (q) => {                                           // 넓이·각·평행·긴 변/짧은 변 (표지 모양이 아니면 null)
+    if (q.some((p) => !p || p[0] < -0.02 * W || p[1] < -0.02 * H || p[0] > 1.02 * W || p[1] > 1.02 * H)) return null;
+    const ar = Math.abs(polyArea(q)) / A; if (ar < (CF.amin || 0.06) || ar > (CF.amax || 0.92)) return null;
+    for (let i = 0; i < 4; i++) { const p = q[(i + 3) % 4], o = q[i], r = q[(i + 1) % 4], ux = p[0] - o[0], uy = p[1] - o[1], vx = r[0] - o[0], vy = r[1] - o[1];
+      if (ux * vy - uy * vx >= 0) return null;                    // (볼록, 같은 방향)
+      const an = Math.acos(clamp((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) + 1e-9), -1, 1)) * 57.2958; if (Math.abs(an - 90) > ANG) return null; }
+    const an = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]), par = (x, y) => { const d = Math.abs(x - y) % Math.PI; return Math.min(d, Math.PI - d) * 57.2958; };
+    if (par(an(q[0], q[1]), an(q[3], q[2])) > PAR || par(an(q[0], q[3]), an(q[1], q[2])) > PAR) return null;
+    const s1 = (Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) + Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1])) / 2, s2 = (Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]) + Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1])) / 2;
+    const asp = Math.max(s1, s2) / Math.max(1, Math.min(s1, s2)); if (asp < (CF.asmin || 1.1) || asp > (CF.asmax || 2.0)) return null;
+    return { ar, asp }; };
+  const make = (h1, v2, h2, v1) => {                             // 위·오른쪽·아래·왼쪽 선 → 후보 (네 변의 색 차이 포함)
+    const q = [intersect(h1, v1), intersect(h1, v2), intersect(h2, v2), intersect(h2, v1)], g = geo(q); if (!g) return null;
+    const L4 = [h1, v2, h2, v1], SE = L4.map((l, i) => sup(l, q[i], q[(i + 1) % 4])), S = SE.map((x) => x[0]), E = SE.map((x) => x[1]);
+    return { q, L4, ...g, S, E, mn: Math.min(...S), me: (S[0] + S[1] + S[2] + S[3]) / 4, em: (E[0] + E[1] + E[2] + E[3]) / 4 }; };
+  const cands = []; let nq = 0;
+  for (let a = 0; a < hz.length; a++) for (let b = a + 1; b < hz.length; b++) for (let c = 0; c < vt.length; c++) for (let d = c + 1; d < vt.length; d++) {
+    const x = make(hz[a], vt[d], hz[b], vt[c]); if (!x) continue; nq++;
+    if (x.mn >= (CF.mn || 0.5) && x.me >= (CF.me || 0.7)) cands.push(x); }
+  const book = (x) => x.asp >= 1.22 && x.asp <= 1.65, score = (x) => x.mn + x.me + (book(x) ? 0.3 : 0);
+  const near = (a, b, d) => a.q.every((p) => b.q.some((o) => Math.hypot(p[0] - o[0], p[1] - o[1]) <= d * D));
+  const inside = (a, b) => a.q.every(([x, y]) => inQuad(b.q, [x, y], 0.015 * D));
+  let best = null; const LOG = { lines: [hz.length, vt.length], nq, n: cands.length, moved: [] };
+  if (cands.length) {
+    // 가장 또렷한 무리 가운데 가장 큰 것 (표지 안의 그림·띠 상자보다 표지 전체)
+    const top = Math.max(...cands.map(score)), grp = cands.filter((x) => score(x) >= top - 0.05), L = grp.reduce((a, b) => (b.ar > a.ar ? b : a));
+    best = grp.filter((x) => x.ar >= 0.85 * L.ar && near(x, L, 0.05)).reduce((a, b) => (b.em + Math.min(...b.E) > a.em + Math.min(...a.E) ? b : a));
+    // 흰 띠만 잡은 것 (위쪽이 흰 바탕인 표지): 그것을 품는 1.4배 넘게 큰 책 모양 사각형의 변이 충분히 또렷하면 그쪽
+    const big = cands.filter((x) => x !== best && x.ar >= 1.4 * best.ar && book(x) && x.mn >= 0.75 && x.me >= 0.9 && inside(best, x));
+    if (big.length) best = big.reduce((a, b) => (score(b) > score(a) || (score(b) === score(a) && b.ar < a.ar) ? b : a));
+    // 변마다: 표지 밖의 띠(탁자·그림자)까지 잡았는지 - 바깥 선과 그 안쪽의 나란한 선 사이 띠를 봄. 표지의 일부(흰 띠, 검은 띠)면
+    // 양옆 변이 띠를 따라 표지 가장자리로 이어지고, 탁자면 양옆 변이 띠에서 끊기고 띠가 옆 변 너머 탁자로 이어짐
+    // 선 c 위 p~q 짧은 구간을 1px 간격으로 잰 색 다른 비율 (잴 수 없을 만큼 좁으면 null)
+    const seg = (c, p, q) => {
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.floor(L * 0.7); if (n < 3) return null; let ok = 0, v = 0;
+      for (let k = 0; k < n; k++) { const t = 0.15 + 0.7 * (k + 0.5) / n, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t;
+        const a = col(x + c.nx * dd, y + c.ny * dd), b = col(x - c.nx * dd, y - c.ny * dd); if (!a || !b) continue; v++; if (dE(a, b) > TH) ok++; }
+      return v >= 3 ? ok / v : null; };
+    const med = (arr) => { const s2 = arr.slice().sort((a, b) => a - b); return s2[s2.length >> 1]; };
+    const colIn = (pts) => { const P = pts.map(([x, y]) => col(x, y)).filter(Boolean); return P.length >= 5 ? [0, 1, 2].map((j) => med(P.map((c) => c[j]))) : null; };
+    const fam = (i) => (i % 2 ? vt : hz);
+    for (let i = 0; i < 4; i++) {
+      for (let guard = 0; guard < 6; guard++) {
+        const l = best.L4[i], p = best.q[i], q = best.q[(i + 1) % 4], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        const cx = (best.q[0][0] + best.q[1][0] + best.q[2][0] + best.q[3][0]) / 4, cy = (best.q[0][1] + best.q[1][1] + best.q[2][1] + best.q[3][1]) / 4;
+        const sgn = (cx - m[0]) * l.nx + (cy - m[1]) * l.ny > 0 ? 1 : -1, nx = sgn * l.nx, ny = sgn * l.ny;
+        const alts = fam(i).filter((o) => o !== l && Math.abs(o.nx * l.nx + o.ny * l.ny) > 0.9962).map((o) => {      // (5° 안 평행, 안쪽 1~25%)
+          const sg = o.nx * l.nx + o.ny * l.ny > 0 ? 1 : -1; return { o, dist: (sg * o.rho - (m[0] * sg * o.nx + m[1] * sg * o.ny)) * (sg * o.nx * nx + sg * o.ny * ny) };
+        }).filter((z) => z.dist >= 0.008 * D && z.dist <= 0.25 * D).sort((a, b) => a.dist - b.dist);
+        let moved = false;
+        for (const { o, dist } of alts) {
+          const L4 = best.L4.slice(); L4[i] = o; const y = make(L4[0], L4[1], L4[2], L4[3]);
+          if (!y || y.S[i] < 0.8 || y.mn < 0.6 || y.ar < 0.45 * best.ar) continue;     // (안쪽 선이 표지 변답지 않으면 다음 선)
+          // 띠가 표지 밖인지: (가) 양옆 변이 띠에서 끊기거나 띠가 옆 변 너머 바깥으로 같은 색으로 이어짐 (탁자) / (나) 좁은 띠(8% 안)가 바깥보다 어두움 (그림자)
+          const lp = best.L4[(i + 3) % 4], ln = best.L4[(i + 1) % 4], sp = seg(lp, p, y.q[i]), sn = seg(ln, q, y.q[(i + 1) % 4]);
+          const ns = 12, band = [], out = [];
+          for (let k = 0; k < ns; k++) { const t = 0.15 + 0.7 * (k + 0.5) / ns, a = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], b = [y.q[i][0] + (y.q[(i + 1) % 4][0] - y.q[i][0]) * t, y.q[i][1] + (y.q[(i + 1) % 4][1] - y.q[i][1]) * t];
+            band.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); out.push([a[0] - nx * 1.5 * dd, a[1] - ny * 1.5 * dd]); }
+          const cb = colIn(band), co = colIn(out), cr = (c) => Math.hypot(c[1] - 128, c[2] - 128);
+          // 띠의 양 끝이 옆 변 너머 바깥과 같은 색으로 이어지는지 (탁자 띠는 표지 옆 탁자로 이어짐)
+          const conn = (c0, c1, ln2) => { const ip = [], op = [], ctr = y.q.reduce((a, z) => [a[0] + z[0] / 4, a[1] + z[1] / 4], [0, 0]), sg = (ctr[0] - c0[0]) * ln2.nx + (ctr[1] - c0[1]) * ln2.ny > 0 ? -1 : 1;
+            for (let k = 0; k < 6; k++) { const t = 0.2 + 0.6 * (k + 0.5) / 6, x = c0[0] + (c1[0] - c0[0]) * t, yy = c0[1] + (c1[1] - c0[1]) * t; ip.push([x - sg * ln2.nx * 1.5 * dd, yy - sg * ln2.ny * 1.5 * dd]); op.push([x + sg * ln2.nx * 1.5 * dd, yy + sg * ln2.ny * 1.5 * dd]); }
+            const a = colIn(ip), b = colIn(op); return a && b ? dE(a, b) : null; };
+          const kp = conn(p, y.q[i], lp), kn = conn(q, y.q[(i + 1) % 4], ln), mn2 = Math.min(sp ?? 1, sn ?? 1);
+          const cut = (sp != null || sn != null) && (mn2 < 0.5 || mn2 <= 0.65 && (kp != null && kp <= 18 || kn != null && kn <= 18));
+          // 그림자: 바깥보다 10 넘게 어둡고 - 빛깔이 같거나(30° 안), 둘 다 무채색이거나, 아주 어두워 빛깔이 사라진 띠
+          const hue = (c) => Math.atan2(c[2] - 128, c[1] - 128), dh = (a, b) => { const d = Math.abs(hue(a) - hue(b)) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
+          const shadow = !!(cb && co && dist <= 0.08 * D && cb[0] < co[0] - 10 && (
+            cr(cb) >= 4 && cr(co) >= 4 && dh(cb, co) < 0.52 && cb[0] >= 0.25 * co[0] || cr(cb) < 6 && cr(co) < 6 && cb[0] >= 0.35 * co[0] || cr(cb) < 7 && cr(co) >= 7 && cb[0] < 0.6 * co[0]));
+          if (sp == null && sn == null) continue;                                       // (띠가 너무 좁아 못 잼 → 더 안쪽 선과 견줌)
+          if (!cut && !shadow) break;                                                     // 띠도 표지 → 이 변은 여기까지
+          LOG.moved.push([i, +(dist / D * 100).toFixed(1)]); best = y; moved = true; break;
+        }
+        if (!moved) break;
+      }
+    }
+  }
+  LOG.ms = Math.round(performance.now() - T0); self.COVER_LOG = LOG;
+  if (!best) return null;
+  LOG.best = { ar: +best.ar.toFixed(3), S: best.S.map((v) => +v.toFixed(2)), asp: +best.asp.toFixed(2) };
+  if (best.mn < (CF.okmn ?? 0.7) || best.me < (CF.okme ?? 0.85)) { LOG.weak = true; return null; }   // 네 변이 덜 또렷하면 종이 찾기로
+  // 변마다 더 큰 그림(긴 변 1280px)에서 ±10px(사진의 0.8%) 안의 가장 급한 색 변화 자리 40곳에 직선을 맞춤 (512px의 1px = 사진의 0.2%)
+  let out = best.q.map(([x, y]) => [(x + 0.5) / sc - 0.5, (y + 0.5) / sc - 0.5]);
+  if (!CF.noref) try {
+    const s2 = Math.min(1, (CF.ls2 || 1280) / Math.max(src.width, src.height)), W2 = Math.round(src.width * s2), H2 = Math.round(src.height * s2);
+    const c2 = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(W2, H2) : Object.assign(document.createElement("canvas"), { width: W2, height: H2 });
+    const x2 = c2.getContext("2d", { willReadFrequently: true }); x2.imageSmoothingQuality = "high"; x2.drawImage(src, 0, 0, W2, H2);
+    const m4 = CV.matFromImageData(x2.getImageData(0, 0, W2, H2)), m3 = new CV.Mat(); CV.cvtColor(m4, m3, CV.COLOR_RGBA2RGB); m4.delete();
+    const lb2 = new CV.Mat(); CV.cvtColor(m3, lb2, CV.COLOR_RGB2Lab); m3.delete(); const L2 = lb2.data.slice(); lb2.delete();
+    const c3 = (x, y) => { const X = Math.round(x), Y = Math.round(y); if (X < 1 || Y < 1 || X > W2 - 2 || Y > H2 - 2) return null; let l = 0, a = 0, b = 0;
+      for (let j = -1; j <= 1; j++) for (let k = 3 * ((Y + j) * W2 + X - 1), m = 0; m < 3; m++, k += 3) { l += L2[k]; a += L2[k + 1]; b += L2[k + 2]; }
+      return [l / 9, a / 9, b / 9]; };
+    const k2 = s2 / sc, R = Math.max(4, Math.round(0.008 * Math.max(W2, H2))), Q = best.q.map(([x, y]) => [(x + 0.5) * k2 - 0.5, (y + 0.5) * k2 - 0.5]);
+    const fit = (pts) => { let mx = 0, my = 0; for (const z of pts) { mx += z[0]; my += z[1]; } mx /= pts.length; my /= pts.length; let sxx = 0, sxy = 0, syy = 0;
+      for (const z of pts) { const dx = z[0] - mx, dy = z[1] - my; sxx += dx * dx; sxy += dx * dy; syy += dy * dy; }
+      const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), nx = -Math.sin(th), ny = Math.cos(th); return { nx, ny, rho: nx * mx + ny * my }; };
+    const L4 = best.L4.map((l, i) => {
+      const p = Q[i], q = Q[(i + 1) % 4], pts = [];
+      for (let k = 0; k < 40; k++) { const t = 0.06 + 0.88 * (k + 0.5) / 40, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t; let bo = 0, bg = -1; const gs = [];
+        for (let o = -R; o <= R; o++) { const a = c3(x + l.nx * (o + 2), y + l.ny * (o + 2)), b = c3(x + l.nx * (o - 2), y + l.ny * (o - 2)), g = a && b ? dE(a, b) : -1; gs.push(g); if (g > bg) { bg = g; bo = o; } }
+        if (bg < TH || bo <= -R || bo >= R) continue;
+        const g0 = gs[bo + R - 1], g1 = gs[bo + R], g2 = gs[bo + R + 1], den = g0 - 2 * g1 + g2, off = bo + (g0 >= 0 && g2 >= 0 && den < 0 ? clamp(0.5 * (g0 - g2) / den, -0.5, 0.5) : 0);
+        pts.push([x + l.nx * off, y + l.ny * off]); }
+      if (pts.length < 16) return null;
+      let f = fit(pts); const res = (z, g) => Math.abs(g.nx * z[0] + g.ny * z[1] - g.rho), keep = pts.filter((z) => res(z, f) <= 1.5);   // (튀는 자리 빼고 다시)
+      if (keep.length < 12) return null; f = fit(keep);
+      if (f.nx * l.nx + f.ny * l.ny < 0) { f.nx = -f.nx; f.ny = -f.ny; f.rho = -f.rho; }
+      return f.nx * l.nx + f.ny * l.ny > 0.9994 ? f : null;                         // (2° 넘게 돌면 버림)
+    });
+    const ln = L4.map((f, i) => f || { nx: best.L4[i].nx, ny: best.L4[i].ny, rho: best.L4[i].rho * k2 + (k2 - 1) * 0.5 * (best.L4[i].nx + best.L4[i].ny) });   // (못 맞춘 변은 512px의 선)
+    const q2 = [intersect(ln[0], ln[3]), intersect(ln[0], ln[1]), intersect(ln[2], ln[1]), intersect(ln[2], ln[3])];
+    if (q2.every((z, i) => z && Math.hypot(z[0] - Q[i][0], z[1] - Q[i][1]) <= 1.6 * R)) out = q2.map(([x, y]) => [(x + 0.5) / s2 - 0.5, (y + 0.5) / s2 - 0.5]);
+    LOG.ref = L4.map(Boolean);
+  } catch (e) { console.warn("cover refine", e); }
+  LOG.total = Math.round(performance.now() - T0);
+  return orderQuad(out.map(([x, y]) => [clamp(x, 0, src.width - 1), clamp(y, 0, src.height - 1)]));
+}
+function coverQuadSafe(src) { try { return coverQuad(src); } catch (e) { console.warn("cover", e); return null; } }
 
 const QS_H = [new Int32Array(256), new Int32Array(256), new Int32Array(256)];
 function histNth(h, k) { let c = 0; for (let v = 0; v < 256; v++) { c += h[v]; if (c > k) return v; } return 255; }   // the k-th smallest (0-based)
@@ -2973,8 +3143,8 @@ function photoFinish(rgb) {
   const gain = clamp(250 / Math.max(top - lo, 1), 1, 1.6);
   // white balance only where the page has a near-white part to balance on, and never more than 20 % per channel
   const wb = hi.map((h) => Math.min(...hi) > 150 ? clamp(top / Math.max(h, 1), 1, 1.2) : 1);
-  const m = new CV.Mat(H, W, CV.CV_8UC3), O = m.data;
-  for (let i = 0; i < 3 * N; i += 3) for (let c = 0; c < 3; c++) { const v = (D[i + c] - lo) * gain * wb[c]; O[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
+  const m = new CV.Mat(H, W, CV.CV_8UC3), O = m.data, D2 = rgb.data;   // (rgb.data read again: making m can grow the engine's memory, and a view taken before it then reads nothing - the cover came out dark)
+  for (let i = 0; i < 3 * N; i += 3) for (let c = 0; c < 3; c++) { const v = (D2[i + c] - lo) * gain * wb[c]; O[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
   const b = new CV.Mat(); CV.GaussianBlur(m, b, new CV.Size(0, 0), Math.max(0.8, Math.max(W, H) / 2800));
   CV.addWeighted(m, 1.35, b, -0.35, 0, m); b.delete();
   const S = m.data, rgba = new Uint8ClampedArray(4 * N), bw8 = new Uint8Array(N);
@@ -3163,7 +3333,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   // which also restores letter size where the paper tilted away; everything else stays on this path
   { const r0 = rows[0], w0 = Math.max(r0.h ? r0.h.max : 0, r0.v ? r0.v.max : 0);
     self.LAST_W0 = w0 / Math.max(WF0, HF0);
-    if (!self.NO_HYB && self.runScanHyb && w0 > (self.HYB_T || 0.012) * Math.max(WF0, HF0)) {
+    if (!opts.flat && !self.NO_HYB && self.runScanHyb && w0 > (self.HYB_T || 0.012) * Math.max(WF0, HF0)) {
       base.delete(); if (baseF) baseF.delete();
       const h = HiA, k3 = orientDeg / 90, turnQ = (q) => [0, 1, 2, 3].map((i) => q[(i - k3 + 4) % 4]);
       if (self.HYB_REREAD) {                             // (old) the photo read again at 3400 px
@@ -3183,7 +3353,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   // a card (licence, ID, bank card: all one size, 85.6 x 54 mm, shot lying flat on its long side) never bends: only
   // the frame is put right (see below) - its surface is not weighed at all
   const isCard = !self.TUNE_NOCARD && W > H && W / H >= 1.55 && W / H <= 1.63;
-  const stiff = isCard ? { mode: "flat" } : self.TUNE_NOCV ? { mode: "free" } : surfaceStiffness(d0.rulesH.concat(d0.tlines), d0.xh, WF0, HF0); self.CV_LOG = stiff;   // (after the 3D check: not needed there)
+  const stiff = isCard || opts.flat ? { mode: "flat" } : self.TUNE_NOCV ? { mode: "free" } : surfaceStiffness(d0.rulesH.concat(d0.tlines), d0.xh, WF0, HF0); self.CV_LOG = stiff;   // (after the 3D check: not needed there)
   RSL('surfstiff');
   let MX = null, MY = null, cur = base;
   if (!MX) {
@@ -3558,6 +3728,7 @@ function docOrient(img, d) {                             // (the two together, f
 function show(v, force) {
   if (SETS.open && !force) { SETS.ret = v; return; }                // 설정 open: the screen asked for is where its 돌아가기 goes
   for (const id of ["vStart", "vAdjust", "vResult", "vSettings"]) $(id).hidden = id !== v; window.scrollTo({ top: 0 }); dockRoom();
+  if (v === "vStart") setTimeout(() => booksCheck(), 300);          // (책 목록: 첫 화면으로 올 때마다 다시 맞추고 셈)
 }
 const SETS = { open: false, ret: "vStart" };
 function dockRoom() {                                     // room under the page for the bar of buttons fixed at the bottom
@@ -4105,10 +4276,13 @@ function cornerCopy(L) {
 }
 function autoCorners(silent) {
   if (!CV || !ST.src) return;
+  // 앞표지: 표지 찾기 (단순한 사각형 하나 - 종이 찾기보다 몇 배 빠름), 네 변이 덜 또렷하면 종이 찾기로
+  const cov = ST.mode !== "3d" && ST.imgPage && ST.imgPage.flat && !self.NO_COVERQ ? coverQuadSafe(ST.src) : null;
+  if (cov) { cornersSet(cov, false, true, silent); return; }
   const CL = self.CORNER_L ?? 0, small = ST.mode !== "3d" && CL && ST.img && Math.max(ST.src.width, ST.src.height) > CL * 1.05 ? cornerCopy(CL) : null;
   const rgba = CV.imread(small || ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
   const ks = small ? ST.src.width / small.width : 1;           // copy px -> working-copy px
-  const W = small ? ST.src.width : rgb.cols, H = small ? ST.src.height : rgb.rows; let q, msg;
+  let q;
   try { const r = detectPaper(rgb); q = r.corners; ST.uncertain = !q || r.info.uncertain; } catch (e) { console.error(e); q = null; ST.uncertain = true; }
   self.SPREAD_LOG = null;
   let gut = null;
@@ -4120,9 +4294,15 @@ function autoCorners(silent) {
   // 책스캔: the gutter line - the spread found by its pages, or a spread framed whole
   let gutter = null;
   if (q && ST.mode === "3d" && !self.NO_SPREAD) { try { gutter = self.SPREAD_LOG && self.SPREAD_LOG.used ? self.SPREAD_LOG.gutter : findGutter(rgb, orderQuad(q)); } catch (e) { console.error(e); } }
-  rgb.delete(); ST.found = !!q;
+  rgb.delete();
+  cornersSet(q, ST.uncertain, false, silent, gutter);
+}
+// what was found (or the whole photo when nothing was): the corners shown, the 책 boxes, the note under the photo
+function cornersSet(q, uncertain, cover, silent, gutter) {
+  const W = ST.src.width, H = ST.src.height; let msg;
+  ST.found = !!q; ST.uncertain = !q || uncertain;
   if (!q) { q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]; msg = "종이를 찾지 못해 사진 전체를 잡았습니다. 모서리 점을 직접 맞춰 주세요."; }
-  else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
+  else msg = ST.uncertain ? "종이 경계가 뚜렷하지 않아 확실하지 않습니다.\n모서리 점이나 막대 가운데를 끌어서 맞춰 주세요." : cover ? "표지를 자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다." : "자동으로 맞췄습니다.\n모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다.";
   ST.corners = q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]); ST.auto = ST.corners.map((p) => p.slice()); ST.pins = []; ST.an = null;
   ST.gutter = gutter ? gutter.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]) : null; ST.blocks = null; ST.bans = null; ST.blocksEdited = false;
   if (ST.mode === "3d" && !self.BOOK3D) { sideNow(); if (!silent) drawPreview(); blocks2dNow(); }
@@ -4501,7 +4681,7 @@ async function openPhotos(files) {
   try {
     const lim = maxPages(); LIMIT.cut = files.length > lim ? files.length - lim : 0; limitNote();
     PG.list = files.slice(0, COVMK ? 1 : lim).map(newPage); PG.cur = 0; ST.res = null;
-    if (COVMK) for (const P of PG.list) P.handTurned = true;  // (표지 만들기: one photo, not turned by itself)
+    if (COVMK) for (const P of PG.list) Object.assign(P, { handTurned: true, flat: true, strength: 1.8 });  // (표지 만들기: one photo, not turned by itself, flat, 진하게 to start with)
     // 책, and 문서 too: straight to the result (corners, surface, pages found on their own); [수정] opens the corner screen
     if (ST.mode === "3d" && CV && !self.BOOK_ADJUSTFIRST) { ST.img = null; ST.imgPage = null; ST.corners = null; ST.an = null; await scanAll(); return; }
     if (ST.mode !== "3d" && CV && !self.DOC_ADJUSTFIRST) {
@@ -4759,7 +4939,7 @@ async function scanParts(P, oq, an, prog) {
     an = await D3.analyze(ST.src, oq, { step: (msg) => prog(30, msg) }); an.rot = P.rot; an.frame0 = oq.map((p) => p.slice()); P.an = an;
   }
   if (!parts) {
-    r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, an) : await runScan(ST.src, oq, ST.long, prog, { noOrient: !!P.handTurned });
+    r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, an) : await runScan(ST.src, oq, ST.long, prog, { noOrient: !!P.handTurned, flat: !!P.flat });
     // a book page found on the whole sheet (no text blocks): laid out on the paper the same way
     if (ST.mode === "3d" && self.D3 && D3.book && !r.photo) { try { parts = D3.book(r); } catch (e) { console.error(e); parts = null; } }
     P.book = parts ? D3.bookLog : null;
@@ -4846,15 +5026,20 @@ function wkMain() {
   const post = (m, tr) => postMessage(m, tr || []);
   const open = async (file, rot) => {
     if (photo && photo.file === file && photo.rot === rot) { ST.img = photo.bm; ST.src = photo.src; ST.rot = rot; return; }   // (a 책 turned since: its own copy again)
-    if (photo) { try { photo.bm.close(); } catch (e) {} photo.src.width = photo.src.height = 1; photo = null; ST.img = ST.src = null; }
-    let bm; try { bm = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { bm = await createImageBitmap(file); }   // (older engines: no such option; the turn is then checked by the thumbnail)
-    Object.defineProperties(bm, { naturalWidth: { value: bm.width }, naturalHeight: { value: bm.height } });
+    let bm = null;
+    if (photo && photo.file === file) { bm = photo.bm; photo.src.width = photo.src.height = 1; photo = null; ST.img = ST.src = null; }   // (the same photo turned: drawn again, not decoded again)
+    else if (photo) { try { photo.bm.close(); } catch (e) {} photo.src.width = photo.src.height = 1; photo = null; ST.img = ST.src = null; }
+    if (!bm) {
+      try { bm = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { bm = await createImageBitmap(file); }   // (older engines: no such option; the turn is then checked by the thumbnail)
+      Object.defineProperties(bm, { naturalWidth: { value: bm.width }, naturalHeight: { value: bm.height } });
+    }
     const s = Math.min(1, 2600 / Math.max(bm.width, bm.height)), w = Math.round(bm.width * s), h = Math.round(bm.height * s), r = rot % 360;   // as makeSrc
     const c = document.createElement("canvas"); c.width = (r % 180) ? h : w; c.height = (r % 180) ? w : h;
     const x = c.getContext("2d"); x.translate(c.width / 2, c.height / 2); x.rotate(r * Math.PI / 180); x.drawImage(bm, -w / 2, -h / 2, w, h);
     photo = { file, rot, bm, src: c }; ST.img = bm; ST.src = c; ST.rot = rot;
   };
-  const corners = (rgba0) => {                           // as autoCorners for 문서 (rgba0: the working copy read already)
+  const corners = (rgba0, cover) => {                    // as autoCorners for 문서 (rgba0: the working copy read already; cover: 앞표지)
+    const cq = cover && !self.NO_COVERQ ? coverQuadSafe(ST.src) : null; if (cq) return { corners: cq, uncertain: false, found: true, cover: true };
     const rgba = rgba0 || CV.imread(ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); if (!rgba0) rgba.delete();
     const W = rgb.cols, H = rgb.rows; let q = null, uncertain = true;
     try { const r = detectPaper(rgb); q = r.corners; uncertain = !q || r.info.uncertain; } catch (e) { console.warn("paper", e); q = null; uncertain = true; }
@@ -4980,7 +5165,11 @@ function wkMain() {
       post({ type: "toned", id, bw8, mask }, [bw8.buffer, mask.buffer]); return;
     }
     if (m.type === "dims") { await open(m.file, m.rot); post({ type: "dims", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) }); return; }
-    if (m.type === "corners") { await open(m.file, m.rot); WARN.length = 0; const cr = corners(); post({ type: "corners", id, ...cr, W: ST.src.width, H: ST.src.height, warn: WARN.slice(0, 5) }); return; }
+    if (m.type === "corners") {                          // (m.cover: 앞표지; m.corners given: only its straightened preview, m.pv)
+      await open(m.file, m.rot); WARN.length = 0; const cr = m.corners ? { corners: m.corners, uncertain: false, found: true } : corners(null, !!m.cover); let pv = null;
+      if (m.pv) { try { pv = await preview(orderQuad(cr.corners)); } catch (e) { console.warn("preview", e); } }
+      post({ type: "corners", id, ...cr, pv, W: ST.src.width, H: ST.src.height, warn: WARN.slice(0, 5) }); return;
+    }
     if (m.type === "book") { await bookJob(m, prog); return; }
     if (m.type === "bookfind") { await bookFind(m, prog); return; }
     // m.type === "scan"
@@ -4989,7 +5178,7 @@ function wkMain() {
     ST.mode = "doc";                                       // (an engine that made 책 pages before still had "3d": a 앞표지 was looked at as a book)
     const tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot);
     if (m.sz) post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) });   // the photo as opened here, for the screen's one-time check
-    let cr = null, rgba0 = null; if (!m.corners) { prog(4, "종이 찾는 중"); rgba0 = CV.imread(ST.src); cr = corners(rgba0); }
+    let cr = null, rgba0 = null; if (!m.corners) { prog(4, m.flat ? "표지 찾는 중" : "종이 찾는 중"); rgba0 = CV.imread(ST.src); cr = corners(rgba0, !!m.flat); }
     const q = orderQuad(m.corners || cr.corners);
     try { post({ type: "preview", id, blob: await preview(q, rgba0) }); } catch (e) {}
     if (rgba0) rgba0.delete();
@@ -5003,7 +5192,7 @@ function wkMain() {
       const c = ng.slice(); toned = Promise.race([new Promise((res) => TONED.set(id, res)), new Promise((res) => setTimeout(() => res({ none: true }), 15000))]);
       post({ type: "split", id, ng: c, black, xh, W, H }, [c.buffer]);
     };
-    const r = await runScan(ST.src, q, m.long, prog, { noOrient: !!m.noOrient, split });
+    const r = await runScan(ST.src, q, m.long, prog, { noOrient: !!m.noOrient, split, flat: !!m.flat });
     prog(93, "선명하게 다듬는 중");                       // as finishPage
     const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
     const tm = toned ? await toned : null; TONED.delete(id); let splitUsed = false;
@@ -5057,7 +5246,7 @@ async function wkSource() {
     "importScripts(" + JSON.stringify(WK.cvURL) + ");\n";
   // 책: the corner, spread, turn and text-block steps and the page's scan, as written for this thread; what they
   // would draw on screen is left out (they run silent there)
-  const book = Object.entries({ scanParts, autoCorners, sideNow, orientNow, turnFound, makeSrc, blocks2dNow, spreadQuad, findGutter, gutterEnds, snugCorners, gutPins, pageQuads, allPins, pinsKey })
+  const book = Object.entries({ scanParts, autoCorners, cornersSet, sideNow, orientNow, turnFound, makeSrc, blocks2dNow, spreadQuad, findGutter, gutterEnds, snugCorners, gutPins, pageQuads, allPins, pinsKey })
     .map(([k, f]) => { const t = f.toString(); return /^(async\s+)?function\s*\*?\s*[\w$]+\s*\(/.test(t) ? t : `const ${k} = ${t};`; }).join("\n");   // (arrow functions given their names back)
   const quiet = "function note3D() {}\nfunction blocksNote() { return \"\"; }\nfunction drawPreview() {}\nfunction analyzeSoon() {}\nfunction drawHandles() {}\nfunction scheduleSnap() {}\n";
   return pre + eng + "\n" + (s3 ? s3.textContent : "") + "\n" + book + "\n" + quiet + "\n(" + wkMain.toString() + ")();\n";
@@ -5197,6 +5386,7 @@ function renderSettings() {
   const line = (label, val) => { const r = el("div", "si"); r.append(el("div", "si-l", label)); const c = el("div", "si-c"); c.append(val); r.append(c); box.append(r); };
   line("버전", el("span", "si-v", ($("titleVer") && $("titleVer").textContent.trim()) || "-"));
   const a = el("a", null, "njaykim@naver.com"); a.href = "mailto:njaykim@naver.com"; const sv = el("span", "si-v"); sv.append(a); line("문의·제안", sv);
+  if (APP && APP.restoreFrom) { const bb = el("button", "btn ghost si-btn", "되살리기"); bb.type = "button"; bb.onclick = () => { closeSettings(); restoreStart(); haptic(); }; line("이전 책", bb); }
   const rb = el("button", "btn set-reset", "설정 처음대로"); rb.type = "button";
   rb.onclick = () => { for (const k of Object.keys(SET)) delete SET[k]; try { localStorage.removeItem(SET_KEY); } catch (e) {} for (const it of SETTINGS) if (it.apply) it.apply(setGet(it.key)); renderSettings(); haptic(); };
   body.append(rb);
@@ -5354,12 +5544,13 @@ function wkCancelPrescan() {
 // one 문서 page in a worker; false when it has to be done here instead
 function wkScan(P, k, n, show, mode) {
   if ((mode || ST.mode) === "3d") return wkBook(P, k, n, show);
+  if (P.flat && !P.oriented) { show.prog(P, k, 3, "표지 방향 보는 중"); return coverOrient(P).catch((e) => console.warn("cover orient", e)).then(() => wkScan(P, k, n, show, mode)); }
   return new Promise((resolve) => {
     const x = wkPick(P.file); if (!x) return resolve(false);
     P.warmEng = x.pages ? "used" : x.warmMs != null && x.warmMs >= 0 ? "done" : x.warmed ? "busy" : "none"; x.pages = (x.pages || 0) + 1;   // (시험용) the engine's warm-up when the page went to it
     let colorRes; const colorP = new Promise((r) => { colorRes = r; });
     const t0 = performance.now();
-    wkSend(x, { type: "scan", file: P.file, rot: P.rot, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, retry: !!P.wkRetried,
+    wkSend(x, { type: "scan", file: P.file, rot: P.rot, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, retry: !!P.wkRetried,
       sz: WK.sizeOK === undefined, split: !!setGet("split") && (() => { const a = WK.pool.filter((y) => y.alive).length, left = BATCH.pages ? BATCH.pages.length - BATCH.next : 0; return a > 1 && left < a; })() }, {
       kind: "scan",
       sz: (s) => { P.wkSz = s; wkSizeFrom(P, s); },
@@ -5383,6 +5574,37 @@ function wkScan(P, k, n, show, mode) {
         resolve(m.crash ? "crash" : false);
       } });
   });
+}
+/* 앞표지 똑바로 세우기: 펴기 전에 한 번 - 엔진이 찾은 표지를 900px로 펴 오면 글자를 읽어 봄. 세로 표지는 그대로와 거꾸로,
+   가로로 누운 표지는 오른쪽·왼쪽으로 세운 것과 그대로를 견주어 글자가 뚜렷하게 더 많이 읽히는 쪽으로 (1.5배 넘고 6자 넘게).
+   글자 인식이 준비되지 않았거나 견줄 만큼 읽히지 않으면 찍은 방향 그대로. 사진을 돌리고 모서리도 따라 돌려 엔진이 그대로 폄 */
+async function coverOrient(P) {
+  P.oriented = true;
+  if (!ocrCan() || self.NO_COVER_ORIENT || !(await ocrWait())) return;
+  const x = wkPick(P.file); if (!x) return;
+  const rot = P.rot, t0 = performance.now();
+  const m = await new Promise((res) => wkSend(x, { type: "corners", file: P.file, rot, cover: true, corners: P.corners ? orderQuad(P.corners) : null, pv: true }, { kind: "corners", end: res }));
+  if (!m || m.type !== "corners" || P.rot !== rot) return;
+  if (!P.corners) Object.assign(P, { corners: m.corners, auto: m.corners.map((p) => p.slice()), uncertain: m.uncertain, pins: [], gutter: null, an: null, blocks: null, bans: null, blocksEdited: false, wkFound: m.found, wkShown: false, unchecked: true, wkDims: [m.W, m.H] });
+  if (!m.pv) return;
+  const bm = await createImageBitmap(m.pv), w = bm.width, h = bm.height, cands = w > 1.1 * h ? [0, 90, 270] : [0, 180], S = [];
+  for (const deg of cands) {
+    const c = document.createElement("canvas"), sw = deg % 180 ? h : w, sh = deg % 180 ? w : h; c.width = sw; c.height = sh;
+    const g = c.getContext("2d"); g.translate(sw / 2, sh / 2); g.rotate(deg * Math.PI / 180); g.drawImage(bm, -w / 2, -h / 2);
+    const jb = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9)); c.width = c.height = 1;
+    const r = jb ? await ocrBlob(jb) : null;                     // (글자 수 × 확신의 제곱: 거꾸로 된 글은 확신 낮은 부스러기로 읽힘)
+    S.push(r ? Math.round(r.lines.reduce((n, L) => n + (L.t.match(/[\p{L}\p{N}]/gu) || []).length * (L.c == null ? 1 : L.c * L.c), 0)) : 0);
+  }
+  if (bm.close) bm.close();
+  const order = S.map((v, i) => i).sort((a, b) => S[b] - S[a]), b0 = order[0], b1 = order[1], deg = cands[b0] && S[b0] >= 6 && S[b0] >= 1.5 * S[b1] ? cands[b0] : 0;
+  P.covOri = self.COVER_ORI = { deg, S, cands, cover: !!m.cover, ms: Math.round(performance.now() - t0) };
+  if (!deg || P.rot !== rot) return;
+  // the photo turned clockwise by deg, its corners with it (as turnFound)
+  let W0 = m.W, H0 = m.H, q = P.corners;
+  for (let t = 0; t < deg / 90; t++) { q = q.map(([px, py]) => [H0 - 1 - py, px]); [W0, H0] = [H0, W0]; }
+  q = orderQuad(q); P.rot = (rot + deg) % 360;
+  if (P.thumbUrl) { try { URL.revokeObjectURL(P.thumbUrl); } catch (e) {} }
+  Object.assign(P, { corners: q, auto: q.map((p) => p.slice()), wkDims: [W0, H0], thumbUrl: null }); if (ST.imgPage === P) ST.imgPage = null;   // (this side's copy is the old way up)
 }
 // 책 in the engines: the photo's paper, spread and text blocks found first; a spread of two pages is then made by two
 // engines at once - its left page by the engine that found it (the photo is open there), its right by one with
@@ -6058,7 +6280,7 @@ $("bSave").onclick = () => (COVMK && PG.list.length === 1 ? coverPut() : ST.mode
    in the web app (iPhone) the book is kept in this browser and the whole PDF is handed over after each save.
    What the page knows of each book (where its file ends, its objects, its pages) is kept in localStorage */
 function booksAll() { try { return JSON.parse(localStorage.getItem("bd.books") || "{}") || {}; } catch (e) { return {}; } }
-function booksPut(all) { try { localStorage.setItem("bd.books", JSON.stringify(all)); } catch (e) { console.warn("books", e); } }
+function booksPut(all) { try { localStorage.setItem("bd.books", JSON.stringify(all)); localStorage.setItem("bd.booksSaved", String(Date.now())); } catch (e) { console.warn("books", e); } catalogSoon(); }
 function bookTitleNow() {
   if (TITLE.mode === "edit") return TITLE.orig;           // (이름을 고치는 중: 책은 아직 옛 이름)
   const el = $("bkIn"), t = el ? el.value.replace(/\s+/g, " ").trim() : ""; return t || bookAutoName();
@@ -6186,6 +6408,25 @@ function jpegInfo(u8) {
 // the next piece of the book's file: a new book's start (catalog), or an update - the new pages (a JPEG each, A4 wide),
 // the page list in book order (cover, contents, body), a cross-reference for what changed, and the trailer
 const PDF_W = 595.28;
+// the book's page list; /BdKinds (c t b: 앞표지·목차·본문 in order) and /BdFont (the hidden text's font) ride along so
+// that the PDF alone tells its pages again (a book put back from its file - 이전 책 되살리기, or a PDF missing from the list)
+const pagesDict = (meta) => `<< /Type /Pages /Kids [${meta.kids.map((k) => k.id + " 0 R").join(" ")}] /Count ${meta.kids.length} /BdKinds (${meta.kids.map((k) => (k.kind || "b")[0]).join("")})${meta.font ? ` /BdFont ${meta.font}` : ""} >>`;
+// only the page list written again (pages moved between 본문 and 목차): a small update at the file's end
+function pdfPagesOnly(meta) {
+  const enc = new TextEncoder(), off = meta.size, b1 = enc.encode(`2 0 obj\n${pagesDict(meta)}\nendobj\n`), xo = off + b1.length;
+  const x = enc.encode(`xref\n2 1\n${String(off).padStart(10, "0")} 00000 n \ntrailer\n<< /Size ${meta.next} /Root 1 0 R /Prev ${meta.xref} >>\nstartxref\n${xo}\n%%EOF\n`);
+  meta.xref = xo; meta.size = xo + x.length; return new Blob([b1, x], { type: "application/pdf" });
+}
+// a book's record read back from the end of its PDF (its last update): the page list, kinds, sizes for adding on
+function pdfMetaOf(tail, title, size) {
+  const s = new TextDecoder("latin1").decode(tail), sx = s.lastIndexOf("startxref"), tr = s.lastIndexOf("trailer"), pi = s.lastIndexOf("2 0 obj");
+  if (sx < 0 || tr < 0 || pi < 0) return null;
+  const dict = s.slice(pi, s.indexOf("endobj", pi)), km = /\/Kids \[([^\]]*)\]/.exec(dict), nx = /\/Size (\d+)/.exec(s.slice(tr)), xr = /startxref\s+(\d+)/.exec(s.slice(sx));
+  if (!km || !nx || !xr) return null;
+  const ids = [...km[1].matchAll(/(\d+) 0 R/g)].map((m) => +m[1]), kinds = (/\/BdKinds \(([ctb]*)\)/.exec(dict) || [])[1] || "", font = +((/\/BdFont (\d+)/.exec(dict) || [])[1] || 0);
+  const kids = ids.map((id, i) => ({ id, kind: { c: "cover", t: "toc" }[kinds[i]] || "body" }));
+  return { title, size, xref: +xr[1], next: +nx[1], kids, font: font || undefined, toc: kids.filter((k) => k.kind === "toc").length, body: kids.filter((k) => k.kind === "body").length, created: Date.now(), updated: Date.now(), back: true };
+}
 function pdfPiece(meta, items) {
   const enc = new TextEncoder(), parts = [], xref = []; let off = meta.size || 0; const first = !meta.size;
   const put = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); off += b.length; };
@@ -6219,7 +6460,7 @@ function pdfPiece(meta, items) {
   const body = old.filter((k) => k.kind === "body");          // 새 본문 쪽은 쪽 번호 순서 자리에 (번호를 모르면 끝에)
   for (const k of news.filter((k) => k.kind === "body")) { const j = k.no ? body.findIndex((q) => q.no && q.no > k.no) : -1; if (j >= 0) body.splice(j, 0, k); else body.push(k); }
   meta.kids = [cov, ...old.filter((k) => k.kind === "toc"), ...news.filter((k) => k.kind === "toc"), ...body].filter(Boolean);
-  xref.push([2, off]); put(`2 0 obj\n<< /Type /Pages /Kids [${meta.kids.map((k) => k.id + " 0 R").join(" ")}] /Count ${meta.kids.length} >>\nendobj\n`);
+  xref.push([2, off]); put(`2 0 obj\n${pagesDict(meta)}\nendobj\n`);
   const xo = off; xref.sort((a, b) => a[0] - b[0]);
   let x = "xref\n" + (first ? "0 1\n0000000000 65535 f \n" : "");
   for (let i = 0; i < xref.length;) { let j = i; while (j + 1 < xref.length && xref[j + 1][0] === xref[j][0] + 1) j++; x += `${xref[i][0]} ${j - i + 1}\n`; for (let k = i; k <= j; k++) x += String(xref[k][1]).padStart(10, "0") + " 00000 n \n"; i = j + 1; }
@@ -6232,6 +6473,20 @@ function bookDB() { return new Promise((res, rej) => { const r = indexedDB.open(
 async function bookGet(title) { const db = await bookDB(); return new Promise((res) => { const q = db.transaction("pdf").objectStore("pdf").get(title); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }
 async function bookDel(title) { const db = await bookDB(); return new Promise((res) => { const t = db.transaction("pdf", "readwrite"); t.objectStore("pdf").delete(title); t.oncomplete = () => res(); t.onerror = () => res(); }); }
 async function bookSet(title, blob) { const db = await bookDB(); return new Promise((res, rej) => { const t = db.transaction("pdf", "readwrite"); t.objectStore("pdf").put(blob, title); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+// bytes for the book's file: the whole of a new one, or an update added at its end -> {} or { err }
+async function bookPut(title, blob, first) {
+  if (APP) {
+    const CH = 3 << 20; let r = "ok";
+    for (let o = 0; o < blob.size; o += CH) {
+      r = String(APP.bookWrite(title, await blobB64(blob.slice(o, o + CH)), !(first && o === 0), o + CH >= blob.size));
+      if (!r.startsWith("ok")) break;
+    }
+    if (!r.startsWith("ok")) return { err: r === "perm" ? "perm" : r.slice(4) || "err" };
+    return {};
+  }
+  try { const old = first ? null : await bookGet(title); await bookSet(title, new Blob(old ? [old, blob] : [blob], { type: "application/pdf" })); return {}; }
+  catch (e) { return { err: String(e && e.message || e) }; }
+}
 // new pages into the book: -> { meta } or { err }
 async function bookAppend(title, items, last, lastSig, lastPrev, lastMore) {
   const all = booksAll(); let meta = all[title] ? JSON.parse(JSON.stringify(all[title])) : null;
@@ -6241,17 +6496,7 @@ async function bookAppend(title, items, last, lastSig, lastPrev, lastMore) {
   } else if (meta && meta.size) { const old = await bookGet(title); if (!old || old.size !== meta.size) meta = null; }
   meta = meta || { title, size: 0, xref: 0, next: 3, kids: [], created: Date.now() };
   const first = !meta.size, pc = pdfPiece(meta, items); if (!pc.added) return { err: "쪽이 없습니다" };
-  if (APP) {
-    const CH = 3 << 20; let r = "ok";
-    for (let o = 0; o < pc.blob.size; o += CH) {
-      r = String(APP.bookWrite(title, await blobB64(pc.blob.slice(o, o + CH)), !(first && o === 0), o + CH >= pc.blob.size));
-      if (!r.startsWith("ok")) break;
-    }
-    if (!r.startsWith("ok")) return { err: r === "perm" ? "perm" : r.slice(4) || "err" };
-  } else {
-    try { const old = first ? null : await bookGet(title); await bookSet(title, new Blob(old ? [old, pc.blob] : [pc.blob], { type: "application/pdf" })); }
-    catch (e) { return { err: String(e && e.message || e) }; }
-  }
+  const w = await bookPut(title, pc.blob, first); if (w.err) return w;
   meta.toc = meta.kids.filter((k) => k.kind === "toc").length; meta.body = meta.kids.filter((k) => k.kind === "body").length;
   meta.updated = Date.now(); if (last) meta.last = last; if (lastSig) meta.lastSig = lastSig; if (lastPrev) meta.lastPrev = lastPrev;
   const bodyK = meta.kids.filter((k) => k.kind === "body"); meta.lastId = bodyK.length ? bodyK[bodyK.length - 1].id : 0;
@@ -6376,12 +6621,77 @@ function bookInfoNow(t, fresh) {                            // 책 PDF와 사진
   let v = null; try { v = JSON.parse(String(APP.bookInfo(t))); } catch (e) {}
   BOOKINFO.t = t; BOOKINFO.at = performance.now(); BOOKINFO.v = v; return v;
 }
-const bookRecount = () => { BOOKINFO.at = 0; };              // (저장·이름 바꾸기·지우기 뒤: 다음에 그릴 때 다시 셈)
+const bookRecount = () => { BOOKINFO.at = 0; setTimeout(() => booksCheck(true), 200); };   // (저장·이름 바꾸기·지우기·옮기기 뒤: 카드와 목록 줄을 다시 셈)
+/* 책 목록 파일 (안드로이드 앱): 책들의 기록을 앱 안 books/책목록.json과 다운로드/반듯스캔/책목록.json 사본에 - 기록이 바뀔
+   때마다 씀. 앱을 열 때와 첫 화면으로 올 때: 셋(이 화면의 기록·앱 안 파일·사본) 가운데 가장 새것으로 맞추고, books/에 PDF만
+   있는 책은 그 PDF 끝에서 쪽 목록을 읽어 목록에 다시 넣고, 책마다 PDF·사진을 다시 세어 목록 줄에 적음 */
+var CAT = { timer: 0, at: -1e9, stat: {}, busy: false };
+function booksSavedAt() { try { return +localStorage.getItem("bd.booksSaved") || 0; } catch (e) { return 0; } }
+function catalogText() {
+  let sort = "recent"; try { sort = localStorage.getItem("bd.bookSort") || "recent"; } catch (e) {}
+  return JSON.stringify({ app: "반듯스캔", v: 1, saved: booksSavedAt(), sort, books: booksAll() });
+}
+function catalogSoon() { if (!APP || !APP.catalogSave) return; clearTimeout(CAT.timer); CAT.timer = setTimeout(() => { try { APP.catalogSave(catalogText()); } catch (e) { console.warn("catalog", e); } }, 400); }
+function catalogSync() {
+  if (!APP || !APP.catalogLoad) return;
+  let c = null; try { c = JSON.parse(String(APP.catalogLoad())); } catch (e) {}
+  const parse = (t) => { try { const o = t ? JSON.parse(t) : null; return o && o.books && typeof o.books === "object" ? o : null; } catch (e) { return null; } };
+  const a = parse(c && c.app), d = parse(c && c.dl), here = booksSavedAt(), had = Object.keys(booksAll()).length;
+  const best = [a, d].filter(Boolean).sort((x, y) => (y.saved || 0) - (x.saved || 0))[0];
+  if (best && ((best.saved || 0) > here || !had) && Object.keys(best.books).length) {     // a copy newer than this screen's record: taken
+    try { localStorage.setItem("bd.books", JSON.stringify(best.books)); localStorage.setItem("bd.booksSaved", String(best.saved || Date.now()));
+      if (best.sort && !localStorage.getItem("bd.bookSort")) localStorage.setItem("bd.bookSort", best.sort); } catch (e) {}
+  }
+  const now = booksSavedAt(); if (!a || a.saved !== now || !d || d.saved !== now) { try { APP.catalogSave(catalogText()); } catch (e) {} }
+}
+function bookFromFile(name, size) {                       // a PDF in books/ with no record: its page list read from its end
+  if (!APP || !APP.bookTail) return null; const b64 = String(APP.bookTail(name, 65536) || ""); if (!b64) return null;
+  try { return pdfMetaOf(b64u8(b64), name, size); } catch (e) { return null; }
+}
+function booksCheck(force) {
+  if (!APP || !APP.bookInfo || CAT.busy || ST.working) return;
+  const now = performance.now(); if (!force && now - CAT.at < 4000) return; CAT.at = now; CAT.busy = true;
+  (async () => {
+    try {
+      catalogSync();
+      let files = []; try { files = JSON.parse(String(APP.bookFiles ? APP.bookFiles() : "[]")); } catch (e) {}
+      const all = booksAll(), have = new Set(Object.values(all).filter((b) => b && b.title).map((b) => fileSafe(b.title))); let back = 0;
+      for (const f of files) { if (have.has(f.n) || !(f.s > 0) || all[f.n]) continue; const m = bookFromFile(f.n, f.s); if (m) { all[m.title] = m; back++; } }
+      if (back) { booksPut(all); pop(`목록에 없던 책 ${back}권을 다시 넣었습니다`); }
+      const list = Object.values(booksAll()).filter((b) => b && b.title), st = {};
+      for (let i = 0; i < list.length; i++) {                // (몇 권씩 나눠 셈: 화면이 멈추지 않게)
+        let v = null; try { v = JSON.parse(String(APP.bookInfo(list[i].title))); } catch (e) {} if (v) st[list[i].title] = v;
+        if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));
+      }
+      CAT.stat = st; if (ST.mode === "3d" && !$("vStart").hidden) bookUi();
+    } catch (e) { console.warn("books check", e); } finally { CAT.busy = false; }
+  })();
+}
+// 이전 책 되살리기: 다운로드/반듯스캔 폴더를 골라 주면 그 PDF들을 앱 안으로 가져와 목록에 (그 폴더의 책목록.json 기록이
+// 같은 크기의 PDF면 그 기록 그대로 - 사진 이름·쪽 번호까지, 아니면 PDF 끝에서 읽은 쪽 목록)
+function restoreStart() { if (!APP || !APP.restoreFrom) return; pop("다운로드 › 반듯스캔 폴더에서 [이 폴더 사용]을 누르세요"); try { APP.restoreFrom(); } catch (e) { pop("되살리기를 열지 못했습니다", true); } }
+window.onRestore = (r) => {
+  if (!r || !r.ok) { if (!r || r.why !== "cancel") pop("되살리지 못했습니다" + (r && r.why && r.why !== "noapp" ? " · " + r.why : ""), true); return; }
+  let cat = null; try { cat = typeof r.cat === "string" ? JSON.parse(r.cat) : null; } catch (e) {}
+  const cb = (cat && cat.books) || {}, byFile = new Map(Object.values(cb).filter((b) => b && b.title).map((b) => [fileSafe(b.title), b]));
+  const all = booksAll(); let n = 0;
+  for (const p of r.pdfs || []) {
+    const c = byFile.get(p.n); let m = c && c.size === p.s ? JSON.parse(JSON.stringify(c)) : null;
+    if (!m) { m = bookFromFile(p.n, p.s); if (m && c) Object.assign(m, { title: c.title, cover: c.cover || null, order: c.order, font: m.font || c.font }); }
+    if (!m || (all[m.title] && all[m.title].size === p.s)) continue;
+    delete m.hidden; all[m.title] = m; n++;
+  }
+  if (n) booksPut(all); CAT.at = -1e9; booksCheck(true); bookUi(); startFit();
+  pop(n ? `이전 책 ${n}권을 되살렸습니다` : (r.pdfs || []).length ? "되살릴 책이 없습니다 · 이미 목록에 있습니다" : "그 폴더에 책 PDF가 없습니다", !n && !(r.pdfs || []).length);
+};
+$("bkRestore").onclick = () => { restoreStart(); haptic(); };
+setTimeout(() => booksCheck(true), 800);                   // (앱을 열 때)              // (저장·이름 바꾸기·지우기 뒤: 다음에 그릴 때 다시 셈)
 const BK_SORT = { recent: "최근순", name: "이름순", mine: "내 순서" };
 function bookSortGet() { try { return localStorage.getItem("bd.bookSort") || "recent"; } catch (e) { return "recent"; } }
 function bookListUi(all, t, m) {
   const L = $("bkList"), sort = bookSortGet(), books = Object.values(all).filter((b) => b && b.title);
   const shown = books.filter((b) => !b.hidden), hid = books.filter((b) => b.hidden);
+  $("bkEmpty").hidden = !!books.length || !(APP && APP.restoreFrom);   // (책이 하나도 없음: 앱을 다시 깔았을 때 다운로드/반듯스캔에서)
   L.hidden = !books.length; if (!books.length) return;
   const by = { recent: (a, b) => (b.updated || 0) - (a.updated || 0), name: (a, b) => a.title.localeCompare(b.title, "ko"),
     mine: (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (b.updated || 0) - (a.updated || 0) }[sort] || ((a, b) => 0);
@@ -6397,6 +6707,8 @@ function bookListUi(all, t, m) {
     if (b.cover) r.querySelector(".th").style.backgroundImage = `url("${b.cover}")`;
     r.querySelector(".nm").textContent = b.title; const sub = document.createElement("span"); sub.className = "sub";
     sub.textContent = out ? "목록에서 뺀 책 · 누르면 다시 넣음" : `본문 ${b.body || 0}쪽` + (b.toc ? ` · 목차 ${b.toc}쪽` : ""); r.querySelector(".nm").appendChild(sub);
+    const st = !out && CAT.stat[b.title], bad = st ? (st.size < 0 ? "PDF 없음" : st.photos >= 0 && st.body !== (b.body || 0) ? `사진 ${st.body}/${b.body || 0}` : "") : "";   // (앱을 열 때·첫 화면으로 올 때 다시 셈)
+    if (bad) { const w = document.createElement("span"); w.className = "bad"; w.textContent = " · " + bad; sub.appendChild(w); }
     r.querySelector(".dt").textContent = md(b.updated); return r;
   };
   const R = $("bkRows"); R.textContent = ""; for (const b of list) R.appendChild(row(b, false));
@@ -6541,7 +6853,7 @@ async function bookExtraNow(file, kind, title, made) {
     if (!made) {
       const pool = await wkEnsure(); if (!pool.length || WK.dead) throw new Error("이 기기에서는 표지·목차를 따로 처리할 수 없습니다");
       const P = newPage(file), list = [P], show = { prog: () => {}, preview: () => {} };
-      if (cover) P.handTurned = true;                      // a cover kept the way the camera took it: its few big letters fooled the page-turn (an upright test cover came out upside down)
+      if (cover) { P.handTurned = true; P.flat = true; P.strength = 1.8; }   // a cover: kept the way the camera took it (its few big letters fooled the page-turn), flat (no bend weighed), 진하게
       const ok = cover ? await wkScan(P, -1, 1, show, "doc") : await wkBook(P, -1, 1, show, list);
       pages = list.filter((Q) => Q.res); if (!ok || !pages.length) throw new Error(cover ? "앞표지를 처리하지 못했습니다" : "목차를 처리하지 못했습니다");
     }
@@ -6555,11 +6867,12 @@ async function bookExtraNow(file, kind, title, made) {
       if (t && !booksAll()[t]) { const rr = await bookRename(title, t); if (rr.ok) { if ($("bkIn").value.trim() === title) { $("bkIn").value = t; bookTitleKeep(); } renamed = title; title = t; } }
     }
     title = title || bookTitleFix();
-    const had = (booksAll()[title] || {}), r = await bookAppend(title, items);
+    const had = (booksAll()[title] || {}), st0 = stamp();
+    items.forEach((it, i) => { it.ph = cover ? `0_표지_${st0}` : `1_목차${String((had.toc || 0) + i + 1).padStart(2, "0")}`; });
+    const r = await bookAppend(title, items);
     if (r.err) throw new Error(SAVE_MSG[r.err] || "책에 넣지 못했습니다 · " + r.err);
     if (cover) { const all = booksAll(); if (all[title]) { all[title].cover = await coverThumb(new Blob([items[0].jpeg], { type: "image/jpeg" })); booksPut(all); } }
-    const n0 = r.meta.toc - items.length;
-    await bookPhotos(title, items.map((it, i) => [it.jpeg, cover ? `${fileSafe(title)}_0_표지_${stamp()}.jpg` : `${fileSafe(title)}_1_목차${String(n0 + i + 1).padStart(2, "0")}.jpg`]));
+    await bookPhotos(title, items.map((it) => [it.jpeg, `${fileSafe(title)}_${it.ph}.jpg`]));
     msg = titleRead ? `표지에서 제목을 읽었습니다 · 틀리면 [수정]으로 고치세요` : renamed ? `표지에서 제목을 읽어 책 이름을 바꿨습니다: 「${title}」` : cover ? `「${title}」에 앞표지를 ${had.kids && had.kids.some((k) => k.kind === "cover") ? "바꿔 " : ""}넣었습니다` : `「${title}」에 목차 ${items.length}쪽을 넣었습니다`;
   } catch (e) { console.warn("book extra", e); msg = String(e && e.message || e); bad = true; }
   self.XTRA_BUSY = null; bookRecount(); bookUi(); pop(msg, bad); return !bad;
@@ -6603,8 +6916,70 @@ async function coverPut() {
 for (const [id, kind] of [["covCam", "cover"], ["tocCam", "toc"]]) $(id).addEventListener("change", (e) => {
   WK.picking = 0; clearTimeout(WK.pickGuard);
   const fs = [...(e.target.files || [])]; e.target.value = "";
-  for (const f of kind === "cover" ? fs.slice(0, 1) : fs) bookExtra(f, kind);   // (목차: several pages at once, one after another)
+  if (kind === "toc") { tocPicked(fs); return; }
+  for (const f of fs.slice(0, 1)) bookExtra(f, kind);
 });
+document.addEventListener("click", (e) => {               // 목차 [+ 넣기]: the phone's picker opens in this book's photo folder
+  if (!e.target.closest || !e.target.closest("#bkTocBtn")) return;
+  if (APP && APP.pickFrom) { try { APP.pickFrom(bookTitleNow()); } catch (err) {} }
+}, true);
+/* 목차 [+ 넣기]: 이 책 사진 폴더에서 고른 사진 가운데 이미 만든 쪽 (이름이 '책이름_p0012.jpg' 같은 것)은 다시 펴지 않음 -
+   본문에 있는 쪽이면 본문에서 빼서 목차로 옮기고 (PDF는 쪽 목록만 다시 씀, 사진 이름은 '책이름_1_목차03.jpg'로), 책에 없는
+   쪽이면 그 그림 그대로 목차로 넣음. 앞표지 사진과 이미 목차인 쪽은 그대로 둠. 다른 사진은 전처럼 책 엔진으로 펴서 넣음 */
+function tocPicked(fs) {
+  const title = bookTitleNow(), base = fileSafe(title) + "_", made = [], raw = [];
+  for (const f of fs) {
+    const nm = String(f.name || ""), m = nm.startsWith(base) && /\.jpe?g$/i.test(nm) ? nm.slice(base.length).replace(/\.jpe?g$/i, "") : null;
+    if (m && (/^[pn]\d{4}(_\d+)?$/.test(m) || /^1_목차\d+$/.test(m) || /^0_표지/.test(m))) made.push({ f, ph: m }); else raw.push(f);
+  }
+  if (made.length) self.XTRA_CHAIN = (self.XTRA_CHAIN || Promise.resolve()).then(() => tocFromMade(title, made), () => tocFromMade(title, made));
+  for (const f of raw) bookExtra(f, "toc");
+}
+async function tocFromMade(title, made) {
+  self.XTRA_BUSY = { kind: "toc", t: "목차를 넣는 중…" }; msgRender(true);
+  let msg = null, bad = false;
+  try {
+    const all0 = booksAll(), m0 = all0[title]; if (!m0) throw new Error("이 책이 아직 없습니다 · 본문이나 앞표지를 먼저 넣어 주세요");
+    const bodyK = m0.kids.filter((k) => k.kind === "body"), phOf = (k, i) => k.ph || `p${pad4(i + 1)}`;   // (예전 책: 넣은 순서 이름)
+    const tocPh = new Set(m0.kids.filter((k) => k.kind === "toc").map((k) => k.ph).filter(Boolean));
+    const move = [], put = []; let skip = 0;
+    for (const it of made) {
+      if (/^0_표지/.test(it.ph) || tocPh.has(it.ph)) { skip++; continue; }
+      const j = /^1_목차/.test(it.ph) ? -1 : bodyK.findIndex((k, i) => phOf(k, i) === it.ph);
+      if (j >= 0) { if (!move.some((x) => x.k === bodyK[j])) move.push({ k: bodyK[j], ph: it.ph }); } else put.push(it);
+    }
+    if (!move.length && !put.length) throw new Error(skip ? "이미 앞표지·목차인 쪽입니다" : "넣을 쪽이 없습니다");
+    // 책에 없던 쪽: 그 그림 그대로 목차 끝에
+    if (put.length) {
+      const items = [], putText = ocrCan() && setGet("ocrPdf");
+      const t0 = (booksAll()[title] || {}).toc || 0;
+      for (const [i, it] of put.entries()) { const jpeg = new Uint8Array(await it.f.arrayBuffer()), nn = /^1_목차/.test(it.ph) ? it.ph : `1_목차${String(t0 + i + 1).padStart(2, "0")}`;
+        items.push({ jpeg, kind: "toc", ocr: putText ? await ocrBlob(it.f) : null, ph: nn });
+        if (nn !== it.ph && APP && APP.photoRename) { try { APP.photoRename(title, `${fileSafe(title)}_${it.ph}.jpg`, `${fileSafe(title)}_${nn}.jpg`); } catch (e) {} } }
+      const r = await bookAppend(title, items); if (r.err) throw new Error(SAVE_MSG[r.err] || "목차를 넣지 못했습니다 · " + r.err);
+    }
+    // 본문에 있던 쪽: 본문에서 빼서 목차 끝으로 (본문 순서대로) - 쪽 목록만 다시 씀
+    if (move.length) {
+      const all = booksAll(), meta = all[title], ids = new Set(move.map((x) => x.k.id));
+      if (APP && Number(APP.bookSize(title)) !== meta.size) throw new Error("책 파일이 바뀌어 옮기지 못했습니다");
+      const kids = meta.kids, moved = kids.filter((k) => ids.has(k.id)).map((k) => ({ ...k, kind: "toc" }));
+      meta.kids = [...kids.filter((k) => k.kind === "cover"), ...kids.filter((k) => k.kind === "toc"), ...moved, ...kids.filter((k) => k.kind === "body" && !ids.has(k.id))];
+      const blob = pdfPagesOnly(meta), w = await bookPut(title, blob, false); if (w.err) throw new Error(SAVE_MSG[w.err] || "목차로 옮기지 못했습니다 · " + w.err);
+      if (ids.has(meta.lastId)) Object.assign(meta, { last: null, lastSig: null, lastPrev: null, lastText: "", lastNo: null });   // (같은 쪽 견주기: 옮긴 쪽은 이제 본문 끝이 아님)
+      const bodyK2 = meta.kids.filter((k) => k.kind === "body"); meta.lastId = bodyK2.length ? bodyK2[bodyK2.length - 1].id : 0;
+      meta.toc = meta.kids.filter((k) => k.kind === "toc").length; meta.body = bodyK2.length; meta.updated = Date.now();
+      // 사진 이름: 목차 순서 번호로
+      const toc = meta.kids.filter((k) => k.kind === "toc");
+      for (const x of move) { const k = toc.find((q) => q.id === x.k.id), no = toc.indexOf(k) + 1, nn = `1_목차${String(no).padStart(2, "0")}`;
+        if (APP && APP.photoRename) { try { APP.photoRename(title, `${fileSafe(title)}_${x.ph}.jpg`, `${fileSafe(title)}_${nn}.jpg`); } catch (e) {} }
+        k.ph = nn; delete k.no; delete k.est; }
+      all[title] = meta; booksPut(all);
+    }
+    const mm = booksAll()[title] || {};
+    msg = [move.length ? `본문 ${move.length}쪽을 목차로 옮겼습니다` : "", put.length ? `목차 ${put.length}쪽을 넣었습니다` : ""].filter(Boolean).join(" · ") + ` · 목차 ${mm.toc || 0}쪽 · 본문 ${mm.body || 0}쪽`;
+  } catch (e) { console.warn("toc made", e); msg = String(e && e.message || e); bad = true; }
+  self.XTRA_BUSY = null; bookRecount(); bookUi(); pop(msg, bad); return !bad;
+}
 // 책에 저장: the body pages of this result added to the book, in order, nothing asked; a page the same as the one
 // before it (the book's last page, or the page before it here) is left out; pages put in this book already are not again
 // "같은 쪽입니다": the page before (in the book, or just before it here) and the new one side by side -> "keep" | "new" | "both" | "cancel"
@@ -6703,7 +7078,7 @@ async function saveBook(only) {
     const items = [];
     const putText = ocrCan() && setGet("ocrPdf");
     // 사진 이름: 쪽 번호로 (이름_p0270.jpg; 번호를 모르면 이름_n0005.jpg); 바꾸는 쪽은 그 쪽의 이름 그대로 - 덮어씀
-    const used = new Set(kids0.map((k) => k.ph).filter(Boolean)); let seq = bodyK.length;
+    const used = new Set(kids0.map((k) => k.ph).filter(Boolean)); let seq = Math.max(bodyK.length, ...kids0.map((k) => +((/^n(\d{4})/.exec(k.ph || "") || [])[1] || 0)));   // (본문에서 목차로 옮긴 쪽이 있어도 번호가 겹치지 않게)
     for (const c of plan) if (!c.ph) { const b = c.pn ? `p${pad4(c.pn)}` : `n${pad4(++seq)}`; let q = b; for (let i = 2; used.has(q); i++) q = `${b}_${i}`; c.ph = q; used.add(q); }
     for (const c of plan) { const b = await pageBlob(c.P, c.P.view === "bw" ? "bw" : "color"); if (!b) continue; c.jpeg = new Uint8Array(await b.arrayBuffer()); c.item = items.length; items.push({ jpeg: c.jpeg, kind: "body", replace: c.replace || 0, ocr: putText ? c.ocr : null, no: c.pn || 0, est: !!c.est, ph: c.ph }); }
     const lastC = plan[plan.length - 1], r = await bookAppend(title, items, lastC.th, lastC.sig, await pagePrev(lastC.jpeg), { text: (lastC.tx || "").slice(0, 600), no: lastC.no || null });
