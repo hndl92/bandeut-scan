@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .addPathHandler("/photo/", this::photoResponse)          // 책 넘겨보기: 책 폴더의 사진을 바로 (줄인 것: 폭 > 0)
                 .build();
 
         WebSettings s = web.getSettings();
@@ -519,11 +520,9 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ 이전 책 되살리기 (and the folder allowed)
     /** The folder the person chose. 다운로드/반듯스캔 itself: kept as the app's folder (read and write) - from now on
-     *  its files are written over by name. Any folder: its PDFs copied into the app's books/ where the app has none
-     *  of that name (a book the app has is never written over by an older copy), and its 책목록.json read (of it and
-     *  its copies, the one written last). Of a PDF and its copies ('책 (1).pdf'), the one written last; a book's own
-     *  folder before the older place beside them. The page hears window.onRestore({ok, folder, pdfs: [{n, s,
-     *  copied}], cat: text|null}) or {ok: false, why}. */
+     *  its files are written over by name. Its book folders listed (a book is the photos in its folder) and its
+     *  책목록.json read (of it and its copies, the one written last). The page hears window.onRestore({ok, folder,
+     *  books: [folder names], cat: text|null}) or {ok: false, why}. */
     private void restoreFromTree(final Uri t) {
         if (t == null) { toJs("window.onRestore && window.onRestore({\"ok\":false,\"why\":\"cancel\"})"); return; }
         new Thread(() -> {
@@ -541,42 +540,11 @@ public class MainActivity extends Activity {
                         try { cr.releasePersistableUriPermission(p.getUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION | (p.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0)); } catch (Exception ignored) { }
                 }
                 Folder F = new Folder(new DocFs(t), DocumentsContract.getTreeDocumentId(t), EXT_DOCS.equals(t.getAuthority()));
-                JSONArray pdfs = new JSONArray(); String cat = null;
-                File dir = new File(getFilesDir(), "books");
-                //noinspection ResultOfMethodCallIgnored
-                dir.mkdirs();
+                JSONArray books = new JSONArray(); String cat = null;
                 Folder.Ent c0 = F.newest(F.root, "책목록.json");
                 if (c0 != null) try (InputStream in = cr.openInputStream(du(F, c0))) { if (in != null) cat = new String(readAll(in), "UTF-8"); } catch (Exception ignored) { }
-                // the book folders first (책 이름/책 이름.pdf), then the chosen folder itself (older versions: 책 이름.pdf there)
-                List<String> dirs = new ArrayList<>();
-                for (Folder.Ent k : F.kids(F.root)) if (k.dir) dirs.add(k.id);
-                dirs.add(F.root);
-                java.util.Set<String> done = new java.util.HashSet<>();
-                for (String dk : dirs) {
-                    Map<String, Folder.Ent> best = new java.util.LinkedHashMap<>();
-                    for (Folder.Ent k : F.kids(dk)) {
-                        if (k.dir || !k.name.toLowerCase().endsWith(".pdf")) continue;
-                        String base = Folder.plain(k.name); base = base.substring(0, base.length() - 4);
-                        Folder.Ent b = best.get(base); if (b == null || k.mod > b.mod) best.put(base, k);
-                    }
-                    for (Map.Entry<String, Folder.Ent> me : best.entrySet()) {
-                        File f = new File(dir, bookName(me.getKey()) + ".pdf");
-                        if (!done.add(f.getName())) continue;
-                        boolean copied = false;
-                        if (!f.exists()) {
-                            File tmp = new File(dir, f.getName() + ".part");
-                            try (InputStream in = cr.openInputStream(du(F, me.getValue())); FileOutputStream out = new FileOutputStream(tmp)) {
-                                if (in != null) copy(in, out, -1);
-                            }
-                            if (tmp.length() > 0 && tmp.renameTo(f)) copied = true;
-                            else //noinspection ResultOfMethodCallIgnored
-                                tmp.delete();
-                        }
-                        if (!f.exists()) continue;
-                        JSONObject o = new JSONObject(); o.put("n", f.getName().substring(0, f.getName().length() - 4)); o.put("s", f.length()); o.put("copied", copied); pdfs.put(o);
-                    }
-                }
-                res.put("ok", true); res.put("folder", mine); res.put("pdfs", pdfs); res.put("cat", cat == null ? JSONObject.NULL : cat);
+                for (Folder.Ent k : F.kids(F.root)) if (k.dir) books.put(k.name);      // (책 폴더들: 책 = 그 안의 사진들)
+                res.put("ok", true); res.put("folder", mine); res.put("books", books); res.put("cat", cat == null ? JSONObject.NULL : cat);
             } catch (Exception e) {
                 try { res.put("ok", false); res.put("why", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
             }
@@ -637,6 +605,126 @@ public class MainActivity extends Activity {
             if (!f.exists()) return null;
             try (InputStream in = new FileInputStream(f)) { return new String(readAll(in), "UTF-8"); }
         } catch (Exception e) { return null; }
+    }
+
+    // ------------------------------------------------------------ 책 = 사진들: 책 폴더의 파일, 사진 내주기, PDF 이어 쓰기
+    /** A file of the book's folder: name, size, time and how to open it (a document of the folder allowed, a media store
+     *  entry, or a file on Android 9 and older). */
+    private static final class Pf { String n; long s, m; Uri u; File f; }
+    private InputStream openPf(Pf p) throws java.io.IOException { return p.f != null ? new FileInputStream(p.f) : getContentResolver().openInputStream(p.u); }
+    /** This app's files in a folder with their sizes and times (the media store; the folder compared as in filesIn). */
+    @android.annotation.TargetApi(29)
+    private List<Pf> mediaFiles(Uri coll, String rel) {
+        List<Pf> out = new ArrayList<>(); String want = normRel(rel);
+        try (Cursor c = getContentResolver().query(coll, new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED},
+                MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?",
+                new String[]{"%" + lastDir(rel) + "%", "%" + java.text.Normalizer.normalize(lastDir(rel), java.text.Normalizer.Form.NFD) + "%"}, null)) {
+            while (c != null && c.moveToNext()) if (want.equals(normRel(c.getString(2)))) {
+                Pf p = new Pf(); p.u = ContentUris.withAppendedId(coll, c.getLong(0)); p.n = Folder.nfc(c.getString(1)); p.s = c.isNull(3) ? -1 : c.getLong(3); p.m = c.isNull(4) ? 0 : c.getLong(4) * 1000; out.add(p);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+    /** The files of the book's folder (다운로드/반듯스캔/<책>/; and photos of the older folder Pictures/반듯스캔/<책>/ not
+     *  moved yet). The folder allowed: all of them; else this app's. */
+    private List<Pf> bookFilesOf(String title) {
+        List<Pf> out = new ArrayList<>(); String bn = bookName(title);
+        if (Build.VERSION.SDK_INT >= 29) {
+            Folder F = folder();
+            if (F != null) { Folder.Ent bd = F.dirIf(bn); if (bd != null) for (Folder.Ent x : F.kids(bd.id)) if (!x.dir) { Pf p = new Pf(); p.n = x.name; p.s = x.size; p.m = x.mod; p.u = du(F, x); out.add(p); } }
+            else out.addAll(mediaFiles(dlColl(), bookRel(title)));
+            java.util.Set<String> have = new java.util.HashSet<>(); for (Pf p : out) have.add(p.n);
+            for (Pf p : mediaFiles(imColl(), oldRel(title))) if (!have.contains(p.n)) out.add(p);
+        } else {
+            java.util.Set<String> have = new java.util.HashSet<>();
+            for (File d : new File[]{bookDirF(title), oldDirF(title)}) { File[] l = d.listFiles(); if (l != null) for (File x : l) if (x.isFile() && have.add(x.getName())) { Pf p = new Pf(); p.n = x.getName(); p.s = x.length(); p.m = x.lastModified(); p.f = x; out.add(p); } }
+        }
+        return out;
+    }
+    private Pf bookFileNamed(String title, String name) { String n = Folder.nfc(name); for (Pf p : bookFilesOf(title)) if (n.equals(p.n)) return p; return null; }
+    private static void readFully(InputStream in, byte[] b) throws java.io.IOException { int o = 0; while (o < b.length) { int k = in.read(b, o, b.length - o); if (k < 0) throw new java.io.EOFException(); o += k; } }
+    private static void skipFully(InputStream in, long n) throws java.io.IOException { while (n > 0) { long k = in.skip(n); if (k <= 0) { if (in.read() < 0) throw new java.io.EOFException(); k = 1; } n -= k; } }
+    /** A JPEG's size and colour channels from its frame header, and (notes) the page's note ("BDSCAN1 " comments joined). */
+    private static JSONObject jpegHead(InputStream in0, boolean notes) {
+        JSONObject o = new JSONObject();
+        try (InputStream in = new java.io.BufferedInputStream(in0, 1 << 16)) {
+            if (in.read() != 0xFF || in.read() != 0xD8) return null;
+            StringBuilder note = new StringBuilder(); boolean frame = false;
+            while (true) {
+                int b = in.read(); if (b < 0) break; if (b != 0xFF) break;
+                int m = in.read(); while (m == 0xFF) m = in.read(); if (m < 0) break;
+                if (m == 0xD8 || m == 0x01 || (m >= 0xD0 && m <= 0xD7)) continue;
+                if (m == 0xDA || m == 0xD9) break;
+                int L = (in.read() << 8) | in.read(); if (L < 2) break; int n = L - 2;
+                if (m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC) {
+                    byte[] d = new byte[n]; readFully(in, d); o.put("h", ((d[1] & 255) << 8) | (d[2] & 255)); o.put("w", ((d[3] & 255) << 8) | (d[4] & 255)); o.put("c", d[5] & 255); frame = true;
+                    if (!notes) break;
+                } else if (m == 0xFE && notes) {
+                    byte[] d = new byte[n]; readFully(in, d); String t = new String(d, "UTF-8"); if (t.startsWith("BDSCAN1 ")) note.append(t.substring(8));
+                } else skipFully(in, n);
+            }
+            if (!frame) return null;
+            if (notes && note.length() > 0) o.put("note", note.toString());
+            return o;
+        } catch (Exception e) { return null; }
+    }
+    /** 책 넘겨보기: /photo/<폭>/<책>/<이름> - the photo itself (폭 0) or made small (long side about 폭). */
+    private WebResourceResponse photoResponse(String path) {
+        try {
+            String[] a = path.split("/", 3); if (a.length < 3) return null;
+            int w = Integer.parseInt(a[0]); Pf p = bookFileNamed(a[1], a[2]); if (p == null) return null;
+            if (w <= 0) return new WebResourceResponse("image/jpeg", null, openPf(p));
+            byte[] b; try (InputStream in = openPf(p)) { b = readAll(in); }
+            BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeByteArray(b, 0, b.length, o);
+            int sm = 1; while (o.outWidth / (sm * 2) >= w) sm *= 2;
+            o = new BitmapFactory.Options(); o.inSampleSize = sm; Bitmap bm = BitmapFactory.decodeByteArray(b, 0, b.length, o); if (bm == null) return null;
+            if (bm.getWidth() > w * 1.3) { Bitmap s2 = Bitmap.createScaledBitmap(bm, w, Math.max(1, Math.round(bm.getHeight() * (float) w / bm.getWidth())), true); bm.recycle(); bm = s2; }
+            ByteArrayOutputStream bos = new ByteArrayOutputStream(); bm.compress(Bitmap.CompressFormat.JPEG, 85, bos); bm.recycle();
+            return new WebResourceResponse("image/jpeg", null, new java.io.ByteArrayInputStream(bos.toByteArray()));
+        } catch (Exception e) { return null; }
+    }
+    /** PDF 만들기: the parts the page planned - PDF text ({t}, Latin-1), the hidden text's font ({b}, base64), photos of the
+     *  book's folder ({f, s}) - written one after another into 다운로드/반듯스캔/<책>/<책>.pdf (written whole, over the one
+     *  before). Every photo is checked first (there, the size the page counted with): nothing is written otherwise. */
+    private long pdfWriteNow(String title, JSONArray parts) throws Exception {
+        java.util.Map<String, Pf> by = new java.util.HashMap<>(); for (Pf p : bookFilesOf(title)) by.put(p.n, p);
+        int nf = 0;
+        for (int i = 0; i < parts.length(); i++) { JSONObject x = parts.getJSONObject(i); if (!x.has("f")) continue; nf++;
+            Pf p = by.get(Folder.nfc(x.getString("f"))); if (p == null) throw new Exception("사진이 없습니다 · " + x.getString("f"));
+            if (p.s != x.getLong("s")) throw new Exception("사진이 바뀌었습니다 · 다시 만들어 주세요"); }
+        String bn = bookName(title), name = bn + ".pdf"; ContentResolver cr = getContentResolver(); OutputStream out; File ff = null; Folder F = null;
+        if (Build.VERSION.SDK_INT >= 29) {
+            F = folder();
+            if (F != null) out = cr.openOutputStream(du(F, F.one(F.dirMake(bn).id, name, "application/pdf")), "wt");
+            else {
+                Uri uri = oneOf(bookRel(title), name);
+                if (uri == null) { ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.DISPLAY_NAME, name); v.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf"); v.put(MediaStore.MediaColumns.RELATIVE_PATH, bookRel(title)); uri = cr.insert(dlColl(), v); }
+                if (uri == null) throw new Exception("저장 위치를 만들지 못했습니다");
+                out = cr.openOutputStream(uri, "wt");
+            }
+        } else {
+            if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) throw new Exception("저장 권한이 없습니다");
+            File d = bookDirF(title); //noinspection ResultOfMethodCallIgnored
+            d.mkdirs(); ff = new File(d, name); out = new FileOutputStream(ff);
+        }
+        if (out == null) throw new Exception("파일을 열지 못했습니다");
+        long total = 0; int k = 0; byte[] buf = new byte[1 << 16];
+        try (OutputStream o = new java.io.BufferedOutputStream(out, 1 << 17)) {
+            for (int i = 0; i < parts.length(); i++) {
+                JSONObject x = parts.getJSONObject(i);
+                if (x.has("t")) { byte[] b = x.getString("t").getBytes("ISO-8859-1"); o.write(b); total += b.length; }
+                else if (x.has("b")) { byte[] b = Base64.decode(x.getString("b"), Base64.DEFAULT); o.write(b); total += b.length; }
+                else {
+                    Pf p = by.get(Folder.nfc(x.getString("f"))); long want = x.getLong("s"), got = 0;
+                    try (InputStream in = openPf(p)) { int n; while ((n = in.read(buf)) > 0) { o.write(buf, 0, n); got += n; } }
+                    if (got != want) throw new Exception("사진이 바뀌었습니다 · 다시 만들어 주세요");
+                    total += got; k++;
+                    if (k % 8 == 0 || k == nf) { final int kk = k, nn = nf; toJs("window.onPdfProgress && window.onPdfProgress(" + JSONObject.quote(title) + "," + kk + "," + nn + ")"); }
+                }
+            }
+        }
+        if (F != null) scanIn(bn, name); else if (ff != null) MediaScannerConnection.scanFile(this, new String[]{ff.getAbsolutePath()}, new String[]{"application/pdf"}, null);
+        return total;
     }
 
     // ------------------------------------------------------------ JavaScript bridge
@@ -965,20 +1053,13 @@ public class MainActivity extends Activity {
          *  they could not be counted. */
         @JavascriptInterface
         public String bookInfo(String title) {
-            File f = bookFile(title);
-            long size = f.exists() ? f.length() : -1;
-            int body = 0, cover = 0, toc = 0, all = 0;
+            long size = -1; int body = 0, cover = 0, toc = 0, all = 0;
             String on = bookName(title);
             try {
-                java.util.List<String> names = new java.util.ArrayList<>();
-                if (Build.VERSION.SDK_INT >= 29) {
-                    names.addAll(bookDlNames(title));
-                    for (Object[] x : filesIn(imColl(), oldRel(title))) names.add((String) x[1]);
-                } else {
-                    for (File d : new File[]{bookDirF(title), oldDirF(title)}) { File[] list = d.listFiles(); if (list != null) for (File x : list) names.add(x.getName()); }
-                }
-                for (String n : names) {
-                    if (n == null || !n.toLowerCase().matches(".*\\.jpe?g")) continue;
+                for (Pf p : bookFilesOf(title)) {
+                    String n = p.n; if (n == null) continue;
+                    if (n.equals(on + ".pdf")) { size = p.s; continue; }
+                    if (!n.toLowerCase().matches(".*\\.jpe?g")) continue;
                     all++;
                     String r = n.startsWith(on + "_") ? n.substring(on.length() + 1) : n;
                     if (r.matches("[pn]\\d{4}.*")) body++;
@@ -989,14 +1070,74 @@ public class MainActivity extends Activity {
             return "{\"size\":" + size + ",\"body\":" + body + ",\"cover\":" + cover + ",\"toc\":" + toc + ",\"photos\":" + all + "}";
         }
 
+        /** 책 = 사진들: the book's photos [{n, s, m}] (+ w, h, c and the page's note with notes) - {"photos": [...]}. */
+        @JavascriptInterface
+        public String photoList(String title, boolean notes) {
+            JSONArray a = new JSONArray(); String on = bookName(title);
+            try {
+                for (Pf p : bookFilesOf(title)) {
+                    if (p.n == null || !p.n.startsWith(on + "_") || !p.n.toLowerCase().matches(".*\\.jpe?g")) continue;
+                    JSONObject o = new JSONObject(); o.put("n", p.n); o.put("s", p.s); o.put("m", p.m);
+                    if (notes) { JSONObject h = null; try { h = jpegHead(openPf(p), true); } catch (Exception ignored) { } if (h != null) { o.put("w", h.optInt("w")); o.put("h", h.optInt("h")); o.put("c", h.optInt("c")); if (h.has("note")) o.put("note", h.getString("note")); } }
+                    a.put(o);
+                }
+                return new JSONObject().put("photos", a).toString();
+            } catch (Exception e) { return "{\"photos\":[]}"; }
+        }
+
+        /** PDF 만들기 (off the page's thread): the page hears window.onPdfProgress(title, k, n) and then
+         *  window.onPdfMade(title, "ok:<size>" | "err:<message>"). */
+        @JavascriptInterface
+        public void pdfWrite(final String title, final String plan) {
+            new Thread(() -> {
+                String r; try { r = "ok:" + pdfWriteNow(title, new JSONArray(plan)); } catch (Exception e) { r = "err:" + e.getMessage(); }
+                toJs("window.onPdfMade && window.onPdfMade(" + JSONObject.quote(title) + "," + JSONObject.quote(r) + ")");
+            }).start();
+        }
+
+        /** The book folders in 다운로드/반듯스캔 (their names): a book whose record is missing is put back from its photos. */
+        @JavascriptInterface
+        public String bookFolders() {
+            JSONArray a = new JSONArray(); java.util.Set<String> seen = new java.util.HashSet<>();
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    Folder F = folder();
+                    if (F != null) { Folder.Ent top = F.dirIf(""); if (top != null) for (Folder.Ent x : F.kids(top.id)) if (x.dir && seen.add(x.name)) a.put(x.name); }
+                    else {
+                        String base = normRel(Environment.DIRECTORY_DOWNLOADS + "/반듯스캔");
+                        try (Cursor c = getContentResolver().query(dlColl(), new String[]{MediaStore.MediaColumns.RELATIVE_PATH}, MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?", new String[]{"%반듯스캔/%"}, null)) {
+                            while (c != null && c.moveToNext()) { String r = normRel(c.getString(0)); if (!r.startsWith(base + "/")) continue; String rest = r.substring(base.length() + 1); if (rest.contains("/") || rest.isEmpty()) continue;
+                                String orig = Folder.nfc(c.getString(0)).trim(); while (orig.endsWith("/")) orig = orig.substring(0, orig.length() - 1); String nm = orig.substring(orig.lastIndexOf('/') + 1); if (seen.add(nm)) a.put(nm); }
+                        }
+                    }
+                } else { File[] l = dlBase().listFiles(); if (l != null) for (File x : l) if (x.isDirectory() && seen.add(x.getName())) a.put(x.getName()); }
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        /** 예전 판: the books' PDFs kept inside the app (books/<책>.pdf, the one appended to) removed - the photos are the book
+         *  now. Returns how many. */
+        @JavascriptInterface
+        public int oldPdfsClear() {
+            int n = 0; File[] l = new File(getFilesDir(), "books").listFiles();
+            if (l != null) for (File x : l) { String nm = x.getName(); if ((nm.endsWith(".pdf") || nm.endsWith(".pdf.part")) && x.delete()) n++; }
+            return n;
+        }
+
         /** 책 목록 메뉴: the book's PDF opened in a PDF viewer (send false) or handed to the share sheet (send true).
          *  "ok", "none" (no PDF yet), "noapp" (nothing on the phone opens PDFs) or "err:<message>". */
         @JavascriptInterface
         public String bookOpen(String title, boolean send) {
             try {
-                File f = bookFile(title);
-                if (!f.exists()) return "none";
-                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                Pf p = bookFileNamed(title, bookName(title) + ".pdf");
+                if (p == null) return "none";
+                Uri uri = p.u;
+                if (uri == null) {                                    // (안드로이드 9 이하: 파일 - 앱 임시 폴더로 옮겨 넘김)
+                    File dir = new File(getCacheDir(), "share"); //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs(); File f = new File(dir, p.n);
+                    try (InputStream in = new FileInputStream(p.f); FileOutputStream out = new FileOutputStream(f)) { copy(in, out, -1); }
+                    uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                }
                 Intent it;
                 if (send) {
                     Intent s0 = new Intent(Intent.ACTION_SEND);
