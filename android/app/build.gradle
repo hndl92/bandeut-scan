@@ -12,7 +12,6 @@ android {
         targetSdkVersion 36
         versionCode envInt('VERSION_CODE', 200)
         versionName System.getenv('VERSION_NAME') ?: '2.2.0'
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }   // (the text model's native code: phones only)
     }
 
     signingConfigs {
@@ -50,7 +49,7 @@ dependencies {
     // 글자 인식 (ML Kit, on the phone): Korean (with Latin) in the app; Japanese, Chinese, Devanagari fetched by Google Play
     // services the first time they are turned on in 설정
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')   // (ML Kit's libraries pull in two Kotlin versions: one set)
-    implementation 'com.google.mlkit:text-recognition-korean:16.0.1'
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.2'
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.2'
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition-chinese:16.0.2'
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition-devanagari:16.0.2'
