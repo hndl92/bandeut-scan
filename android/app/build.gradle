@@ -46,4 +46,11 @@ dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.print:print:1.0.0'
+    // 글자 인식 (ML Kit, on the phone): fetched once by Google Play services - Korean (with Latin) when the app first
+    // opens, Japanese / Chinese / Devanagari the first time they are turned on in 설정 - and read with no internet after
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')   // (ML Kit's libraries pull in two Kotlin versions: one set)
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.2'   // (not in the APK: +1.7 MB instead of +21.5 MB)
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.2'
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition-chinese:16.0.2'
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition-devanagari:16.0.2'
 }

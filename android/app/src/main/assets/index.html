@@ -384,6 +384,13 @@ td.after { color: var(--good); font-weight: 600; }
 .dup .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .dup .btns .btn { min-height: 46px; font-size: min(.9rem, 3.9vw); white-space: nowrap; padding: 8px 4px; }
 .dup .btns .wide { grid-column: span 2; }
+
+/* ---- v2.7.2: 글자 인식 언어 ---- */
+.langs { display: flex; flex-wrap: wrap; gap: 6px; }
+.langs button { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 99px; padding: 7px 12px; font: 600 .84rem var(--font-ui); cursor: pointer; }
+.langs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }
+.langs button.base, .langs button.base:disabled { background: var(--accent-soft); border-color: transparent; color: var(--accent); opacity: 1; cursor: default; }
+.langs button small { font-weight: 500; opacity: .85; margin-left: 4px; }
 </style>
 
 <header class="appbar">
@@ -4391,6 +4398,7 @@ function setMode(m) {
 // what the mode takes, said for a moment in the message bar when it is chosen (and when the app is ready)
 function modeInfo() { let n = 50; try { n = maxPages(); } catch (e) {} msgEvent(ST.mode === "3d" ? `펼친 면은 두 쪽으로 · 최대 ${n}쪽` : `여러 장도 한 번에 · 최대 ${n}장`, "", 4000); }
 $("mDoc").onclick = () => { setMode("doc"); modeInfo(); };
+setTimeout(() => { for (const c of ["ko", ...(setGet("ocrLangs") || [])]) ocrPrepare(c); }, 1500);   // 글자 인식: 한국어·영어 always, fetched by Google Play services the first time
 $("m3D").onclick = () => { setMode("3d"); modeInfo(); };
 $("aDoc").onclick = () => setMode("doc");
 $("a3D").onclick = () => setMode("3d");
@@ -4933,6 +4941,10 @@ const SETTINGS = [
     avail: gpuCan,
     note: () => !gpuCan() ? "이 폰에서는 쓸 수 없습니다." : "",
     apply: (v) => { self.GPU_ON = !!v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: !!v } }); } },
+  // 글자 인식 (the Android app: ML Kit on the phone). 한국어 and 영어 always; the others fetched once when turned on
+  { group: "글자 인식", key: "ocrPdf", kind: "switch", label: "PDF에 글자 넣기", def: true, avail: () => ocrCan(), note: () => (ocrCan() ? "" : "안드로이드 앱에서만 됩니다.") },
+  { group: "글자 인식", key: "ocrTitle", kind: "switch", label: "표지에서 제목 읽기", def: true, avail: () => ocrCan() },
+  { group: "글자 인식", key: "ocrLangs", kind: "langs", label: "글자 인식 언어", def: [], avail: () => ocrCan(), note: () => ocrLangNote() },
 ];
 function setGet(k) { const it = SETTINGS.find((x) => x.key === k); return Object.prototype.hasOwnProperty.call(SET, k) ? SET[k] : it ? (typeof it.def === "function" ? it.def() : it.def) : undefined; }
 // memory: 4 GB or less and iPhones 20 (up to 30) · 6 GB 30 (up to 50) · 8 GB and more 50 (up to 100). The browser tells up to 8 GB
@@ -4966,6 +4978,15 @@ function renderSettings() {
         b.setAttribute("aria-checked", String(!!v && ok)); b.disabled = !ok; b.append(el("i"));
         b.onclick = () => { setPut(it.key, !setGet(it.key)); renderSettings(); haptic(); };
         c.append(b);
+      } else if (it.kind === "langs") {                     // 한국어 · 영어 (기본, always) + the ones that can be added
+        row.classList.add("wide"); const box2 = el("div", "langs"), on = new Set(v || []);
+        for (const [code, lab, base] of OCR_LANGS) {
+          const b = el("button", base ? "base" : null, lab); b.type = "button"; b.setAttribute("aria-pressed", String(base || on.has(code))); b.disabled = base || !ok;
+          if (base) b.append(el("small", null, "기본"));
+          else b.onclick = () => { const n = new Set(setGet("ocrLangs") || []); if (n.has(code)) n.delete(code); else { n.add(code); ocrPrepare(code); } setPut("ocrLangs", [...n]); renderSettings(); haptic(); };
+          box2.append(b);
+        }
+        c.append(box2);
       } else if (it.kind === "seg") {
         const seg = el("div", "seg"), mx = it.max ? it.max() : 99, eff = typeof v === "number" ? Math.min(v, mx) : v; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", it.label);
         for (const [val, lab] of it.options) {
@@ -5374,6 +5395,7 @@ async function scanAll() {
   const land = browsed && curPage() && curPage().res ? PG.cur : done.length === 1 && done[0].res ? PG.list.indexOf(done[0]) : PG.list.findIndex((P) => P.res);
   showResultPage(land, !bad && !browsed); if (bad) haptic(true);          // some pages failed: two taps (the first one done was buzzed already)
   const bn = ST.mode === "3d" ? bookNote(done) : "";
+  if (ST.mode === "3d") setTimeout(ocrPrefetch, 1500);
   if (LIMIT.endCut) msgEvent(`최대 ${maxPages()}쪽까지만 처리합니다`, "warn", 4000);   // (then the batch's time, kept)
   else if (bn) msgEvent(bn, "warn", 6000); else { const m = msgDone(); msgEvent(m.t, m.k, 4000); }
 };
@@ -5813,6 +5835,101 @@ function bookTitleNow() {
 }
 const fileSafe = (t) => (String(t).replace(/[\\/:*?"<>|\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim() || "책").slice(0, 80).trim();
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const PDF_GLF = { ttf: "AAEAAAAKAIAAAwAgT1MvMkTeRSAAAAEoAAAAYGNtYXAADABGAAABkAAAACxnbHlmAAAAAAAAAcQAAAABaGVhZC2LScgAAACsAAAANmhoZWED6QH2AAAA5AAAACRobXR4AfQAAAAAAYgAAAAGbG9jYQAAAAAAAAG8AAAABm1heHAAAwACAAABCAAAACBuYW1lGZ8ZNAAAAcgAAABycG9zdDIGAmcAAAI8AAAAKQABAAAAAQAAHaNDn18PPPUAAwPoAAAAAOc6hHQAAAAA5zqEdAAAAAAAAAAAAAAAAwACAAAAAAAAAAEAAAPoAAAAAAH0AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAEAAAACAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwH0AZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPz8/PwAAAAAAAAPoAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAAgAAAB9AAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAGAAAAAIAAgAAAAD//wAA//8AAQAAAAAAAAAAAAAAAAAAAAAABAA2AAEAAAAAAAEADQAAAAEAAAAAAAIABwANAAMAAQQJAAEAGgAUAAMAAQQJAAIADgAuR2x5cGhMZXNzRm9udFJlZ3VsYXIARwBsAHkAcABoAEwAZQBzAHMARgBvAG4AdABSAGUAZwB1AGwAYQByAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAABAgJnMQAAAA==", c2g: "eNrtwgEJAAAAAqD6fzpoh2gaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgBsA/wAQ", tu: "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" };   // (a font with no outlines, every code to its glyph 1, the codes read back as UTF-16)
+
+/* ------------------------------------------------------------ 글자 인식
+   The Android app reads a page's text on the phone (ML Kit): its lines and words with where they sit. Used for the
+   book's PDF (the text laid hidden over each page - search, select, copy), the title from the cover, the page
+   numbers, and to tell the same page shot again. The web app has no reader: its PDFs are pictures only */
+const OCR_LANGS = [["ko", "한국어", true], ["en", "영어", true], ["ja", "일본어"], ["zh", "중국어"], ["hi", "힌디어 등"]];
+var OCRST = {};                                            // a language added: "downloading" | "ready" | "failed"
+function ocrCan() { return !!(APP && APP.ocr); }
+function ocrPrepare(code) { if (!ocrCan() || !APP.ocrPrepare) return; OCRST[code] = OCRST[code] === "ready" ? "ready" : "checking"; try { APP.ocrPrepare(code); } catch (e) { OCRST[code] = "failed"; } }
+window.onOcrState = (code, st) => {
+  const was = OCRST[code]; OCRST[code] = st; if (SETS.open) renderSettings();
+  if (code === "ko") { if (st === "failed") pop("글자 인식을 내려받지 못했습니다 · 인터넷에 연결하고 앱을 다시 열어 주세요", true); else if (st === "ready" && was === "downloading") pop("글자 인식을 내려받았습니다"); return; }
+  if (st === "failed") pop(`${(OCR_LANGS.find((l) => l[0] === code) || [])[1] || code}를 내려받지 못했습니다 · 인터넷 연결 후 다시 켜 주세요`, true);
+};
+// 한국어·영어 ready to read (just asked: a moment's wait, up to 3 s). Not yet fetched: pages go without text, nothing waits
+async function ocrWait() { for (let i = 0; i < 30 && OCRST.ko === "checking"; i++) await new Promise((r) => setTimeout(r, 100)); return ocrCan() && OCRST.ko === "ready"; }
+function ocrLangNote() {
+  const on = ["ko", ...(setGet("ocrLangs") || [])], lab = (c) => (c === "ko" ? "한국어·영어" : (OCR_LANGS.find((l) => l[0] === c) || [])[1] || c);
+  const dl = on.filter((c) => OCRST[c] === "downloading"), bad = on.filter((c) => OCRST[c] === "failed");
+  return [dl.length ? `${dl.map(lab).join("·")} 내려받는 중 · 처음 한 번만` : "", bad.length ? `${bad.map(lab).join("·")} 내려받지 못함` : ""].filter(Boolean).join(" · ");
+}
+const OCRQ = { id: 0, wait: new Map() };
+window.onOcr = (id, r) => { const w = OCRQ.wait.get(id); if (w) { OCRQ.wait.delete(id); w(r); } };
+// a picture read: -> { s, w, h, lines: [{ t, b: [l, t, r, b], w: [{ t, b }] }] } in the picture's own pixels, or null
+async function ocrBlob(blob) {
+  if (!blob || !(await ocrWait())) return null;
+  let bm; try { bm = await createImageBitmap(blob); } catch (e) { return null; }
+  const W = bm.width, H = bm.height, k = Math.min(1, 1800 / Math.max(W, H)), c = document.createElement("canvas");   // (letters of 16-24 px read best: 1800 px is plenty for a page)
+  c.width = Math.round(W * k); c.height = Math.round(H * k); c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); if (bm.close) bm.close();
+  const jb = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.9)); c.width = c.height = 1; if (!jb) return null;
+  const id = "o" + (++OCRQ.id), b64 = await blobB64(jb), langs = ["ko", ...(setGet("ocrLangs") || []).filter((x) => OCRST[x] === "ready")].join(",");
+  const r = await new Promise((res) => { OCRQ.wait.set(id, res); setTimeout(() => { if (OCRQ.wait.delete(id)) res(null); }, 30000);
+    try { APP.ocr(id, b64, langs); } catch (e) { OCRQ.wait.delete(id); res(null); } });
+  if (!r || !Array.isArray(r.lines)) return null;
+  const f = W / (r.w || c.width || W);
+  for (const L of r.lines) { L.b = L.b.map((v) => v * f); for (const w of L.w || []) w.b = w.b.map((v) => v * f); }
+  r.w = W; r.h = H; return r;
+}
+// a result page read once (its 컬러본; the 흑백본 has the same size and place), kept until the page is made again
+function pageOcr(P) {
+  if (!ocrCan() || !P || !P.res) return Promise.resolve(null);
+  if (OCRST.ko !== "ready") return OCRST.ko === "checking" ? ocrWait().then((ok) => (ok ? pageOcr(P) : null)) : Promise.resolve(null);   // (not fetched yet: not kept, read later)
+  if (P.ocrP && P.ocrK === P.key) return P.ocrP;
+  P.ocrK = P.key; P.ocrP = pageBlob(P, "color").then(ocrBlob).then((r) => { if (r) P.pageNo = pageNumberOf(r); return r; }, () => null);
+  return P.ocrP;
+}
+async function ocrPrefetch() {                             // 책: the pages read while they are looked at, so 책에 저장 hardly waits
+  if (!ocrCan() || OCRST.ko !== "ready" || self.OCR_RUN || ST.mode !== "3d") return; self.OCR_RUN = true;
+  try { for (const P of PG.list) { if (ST.working) break; if (P.res && !(P.ocrP && P.ocrK === P.key)) await pageOcr(P); } } finally { self.OCR_RUN = false; }
+}
+// the page number: a number alone (or beside the running head) in the top or bottom tenth of the page
+function pageNumberOf(r) {
+  if (!r) return null; let best = null;
+  for (const L of r.lines) {
+    const t = L.t.trim(), yc = (L.b[1] + L.b[3]) / 2 / r.h; if (yc > 0.1 && yc < 0.88) continue;
+    let m = t.match(/^[-–—·\s(]*(\d{1,4})[-–—·\s)]*$/), side = 0;
+    if (!m) { m = t.match(/^(\d{1,4})\s+\D/) || t.match(/\D\s+(\d{1,4})$/); side = 1; }
+    if (!m || !+m[1]) continue;
+    const d = Math.min(yc, 1 - yc) + side; if (!best || d < best.d) best = { n: +m[1], d };
+  }
+  return best ? best.n : null;
+}
+// the title on a cover: its biggest line (Korean first when it is not much smaller), with its neighbours of its size
+function coverTitle(r) {
+  if (!r || !r.lines.length) return null;
+  const han = (t) => /[가-힣]/.test(t), clean = (t) => t.replace(/[^\p{L}\p{N}\s·:,.!?'"()&-]/gu, "").replace(/\s+/g, " ").trim();
+  const cs = r.lines.map((L) => ({ L, h: L.b[3] - L.b[1], t: clean(L.t) })).filter((c) => c.t.length >= 2 && !/^\d+$/.test(c.t)); if (!cs.length) return null;
+  const maxH = Math.max(...cs.map((c) => c.h)), hanH = Math.max(0, ...cs.filter((c) => han(c.t)).map((c) => c.h));
+  const pool = hanH >= 0.55 * maxH ? cs.filter((c) => han(c.t)) : cs, top = pool.reduce((a, c) => (c.h > a.h ? c : a)), ym = (c) => (c.L.b[1] + c.L.b[3]) / 2;
+  const near = pool.filter((c) => c !== top && Math.abs(c.h - top.h) < 0.25 * top.h && Math.abs(ym(c) - ym(top)) < 2.4 * top.h);
+  return [top, ...near].sort((a, b) => a.L.b[1] - b.L.b[1] || a.L.b[0] - b.L.b[0]).map((c) => c.t).join(" ").slice(0, 60) || null;
+}
+// the same page told by its text: letter pairs shared (pages shot again 0.49-0.58 by tesseract, different pages <= 0.07)
+const ocrText = (r) => (r ? r.lines.map((L) => L.t).join("").replace(/\s+/g, "") : "");
+function textLike(a, b) {
+  if (!a || !b || a.length < 40 || b.length < 40) return null;
+  const pairs = (t) => { const s2 = new Set(); for (let i = 0; i + 1 < t.length; i++) s2.add(t.slice(i, i + 2)); return s2; };
+  const A = pairs(a), B = pairs(b); let n = 0; for (const x of A) if (B.has(x)) n++;
+  return n / Math.max(1, A.size + B.size - n);
+}
+// the hidden text of a page in the PDF: each word in the glyph-less font, as wide and tall as it is on the page (Tz)
+function pdfTextOps(r, pw, ph) {
+  if (!r || !r.lines || !r.lines.length) return "";
+  const k = pw / r.w, hex = (t) => { let x = ""; for (let i = 0; i < t.length; i++) x += t.charCodeAt(i).toString(16).padStart(4, "0").toUpperCase(); return x; };
+  let o = "\nBT 3 Tr";
+  for (const L of r.lines) for (const w of (L.w && L.w.length ? L.w : [{ t: L.t, b: L.b }])) {
+    const t = String(w.t || "").trim(); if (!t) continue;
+    const x = w.b[0] * k, y = ph - w.b[3] * k, wd = (w.b[2] - w.b[0]) * k, h = (w.b[3] - w.b[1]) * k; if (wd <= 0 || h <= 0) continue;
+    const sz = +h.toFixed(2), tz = +(100 * wd / (t.length * 0.5 * sz)).toFixed(1);
+    o += `\n/F1 ${sz} Tf ${tz} Tz 1 0 0 1 ${x.toFixed(2)} ${(y + 0.12 * h).toFixed(2)} Tm <${hex(t)}> Tj`;
+  }
+  return o + "\nET";
+}
+const b64u8 = (b) => { const s2 = atob(b), u = new Uint8Array(s2.length); for (let i = 0; i < s2.length; i++) u[i] = s2.charCodeAt(i); return u; };
 // a JPEG's size and colour channels, from its frame header
 function jpegInfo(u8) {
   let i = 2;
@@ -5833,13 +5950,23 @@ function pdfPiece(meta, items) {
   const put = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); off += b.length; };
   if (first) { put("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"); xref.push([1, off]); put("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"); meta.next = 3; meta.kids = []; }
   const add = [];
+  if (items.some((it) => it.ocr) && !meta.font) {          // the hidden text's font, once in the book's file
+    const fid = meta.next++, cid = meta.next++, fd = meta.next++, ff = meta.next++, c2g = meta.next++, tu = meta.next++, ttf = b64u8(PDF_GLF.ttf), cg = b64u8(PDF_GLF.c2g), tm = b64u8(PDF_GLF.tu);
+    xref.push([fid, off]); put(`${fid} 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /GlyphLessFont /Encoding /Identity-H /DescendantFonts [${cid} 0 R] /ToUnicode ${tu} 0 R >>\nendobj\n`);
+    xref.push([cid, off]); put(`${cid} 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /GlyphLessFont /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${fd} 0 R /CIDToGIDMap ${c2g} 0 R /DW 500 >>\nendobj\n`);
+    xref.push([fd, off]); put(`${fd} 0 obj\n<< /Type /FontDescriptor /FontName /GlyphLessFont /Flags 5 /FontBBox [0 0 500 1000] /ItalicAngle 0 /Ascent 1000 /Descent 0 /CapHeight 1000 /StemV 80 /FontFile2 ${ff} 0 R >>\nendobj\n`);
+    xref.push([ff, off]); put(`${ff} 0 obj\n<< /Length ${ttf.length} /Length1 ${ttf.length} >>\nstream\n`); put(ttf); put("\nendstream\nendobj\n");
+    xref.push([c2g, off]); put(`${c2g} 0 obj\n<< /Length ${cg.length} /Filter /FlateDecode >>\nstream\n`); put(cg); put("\nendstream\nendobj\n");
+    xref.push([tu, off]); put(`${tu} 0 obj\n<< /Length ${tm.length} /Filter /FlateDecode >>\nstream\n`); put(tm); put("\nendstream\nendobj\n");
+    meta.font = fid;
+  }
   for (const it of items) {
     const inf = jpegInfo(it.jpeg); if (!inf || !inf.w || !inf.h) continue;
-    const img = meta.next++, cnt = meta.next++, pid = meta.next++, H = +(PDF_W * inf.h / inf.w).toFixed(2), cs = `q ${PDF_W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+    const img = meta.next++, cnt = meta.next++, pid = meta.next++, H = +(PDF_W * inf.h / inf.w).toFixed(2), txt = it.ocr && meta.font ? pdfTextOps(it.ocr, PDF_W, H) : "", cs = `q ${PDF_W} 0 0 ${H} 0 0 cm /Im0 Do Q` + txt;
     xref.push([img, off]); put(`${img} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${inf.w} /Height ${inf.h} /ColorSpace /${inf.c === 1 ? "DeviceGray" : inf.c === 4 ? "DeviceCMYK" : "DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode /Length ${it.jpeg.length} >>\nstream\n`);
     put(it.jpeg); put("\nendstream\nendobj\n");
     xref.push([cnt, off]); put(`${cnt} 0 obj\n<< /Length ${cs.length} >>\nstream\n${cs}\nendstream\nendobj\n`);
-    xref.push([pid, off]); put(`${pid} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${H}] /Resources << /XObject << /Im0 ${img} 0 R >> >> /Contents ${cnt} 0 R >>\nendobj\n`);
+    xref.push([pid, off]); put(`${pid} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${H}] /Resources << /XObject << /Im0 ${img} 0 R >>${txt ? ` /Font << /F1 ${meta.font} 0 R >>` : ""} >> /Contents ${cnt} 0 R >>\nendobj\n`);
     add.push({ id: pid, kind: it.kind, replace: it.replace || 0 });
   }
   const swap = new Map(add.filter((k) => k.replace).map((k) => [k.replace, { id: k.id, kind: k.kind }]));
@@ -5859,7 +5986,7 @@ function bookDB() { return new Promise((res, rej) => { const r = indexedDB.open(
 async function bookGet(title) { const db = await bookDB(); return new Promise((res) => { const q = db.transaction("pdf").objectStore("pdf").get(title); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }
 async function bookSet(title, blob) { const db = await bookDB(); return new Promise((res, rej) => { const t = db.transaction("pdf", "readwrite"); t.objectStore("pdf").put(blob, title); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
 // new pages into the book: -> { meta } or { err }
-async function bookAppend(title, items, last, lastSig, lastPrev) {
+async function bookAppend(title, items, last, lastSig, lastPrev, lastMore) {
   const all = booksAll(); let meta = all[title] ? JSON.parse(JSON.stringify(all[title])) : null;
   if (APP) {
     const sz = Number(APP.bookSize(title));
@@ -5881,6 +6008,7 @@ async function bookAppend(title, items, last, lastSig, lastPrev) {
   meta.toc = meta.kids.filter((k) => k.kind === "toc").length; meta.body = meta.kids.filter((k) => k.kind === "body").length;
   meta.updated = Date.now(); if (last) meta.last = last; if (lastSig) meta.lastSig = lastSig; if (lastPrev) meta.lastPrev = lastPrev;
   const bodyK = meta.kids.filter((k) => k.kind === "body"); meta.lastId = bodyK.length ? bodyK[bodyK.length - 1].id : 0;
+  if (lastMore) { meta.lastText = lastMore.text || ""; meta.lastNo = lastMore.no || null; }
   const all2 = booksAll(); meta.cover = meta.cover || (all2[title] && all2[title].cover) || null; all2[title] = meta; booksPut(all2);
   return { meta };
 }
@@ -5959,25 +6087,31 @@ $("bkIn").addEventListener("input", () => { clearTimeout(bookTitleKeep.t); bookT
 $("bkIn").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
 // 앞표지 (made flat, as 문서) / 목차 (as 책): photographed, made in an engine on its own, into the book at once
 function bookExtra(file, kind) {                           // one at a time: a 목차 photographed while the 앞표지 is made waits its turn
-  const title = bookTitleNow();
+  const title = $("bkIn").value.trim() ? bookTitleNow() : null;   // no title yet: the book is told when it is made (a 앞표지 just before may give one)
   self.XTRA_CHAIN = (self.XTRA_CHAIN || Promise.resolve()).then(() => bookExtraNow(file, kind, title), () => bookExtraNow(file, kind, title));
 }
 async function bookExtraNow(file, kind, title) {
-  const cover = kind === "cover";
+  const cover = kind === "cover"; let titleRead = null;
   self.XTRA_BUSY = { kind, t: cover ? "앞표지를 반듯하게 펴는 중…" : "목차를 펴는 중…" }; msgRender(true);
   let msg = null, bad = false;
   try {
     const pool = await wkEnsure(); if (!pool.length || WK.dead) throw new Error("이 기기에서는 표지·목차를 따로 처리할 수 없습니다");
     const P = newPage(file), list = [P], show = { prog: () => {}, preview: () => {} };
+    if (cover) P.handTurned = true;                        // a cover kept the way the camera took it: its few big letters fooled the page-turn (an upright test cover came out upside down)
     const ok = cover ? await wkScan(P, -1, 1, show, "doc") : await wkBook(P, -1, 1, show, list);
     const pages = list.filter((Q) => Q.res); if (!ok || !pages.length) throw new Error(cover ? "앞표지를 처리하지 못했습니다" : "목차를 처리하지 못했습니다");
-    const items = []; for (const Q of pages) { const b = await pageBlob(Q, "color"); if (b) items.push({ jpeg: new Uint8Array(await b.arrayBuffer()), kind }); }
+    const items = [], putText = ocrCan() && setGet("ocrPdf");
+    for (const Q of pages) { const b = await pageBlob(Q, "color"); if (!b) continue; const o = ocrCan() && (putText || (cover && setGet("ocrTitle"))) ? await pageOcr(Q) : null; items.push({ jpeg: new Uint8Array(await b.arrayBuffer()), kind, ocr: putText ? o : null, o }); }
+    if (cover && setGet("ocrTitle") && !$("bkIn").value.trim() && items[0] && items[0].o) {   // no title yet: the cover's own
+      const t = coverTitle(items[0].o); if (t) { $("bkIn").value = t; bookTitleKeep(); title = t; titleRead = t; }
+    }
+    title = title || bookTitleNow();
     const had = (booksAll()[title] || {}), r = await bookAppend(title, items);
     if (r.err) throw new Error(SAVE_MSG[r.err] || "책에 넣지 못했습니다 · " + r.err);
     if (cover) { const all = booksAll(); if (all[title]) { all[title].cover = await coverThumb(new Blob([items[0].jpeg], { type: "image/jpeg" })); booksPut(all); } }
     const n0 = r.meta.toc - items.length;
     await bookPhotos(title, items.map((it, i) => [it.jpeg, cover ? `${fileSafe(title)}_표지_${stamp()}.jpg` : `${fileSafe(title)}_목차${n0 + i + 1}.jpg`]));
-    msg = cover ? `「${title}」에 앞표지를 ${had.kids && had.kids.some((k) => k.kind === "cover") ? "바꿔 " : ""}넣었습니다` : `「${title}」에 목차 ${items.length}쪽을 넣었습니다`;
+    msg = titleRead ? `표지에서 제목을 읽었습니다 · 틀리면 제목 칸에서 고치세요` : cover ? `「${title}」에 앞표지를 ${had.kids && had.kids.some((k) => k.kind === "cover") ? "바꿔 " : ""}넣었습니다` : `「${title}」에 목차 ${items.length}쪽을 넣었습니다`;
   } catch (e) { console.warn("book extra", e); msg = String(e && e.message || e); bad = true; }
   self.XTRA_BUSY = null; bookUi(); pop(msg, bad);
 }
@@ -6021,10 +6155,21 @@ async function saveBook() {
   try {
     const m0 = booksAll()[title] || {};
     // the page before: the book's last page first, then each page kept here
-    let prev = m0.last ? { th: m0.last, sig: m0.lastSig, url: m0.lastPrev, cap: `책 ${m0.body || 0}쪽`, id: m0.lastId, inBook: true } : null;
+    let prev = m0.last ? { th: m0.last, sig: m0.lastSig, url: m0.lastPrev, cap: `책 ${m0.body || 0}쪽`, id: m0.lastId, inBook: true, tx: m0.lastText || "", no: m0.lastNo || null } : null;
     const plan = [], bodyIds = (m0.kids || []).filter((k) => k.kind === "body").map((k) => k.id); let swapped = 0, left = 0, asked = 0, cancel = false;
-    const like = (a, b) => !self.NO_BOOK_SAME && a && b && a.th && b.th && (a.sig === b.sig || (inked(a.th) && inked(b.th) && thumbLike(a.th, b.th) >= BOOK_SAME));
-    const all = []; for (let i = 0; i < pages.length; i++) { toast(`책에 넣는 중… ${i + 1}/${pages.length}`); all.push({ P: pages[i], th: await pageThumb(pages[i]), sig: pageSig(pages[i]), cap: `이번 ${PG.list.indexOf(pages[i]) + 1}쪽` }); }
+    // the same page: the same photo; else by the text (letter pairs shared 0.25+: same, under 0.12: not - a page shot
+    // again 0.49-0.58, different pages at most 0.07, read by a weaker reader than the app's); else by the page numbers
+    // read (a page with little text; a number alone is often missed or misread, so it never outvotes the text); else
+    // by the grey pictures
+    const like = (a, b) => {
+      if (self.NO_BOOK_SAME || !a || !b) return false; if (a.sig && a.sig === b.sig) return true;
+      const tl = textLike(a.tx, b.tx); if (tl != null && tl >= 0.25) return true; if (tl != null && tl < 0.12) return false;
+      if (tl == null && a.no && b.no) return a.no === b.no;
+      return !!(a.th && b.th && inked(a.th) && inked(b.th) && thumbLike(a.th, b.th) >= BOOK_SAME);
+    };
+    const useOcr = ocrCan() && (setGet("ocrPdf") || !self.NO_OCR_SAME);
+    const all = []; for (let i = 0; i < pages.length; i++) { toast(`책에 넣는 중… ${i + 1}/${pages.length}`); const ocr = useOcr ? await pageOcr(pages[i]) : null;
+      all.push({ P: pages[i], th: await pageThumb(pages[i]), sig: pageSig(pages[i]), cap: `이번 ${PG.list.indexOf(pages[i]) + 1}쪽`, ocr, tx: ocrText(ocr), no: ocr ? pages[i].pageNo : null }); }
     const total = all.filter((c, i) => like(i ? all[i - 1] : prev, c)).length;   // (how many to ask, as far as can be told beforehand)
     for (const cur of all) {
       const P = cur.P, same = like(prev, cur);
@@ -6037,7 +6182,7 @@ async function saveBook() {
         if (a === "keep") { P.bookSaved = tag(P); left++; continue; }          // the new one left out
         if (a === "new") {                                                       // the new one in the old one's place
           swapped++;
-          if (prev.inBook) { cur.replace = prev.id; cur.no = bodyIds.indexOf(prev.id) + 1; }
+          if (prev.inBook) { cur.replace = prev.id; cur.pos = bodyIds.indexOf(prev.id) + 1; }
           else { const j = plan.indexOf(prev); if (j >= 0) plan.splice(j, 1); prev.P.bookSaved = tag(prev.P); }
         }
       }
@@ -6046,18 +6191,21 @@ async function saveBook() {
     if (cancel) { pop("책에 넣기를 그만뒀습니다"); return; }
     if (!plan.length) { pop(`새로 넣을 쪽이 없습니다 · 앞 쪽 ${left}쪽 그대로`); return; }
     const items = [];
-    for (const c of plan) { const b = await pageBlob(c.P, c.P.view === "bw" ? "bw" : "color"); if (!b) continue; c.jpeg = new Uint8Array(await b.arrayBuffer()); items.push({ jpeg: c.jpeg, kind: "body", replace: c.replace || 0 }); }
-    const lastC = plan[plan.length - 1], r = await bookAppend(title, items, lastC.th, lastC.sig, await pagePrev(lastC.jpeg));
+    const putText = ocrCan() && setGet("ocrPdf");
+    for (const c of plan) { const b = await pageBlob(c.P, c.P.view === "bw" ? "bw" : "color"); if (!b) continue; c.jpeg = new Uint8Array(await b.arrayBuffer()); items.push({ jpeg: c.jpeg, kind: "body", replace: c.replace || 0, ocr: putText ? c.ocr : null }); }
+    const lastC = plan[plan.length - 1], r = await bookAppend(title, items, lastC.th, lastC.sig, await pagePrev(lastC.jpeg), { text: (lastC.tx || "").slice(0, 600), no: lastC.no || null });
     if (r.err) { pop(SAVE_MSG[r.err] || "책에 넣지 못했습니다 · " + r.err, true); return; }
     for (const c of plan) c.P.bookSaved = tag(c.P);
     const added = plan.filter((c) => !c.replace).length, body = r.meta.body;
     // the photos: each page under its page number in the book (a page put in an old one's place: that number, marked)
     const names = []; let n = body - added;
-    for (const c of plan) names.push([c.jpeg, c.replace ? `${fileSafe(title)}_p${pad4(c.no)}_바꿈.jpg` : `${fileSafe(title)}_p${pad4(++n)}.jpg`]);
+    for (const c of plan) names.push([c.jpeg, c.replace ? `${fileSafe(title)}_p${pad4(c.pos)}_바꿈.jpg` : `${fileSafe(title)}_p${pad4(++n)}.jpg`]);
     await bookPhotos(title, names);
     let tail = "";
     if (!APP) { const x = await bookExport(title, "book"); tail = x === "again" ? " · 저장 버튼을 한 번 더 누르면 PDF를 받습니다" : x === "ok" ? "" : x === "declined" ? " · PDF 받기를 취소했습니다" : " · PDF를 받지 못했습니다"; }
-    pop(`「${title}」에 ${added}쪽을 이어 붙였습니다` + (swapped ? ` · ${swapped}쪽 바꿈` : "") + (left ? ` · ${left}쪽 뺌` : "") + ` · 모두 ${body}쪽` + tail, bookTailBad(tail));
+    const nos = plan.map((c) => c.no).filter(Boolean), withText = items.some((it) => it.ocr);
+    const noTxt = !nos.length ? "" : nos.length <= 3 ? " · " + nos.map((n) => n + "쪽").join(", ") : ` · ${Math.min(...nos)}~${Math.max(...nos)}쪽`;   // (the page numbers printed on them, as read)
+    pop(`「${title}」에 ${added}쪽을 이어 붙였습니다` + (swapped ? ` · ${swapped}쪽 바꿈` : "") + (left ? ` · ${left}쪽 뺌` : "") + (withText ? " · 글자도 넣음" : putText && OCRST.ko === "downloading" ? " · 글자 인식은 내려받는 중" : "") + noTxt + ` · 모두 ${body}쪽` + tail, bookTailBad(tail));
   } finally { for (const u of urls) setTimeout(() => URL.revokeObjectURL(u), 2000); self.BOOK_SAVING = false; $("bSaveAll").disabled = false; $("bSave").disabled = false; bookUi(); }
 }
 const bookTailBad = (tail) => /받지 못했|취소/.test(tail);
