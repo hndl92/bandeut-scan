@@ -350,6 +350,26 @@ td.after { color: var(--good); font-weight: 600; }
 .agrid > .tool, .adock > .tool { font-size: min(.88rem, 3.8vw); }
 .agrid.multi > #bNew { grid-column: span 3; } .agrid.multi > #bSave { grid-column: span 4; } .agrid.multi > #bSaveAll { grid-column: span 5; }
 @media (max-width: 350px) { .dock { padding-left: 12px; padding-right: 12px; } .agrid, .adock, .sdock { gap: 6px; } }
+
+/* ---- v2.8.0: 책 - its title, the books made before, its card (cover, contents, pages so far) ---- */
+.bk-title { display: flex; flex-direction: column; gap: 8px; }
+.bk-in { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font: 600 1rem var(--font-ui); background: var(--surface); color: var(--fg); }
+.bk-in::placeholder { color: var(--muted); font-weight: 500; }
+.bk-in:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.bk-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 0 2px; }
+.bk-chips::-webkit-scrollbar { display: none; }
+.bk-chips button { flex: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); border-radius: 99px; padding: 6px 11px; font: 600 .8rem var(--font-ui); white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.bk-chips button.on { background: var(--accent); color: var(--accent-fg, #fff); border-color: var(--accent); }
+.bk-card { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: stretch; background: var(--surface-2); border-radius: 10px; padding: 10px; }
+.bk-cover { width: 96px; height: 136px; border-radius: 4px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .75rem; text-align: center; }
+.bk-cover.none { background: transparent; box-shadow: none; border: 1.5px dashed var(--line); }
+.bk-cover img { width: 100%; height: 100%; object-fit: cover; }
+.bk-rows { display: flex; flex-direction: column; justify-content: center; gap: 7px; font-size: .88rem; color: var(--muted); min-width: 0; }
+.bk-rows .r { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.bk-rows .r span:last-child { color: var(--fg); font-weight: 600; }
+.bk-file { font-size: .74rem; color: var(--muted); word-break: break-all; }
+#startDock > #bkCov, #startDock > #bkToc { grid-column: span 4; }
+#startDock.book > #camLbl { grid-column: span 4; }
 </style>
 
 <header class="appbar">
@@ -372,15 +392,24 @@ td.after { color: var(--good); font-weight: 600; }
       <button type="button" id="mDoc" aria-pressed="true">문서</button>
       <button type="button" id="m3D" aria-pressed="false">책</button>
     </div>
+    <div class="bk-title" id="bkTitle" hidden>
+      <input class="bk-in" id="bkIn" type="text" enterkeyhint="done" autocomplete="off" maxlength="80" placeholder="책 제목 (비우면 오늘 날짜로)" aria-label="책 제목">
+      <div class="bk-chips" id="bkChips" role="group" aria-label="최근 책"></div>
+    </div>
     <p class="sinfo" id="sInfo"></p>
+    <div class="bk-card" id="bkCard" hidden></div>
     <div class="sframe" id="sFrame"><div class="in"><svg class="before" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M14 140 L110 136 L112 150 L12 150Z" fill="#000" opacity=".12"/><path d="M22 18 L102 12 L110 136 L14 140 Z" fill="#f4f2ec"/><path d="M30 40 Q62 34 96 38 M30 56 Q62 50 97 54 M29 72 Q62 66 98 70 M29 88 Q62 82 99 86 M28 104 Q62 98 100 102 M28 120 Q62 114 101 118" stroke="#3a3f3c" stroke-width="1.6" fill="none"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M8 38 Q34 28 60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Q34 106 8 116 Z" fill="#000" opacity=".15" transform="translate(0 4)"/><path d="M8 38 Q34 28 60 40 L60 120 Q34 106 8 116 Z" fill="#f4f2ec"/><path d="M60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Z" fill="#efece4"/><path d="M60 40 V120" stroke="#b9b2a2" stroke-width="1"/><path d="M15 52 Q36 45 55 55 M15 60 Q36 53 55 63 M15 68 Q36 61 55 71 M15 76 Q36 69 55 79 M15 84 Q36 77 55 87 M15 92 Q36 85 55 95 M15 100 Q36 93 55 103 M65 55 Q84 45 105 52 M65 63 Q84 53 105 60 M65 71 Q84 61 105 68 M65 79 Q84 69 105 76 M65 87 Q84 77 105 84 M65 95 Q84 85 105 92 M65 103 Q84 93 105 100" stroke="#3a3f3c" stroke-width="1.3" fill="none"/></g></g></svg><svg class="after" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="12" y="8" width="96" height="134" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M22 32 H98 M22 48 H98 M22 64 H98 M22 80 H98 M22 96 H98 M22 112 H98 M22 128 H98" stroke="#111" stroke-width="1.5"/><path d="M52 32 V128" stroke="#111" stroke-width="1.5"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="5" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><rect x="63" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M11 48 H51 M11 55 H51 M11 62 H51 M11 69 H51 M11 76 H51 M11 83 H51 M11 90 H51 M69 48 H109 M69 55 H109 M69 62 H109 M69 69 H109 M69 76 H109 M69 83 H109 M69 90 H109" stroke="#111" stroke-width="1.3"/><path d="M29 102 H33 M87 102 H91" stroke="#111" stroke-width="1.2"/></g></g></svg><div class="beam"></div></div></div>
     <div class="sdock dock" id="startDock">
       <div class="msgbar" id="msgBar" role="status" aria-live="polite"><i class="mb-fill" id="mbFill"></i><span class="mb-ic" id="mbIc"></span><span class="mb-t" id="mbT"></span><span class="mb-r" id="mbR"></span></div>
+      <label class="btn tool" for="covCam" id="bkCov" hidden>앞표지 찍기</label>
+      <label class="btn tool" for="tocCam" id="bkToc" hidden>목차 찍기</label>
       <label class="btn tool" for="cam" id="camLbl">카메라로 찍기</label>
       <label class="btn primary" for="file" id="pickLbl">갤러리 열기</label>
     </div>
     <input id="file" type="file" accept="image/*" multiple hidden>
     <input id="cam" type="file" accept="image/*" capture="environment" hidden>
+    <input id="covCam" type="file" accept="image/*" capture="environment" hidden>
+    <input id="tocCam" type="file" accept="image/*" capture="environment" hidden>
   </section>
 
   <!-- 2. adjust corners -->
@@ -392,7 +421,7 @@ td.after { color: var(--good); font-weight: 600; }
     <div class="pager" id="pagerA" hidden>
       <button class="pg-btn" type="button" data-d="-1" aria-label="이전 장">‹</button>
       <div class="pg-mid">
-        <div class="pg-txt"><b class="pg-n">1</b> / <span class="pg-t">1</span>장<span class="pg-sub"></span></div>
+        <div class="pg-txt"><b class="pg-n">1</b> / <span class="pg-t">1</span><span class="pg-u">장</span><span class="pg-sub"></span></div>
         <div class="pg-bar"></div>
       </div>
       <button class="pg-btn" type="button" data-d="1" aria-label="다음 장">›</button>
@@ -422,7 +451,7 @@ td.after { color: var(--good); font-weight: 600; }
     <div class="pager" id="pagerR" hidden>
       <button class="pg-btn" type="button" data-d="-1" aria-label="이전 장">‹</button>
       <div class="pg-mid">
-        <div class="pg-txt"><b class="pg-n">1</b> / <span class="pg-t">1</span>장<span class="pg-sub"></span></div>
+        <div class="pg-txt"><b class="pg-n">1</b> / <span class="pg-t">1</span><span class="pg-u">장</span><span class="pg-sub"></span></div>
         <div class="pg-bar"></div>
       </div>
       <button class="pg-btn" type="button" data-d="1" aria-label="다음 장">›</button>
@@ -3389,6 +3418,9 @@ function msgNow() {
     if (TB.end > 0) return msgDone();
   }
   if (!CV) return $("engineDot").classList.contains("err") ? { k: "err", t: "스캔 엔진을 불러오지 못했습니다" } : { k: "", i: "spin", t: "스캔 엔진을 준비하는 중…" };
+  if (self.XTRA_BUSY) return { k: "", i: "spin", t: self.XTRA_BUSY.t };
+  if (on("vStart") && ST.mode === "3d") { const t = bookTitleNow(), typed = !!$("bkIn").value.trim(), m = booksAll()[t];
+    return m ? { k: "", i: "i", t: `「${t}」에 이어서 넣습니다` } : typed ? { k: "", i: "i", t: `새 책 「${t}」으로 넣습니다` } : { k: "", i: "i", t: "제목을 비우면 오늘 날짜로 넣습니다" }; }
   return { k: "", i: "lock", t: "사진은 이 휴대폰 안에서만 처리됩니다" };
 }
 function msgRender(force) {
@@ -3436,6 +3468,7 @@ function note3Short(m) {
 }
 // 시작: the picture of the kind chosen, the line above it, and its frame as tall as the screen leaves
 function startArt() {
+  bookUi();
   const book = ST.mode === "3d";
   for (const g of document.querySelectorAll("#sFrame [data-art]")) g.style.display = (g.dataset.art === "book") === book ? "" : "none";
   let n = 50; try { n = maxPages(); } catch (e) {}          // (setMode runs once before the settings exist)
@@ -3445,6 +3478,7 @@ function startFit() {
   const f = $("sFrame"), d = $("startDock"); if (!f || !d || $("vStart").hidden) return;
   try { startArt(); } catch (e) {}
   const top = f.getBoundingClientRect().top + scrollY, h = Math.round(innerHeight - d.offsetHeight - top - 28);   // (16 the card's padding, 12 clear of the bar)
+  f.hidden = ST.mode === "3d" && h < 120;                  // 책: the title, the books and the card first; the picture only if it fits
   f.style.height = Math.max(200, Math.min(620, h)) + "px";
 }
 addEventListener("resize", dockRoom);
@@ -4182,7 +4216,7 @@ function renderPager() {
   $("aDoc").parentElement.hidden = ST.working; 
   for (const id of ["pagerA", "pagerR"]) {
     const el = $(id); el.hidden = n < 2 || (id === "pagerA" && ST.working); if (el.hidden) continue;
-    el.querySelector(".pg-n").textContent = PG.cur + 1; el.querySelector(".pg-t").textContent = n;
+    el.querySelector(".pg-n").textContent = PG.cur + 1; el.querySelector(".pg-t").textContent = n; const pu = el.querySelector(".pg-u"); if (pu) pu.textContent = ST.mode === "3d" ? "쪽" : "장";
     const bar = el.querySelector(".pg-bar");
     if (bar.children.length !== n) { bar.textContent = ""; for (let k = 0; k < n; k++) { const c = document.createElement("i"); c.title = `${k + 1}장`; c.onclick = () => goPage(k, true); bar.appendChild(c); } }
     PG.list.forEach((P, k) => {
@@ -4197,7 +4231,7 @@ function renderPager() {
   const todo = PG.list.filter((P) => P.key !== keyOf(P) || !P.res).length;
   $("bScan").textContent = ST.working ? "이 장 다시 스캔" : n < 2 ? "스캔하기" : todo === n ? `모두 스캔 (${n}장)` : todo ? `스캔 (${todo}장)` : "결과 보기";
   $("bDrop").hidden = n < 2 || ST.working; $("bBack1").textContent = ST.working ? "결과로" : "새 사진"; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
-  $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = `모두 저장 (${done}장)`;
+  $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = ST.mode === "3d" ? `책에 저장 (${done}쪽)` : `모두 저장 (${done}장)`;
   $("actGrid").classList.toggle("multi", n > 1); dockRoom();
   if (n > 1) $("bSave").textContent = ST.view === "orig" ? "이 원본 저장" : "이 스캔 저장";
 }
@@ -4977,7 +5011,7 @@ document.addEventListener("visibilitychange", () => {
   // back from the photo picker: photos chosen arrive in a moment; none - the picking is over
   if (WK.picking) setTimeout(() => { if (WK.picking && Date.now() - WK.picking > 2500) { WK.picking = 0; if (!WK.jobs.size && !ST.working) wkIdleIn(60000); } }, 3000);
 });
-for (const id of ["pickLbl", "camLbl", "bNew"]) $(id).addEventListener("click", () => {
+for (const id of ["pickLbl", "camLbl", "bNew", "bkCov", "bkToc"]) $(id).addEventListener("click", () => {
   if ((ST.mode === "3d" && (self.BOOK3D || self.NO_BOOK_WORKER)) || ST.working || self.NO_WORKER || self.NO_PREWARM || WK.dead) return;
   WK.picking = Date.now(); clearTimeout(WK.pickGuard);
   WK.pickGuard = setTimeout(() => { WK.picking = 0; if (!WK.jobs.size && !ST.working) wkStop(); }, 600000);
@@ -5056,8 +5090,8 @@ function wkCancelPrescan() {
   for (const x of WK.pool) { const ids = [...WK.jobs].filter(([, j]) => j.x === x && j.kind !== "scan" && j.kind !== "tone").map(([id]) => id); if (ids.length) x.w.postMessage({ type: "cancel", ids }); }
 }
 // one 문서 page in a worker; false when it has to be done here instead
-function wkScan(P, k, n, show) {
-  if (ST.mode === "3d") return wkBook(P, k, n, show);
+function wkScan(P, k, n, show, mode) {
+  if ((mode || ST.mode) === "3d") return wkBook(P, k, n, show);
   return new Promise((resolve) => {
     const x = wkPick(P.file); if (!x) return resolve(false);
     P.warmEng = x.pages ? "used" : x.warmMs != null && x.warmMs >= 0 ? "done" : x.warmed ? "busy" : "none"; x.pages = (x.pages || 0) + 1;   // (시험용) the engine's warm-up when the page went to it
@@ -5090,7 +5124,7 @@ function wkScan(P, k, n, show) {
 // 책 in the engines: the photo's paper, spread and text blocks found first; a spread of two pages is then made by two
 // engines at once - its left page by the engine that found it (the photo is open there), its right by one with
 // nothing to do (none free: one engine makes both, as on the screen's thread). The result is the same either way
-async function wkBook(P, k, n, show) {
+async function wkBook(P, k, n, show, list = PG.list) {
   const x = wkPick(P.file); if (!x) return false;
   const t0 = performance.now();
   const call = (y, msg, mine) => new Promise((res) => wkSend(y, msg, { kind: msg.type, end: res,
@@ -5108,20 +5142,20 @@ async function wkBook(P, k, n, show) {
     if (two && !self.NO_BOOK_SPLIT && WK.growing && !WK.pool.some((z) => z.alive && z !== x && z.busy === 0)) for (let t = 0; t < 30 && WK.growing; t++) await new Promise((r) => setTimeout(r, 50));   // a second engine still starting: worth a moment (1.5 s at most)
     const y = two && !self.NO_BOOK_SPLIT ? WK.pool.find((z) => z.alive && z !== x && z.busy === 0) : null;
     if (y) {
-      let Q = P.twin && PG.list.includes(P.twin) ? P.twin : null;
-      if (!Q) { Q = newPage(P.file); PG.list.splice(PG.list.indexOf(P) + 1, 0, Q); }
+      let Q = P.twin && list.includes(P.twin) ? P.twin : null;
+      if (!Q) { Q = newPage(P.file); list.splice(list.indexOf(P) + 1, 0, Q); }
       Object.assign(Q, { rot: P.rot, corners: P.corners, auto: P.auto, uncertain: P.uncertain, pins: P.pins, gutter: P.gutter, an: null, blocks: P.blocks, blocksEdited: P.blocksEdited, seen: true, half: "R", twin: P, engine: ST.mode, err: false, axisDone: P.axisDone, orientPass: P.orientPass, f35: P.f35 });
       P.half = "L"; P.twin = Q; Q.working = true; renderPager();
       const [a, b0] = await Promise.all([call(x, job(P), true), call(y, job(Q), false)]);
       let b = b0; if (b.type !== "done" && x.alive) b = await call(x, job(Q), false);      // the right page again by the left's engine
       Q.working = false;
-      if (b.type === "done") wkTakeBook(Q, b, t0); else { Q.err = true; Q.res = null; }
-      if (a.type === "done") { wkTakeBook(P, a, t0); return true; }
+      if (b.type === "done") wkTakeBook(Q, b, t0, list); else { Q.err = true; Q.res = null; }
+      if (a.type === "done") { wkTakeBook(P, a, t0, list); return true; }
       return fail(a);
     }
   }
   const m = await call(x, job(P), true);
-  if (m.type === "done") { wkTakeBook(P, m, t0); return true; }
+  if (m.type === "done") { wkTakeBook(P, m, t0, list); return true; }
   return fail(m);
 }
 // 책 from an engine: the page as found there (its turn, corners, spread, blocks), then its one page or both pages of
@@ -5132,7 +5166,7 @@ function wkTakeOut(P, o, m, t0) {
   if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
   P.res = o.res; P.view = "color"; P.engine = ST.mode; P.orient = o.res.orient || 0; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = false;
 }
-function wkTakeBook(P, m, t0) {
+function wkTakeBook(P, m, t0, list = PG.list) {
   const g = m.page;
   Object.assign(P, { rot: g.rot, corners: g.corners, auto: g.auto, uncertain: g.uncertain, pins: g.pins || [], gutter: g.gutter, an: null, blocks: g.blocks, bans: null, blocksEdited: !!g.blocksEdited, axisDone: g.axisDone, orientPass: g.orientPass, book: g.book });
   if (m.found) Object.assign(P, { wkFound: m.found.found, wkShown: false });
@@ -5140,8 +5174,8 @@ function wkTakeBook(P, m, t0) {
   if (ST.imgPage === P && ST.rot !== P.rot) ST.imgPage = null;          // (this side's copy of the photo is not the turned one)
   let origRes; P.origView = new Promise((r) => { origRes = r; }); WK.orig.set(m.id, origRes);
   if (m.pages.length === 2) {
-    let Q = P.twin && PG.list.includes(P.twin) ? P.twin : null;
-    if (!Q) { Q = newPage(P.file); PG.list.splice(PG.list.indexOf(P) + 1, 0, Q); }
+    let Q = P.twin && list.includes(P.twin) ? P.twin : null;
+    if (!Q) { Q = newPage(P.file); list.splice(list.indexOf(P) + 1, 0, Q); }
     Object.assign(Q, { rot: P.rot, corners: P.corners, auto: P.auto, uncertain: P.uncertain, pins: P.pins, gutter: P.gutter, an: P.an, blocks: P.blocks, blocksEdited: P.blocksEdited, seen: true, half: "R", twin: P, engine: ST.mode, book: P.book, err: false, axisDone: P.axisDone, orientPass: P.orientPass });
     P.half = "L"; P.twin = Q;
     wkTakeOut(Q, m.pages[1], m, t0); Q.origView = P.origView; Q.key = keyOf(Q);
@@ -5483,7 +5517,7 @@ function swapToImg(url, still) {
 }
 function showView(buzz) {
   const P = curPage(), v = ST.view; if (!P) return; P.view = v;
-  $("bSave").textContent = v === "orig" ? "이 원본 저장" : PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
+  $("bSave").textContent = ST.mode === "3d" && PG.list.length === 1 ? "책에 저장" : v === "orig" ? "이 원본 저장" : PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
   for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
   if (ST.urls[v]) { showImgNow(ST.urls[v]); drawGuides(); kickPaint(); if (buzz) haptic(); if (self.SHOW_TIMING) { $("tChip").textContent = "이미 만든 그림 · 바로 표시"; $("tChip").hidden = false; } return; }
@@ -5745,8 +5779,213 @@ async function saveAll() {
   if (ok === pages.length) pop(`${ok}장을 ${WHERE()} 저장했습니다.`.replace("을  저장", "을 저장"));
   else pop(`${ok}/${pages.length}장 저장했습니다. ` + (SAVE_MSG[last] || ""), true);
 }
-$("bSaveAll").onclick = saveAll;
-$("bSave").onclick = saveCurrent;
+$("bSaveAll").onclick = () => (ST.mode === "3d" ? saveBook() : saveAll());
+$("bSave").onclick = () => (ST.mode === "3d" && PG.list.length === 1 ? saveBook() : saveCurrent());
+
+/* ------------------------------------------------------------ 책: the book's PDF
+   A book is one PDF named by its title: 앞표지, then 목차, then the body pages in the order they were saved. It is
+   written once and then only added to - each save appends a PDF update (the new pages, the page list again, a new
+   cross-reference) to the end of the file, so a long book is never written again in whole. In the Android app the
+   book's own copy is kept in the app's files and the copy in Download/반듯스캔 is brought up to date after each save;
+   in the web app (iPhone) the book is kept in this browser and the whole PDF is handed over after each save.
+   What the page knows of each book (where its file ends, its objects, its pages) is kept in localStorage */
+function booksAll() { try { return JSON.parse(localStorage.getItem("bd.books") || "{}") || {}; } catch (e) { return {}; } }
+function booksPut(all) { try { localStorage.setItem("bd.books", JSON.stringify(all)); } catch (e) { console.warn("books", e); } }
+function bookTitleNow() {
+  const el = $("bkIn"), t = el ? el.value.replace(/\s+/g, " ").trim() : ""; if (t) return t;
+  const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `책_${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+}
+const fileSafe = (t) => (String(t).replace(/[\\/:*?"<>|\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim() || "책").slice(0, 80).trim();
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// a JPEG's size and colour channels, from its frame header
+function jpegInfo(u8) {
+  let i = 2;
+  while (i + 9 < u8.length) {
+    if (u8[i] !== 0xFF) { i++; continue; }
+    const m = u8[i + 1];
+    if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: (u8[i + 5] << 8) | u8[i + 6], w: (u8[i + 7] << 8) | u8[i + 8], c: u8[i + 9] };
+    i += 2 + ((u8[i + 2] << 8) | u8[i + 3]);
+  }
+  return null;
+}
+// the next piece of the book's file: a new book's start (catalog), or an update - the new pages (a JPEG each, A4 wide),
+// the page list in book order (cover, contents, body), a cross-reference for what changed, and the trailer
+const PDF_W = 595.28;
+function pdfPiece(meta, items) {
+  const enc = new TextEncoder(), parts = [], xref = []; let off = meta.size || 0; const first = !meta.size;
+  const put = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); off += b.length; };
+  if (first) { put("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"); xref.push([1, off]); put("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"); meta.next = 3; meta.kids = []; }
+  const add = [];
+  for (const it of items) {
+    const inf = jpegInfo(it.jpeg); if (!inf || !inf.w || !inf.h) continue;
+    const img = meta.next++, cnt = meta.next++, pid = meta.next++, H = +(PDF_W * inf.h / inf.w).toFixed(2), cs = `q ${PDF_W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+    xref.push([img, off]); put(`${img} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${inf.w} /Height ${inf.h} /ColorSpace /${inf.c === 1 ? "DeviceGray" : inf.c === 4 ? "DeviceCMYK" : "DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode /Length ${it.jpeg.length} >>\nstream\n`);
+    put(it.jpeg); put("\nendstream\nendobj\n");
+    xref.push([cnt, off]); put(`${cnt} 0 obj\n<< /Length ${cs.length} >>\nstream\n${cs}\nendstream\nendobj\n`);
+    xref.push([pid, off]); put(`${pid} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${H}] /Resources << /XObject << /Im0 ${img} 0 R >> >> /Contents ${cnt} 0 R >>\nendobj\n`);
+    add.push({ id: pid, kind: it.kind });
+  }
+  const old = meta.kids || [], cov = add.filter((k) => k.kind === "cover").pop() || old.find((k) => k.kind === "cover");
+  meta.kids = [cov, ...old.filter((k) => k.kind === "toc"), ...add.filter((k) => k.kind === "toc"), ...old.filter((k) => k.kind === "body"), ...add.filter((k) => k.kind === "body")].filter(Boolean);
+  xref.push([2, off]); put(`2 0 obj\n<< /Type /Pages /Kids [${meta.kids.map((k) => k.id + " 0 R").join(" ")}] /Count ${meta.kids.length} >>\nendobj\n`);
+  const xo = off; xref.sort((a, b) => a[0] - b[0]);
+  let x = "xref\n" + (first ? "0 1\n0000000000 65535 f \n" : "");
+  for (let i = 0; i < xref.length;) { let j = i; while (j + 1 < xref.length && xref[j + 1][0] === xref[j][0] + 1) j++; x += `${xref[i][0]} ${j - i + 1}\n`; for (let k = i; k <= j; k++) x += String(xref[k][1]).padStart(10, "0") + " 00000 n \n"; i = j + 1; }
+  x += `trailer\n<< /Size ${meta.next} /Root 1 0 R${first ? "" : ` /Prev ${meta.xref}`} >>\nstartxref\n${xo}\n%%EOF\n`;
+  put(x); meta.xref = xo; meta.size = off;
+  return { blob: new Blob(parts, { type: "application/pdf" }), added: add.length };
+}
+// the web app: each book's whole PDF kept in this browser (IndexedDB)
+function bookDB() { return new Promise((res, rej) => { const r = indexedDB.open("bd-books", 1); r.onupgradeneeded = () => r.result.createObjectStore("pdf"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function bookGet(title) { const db = await bookDB(); return new Promise((res) => { const q = db.transaction("pdf").objectStore("pdf").get(title); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }
+async function bookSet(title, blob) { const db = await bookDB(); return new Promise((res, rej) => { const t = db.transaction("pdf", "readwrite"); t.objectStore("pdf").put(blob, title); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+// new pages into the book: -> { meta } or { err }
+async function bookAppend(title, items, last, lastSig) {
+  const all = booksAll(); let meta = all[title] ? JSON.parse(JSON.stringify(all[title])) : null;
+  if (APP) {
+    const sz = Number(APP.bookSize(title));
+    if (meta && meta.size && sz !== meta.size) { console.warn("book file", sz, "known", meta.size); meta = null; }   // not the file written here: started again
+  } else if (meta && meta.size) { const old = await bookGet(title); if (!old || old.size !== meta.size) meta = null; }
+  meta = meta || { title, size: 0, xref: 0, next: 3, kids: [], created: Date.now() };
+  const first = !meta.size, pc = pdfPiece(meta, items); if (!pc.added) return { err: "쪽이 없습니다" };
+  if (APP) {
+    const CH = 3 << 20; let r = "ok";
+    for (let o = 0; o < pc.blob.size; o += CH) {
+      r = String(APP.bookWrite(title, await blobB64(pc.blob.slice(o, o + CH)), !(first && o === 0), o + CH >= pc.blob.size));
+      if (!r.startsWith("ok")) break;
+    }
+    if (!r.startsWith("ok")) return { err: r === "perm" ? "perm" : r.slice(4) || "err" };
+  } else {
+    try { const old = first ? null : await bookGet(title); await bookSet(title, new Blob(old ? [old, pc.blob] : [pc.blob], { type: "application/pdf" })); }
+    catch (e) { return { err: String(e && e.message || e) }; }
+  }
+  meta.toc = meta.kids.filter((k) => k.kind === "toc").length; meta.body = meta.kids.filter((k) => k.kind === "body").length;
+  meta.updated = Date.now(); if (last) meta.last = last; if (lastSig) meta.lastSig = lastSig;
+  const all2 = booksAll(); meta.cover = meta.cover || (all2[title] && all2[title].cover) || null; all2[title] = meta; booksPut(all2);
+  return { meta };
+}
+// the web app: the whole book handed over (a download, or the share sheet on iPhone)
+async function bookExport(title, from) {
+  const blob = await bookGet(title); if (!blob) return "err";
+  const name = fileSafe(title) + ".pdf";
+  if (IOS && canShareFiles()) return shareFiles([new File([blob], name, { type: "application/pdf" })], from);
+  if (DL) { try { await DL.save({ filename: name, data: blob }); return "ok"; } catch (e) { return "err"; } }
+  const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return "ok";
+}
+// a page's small grey picture (48 x 68), to tell the same page photographed again
+async function pageThumb(P) {
+  const a = await bw8Of(P); if (!a || !P.res) return null;
+  const W = P.res.W, H = P.res.H, tw = 48, th = 68, t = new Array(tw * th);
+  for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+    let s2 = 0, n = 0; const x0 = (i * W / tw) | 0, x1 = ((i + 1) * W / tw) | 0, y0 = (j * H / th) | 0, y1 = ((j + 1) * H / th) | 0;
+    for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) { s2 += a[y * W + x]; n++; }
+    t[j * tw + i] = n ? Math.round(s2 / n) : 255;
+  }
+  return t;
+}
+const thumbDiff = (a, b) => { if (!a || !b || a.length !== b.length) return 255; let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); return d / a.length; };
+// "the same page as the one before": the same photo (file) and side again, or a picture all but identical (mean
+// difference under 1 of 255) that has print on it - different pages measured 3.6 and more, and near-blank pages are
+// alike, so they are never taken for the same
+const BOOK_SAME = 1.0;
+const pageSig = (P) => [P.file && P.file.name, P.file && P.file.size, P.file && P.file.lastModified, P.half || ""].join("|");
+const inked = (t) => t && t.reduce((a, v) => a + v, 0) / t.length < 245;
+async function coverThumb(blob) {
+  try { const bm = await createImageBitmap(blob), c = document.createElement("canvas"); c.width = 192; c.height = 272; const x = c.getContext("2d");
+    const k = Math.max(c.width / bm.width, c.height / bm.height), w = bm.width * k, h = bm.height * k; x.drawImage(bm, (c.width - w) / 2, (c.height - h) / 2, w, h); if (bm.close) bm.close();
+    return c.toDataURL("image/jpeg", 0.72); } catch (e) { return null; }
+}
+async function bookPhotos(title, list) {                    // the Android app: the pages as photos too, in Pictures/반듯스캔/<title>
+  if (!APP || !APP.saveImageIn) return;
+  for (const [jpeg, name] of list) { try { APP.saveImageIn(await blobB64(new Blob([jpeg])), name, title); } catch (e) { console.warn("book photo", e); } }
+}
+const pad4 = (n) => String(n).padStart(4, "0");
+// the start screen in 책 mode: its title, the five books saved last, its card (cover, contents, body so far, where)
+function bookUi() {
+  try {
+    const book = ST.mode === "3d", tw = $("bkTitle"); if (!tw) return;
+    const was = bookUi.mode; bookUi.mode = book;
+    tw.hidden = !book; $("bkCard").hidden = !book; $("bkCov").hidden = !book; $("bkToc").hidden = !book; $("startDock").classList.toggle("book", book);
+    $("camLbl").textContent = book ? "카메라" : "카메라로 찍기"; $("pickLbl").textContent = book ? "갤러리에서 본문 고르기" : "갤러리 열기";
+    if (was !== undefined && was !== book) dockRoom();
+    if (!book) return;
+    const inp = $("bkIn"); if (!inp.dataset.init) { inp.dataset.init = "1"; try { inp.value = localStorage.getItem("bd.bookTitle") || ""; } catch (e) {} }
+    const all = booksAll(), typed = inp.value.trim(), t = bookTitleNow(), m = all[t];
+    const recent = Object.values(all).filter((b) => b && b.title).sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 5), chips = $("bkChips");
+    chips.textContent = ""; chips.hidden = !recent.length;
+    for (const b of recent) { const c = document.createElement("button"); c.type = "button"; c.textContent = b.title; c.classList.toggle("on", b.title === typed);
+      c.onclick = () => { inp.value = b.title === typed ? "" : b.title; bookTitleKeep(); haptic(); }; chips.appendChild(c); }
+    const d = m && m.updated ? new Date(m.updated) : null, today = new Date().toDateString() === (d && d.toDateString());
+    const rows = [["목차", m && m.toc ? m.toc + "쪽" : "없음"], ["본문", (m ? m.body || 0 : 0) + "쪽"]];
+    if (d) rows.push(["마지막 저장", today ? `오늘 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}` : `${d.getMonth() + 1}월 ${d.getDate()}일`]);
+    const where = m ? (APP ? `다운로드/반듯스캔/${fileSafe(t)}.pdf` : "이 기기에 보관 · 저장할 때 PDF로 받음") : typed ? "새 책" : `제목 없음 → ${t}`;
+    $("bkCard").innerHTML = `<div class="bk-cover${m && m.cover ? "" : " none"}">${m && m.cover ? `<img src="${m.cover}" alt="앞표지">` : "앞표지<br>없음"}</div>`
+      + `<div class="bk-rows">${rows.map(([a, b]) => `<div class="r"><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join("")}<div class="bk-file">${esc(where)}</div></div>`;
+  } catch (e) { console.warn("book ui", e); }
+}
+function bookTitleKeep() { try { localStorage.setItem("bd.bookTitle", $("bkIn").value.trim()); } catch (e) {} bookUi(); startFit(); msgRender(true); }
+$("bkIn").addEventListener("input", () => { clearTimeout(bookTitleKeep.t); bookTitleKeep.t = setTimeout(bookTitleKeep, 250); });
+$("bkIn").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
+// 앞표지 (made flat, as 문서) / 목차 (as 책): photographed, made in an engine on its own, into the book at once
+function bookExtra(file, kind) {                           // one at a time: a 목차 photographed while the 앞표지 is made waits its turn
+  const title = bookTitleNow();
+  self.XTRA_CHAIN = (self.XTRA_CHAIN || Promise.resolve()).then(() => bookExtraNow(file, kind, title), () => bookExtraNow(file, kind, title));
+}
+async function bookExtraNow(file, kind, title) {
+  const cover = kind === "cover";
+  self.XTRA_BUSY = { kind, t: cover ? "앞표지를 반듯하게 펴는 중…" : "목차를 펴는 중…" }; msgRender(true);
+  let msg = null, bad = false;
+  try {
+    const pool = await wkEnsure(); if (!pool.length || WK.dead) throw new Error("이 기기에서는 표지·목차를 따로 처리할 수 없습니다");
+    const P = newPage(file), list = [P], show = { prog: () => {}, preview: () => {} };
+    const ok = cover ? await wkScan(P, -1, 1, show, "doc") : await wkBook(P, -1, 1, show, list);
+    const pages = list.filter((Q) => Q.res); if (!ok || !pages.length) throw new Error(cover ? "앞표지를 처리하지 못했습니다" : "목차를 처리하지 못했습니다");
+    const items = []; for (const Q of pages) { const b = await pageBlob(Q, "color"); if (b) items.push({ jpeg: new Uint8Array(await b.arrayBuffer()), kind }); }
+    const had = (booksAll()[title] || {}), r = await bookAppend(title, items);
+    if (r.err) throw new Error(SAVE_MSG[r.err] || "책에 넣지 못했습니다 · " + r.err);
+    if (cover) { const all = booksAll(); if (all[title]) { all[title].cover = await coverThumb(new Blob([items[0].jpeg], { type: "image/jpeg" })); booksPut(all); } }
+    const n0 = r.meta.toc - items.length;
+    await bookPhotos(title, items.map((it, i) => [it.jpeg, cover ? `${fileSafe(title)}_표지_${stamp()}.jpg` : `${fileSafe(title)}_목차${n0 + i + 1}.jpg`]));
+    msg = cover ? `「${title}」에 앞표지를 ${had.kids && had.kids.some((k) => k.kind === "cover") ? "바꿔 " : ""}넣었습니다` : `「${title}」에 목차 ${items.length}쪽을 넣었습니다`;
+  } catch (e) { console.warn("book extra", e); msg = String(e && e.message || e); bad = true; }
+  self.XTRA_BUSY = null; bookUi(); pop(msg, bad);
+}
+for (const [id, kind] of [["covCam", "cover"], ["tocCam", "toc"]]) $(id).addEventListener("change", (e) => {
+  WK.picking = 0; clearTimeout(WK.pickGuard);
+  const f = (e.target.files || [])[0]; e.target.value = ""; if (f) bookExtra(f, kind);
+});
+// 책에 저장: the body pages of this result added to the book, in order, nothing asked; a page the same as the one
+// before it (the book's last page, or the page before it here) is left out; pages put in this book already are not again
+async function saveBook() {
+  if (ST.working || self.BOOK_SAVING) return;
+  if (!APP) { const rd = takeReady("book"); if (rd) { const r = await shareFiles(rd, "book"); if (r === "ok") pop("PDF를 저장했습니다"); else if (r !== "declined") pop("저장하지 못했습니다", true); return; } }
+  const title = bookTitleNow(), tag = (P) => title + "|" + P.key;
+  const pages = PG.list.filter((P) => P.res && P.bookSaved !== tag(P));
+  if (!pages.length) { pop(`이미 「${title}」에 넣었습니다`); return; }
+  self.BOOK_SAVING = true; $("bSaveAll").disabled = true; $("bSave").disabled = true;
+  try {
+    const m0 = booksAll()[title] || {}; let prev = m0.last || null, prevSig = m0.lastSig || null; const items = [], took = [], same = [];
+    for (let i = 0; i < pages.length; i++) {
+      const P = pages[i]; toast(`책에 넣는 중… ${i + 1}/${pages.length}`);
+      const th = await pageThumb(P), sig = pageSig(P);
+      if (!self.NO_BOOK_SAME && (sig === prevSig || (th && prev && inked(th) && thumbDiff(th, prev) < BOOK_SAME))) { same.push(P); P.bookSaved = tag(P); continue; }
+      const b = await pageBlob(P, P.view === "bw" ? "bw" : "color"); if (!b) continue;
+      items.push({ jpeg: new Uint8Array(await b.arrayBuffer()), kind: "body" }); took.push(P); if (th) prev = th; prevSig = sig;
+    }
+    if (!items.length) { pop(`앞 장과 같은 쪽이라 넣지 않았습니다`); return; }
+    const r = await bookAppend(title, items, prev, prevSig);
+    if (r.err) { pop(SAVE_MSG[r.err] || "책에 넣지 못했습니다 · " + r.err, true); return; }
+    for (const P of took) P.bookSaved = tag(P);
+    const n0 = r.meta.body - items.length;
+    await bookPhotos(title, items.map((it, i) => [it.jpeg, `${fileSafe(title)}_p${pad4(n0 + i + 1)}.jpg`]));
+    let tail = "";
+    if (!APP) { const x = await bookExport(title, "book"); tail = x === "again" ? " · 저장 버튼을 한 번 더 누르면 PDF를 받습니다" : x === "ok" ? "" : x === "declined" ? " · PDF 받기를 취소했습니다" : " · PDF를 받지 못했습니다"; }
+    pop(`「${title}」에 ${took.length}쪽을 이어 붙였습니다 · 모두 ${r.meta.body}쪽` + (same.length ? ` (같은 쪽 ${same.length}쪽 건너뜀)` : "") + tail, bookTailBad(tail));
+  } finally { self.BOOK_SAVING = false; $("bSaveAll").disabled = false; $("bSave").disabled = false; bookUi(); }
+}
+const bookTailBad = (tail) => /받지 못했|취소/.test(tail);
 const canShareFiles = () => { try { return !IN_CLAUDE && navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "t.jpg", { type: "image/jpeg" })] }); } catch (e) { return false; } };
 if (canShareFiles() || APP) $("bShare").hidden = false; else $("actGrid").classList.add("noshare");
 /* 인쇄: the app hands the picture to Android's print screen (on when a print service is installed - which

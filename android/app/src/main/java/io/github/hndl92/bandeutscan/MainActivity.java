@@ -40,6 +40,8 @@ import androidx.webkit.WebViewAssetLoader;
 import android.content.ClipData;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
+import android.database.Cursor;
 import java.util.ArrayList;
 import java.util.List;
 import java.io.File;
@@ -308,7 +310,124 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------ JavaScript bridge
+    /** A book's file name from its title: no path or reserved characters, at most 80 characters. */
+    private static String bookName(String title) {
+        String t = title == null ? "" : title.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", " ").replaceAll("\\s+", " ").trim();
+        if (t.isEmpty()) t = "책";
+        if (t.length() > 80) t = t.substring(0, 80).trim();
+        return t;
+    }
+    /** The book's own copy (the one appended to) in the app's private files. */
+    private File bookFile(String title) {
+        File dir = new File(getFilesDir(), "books");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        return new File(dir, bookName(title) + ".pdf");
+    }
+    /** The book's copy for the person: Download/반듯스캔/<title>.pdf, written over each time (the app's own entry). */
+    private String publishBook(String title) throws Exception {
+        File src = bookFile(title);
+        String name = bookName(title) + ".pdf";
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentResolver cr = getContentResolver();
+            Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI, uri = null;
+            String rel = Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/";
+            try (Cursor c = cr.query(coll, new String[]{MediaStore.Downloads._ID},
+                    MediaStore.Downloads.DISPLAY_NAME + "=? AND " + MediaStore.Downloads.RELATIVE_PATH + "=?", new String[]{name, rel}, null)) {
+                if (c != null && c.moveToFirst()) uri = Uri.withAppendedPath(coll, String.valueOf(c.getLong(0)));
+            } catch (Exception ignored) { }
+            if (uri == null) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                v.put(MediaStore.Downloads.MIME_TYPE, "application/pdf");
+                v.put(MediaStore.Downloads.RELATIVE_PATH, rel);
+                uri = cr.insert(coll, v);
+                if (uri == null) return "err:저장 위치를 만들지 못했습니다";
+            }
+            try (InputStream in = new FileInputStream(src); OutputStream out = cr.openOutputStream(uri, "wt")) {
+                if (out == null) return "err:파일을 열지 못했습니다";
+                byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            return "ok:" + src.length();
+        }
+        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE));
+            return "perm";
+        }
+        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "반듯스캔");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File f = new File(dir, name);
+        try (InputStream in = new FileInputStream(src); FileOutputStream out = new FileOutputStream(f)) {
+            byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+        MediaScannerConnection.scanFile(MainActivity.this, new String[]{f.getAbsolutePath()}, new String[]{"application/pdf"}, null);
+        return "ok:" + src.length();
+    }
+
     private class Bridge {
+        /** 책: bytes written to the book's own PDF (a new file, or added at its end - the page writes them as a PDF
+         *  update), then, if asked, the person's copy in Download/반듯스캔 brought up to date. Returns "ok:<size>",
+         *  "perm" or "err:<message>". */
+        @JavascriptInterface
+        public String bookWrite(String title, String base64, boolean append, boolean publish) {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                File f = bookFile(title);
+                try (FileOutputStream out = new FileOutputStream(f, append)) { out.write(bytes); }
+                return publish ? publishBook(title) : "ok:" + f.length();
+            } catch (Exception e) {
+                return "err:" + e.getMessage();
+            }
+        }
+
+        /** The size of the book's own PDF, -1 if there is none (the page checks it against what it wrote). */
+        @JavascriptInterface
+        public long bookSize(String title) {
+            File f = bookFile(title);
+            return f.exists() ? f.length() : -1;
+        }
+
+        /** Saves a JPEG into Pictures/반듯스캔/<folder> (a book's own folder). Returns "ok:<folder>", "perm" or "err:<message>". */
+        @JavascriptInterface
+        public String saveImageIn(String base64, String name, String folder) {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                String sub = "반듯스캔/" + bookName(folder);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = getContentResolver();
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                    v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                    v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + sub);
+                    v.put(MediaStore.Images.Media.IS_PENDING, 1);
+                    Uri uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) return "err:저장 위치를 만들지 못했습니다";
+                    try (OutputStream out = cr.openOutputStream(uri)) {
+                        if (out == null) return "err:파일을 열지 못했습니다";
+                        out.write(bytes);
+                    }
+                    v.clear();
+                    v.put(MediaStore.Images.Media.IS_PENDING, 0);
+                    cr.update(uri, v, null, null);
+                    return "ok:Pictures/" + sub;
+                }
+                if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE));
+                    return "perm";
+                }
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), sub);
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File f = new File(dir, name);
+                try (FileOutputStream out = new FileOutputStream(f)) { out.write(bytes); }
+                MediaScannerConnection.scanFile(MainActivity.this, new String[]{f.getAbsolutePath()}, new String[]{"image/jpeg"}, null);
+                return "ok:Pictures/" + sub;
+            } catch (Exception e) {
+                return "err:" + e.getMessage();
+            }
+        }
+
         /** Saves a JPEG into Pictures/반듯스캔. Returns "ok:<folder>", "perm" or "err:<message>". */
         @JavascriptInterface
         public String saveImage(String base64, String name) {
