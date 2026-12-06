@@ -3,6 +3,7 @@ apply plugin: 'com.android.application'
 def envInt = { String k, int d -> System.getenv(k) ? Integer.parseInt(System.getenv(k)) : d }
 
 android {
+    packaging { jniLibs { useLegacyPackaging true } }
     namespace 'io.github.hndl92.bandeutscan'
     compileSdkVersion 36
 
