@@ -502,6 +502,114 @@ public class MainActivity extends Activity {
             return f.exists() ? f.length() : -1;
         }
 
+        /** 책 목록: the book's own PDF (size, -1: none) and its photos in Pictures/반듯스캔/<title>/ counted - body pages
+         *  ("<title>_p0001…", "_n0005…"), cover ("_0_표지…"), 목차 ("_1_목차…"). photos -1: they could not be counted. */
+        @JavascriptInterface
+        public String bookInfo(String title) {
+            File f = bookFile(title);
+            long size = f.exists() ? f.length() : -1;
+            int body = 0, cover = 0, toc = 0, all = 0;
+            String on = bookName(title);
+            try {
+                java.util.List<String> names = new java.util.ArrayList<>();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    try (Cursor c = getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Images.Media.DISPLAY_NAME},
+                            MediaStore.Images.Media.RELATIVE_PATH + "=?", new String[]{Environment.DIRECTORY_PICTURES + "/반듯스캔/" + on + "/"}, null)) {
+                        while (c != null && c.moveToNext()) names.add(c.getString(0));
+                    }
+                } else {
+                    File[] list = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "반듯스캔"), on).listFiles();
+                    if (list != null) for (File x : list) names.add(x.getName());
+                }
+                for (String n : names) {
+                    if (n == null) continue;
+                    all++;
+                    String r = n.startsWith(on + "_") ? n.substring(on.length() + 1) : n;
+                    if (r.matches("[pn]\\d{4}.*")) body++;
+                    else if (r.startsWith("0_표지") || r.startsWith("표지")) cover++;
+                    else if (r.startsWith("1_목차") || r.startsWith("목차")) toc++;
+                }
+            } catch (Exception e) { all = -1; }
+            return "{\"size\":" + size + ",\"body\":" + body + ",\"cover\":" + cover + ",\"toc\":" + toc + ",\"photos\":" + all + "}";
+        }
+
+        /** 책 목록 메뉴: the book's PDF opened in a PDF viewer (send false) or handed to the share sheet (send true).
+         *  "ok", "none" (no PDF yet), "noapp" (nothing on the phone opens PDFs) or "err:<message>". */
+        @JavascriptInterface
+        public String bookOpen(String title, boolean send) {
+            try {
+                File f = bookFile(title);
+                if (!f.exists()) return "none";
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                Intent it;
+                if (send) {
+                    Intent s0 = new Intent(Intent.ACTION_SEND);
+                    s0.setType("application/pdf");
+                    s0.putExtra(Intent.EXTRA_STREAM, uri);
+                    s0.setClipData(android.content.ClipData.newRawUri("", uri));
+                    s0.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    it = Intent.createChooser(s0, "책 PDF 보내기");
+                } else {
+                    it = new Intent(Intent.ACTION_VIEW);
+                    it.setDataAndType(uri, "application/pdf");
+                    it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    if (it.resolveActivity(getPackageManager()) == null && getPackageManager().queryIntentActivities(it, 0).isEmpty()) return "noapp";
+                }
+                final Intent go = it;
+                runOnUiThread(() -> {
+                    try { startActivity(go); }
+                    catch (ActivityNotFoundException e) { toJs("window.onBookOpen && window.onBookOpen(\"noapp\")"); }
+                });
+                return "ok";
+            } catch (Exception e) {
+                return "err:" + e.getMessage();
+            }
+        }
+
+        /** 책 전체 지우기: the book's own PDF, its Download copy and its photos folder, removed from the phone. Photos
+         *  this app cannot remove (written before it was installed again) are left: counted in kept.
+         *  Returns {"pdf":n,"photos":n,"kept":n} or "err:<message>". */
+        @JavascriptInterface
+        public String bookDelete(String title) {
+            int pdf = 0, photos = 0, kept = 0;
+            String on = bookName(title);
+            try {
+                File f = bookFile(title);
+                if (f.exists() && f.delete()) pdf++;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = getContentResolver();
+                    Uri dl = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    try (Cursor c = cr.query(dl, new String[]{MediaStore.Downloads._ID},
+                            MediaStore.Downloads.DISPLAY_NAME + "=? AND " + MediaStore.Downloads.RELATIVE_PATH + "=?",
+                            new String[]{on + ".pdf", Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/"}, null)) {
+                        while (c != null && c.moveToNext()) {
+                            try { if (cr.delete(Uri.withAppendedPath(dl, String.valueOf(c.getLong(0))), null, null) > 0) pdf++; } catch (Exception ignored) { }
+                        }
+                    } catch (Exception ignored) { }
+                    Uri im = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                    try (Cursor c = cr.query(im, new String[]{MediaStore.Images.Media._ID},
+                            MediaStore.Images.Media.RELATIVE_PATH + "=?", new String[]{Environment.DIRECTORY_PICTURES + "/반듯스캔/" + on + "/"}, null)) {
+                        while (c != null && c.moveToNext()) {
+                            try { if (cr.delete(Uri.withAppendedPath(im, String.valueOf(c.getLong(0))), null, null) > 0) photos++; else kept++; } catch (Exception e) { kept++; }
+                        }
+                    } catch (Exception ignored) { }
+                } else {
+                    File od = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "반듯스캔"), on + ".pdf");
+                    if (od.exists() && od.delete()) pdf++;
+                    File dir = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "반듯스캔"), on);
+                    File[] list = dir.listFiles();
+                    java.util.List<String> gone = new java.util.ArrayList<>();
+                    if (list != null) for (File x : list) { if (x.delete()) { photos++; gone.add(x.getAbsolutePath()); } else kept++; }
+                    if (kept == 0) { //noinspection ResultOfMethodCallIgnored
+                        dir.delete(); }
+                    if (!gone.isEmpty()) MediaScannerConnection.scanFile(MainActivity.this, gone.toArray(new String[0]), null, null);
+                }
+                return "{\"pdf\":" + pdf + ",\"photos\":" + photos + ",\"kept\":" + kept + "}";
+            } catch (Exception e) {
+                return "err:" + e.getMessage();
+            }
+        }
+
         /** 책 이름 바꾸기: the book's own PDF renamed; its Download copy written again under the new name (the old one
          *  removed); its photos moved from Pictures/반듯스캔/<old>/ to <new>/ with "<old>_" at the start of their names
          *  made "<new>_". Returns {"ok":true,"photos":moved,"kept":left} - photos this app cannot change (written
