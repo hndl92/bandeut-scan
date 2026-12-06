@@ -6378,6 +6378,18 @@ function coverTitle(r) {
   return [top, ...near].sort((a, b) => a.L.b[1] - b.L.b[1] || a.L.b[0] - b.L.b[0]).map((c) => c.t).join(" ").slice(0, 60) || null;
 }
 // the same page told by its text: letter pairs shared (pages shot again 0.49-0.58 by tesseract, different pages <= 0.07)
+/* 쪽 글의 지문: 글자 쌍들의 MinHash 96개(32비트, base64 512자; v2.7.9 처음 판은 48개 - 앞 48개가 같은 값이라 그만큼만 견줌) - 책에 넣은 쪽마다 둬서 새 쪽을 책의 모든 쪽과 견줌
+   (같은 쪽을 다시 찍으면 글자 쌍 겹침 0.49~0.58, 다른 쪽은 0.07 이하 - 지문으로 어림한 겹침이 0.25 넘으면 같은 쪽) */
+function textSketch(t) {
+  if (!t || t.length < 40) return ""; const K = 96, m = new Uint32Array(K).fill(0xffffffff);
+  for (let i = 0; i + 1 < t.length; i++) { const h = (t.charCodeAt(i) * 65599 + t.charCodeAt(i + 1)) >>> 0;
+    for (let k = 0; k < K; k++) { let x = Math.imul(h ^ Math.imul(k + 1, 0x9e3779b1), 0x85ebca6b) >>> 0; x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35) >>> 0; x = (x ^ (x >>> 16)) >>> 0; if (x < m[k]) m[k] = x; } }   // (>>> 0: 부호 없는 수로 견줌)
+  let s2 = ""; for (const c of new Uint8Array(m.buffer)) s2 += String.fromCharCode(c); return btoa(s2);   // (32비트 그대로: 줄이면 작은 값끼리 우연히 같아짐)
+}
+function sketchLike(a, b) {                               // (길이가 다르면 짧은 쪽만큼: 48개 지문과 96개 지문의 앞 48개는 같은 해시)
+  if (!a || !b) return null; const x = b64u8(a), y = b64u8(b), m = Math.min(x.length, y.length) >> 2; if (!m) return null;
+  const X = new Uint32Array(x.buffer, 0, m), Y = new Uint32Array(y.buffer, 0, m); let n = 0; for (let i = 0; i < m; i++) if (X[i] === Y[i]) n++; return n / m;
+}
 const ocrText = (r) => (r ? r.lines.map((L) => L.t).join("").replace(/\s+/g, "") : "");
 function textLike(a, b) {
   if (!a || !b || a.length < 40 || b.length < 40) return null;
@@ -6455,12 +6467,12 @@ function pdfPiece(meta, items) {
     put(it.jpeg); put("\nendstream\nendobj\n");
     xref.push([cnt, off]); put(`${cnt} 0 obj\n<< /Length ${cs.length} >>\nstream\n${cs}\nendstream\nendobj\n`);
     xref.push([pid, off]); put(`${pid} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${H}] /Resources << /XObject << /Im0 ${img} 0 R >>${txt ? ` /Font << /F1 ${meta.font} 0 R >>` : ""} >> /Contents ${cnt} 0 R >>\nendobj\n`);
-    add.push({ id: pid, kind: it.kind, replace: it.replace || 0, no: it.no || 0, est: !!it.est, ph: it.ph || "" });
+    add.push({ id: pid, kind: it.kind, replace: it.replace || 0, no: it.no || 0, est: !!it.est, ph: it.ph || "", sk: it.sk || "" });
   }
   // 쪽마다 그 쪽 번호(no, est: 앞뒤에서 센 것)와 사진 이름(ph)을 함께 둠
-  const kid = (k) => { const o = { id: k.id, kind: k.kind }; if (k.no) { o.no = k.no; if (k.est) o.est = true; } if (k.ph) o.ph = k.ph; return o; };
+  const kid = (k) => { const o = { id: k.id, kind: k.kind }; if (k.no) { o.no = k.no; if (k.est) o.est = true; } if (k.ph) o.ph = k.ph; if (k.sk) o.sk = k.sk; return o; };
   const had = new Set((meta.kids || []).map((k) => k.id)), swap = new Map(add.filter((k) => k.replace && had.has(k.replace)).map((k) => [k.replace, k]));
-  const old = (meta.kids || []).map((k) => { const n = swap.get(k.id); return n ? kid({ ...k, id: n.id, ...(n.no ? { no: n.no, est: n.est } : {}), ph: n.ph || k.ph }) : k; });
+  const old = (meta.kids || []).map((k) => { const n = swap.get(k.id); return n ? kid({ ...k, id: n.id, ...(n.no ? { no: n.no, est: n.est } : {}), ph: n.ph || k.ph, sk: n.sk || k.sk }) : k; });
   const news = add.filter((k) => !(k.replace && had.has(k.replace))).map(kid);
   const cov = news.filter((k) => k.kind === "cover").pop() || old.find((k) => k.kind === "cover");
   const body = old.filter((k) => k.kind === "body");          // 새 본문 쪽은 쪽 번호 순서 자리에 (번호를 모르면 끝에)
@@ -6681,8 +6693,16 @@ function booksCheck(force) {
 }
 // 이전 책 되살리기: 다운로드/반듯스캔 폴더를 골라 주면 그 PDF들을 앱 안으로 가져와 목록에 (그 폴더의 책목록.json 기록이
 // 같은 크기의 PDF면 그 기록 그대로 - 사진 이름·쪽 번호까지, 아니면 PDF 끝에서 읽은 쪽 목록)
-function restoreStart() { if (!APP || !APP.restoreFrom) return; pop("다운로드 › 반듯스캔 폴더에서 [이 폴더 사용]을 누르세요"); try { APP.restoreFrom(); } catch (e) { pop("되살리기를 열지 못했습니다", true); } }
+/* 다운로드/반듯스캔 폴더 허락 (안드로이드 10 이상): 허락받으면 그 폴더의 파일(앱을 다시 깔기 전 것까지)을 이름으로 찾아
+   한 파일로 고쳐 씀 - 책목록.json·책 PDF·쪽 사진에 '(1)'이 붙어 늘지 않음. 허락이 없으면(아직, 거절, 거둬 감) 예전처럼 씀.
+   처음 [책에 저장] 때 한 번 묻고, 거절하면 앱을 다시 열 때까지 묻지 않음 */
+var FOLDER = { after: null, no: false };
+function folderNeed() { if (!APP || !APP.folderState || FOLDER.no) return false; let v = ""; try { v = String(APP.folderState()); } catch (e) {} return v === "none" || v === "lost"; }
+function restoreStart() { if (!APP || !APP.restoreFrom) return; pop("다운로드 › 반듯스캔 폴더에서 [이 폴더 사용] → [허용]을 누르세요"); try { APP.restoreFrom(); } catch (e) { pop("되살리기를 열지 못했습니다", true); } }
 window.onRestore = (r) => {
+  const after = FOLDER.after; FOLDER.after = null; if (after) setTimeout(after, 300);   // (저장하다 물었음: 답이 무엇이든 저장은 이어 감)
+  if (!r || !r.ok || !r.folder) FOLDER.no = true;
+  if (r && r.ok && r.folder === false && after) pop("다운로드 › 반듯스캔 폴더가 아니라서 예전 방식으로 저장합니다");
   if (!r || !r.ok) { if (!r || r.why !== "cancel") pop("되살리지 못했습니다" + (r && r.why && r.why !== "noapp" ? " · " + r.why : ""), true); return; }
   let cat = null; try { cat = typeof r.cat === "string" ? JSON.parse(r.cat) : null; } catch (e) {}
   const cb = (cat && cat.books) || {}, byFile = new Map(Object.values(cb).filter((b) => b && b.title).map((b) => [fileSafe(b.title), b]));
@@ -6694,6 +6714,7 @@ window.onRestore = (r) => {
     delete m.hidden; all[m.title] = m; n++;
   }
   if (n) booksPut(all); CAT.at = -1e9; booksCheck(true); bookUi(); startFit();
+  if (after && !n) return;                                  // (저장하다 물었고 되살린 책이 없음: 저장 알림만)
   pop(n ? `이전 책 ${n}권을 되살렸습니다` : (r.pdfs || []).length ? "되살릴 책이 없습니다 · 이미 목록에 있습니다" : "그 폴더에 책 PDF가 없습니다", !n && !(r.pdfs || []).length);
 };
 $("bkRestore").onclick = () => { restoreStart(); haptic(); };
@@ -7003,10 +7024,10 @@ async function tocFromMade(title, made) {
 // before it (the book's last page, or the page before it here) is left out; pages put in this book already are not again
 // "같은 쪽입니다": the page before (in the book, or just before it here) and the new one side by side -> "keep" | "new" | "both" | "cancel"
 let SAME_SHEET = null;
-function askSame(aUrl, aCap, bUrl, bCap, k, n, two) {      // two: 같은 쪽 번호 - [그대로 두기] [새로 바꾸기]만
+function askSame(aUrl, aCap, bUrl, bCap, k, n, two, head) {   // two: 책에 있던 쪽과 같음 - [그대로 두기] [새로 바꾸기]만
   return new Promise((res) => {
     const d = document.createElement("div"); d.className = "dupback";
-    d.innerHTML = `<div class="dup" role="dialog" aria-label="같은 쪽입니다"><h3>${two ? "같은 쪽 번호입니다" : "같은 쪽입니다"} <small>${k} / ${n}</small></h3>
+    d.innerHTML = `<div class="dup" role="dialog" aria-label="같은 쪽입니다"><h3>${head || (two ? "같은 쪽 번호입니다" : "같은 쪽입니다")} <small>${k} / ${n}</small></h3>
       <div class="two"><figure><img alt="있던 쪽"><figcaption>${two ? "있던 쪽" : "앞 쪽"} <span></span></figcaption></figure><figure><img alt="새 쪽"><figcaption>새 쪽 <span></span></figcaption></figure></div>
       <div class="btns"><button class="btn" type="button" data-a="keep">${two ? "그대로 두기" : "앞 쪽 그대로"}</button><button class="btn primary" type="button" data-a="new">새로 바꾸기</button>${two ? "" : '<button class="btn wide" type="button" data-a="both">둘 다 넣기</button>'}</div></div>`;
     const im = d.querySelectorAll("img"), sp = d.querySelectorAll("figcaption span"); im[1].src = bUrl;
@@ -7037,6 +7058,7 @@ async function saveBook(only) {
   const title = bookTitleFix(), tag = (P) => title + "|" + P.key;
   const pages = (only ? [only] : PG.list).filter((P) => P.res && P.bookSaved !== tag(P));
   if (!pages.length) { pop(`이미 「${title}」에 넣었습니다`); return; }
+  if (folderNeed()) { FOLDER.after = () => saveBook(only); restoreStart(); return; }   // (다운로드/반듯스캔 폴더 허락: 처음 한 번, 답을 들은 뒤 저장)
   self.BOOK_SAVING = true; $("bSaveAll").disabled = true; $("bSave").disabled = true;
   const urls = [];
   try {
@@ -7058,7 +7080,7 @@ async function saveBook(only) {
     const useOcr = ocrCan() && (setGet("ocrPdf") || !self.NO_OCR_SAME);
     const all = []; for (let i = 0; i < pages.length; i++) { toast(`책에 넣는 중… ${i + 1}/${pages.length}`); const ocr = useOcr ? await pageOcr(pages[i]) : null;
       const R0 = pages[i].bookRef, ref = R0 && R0.title === title ? bodyK.find((k) => k.id === R0.id) : null;   // 이미 이 책에 넣었다가 [수정]으로 다시 만든 쪽
-      all.push({ P: pages[i], th: await pageThumb(pages[i]), sig: pageSig(pages[i]), cap: `이번 ${PG.list.indexOf(pages[i]) + 1}쪽`, ocr, tx: ocrText(ocr), no: ocr ? pages[i].pageNo : null, ref }); }
+      const tx = ocrText(ocr); all.push({ P: pages[i], th: await pageThumb(pages[i]), sig: pageSig(pages[i]), cap: `이번 ${PG.list.indexOf(pages[i]) + 1}쪽`, ocr, tx, sk: textSketch(tx), no: ocr ? pages[i].pageNo : null, ref }); }
     // 쪽 번호 맞추기: 읽은 번호가 앞 쪽+1·뒤 쪽-1 어느 것과도 안 맞는데 다른 후보가 맞으면 그 후보로; 앞뒤가 서로 맞는데
     // (뒤 = 앞+2) 가운데만 튀면 앞+1로 (숫자를 잘못 읽은 것)
     for (let i = 0; i < all.length; i++) {
@@ -7078,18 +7100,23 @@ async function saveBook(only) {
       // 같은 쪽 번호(사진 이름)의 쪽이 책에 이미 있거나 이번에 먼저 넣기로 했음: 두 그림을 나란히 보여 주고 [새로 바꾸기] 또는
       // [그대로 두기] - 이름에 _2를 붙여 하나 더 넣지 않음
       const nm = cur.pn ? `p${pad4(cur.pn)}` : null, free = (k) => !plan.some((c) => c.replace === k.id);
-      const inBook = nm ? bodyK.find((k) => free(k) && (k.ph === nm || (cur.no && k.no === cur.no && !k.est))) : null;
-      const inPlan = !inBook && nm ? plan.find((c) => !c.replace && c.pn && `p${pad4(c.pn)}` === nm) : null;
+      let inBook = nm ? bodyK.find((k) => free(k) && (k.ph === nm || (cur.no && k.no === cur.no && !k.est))) : null;
+      let inPlan = !inBook && nm ? plan.find((c) => !c.replace && c.pn && `p${pad4(c.pn)}` === nm) : null, byText = false;
+      if (!inBook && !inPlan && cur.sk) {                       // 번호로 못 찾았으면 글로: 책의 모든 쪽(지문)과 이번에 넣기로 한 쪽들
+        let bv = 0.25; for (const k of bodyK) { if (!free(k) || !k.sk) continue; const v = sketchLike(k.sk, cur.sk); if (v != null && v >= bv) { bv = v; inBook = k; } }
+        if (!inBook) inPlan = plan.find((c) => !c.replace && (textLike(c.tx, cur.tx) || 0) >= 0.25) || null;
+        byText = !!(inBook || inPlan);
+      }
       if (inBook || inPlan) {
         asked++;
         const bUrl = URL.createObjectURL(await pageBlob(P, "color")); urls.push(bUrl); let aUrl = null;
         if (inPlan) { aUrl = URL.createObjectURL(await pageBlob(inPlan.P, "color")); urls.push(aUrl); }
         else { aUrl = await bookPhotoUrl(title, inBook.ph || phOf(inBook.id)) || (inBook.id === m0.lastId ? m0.lastPrev : null); if (aUrl && aUrl.startsWith("blob:")) urls.push(aUrl); }
-        const a = await askSame(aUrl, inPlan ? `${inPlan.cap} (${cur.pn}쪽)` : `책의 ${cur.pn}쪽`, bUrl, cur.cap, asked, Math.max(asked, total), true);
+        const no = inPlan ? inPlan.pn : inBook.no, a = await askSame(aUrl, inPlan ? inPlan.cap + (no ? ` (${no}쪽)` : "") : no ? `책의 ${no}쪽` : "책에 있던 쪽", bUrl, cur.cap, asked, Math.max(asked, total), true, byText ? "같은 쪽입니다" : null);
         if (a === "cancel") { cancel = true; break; }
         if (a === "keep") { P.bookSaved = tag(P); left++; continue; }
         swapped++;
-        if (inBook) { cur.replace = inBook.id; cur.ph = inBook.ph || phOf(inBook.id); }
+        if (inBook) { cur.replace = inBook.id; cur.ph = inBook.ph || phOf(inBook.id); if (byText && cur.est) { cur.pn = inBook.no || 0; cur.est = !!inBook.est; } }   // (글로 찾은 쪽: 어림한 번호 말고 책에 있던 번호 그대로)
         else { const j = plan.indexOf(inPlan); if (j >= 0) plan.splice(j, 1); inPlan.P.bookSaved = tag(inPlan.P); }
         plan.push(cur); prev = cur; continue;
       }
@@ -7117,7 +7144,7 @@ async function saveBook(only) {
     const used = new Set(kids0.map((k) => k.ph).filter(Boolean)); let seq = Math.max(bodyK.length, ...kids0.map((k) => +((/^n(\d{4})/.exec(k.ph || "") || [])[1] || 0)));   // (본문에서 목차로 옮긴 쪽이 있어도 번호가 겹치지 않게)
     for (const k of bodyK) used.add(phOf(k.id));                     // (예전 판: 넣은 순서 이름의 사진도 있음 - 덮어쓰지 않게)
     for (const c of plan) if (!c.ph) { let q = c.pn ? `p${pad4(c.pn)}` : `n${pad4(++seq)}`; while (used.has(q)) q = `n${pad4(++seq)}`; c.ph = q; used.add(q); }   // (같은 번호는 위에서 물어 정함; 남은 겹침은 예전 순서 이름뿐)
-    for (const c of plan) { const b = await pageBlob(c.P, c.P.view === "bw" ? "bw" : "color"); if (!b) continue; c.jpeg = new Uint8Array(await b.arrayBuffer()); c.item = items.length; items.push({ jpeg: c.jpeg, kind: "body", replace: c.replace || 0, ocr: putText ? c.ocr : null, no: c.pn || 0, est: !!c.est, ph: c.ph }); }
+    for (const c of plan) { const b = await pageBlob(c.P, c.P.view === "bw" ? "bw" : "color"); if (!b) continue; c.jpeg = new Uint8Array(await b.arrayBuffer()); c.item = items.length; items.push({ jpeg: c.jpeg, kind: "body", replace: c.replace || 0, ocr: putText ? c.ocr : null, no: c.pn || 0, est: !!c.est, ph: c.ph, sk: c.sk || "" }); }
     const lastC = plan[plan.length - 1], r = await bookAppend(title, items, lastC.th, lastC.sig, await pagePrev(lastC.jpeg), { text: (lastC.tx || "").slice(0, 600), no: lastC.no || null });
     if (r.err) { pop(SAVE_MSG[r.err] || "책에 넣지 못했습니다 · " + r.err, true); return; }
     for (const c of plan) { c.P.bookSaved = tag(c.P); const a = r.add && r.add[c.item]; if (a) c.P.bookRef = { title, id: a.id, ph: c.ph }; }

@@ -7,6 +7,7 @@ import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.UriPermission;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
@@ -357,51 +358,225 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ------------------------------------------------------------ 이전 책 되살리기
-    /** The folder the person chose (Download/반듯스캔, from an earlier install): its PDFs copied into the app's
-     *  books/ (one of the same name and size already there: left), and its 책목록.json read. The page hears
-     *  window.onRestore({ok, pdfs: [{n, s, copied}], cat: text|null}) or {ok: false, why}. */
-    private void restoreFromTree(final Uri tree) {
-        if (tree == null) { toJs("window.onRestore && window.onRestore({\"ok\":false,\"why\":\"cancel\"})"); return; }
+    // ------------------------------------------------------------ 다운로드/반듯스캔 폴더 허락
+    // Android 10+ keeps each app to the files it made itself: after the app is installed again, the files of the
+    // install before (책목록.json, the books' PDFs and photos) can no longer be found by name, and saving made
+    // '책목록 (1).json' beside them. The person allows the folder once (the system's folder screen: [이 폴더 사용] →
+    // [허용]); from then on every file in it is found by name and written over, whoever made it. Without that (not
+    // allowed yet, taken back, the folder removed) the media store is used as before.
+    private static final String PREFS = "bd", TREE_KEY = "tree", EXT_DOCS = "com.android.externalstorage.documents";
+    private volatile Uri tree = null;
+    private volatile long treeAt = 0;
+    /** The allowed folder, or null. (Checked again at most every 3 seconds.) */
+    private Folder folder() {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        Uri t = tree; long now = System.currentTimeMillis();
+        if (now - treeAt > 3000) {
+            t = null;
+            String s = getSharedPreferences(PREFS, MODE_PRIVATE).getString(TREE_KEY, null);
+            if (s != null) {
+                Uri u = Uri.parse(s);
+                for (UriPermission p : getContentResolver().getPersistedUriPermissions())
+                    if (p.getUri().equals(u) && p.isReadPermission() && p.isWritePermission()) { t = u; break; }
+                if (t != null && new DocFs(t).stat(DocumentsContract.getTreeDocumentId(t)) == null) t = null;   // (the folder removed)
+            }
+            tree = t; treeAt = now;
+        }
+        return t == null ? null : new Folder(new DocFs(t), DocumentsContract.getTreeDocumentId(t), EXT_DOCS.equals(t.getAuthority()));
+    }
+    /** The folder chosen is 다운로드/반듯스캔 itself (not one in it, not another). */
+    private static boolean isOurFolder(Uri t) {
+        if (!EXT_DOCS.equals(t.getAuthority())) return false;
+        String id = Folder.nfc(DocumentsContract.getTreeDocumentId(t)).toLowerCase();
+        return id.endsWith(":" + (Environment.DIRECTORY_DOWNLOADS + "/반듯스캔").toLowerCase());
+    }
+    private static File dlBase() { return new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "반듯스캔"); }
+    /** A file written through the folder: the gallery and other apps told of it. */
+    private void scanIn(String sub, String name) {
+        File f = new File(sub == null || sub.isEmpty() ? dlBase() : new File(dlBase(), sub), name);
+        try { MediaScannerConnection.scanFile(this, new String[]{f.getAbsolutePath()}, null, null); } catch (Exception ignored) { }
+    }
+    private static Uri du(Folder F, Folder.Ent e) { return ((DocFs) F.fs).uri(e.id); }
+
+    /** The system's documents provider behind Folder. */
+    private final class DocFs implements Folder.Fs {
+        final Uri t;
+        DocFs(Uri t) { this.t = t; }
+        Uri uri(String id) { return DocumentsContract.buildDocumentUriUsingTree(t, id); }
+        private final String[] cols = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_SIZE};
+        private Folder.Ent ent(Cursor c) {
+            return new Folder.Ent(c.getString(0), c.getString(1), DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2)),
+                    c.isNull(3) ? 0 : c.getLong(3), c.isNull(4) ? -1 : c.getLong(4));
+        }
+        @Override public List<Folder.Ent> kids(String dir) {
+            List<Folder.Ent> out = new ArrayList<>();
+            try (Cursor c = getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(t, dir), cols, null, null, null)) {
+                while (c != null && c.moveToNext()) out.add(ent(c));
+            } catch (Exception e) { return null; }
+            return out;
+        }
+        @Override public Folder.Ent stat(String id) {
+            try (Cursor c = getContentResolver().query(uri(id), cols, null, null, null)) {
+                return c != null && c.moveToFirst() ? ent(c) : null;
+            } catch (Exception e) { return null; }
+        }
+        @Override public Folder.Ent create(String dir, String name, String mime) throws Exception {
+            Uri u = DocumentsContract.createDocument(getContentResolver(), uri(dir), mime, name);
+            Folder.Ent e = u == null ? null : stat(DocumentsContract.getDocumentId(u));
+            if (e == null) throw new Exception("파일을 만들지 못했습니다");
+            return e;
+        }
+        @Override public boolean delete(String id) {
+            try { return DocumentsContract.deleteDocument(getContentResolver(), uri(id)); } catch (Exception e) { return false; }
+        }
+        @Override public Folder.Ent rename(String id, String name) throws Exception {
+            Uri u = DocumentsContract.renameDocument(getContentResolver(), uri(id), name);
+            return stat(u != null ? DocumentsContract.getDocumentId(u) : id);
+        }
+        @Override public boolean move(String id, String from, String to) {
+            try { return DocumentsContract.moveDocument(getContentResolver(), uri(id), uri(from), uri(to)) != null; } catch (Exception e) { return false; }
+        }
+    }
+
+    /** 다운로드/반듯스캔 (the folder allowed): its files found by name - Unicode form ignored, the phone's own copies
+     *  ('이름 (1).확장자') told apart - and one file of each name kept. Plain Java: the Android side is Fs. */
+    static final class Folder {
+        static final String DIR_MIME = "vnd.android.document/directory";
+        interface Fs {
+            List<Ent> kids(String dir);                  // null: no such folder
+            Ent stat(String id);                         // null: none
+            Ent create(String dir, String name, String mime) throws Exception;   // (a name taken: the provider adds ' (1)')
+            boolean delete(String id);                   // (a folder: with all in it)
+            Ent rename(String id, String name) throws Exception;
+            boolean move(String id, String from, String to);
+        }
+        static final class Ent {
+            final String id, name; final boolean dir; final long mod, size;
+            Ent(String id, String name, boolean dir, long mod, long size) { this.id = id; this.name = nfc(name); this.dir = dir; this.mod = mod; this.size = size; }
+        }
+        final Fs fs; final String root; final boolean pathIds;    // pathIds: a file's id is its folder's id + "/" + its name
+        Folder(Fs fs, String root, boolean pathIds) { this.fs = fs; this.root = root; this.pathIds = pathIds; }
+        static String nfc(String s) { return s == null ? "" : java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC); }
+        private static final java.util.regex.Pattern COPY = java.util.regex.Pattern.compile("^(.*) \\(\\d+\\)(\\.[^.]*)?$");
+        /** '이름 (3).pdf' → '이름.pdf'; other names as they are. */
+        static String plain(String n) {
+            java.util.regex.Matcher m = COPY.matcher(n);
+            return m.matches() ? m.group(1) + (m.group(2) == null ? "" : m.group(2)) : n;
+        }
+        List<Ent> kids(String dir) { List<Ent> k = fs.kids(dir); return k == null ? new ArrayList<>() : k; }
+        /** A file or folder in dir by name: by its id at once when ids are paths, else (or not there by that id: a name
+         *  kept in another Unicode form) from the list. */
+        Ent child(String dir, String name) {
+            Ent e = quick(dir, name); if (e != null) return e;
+            String n = nfc(name);
+            for (Ent k : kids(dir)) if (k.name.equals(n)) return k;
+            return null;
+        }
+        /** By its id only (no listing - for each photo saved): null when ids are not paths or it is not there so. */
+        Ent quick(String dir, String name) {
+            if (!pathIds) return null;
+            String n = nfc(name); Ent e = fs.stat(dir + "/" + n); return e != null && e.name.equals(n) ? e : null;
+        }
+        /** A new file or folder of that name - if the name was there in another form, that one. */
+        Ent make(String dir, String name, String mime) throws Exception {
+            String n = nfc(name); Ent e = fs.create(dir, n, mime);
+            if (e.name.equals(n)) return e;
+            for (Ent k : kids(dir)) if (!k.id.equals(e.id) && k.name.equals(n) && k.dir == e.dir) { fs.delete(e.id); return k; }
+            return e;
+        }
+        /** The folder itself ("") or a book's folder in it; null: not there (or a file of that name). */
+        Ent dirIf(String sub) {
+            if (sub == null || sub.isEmpty()) return fs.stat(root);
+            Ent e = child(root, sub); return e != null && e.dir ? e : null;
+        }
+        Ent dirMake(String sub) throws Exception { Ent e = dirIf(sub); return e != null ? e : make(root, sub, DIR_MIME); }
+        /** Of name and its copies, the one written last (for reading), or null. */
+        Ent newest(String dir, String name) {
+            String n = nfc(name); Ent best = null;
+            for (Ent e : kids(dir)) if (!e.dir && (e.name.equals(n) || plain(e.name).equals(n)) && (best == null || e.mod > best.mod)) best = e;
+            return best;
+        }
+        /** The one file of that name to write: the copies removed (if there is no file of the name itself, the newest
+         *  copy takes the name); made if there is none. */
+        Ent one(String dir, String name, String mime) throws Exception {
+            String n = nfc(name); Ent keep = null, copy = null; List<Ent> extra = new ArrayList<>();
+            for (Ent e : kids(dir)) {
+                if (e.dir) continue;
+                if (e.name.equals(n)) { if (keep == null) keep = e; else extra.add(e); }
+                else if (plain(e.name).equals(n)) { if (copy == null) copy = e; else if (e.mod > copy.mod) { extra.add(copy); copy = e; } else extra.add(e); }
+            }
+            for (Ent e : extra) fs.delete(e.id);
+            if (keep != null) { if (copy != null) fs.delete(copy.id); return keep; }
+            if (copy != null) { Ent r = fs.rename(copy.id, n); if (r != null && r.name.equals(n)) return r; }
+            return make(dir, n, mime);
+        }
+        /** The file of that name, made if there is none (copies left alone: quick, for photos). */
+        Ent put(String dir, String name, String mime) throws Exception {
+            Ent e = pathIds ? quick(dir, name) : child(dir, name); return e != null && !e.dir ? e : make(dir, name, mime);
+        }
+    }
+
+    // ------------------------------------------------------------ 이전 책 되살리기 (and the folder allowed)
+    /** The folder the person chose. 다운로드/반듯스캔 itself: kept as the app's folder (read and write) - from now on
+     *  its files are written over by name. Any folder: its PDFs copied into the app's books/ where the app has none
+     *  of that name (a book the app has is never written over by an older copy), and its 책목록.json read (of it and
+     *  its copies, the one written last). Of a PDF and its copies ('책 (1).pdf'), the one written last; a book's own
+     *  folder before the older place beside them. The page hears window.onRestore({ok, folder, pdfs: [{n, s,
+     *  copied}], cat: text|null}) or {ok: false, why}. */
+    private void restoreFromTree(final Uri t) {
+        if (t == null) { toJs("window.onRestore && window.onRestore({\"ok\":false,\"why\":\"cancel\"})"); return; }
         new Thread(() -> {
             JSONObject res = new JSONObject();
             try {
-                try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { }
                 ContentResolver cr = getContentResolver();
-                Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+                boolean rw = false;
+                try { cr.takePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); rw = true; }
+                catch (Exception e) { try { cr.takePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { } }
+                boolean mine = rw && Build.VERSION.SDK_INT >= 29 && isOurFolder(t);
+                if (mine) {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TREE_KEY, t.toString()).apply();
+                    tree = t; treeAt = System.currentTimeMillis();
+                    for (UriPermission p : cr.getPersistedUriPermissions()) if (!p.getUri().equals(t))   // (folders allowed before: let go)
+                        try { cr.releasePersistableUriPermission(p.getUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION | (p.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0)); } catch (Exception ignored) { }
+                }
+                Folder F = new Folder(new DocFs(t), DocumentsContract.getTreeDocumentId(t), EXT_DOCS.equals(t.getAuthority()));
                 JSONArray pdfs = new JSONArray(); String cat = null;
                 File dir = new File(getFilesDir(), "books");
                 //noinspection ResultOfMethodCallIgnored
                 dir.mkdirs();
-                // the chosen folder and the book folders in it (책 이름/책 이름.pdf; older versions: 책 이름.pdf beside them)
-                java.util.List<Uri> dirs = new java.util.ArrayList<>(); dirs.add(kids);
-                try (Cursor c = cr.query(kids, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
-                    while (c != null && c.moveToNext()) if (DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(1))) dirs.add(DocumentsContract.buildChildDocumentsUriUsingTree(tree, c.getString(0)));
-                }
-                for (Uri dk : dirs) try (Cursor c = cr.query(dk, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE}, null, null, null)) {
-                    while (c != null && c.moveToNext()) {
-                        String id = c.getString(0), name = c.getString(1); long size = c.isNull(2) ? -1 : c.getLong(2);
-                        if (name == null) continue;
-                        Uri u = DocumentsContract.buildDocumentUriUsingTree(tree, id);
-                        if (name.equals("책목록.json") && dk == kids) {
-                            try (InputStream in = cr.openInputStream(u)) { if (in != null) cat = new String(readAll(in), "UTF-8"); } catch (Exception ignored) { }
-                        } else if (name.toLowerCase().endsWith(".pdf") && !name.matches(".* \\(\\d+\\)\\.pdf")) {
-                            File f = new File(dir, bookName(name.substring(0, name.length() - 4)) + ".pdf");
-                            boolean copied = false;
-                            if (!f.exists() || (size > 0 && f.length() != size)) {
-                                File tmp = new File(dir, f.getName() + ".part");
-                                try (InputStream in = cr.openInputStream(u); FileOutputStream out = new FileOutputStream(tmp)) {
-                                    if (in != null) { byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n); }
-                                }
-                                if (tmp.length() > 0 && (!f.exists() || f.delete()) && tmp.renameTo(f)) copied = true;
-                                else //noinspection ResultOfMethodCallIgnored
-                                    tmp.delete();
+                Folder.Ent c0 = F.newest(F.root, "책목록.json");
+                if (c0 != null) try (InputStream in = cr.openInputStream(du(F, c0))) { if (in != null) cat = new String(readAll(in), "UTF-8"); } catch (Exception ignored) { }
+                // the book folders first (책 이름/책 이름.pdf), then the chosen folder itself (older versions: 책 이름.pdf there)
+                List<String> dirs = new ArrayList<>();
+                for (Folder.Ent k : F.kids(F.root)) if (k.dir) dirs.add(k.id);
+                dirs.add(F.root);
+                java.util.Set<String> done = new java.util.HashSet<>();
+                for (String dk : dirs) {
+                    Map<String, Folder.Ent> best = new java.util.LinkedHashMap<>();
+                    for (Folder.Ent k : F.kids(dk)) {
+                        if (k.dir || !k.name.toLowerCase().endsWith(".pdf")) continue;
+                        String base = Folder.plain(k.name); base = base.substring(0, base.length() - 4);
+                        Folder.Ent b = best.get(base); if (b == null || k.mod > b.mod) best.put(base, k);
+                    }
+                    for (Map.Entry<String, Folder.Ent> me : best.entrySet()) {
+                        File f = new File(dir, bookName(me.getKey()) + ".pdf");
+                        if (!done.add(f.getName())) continue;
+                        boolean copied = false;
+                        if (!f.exists()) {
+                            File tmp = new File(dir, f.getName() + ".part");
+                            try (InputStream in = cr.openInputStream(du(F, me.getValue())); FileOutputStream out = new FileOutputStream(tmp)) {
+                                if (in != null) copy(in, out, -1);
                             }
-                            JSONObject o = new JSONObject(); o.put("n", f.getName().substring(0, f.getName().length() - 4)); o.put("s", f.length()); o.put("copied", copied); pdfs.put(o);
+                            if (tmp.length() > 0 && tmp.renameTo(f)) copied = true;
+                            else //noinspection ResultOfMethodCallIgnored
+                                tmp.delete();
                         }
+                        if (!f.exists()) continue;
+                        JSONObject o = new JSONObject(); o.put("n", f.getName().substring(0, f.getName().length() - 4)); o.put("s", f.length()); o.put("copied", copied); pdfs.put(o);
                     }
                 }
-                res.put("ok", true); res.put("pdfs", pdfs); res.put("cat", cat == null ? JSONObject.NULL : cat);
+                res.put("ok", true); res.put("folder", mine); res.put("pdfs", pdfs); res.put("cat", cat == null ? JSONObject.NULL : cat);
             } catch (Exception e) {
                 try { res.put("ok", false); res.put("why", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
             }
@@ -413,16 +588,19 @@ public class MainActivity extends Activity {
         while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
         return bos.toByteArray();
     }
-    /** 책 목록 사본: Download/반듯스캔/책목록.json (the app's own entry, written over). */
+    /** 책 목록 사본: Download/반듯스캔/책목록.json (one file, written over). */
     private void publishCatalog(byte[] bytes) throws Exception {
         if (Build.VERSION.SDK_INT >= 29) {
             ContentResolver cr = getContentResolver();
-            Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI, uri = null;
+            Folder F = folder();
+            if (F != null) {                                                // the folder allowed: the one 책목록.json (its copies removed)
+                Folder.Ent e = F.one(F.root, "책목록.json", "application/json");
+                try (OutputStream out = cr.openOutputStream(du(F, e), "wt")) { if (out != null) out.write(bytes); }
+                return;
+            }
+            Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
             String rel = Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/";
-            try (Cursor c = cr.query(coll, new String[]{MediaStore.Downloads._ID},
-                    MediaStore.Downloads.DISPLAY_NAME + "=? AND " + MediaStore.Downloads.RELATIVE_PATH + "=?", new String[]{"책목록.json", rel}, null)) {
-                if (c != null && c.moveToFirst()) uri = Uri.withAppendedPath(coll, String.valueOf(c.getLong(0)));
-            } catch (Exception ignored) { }
+            Uri uri = oneOf(rel, "책목록.json");                          // (한 파일을 고쳐 씀; 전에 생긴 '책목록 (1).json'들은 지움)
             if (uri == null) {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Downloads.DISPLAY_NAME, "책목록.json");
@@ -441,15 +619,18 @@ public class MainActivity extends Activity {
         try (FileOutputStream out = new FileOutputStream(new File(dir, "책목록.json"))) { out.write(bytes); }
     }
     /** The Download copy read back (null: none this app can read - after the app was installed again it is the
-     *  person's choice of folder, 이전 책 되살리기, that reaches it). */
+     *  folder allowed, 이전 책 되살리기, that reaches it). Of it and its copies, the one written last. */
     private String readCatalogCopy() {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                ContentResolver cr = getContentResolver(); Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                try (Cursor c = cr.query(coll, new String[]{MediaStore.Downloads._ID},
-                        MediaStore.Downloads.DISPLAY_NAME + "=? AND " + MediaStore.Downloads.RELATIVE_PATH + "=?", new String[]{"책목록.json", Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/"}, null)) {
-                    if (c != null && c.moveToFirst()) try (InputStream in = cr.openInputStream(Uri.withAppendedPath(coll, String.valueOf(c.getLong(0))))) { return in == null ? null : new String(readAll(in), "UTF-8"); }
+                Folder F = folder();
+                if (F != null) {
+                    Folder.Ent e = F.newest(F.root, "책목록.json");
+                    if (e == null) return null;
+                    try (InputStream in = getContentResolver().openInputStream(du(F, e))) { return in == null ? null : new String(readAll(in), "UTF-8"); }
                 }
+                Uri u = oneOf(Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/", "책목록.json");
+                if (u != null) try (InputStream in = getContentResolver().openInputStream(u)) { return in == null ? null : new String(readAll(in), "UTF-8"); }
                 return null;
             }
             File f = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "반듯스캔"), "책목록.json");
@@ -481,34 +662,67 @@ public class MainActivity extends Activity {
     private static String oldRel(String title) { return Environment.DIRECTORY_PICTURES + "/반듯스캔/" + bookName(title) + "/"; }
     private static File bookDirF(String title) { return new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "반듯스캔"), bookName(title)); }
     private static File oldDirF(String title) { return new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "반듯스캔"), bookName(title)); }
-    /** This app's files in a folder (Android 10+): [uri, name]. coll: the Downloads or the Images collection. */
+    /** This app's files in a folder (Android 10+): [uri, name]. coll: the Downloads or the Images collection. The
+     *  folder is compared here (Unicode NFC, no trailing slash, any case), not in the query: a phone that keeps the
+     *  path in another form would find nothing and a second file would be made each time ('책목록 (1).json'). */
     @android.annotation.TargetApi(29)
     private java.util.List<Object[]> filesIn(Uri coll, String rel) {
-        java.util.List<Object[]> out = new java.util.ArrayList<>();
-        try (Cursor c = getContentResolver().query(coll, new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME},
-                MediaStore.MediaColumns.RELATIVE_PATH + "=?", new String[]{rel}, null)) {
-            while (c != null && c.moveToNext()) out.add(new Object[]{ContentUris.withAppendedId(coll, c.getLong(0)), c.getString(1)});
+        java.util.List<Object[]> out = new java.util.ArrayList<>(); String want = normRel(rel);
+        try (Cursor c = getContentResolver().query(coll, new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH},
+                MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?",
+                new String[]{"%" + lastDir(rel) + "%", "%" + java.text.Normalizer.normalize(lastDir(rel), java.text.Normalizer.Form.NFD) + "%"}, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
+            while (c != null && c.moveToNext()) if (want.equals(normRel(c.getString(2)))) out.add(new Object[]{ContentUris.withAppendedId(coll, c.getLong(0)), c.getString(1)});
         } catch (Exception ignored) { }
         return out;
+    }
+    private static String normRel(String r) { if (r == null) return ""; String t = java.text.Normalizer.normalize(r, java.text.Normalizer.Form.NFC).trim(); while (t.endsWith("/")) t = t.substring(0, t.length() - 1); return t.toLowerCase(); }
+    private static String lastDir(String rel) { String t = rel; while (t.endsWith("/")) t = t.substring(0, t.length() - 1); int i = t.lastIndexOf('/'); return java.text.Normalizer.normalize(i >= 0 ? t.substring(i + 1) : t, java.text.Normalizer.Form.NFC); }
+    /** One file of that name in the folder: the others the phone made beside it ('이름 (1).확장자') removed. (The folder
+     *  not allowed: a file the install before made is hidden - then the app's own copy is the one kept.) */
+    @android.annotation.TargetApi(29)
+    private Uri oneOf(String rel, String name) {
+        int dot = name.lastIndexOf('.'); String base = dot > 0 ? name.substring(0, dot) : name, ext = dot > 0 ? name.substring(dot) : "";
+        Uri keep = null, copy = null; java.util.List<Uri> extra = new java.util.ArrayList<>();
+        for (Object[] f : filesIn(dlColl(), rel)) { String n = f[1] == null ? null : java.text.Normalizer.normalize((String) f[1], java.text.Normalizer.Form.NFC); if (n == null) continue;
+            if (n.equals(name)) { if (keep == null) keep = (Uri) f[0]; else extra.add((Uri) f[0]); }
+            else if (n.startsWith(base + " (") && n.endsWith(")" + ext) && n.substring(base.length() + 2, n.length() - 1 - ext.length()).matches("\\d+")) { if (copy == null) copy = (Uri) f[0]; else extra.add((Uri) f[0]); } }
+        if (keep == null) keep = copy; else if (copy != null) extra.add(copy);   // (예전 설치의 파일은 안 보임: 앱의 사본 하나를 계속 씀)
+        for (Uri u : extra) try { getContentResolver().delete(u, null, null); } catch (Exception ignored) { }
+        return keep;
     }
     @android.annotation.TargetApi(29)
     private static Uri dlColl() { return MediaStore.Downloads.EXTERNAL_CONTENT_URI; }
     @android.annotation.TargetApi(29)
     private static Uri imColl() { return MediaStore.Images.Media.EXTERNAL_CONTENT_URI; }
+    /** The names of the files in the book's folder (the folder allowed: all of them; else this app's). */
+    @android.annotation.TargetApi(29)
+    private List<String> bookDlNames(String title) {
+        List<String> out = new ArrayList<>(); Folder F = folder();
+        if (F != null) { Folder.Ent bd = F.dirIf(bookName(title)); if (bd != null) for (Folder.Ent x : F.kids(bd.id)) if (!x.dir) out.add(x.name); }
+        else for (Object[] x : filesIn(dlColl(), bookRel(title))) out.add((String) x[1]);
+        return out;
+    }
     /** A file of the book's folder found by name (the folder, then the older photo folder): its uri, or null. */
     @android.annotation.TargetApi(29)
     private Uri findInBook(String title, String name) {
-        for (Object[] f : filesIn(dlColl(), bookRel(title))) if (name.equals(f[1])) return (Uri) f[0];
+        Folder F = folder();
+        if (F != null) { Folder.Ent bd = F.dirIf(bookName(title)), e = bd == null ? null : F.child(bd.id, name); if (e != null && !e.dir) return du(F, e); }
+        else for (Object[] f : filesIn(dlColl(), bookRel(title))) if (name.equals(f[1])) return (Uri) f[0];
         for (Object[] f : filesIn(imColl(), oldRel(title))) if (name.equals(f[1])) return (Uri) f[0];
         return null;
     }
     /** bytes written into the book's folder as name (one of that name there already: written over, not a second one). */
     @android.annotation.TargetApi(29)
     private Uri writeInBook(String title, String name, String mime, byte[] bytes) throws Exception {
-        ContentResolver cr = getContentResolver(); String rel = bookRel(title);
-        for (Object[] f : filesIn(dlColl(), rel)) if (name.equals(f[1])) {
-            try (OutputStream out = cr.openOutputStream((Uri) f[0], "wt")) { if (out != null) { out.write(bytes); return (Uri) f[0]; } } catch (Exception ignored) { }
+        ContentResolver cr = getContentResolver(); Folder F = folder();
+        if (F != null) {
+            String bn = bookName(title); Folder.Ent bd = F.dirMake(bn), e = F.put(bd.id, name, mime); Uri u = du(F, e);
+            try (OutputStream out = cr.openOutputStream(u, "wt")) { if (out == null) throw new Exception("파일을 열지 못했습니다"); out.write(bytes); }
+            scanIn(bn, e.name);
+            return u;
         }
+        String rel = bookRel(title); Uri have = oneOf(rel, name);
+        if (have != null) try (OutputStream out = cr.openOutputStream(have, "wt")) { if (out != null) { out.write(bytes); return have; } } catch (Exception ignored) { }
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, name); v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
         v.put(MediaStore.MediaColumns.RELATIVE_PATH, rel); v.put(MediaStore.MediaColumns.IS_PENDING, 1);
@@ -537,36 +751,45 @@ public class MainActivity extends Activity {
         File src = bookFile(title); String on = bookName(title), name = on + ".pdf"; long L = src.length();
         boolean fresh = freshBooks.remove(on);
         if (Build.VERSION.SDK_INT >= 29) {
-            ContentResolver cr = getContentResolver(); Uri uri = null;
-            for (Object[] f : filesIn(dlColl(), bookRel(title))) {
-                String n = (String) f[1]; if (n == null || !n.toLowerCase().endsWith(".pdf")) continue;
-                if (n.equals(name)) uri = (Uri) f[0];
-                else if (n.startsWith(on + " (")) try { cr.delete((Uri) f[0], null, null); } catch (Exception ignored) { }
+            ContentResolver cr = getContentResolver(); Folder F = folder(); Uri uri; long have = -1;
+            if (F != null) {                                                  // the folder allowed: every file in it reached
+                Folder.Ent top = F.dirIf("");
+                if (top != null) for (Folder.Ent x : F.kids(top.id)) {           // (older versions: 다운로드/반듯스캔/<책 이름>.pdf and its copies)
+                    if (x.dir) continue;
+                    boolean mineCopy = !x.name.equals(name) && Folder.plain(x.name).equals(name) && !new File(src.getParentFile(), x.name).exists();   // (not another book's: '수학 (1).pdf')
+                    if (x.name.equals(name) || mineCopy) F.fs.delete(x.id);
+                }
+                Folder.Ent e = F.one(F.dirMake(on).id, name, "application/pdf");
+                uri = du(F, e); have = e.size;
+                if (have <= 0) fresh = true;
+            } else {
+                uri = oneOf(bookRel(title), name);
+                for (Object[] f : filesIn(dlColl(), Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/")) {
+                    String n = (String) f[1];
+                    if (n != null && (n.equals(name) || n.startsWith(on + " (") && n.endsWith(").pdf"))) try { cr.delete((Uri) f[0], null, null); } catch (Exception ignored) { }
+                }
+                if (uri == null) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name); v.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf"); v.put(MediaStore.MediaColumns.RELATIVE_PATH, bookRel(title));
+                    uri = cr.insert(dlColl(), v); fresh = true;
+                    if (uri == null) return "err:저장 위치를 만들지 못했습니다";
+                }
+                try (ParcelFileDescriptor pfd = cr.openFileDescriptor(uri, "r")) { if (pfd != null) have = pfd.getStatSize(); } catch (Exception ignored) { }
             }
-            for (Object[] f : filesIn(dlColl(), Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/")) {
-                String n = (String) f[1];
-                if (n != null && (n.equals(name) || n.startsWith(on + " (") && n.endsWith(").pdf"))) try { cr.delete((Uri) f[0], null, null); } catch (Exception ignored) { }
-            }
-            if (uri == null) {
-                ContentValues v = new ContentValues();
-                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name); v.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf"); v.put(MediaStore.MediaColumns.RELATIVE_PATH, bookRel(title));
-                uri = cr.insert(dlColl(), v); fresh = true;
-                if (uri == null) return "err:저장 위치를 만들지 못했습니다";
-            }
-            long have = -1;
-            try (ParcelFileDescriptor pfd = cr.openFileDescriptor(uri, "r")) { if (pfd != null) have = pfd.getStatSize(); } catch (Exception ignored) { }
             if (!fresh && have == L) return "ok:" + L;
+            boolean done = false;
             if (!fresh && have > 0 && have < L) {
                 boolean same;
                 try (InputStream in = cr.openInputStream(uri)) { same = in != null && samePrefix(src, in, have); }
                 if (same) try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(src, "r"); OutputStream out = cr.openOutputStream(uri, "wa")) {
-                    if (out != null) { r.seek(have); copy(new FileInputStream(r.getFD()), out, L - have); return "ok:" + L; }
+                    if (out != null) { r.seek(have); copy(new FileInputStream(r.getFD()), out, L - have); done = true; }
                 } catch (Exception ignored) { }   // (written whole below)
             }
-            try (InputStream in = new FileInputStream(src); OutputStream out = cr.openOutputStream(uri, "wt")) {
+            if (!done) try (InputStream in = new FileInputStream(src); OutputStream out = cr.openOutputStream(uri, "wt")) {
                 if (out == null) return "err:파일을 열지 못했습니다";
                 copy(in, out, -1);
             }
+            if (F != null) scanIn(on, name);
             return "ok:" + L;
         }
         if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
@@ -599,8 +822,7 @@ public class MainActivity extends Activity {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentResolver cr = getContentResolver();
-                java.util.Set<String> have = new java.util.HashSet<>();
-                for (Object[] f : filesIn(dlColl(), bookRel(title))) have.add((String) f[1]);
+                java.util.Set<String> have = new java.util.HashSet<>(bookDlNames(title));
                 for (Object[] f : filesIn(imColl(), oldRel(title))) {
                     String n = (String) f[1]; Uri u = (Uri) f[0];
                     try {
@@ -750,7 +972,7 @@ public class MainActivity extends Activity {
             try {
                 java.util.List<String> names = new java.util.ArrayList<>();
                 if (Build.VERSION.SDK_INT >= 29) {
-                    for (Object[] x : filesIn(dlColl(), bookRel(title))) names.add((String) x[1]);
+                    names.addAll(bookDlNames(title));
                     for (Object[] x : filesIn(imColl(), oldRel(title))) names.add((String) x[1]);
                 } else {
                     for (File d : new File[]{bookDirF(title), oldDirF(title)}) { File[] list = d.listFiles(); if (list != null) for (File x : list) names.add(x.getName()); }
@@ -801,8 +1023,8 @@ public class MainActivity extends Activity {
         }
 
         /** 책 전체 지우기: the book's own PDF and its folder (PDF and photos; and the older photo folder and PDF copy)
-         *  removed from the phone. Files this app cannot remove (written before it was installed again) are left:
-         *  counted in kept. Returns {"pdf":n,"photos":n,"kept":n} or "err:<message>". */
+         *  removed from the phone. Files this app cannot remove (written before it was installed again, the folder not
+         *  allowed) are left: counted in kept. Returns {"pdf":n,"photos":n,"kept":n} or "err:<message>". */
         @JavascriptInterface
         public String bookDelete(String title) {
             int pdf = 0, photos = 0, kept = 0;
@@ -811,13 +1033,25 @@ public class MainActivity extends Activity {
                 File f = bookFile(title);
                 if (f.exists() && f.delete()) pdf++;
                 if (Build.VERSION.SDK_INT >= 29) {
-                    ContentResolver cr = getContentResolver();
-                    java.util.List<Object[]> fs = new java.util.ArrayList<>(filesIn(dlColl(), bookRel(title)));
+                    ContentResolver cr = getContentResolver(); Folder F = folder();
+                    java.util.List<Object[]> fs = new java.util.ArrayList<>();
+                    if (F != null) {                                          // the folder allowed: the book's folder whole
+                        Folder.Ent bd = F.dirIf(on), top = F.dirIf("");
+                        if (bd != null) {
+                            int p0 = 0, h0 = 0; List<Folder.Ent> ks = F.kids(bd.id);
+                            for (Folder.Ent x : ks) if (!x.dir) { if (x.name.toLowerCase().endsWith(".pdf")) p0++; else h0++; }
+                            if (F.fs.delete(bd.id)) { pdf += p0; photos += h0; }
+                            else for (Folder.Ent x : ks) { if (x.dir) continue; if (F.fs.delete(x.id)) { if (x.name.toLowerCase().endsWith(".pdf")) pdf++; else photos++; } else kept++; }
+                        }
+                        if (top != null) { Folder.Ent o = F.child(top.id, on + ".pdf"); if (o != null && !o.dir) { if (F.fs.delete(o.id)) pdf++; else kept++; } }
+                    } else {
+                        fs.addAll(filesIn(dlColl(), bookRel(title)));
+                        for (Object[] x : filesIn(dlColl(), Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/")) if ((on + ".pdf").equals(x[1])) fs.add(x);
+                    }
                     fs.addAll(filesIn(imColl(), oldRel(title)));
-                    for (Object[] x : filesIn(dlColl(), Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/")) if ((on + ".pdf").equals(x[1])) fs.add(x);
                     for (Object[] x : fs) {
                         boolean isPdf = String.valueOf(x[1]).toLowerCase().endsWith(".pdf");
-                        try { if (getContentResolver().delete((Uri) x[0], null, null) > 0) { if (isPdf) pdf++; else photos++; } else kept++; } catch (Exception e) { kept++; }
+                        try { if (cr.delete((Uri) x[0], null, null) > 0) { if (isPdf) pdf++; else photos++; } else kept++; } catch (Exception e) { kept++; }
                     }
                 } else {
                     java.util.List<String> gone = new java.util.ArrayList<>();
@@ -840,7 +1074,7 @@ public class MainActivity extends Activity {
         /** 책 이름 바꾸기: the book's own PDF renamed; its folder moved to the new name with "<old>_" at the start of its
          *  files' names made "<new>_" (and its PDF "<new>.pdf"). Older photos not moved into the folder yet are moved
          *  first. Returns {"ok":true,"photos":moved,"kept":left} - files this app cannot change (written before it was
-         *  installed again) are left where they are - or "exists" / "err:<message>". */
+         *  installed again, the folder not allowed) are left where they are - or "exists" / "err:<message>". */
         @JavascriptInterface
         public String bookRename(String oldTitle, String newTitle) {
             try {
@@ -851,7 +1085,24 @@ public class MainActivity extends Activity {
                 int[] mv = moveBook(oldTitle);                                  // (older photos into the folder first)
                 if (of.exists() && !of.renameTo(nf)) return "err:책 파일 이름을 바꾸지 못했습니다";
                 int moved = 0, kept = mv[1];
-                if (Build.VERSION.SDK_INT >= 29) {
+                Folder F = Build.VERSION.SDK_INT >= 29 ? folder() : null;
+                if (F != null) {                                              // the folder allowed: the folder renamed, then its files
+                    Folder.Ent od = F.dirIf(on), nd = F.dirIf(nn);
+                    if (od != null) {
+                        if (nd == null) nd = F.fs.rename(od.id, nn);
+                        else {                                                // (a folder of the new name was there: the files moved into it)
+                            for (Folder.Ent x : F.kids(od.id)) if (!F.fs.move(x.id, od.id, nd.id)) kept++;
+                            if (F.kids(od.id).isEmpty()) F.fs.delete(od.id);
+                        }
+                    }
+                    if (nd != null) for (Folder.Ent x : F.kids(nd.id)) {
+                        String dn = x.name, to = dn.equals(on + ".pdf") ? nn + ".pdf" : dn.startsWith(on + "_") ? nn + "_" + dn.substring(on.length() + 1) : null;
+                        if (to == null || x.dir) continue;
+                        Folder.Ent there = F.child(nd.id, to); if (there != null && !there.id.equals(x.id)) F.fs.delete(there.id);   // (one file of a name)
+                        Folder.Ent r = null; try { r = F.fs.rename(x.id, to); } catch (Exception ignored) { }
+                        if (r != null && r.name.equals(Folder.nfc(to))) { if (!to.endsWith(".pdf")) moved++; } else kept++;
+                    }
+                } else if (Build.VERSION.SDK_INT >= 29) {
                     ContentResolver cr = getContentResolver();
                     for (Object[] x : filesIn(dlColl(), bookRel(oldTitle))) {
                         String dn = (String) x[1]; ContentValues v = new ContentValues();
@@ -894,6 +1145,17 @@ public class MainActivity extends Activity {
         public String photoRename(String title, String oldName, String newName) {
             try {
                 if (Build.VERSION.SDK_INT >= 29) {
+                    Folder F = folder();
+                    if (F != null) {
+                        Folder.Ent bd = F.dirIf(bookName(title)), e = bd == null ? null : F.child(bd.id, oldName);
+                        if (e != null && !e.dir) {
+                            Folder.Ent there = F.child(bd.id, newName); if (there != null && !there.id.equals(e.id)) F.fs.delete(there.id);   // (one file of a name)
+                            Folder.Ent r = F.fs.rename(e.id, newName);
+                            if (r == null || !r.name.equals(Folder.nfc(newName))) return "kept";
+                            scanIn(bookName(title), r.name);
+                            return "ok";
+                        }
+                    }
                     Uri u = findInBook(title, oldName);
                     if (u == null) return "none";
                     ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.DISPLAY_NAME, newName);
@@ -917,7 +1179,12 @@ public class MainActivity extends Activity {
             int n = 0;
             try {
                 if (Build.VERSION.SDK_INT >= 29) {
-                    java.util.List<Object[]> fs = new java.util.ArrayList<>(filesIn(dlColl(), bookRel(title))); fs.addAll(filesIn(imColl(), oldRel(title)));
+                    Folder F = folder(); java.util.List<Object[]> fs = new java.util.ArrayList<>();
+                    if (F != null) {
+                        Folder.Ent bd = F.dirIf(bookName(title));
+                        if (bd != null) for (Folder.Ent x : F.kids(bd.id)) if (!x.dir && x.name.startsWith(Folder.nfc(prefix)) && !x.name.equals(Folder.nfc(keep)) && F.fs.delete(x.id)) n++;
+                    } else fs.addAll(filesIn(dlColl(), bookRel(title)));
+                    fs.addAll(filesIn(imColl(), oldRel(title)));
                     for (Object[] x : fs) { String dn = (String) x[1]; if (dn == null || !dn.startsWith(prefix) || dn.equals(keep) && x[0].toString().startsWith(dlColl().toString())) continue;
                         try { if (getContentResolver().delete((Uri) x[0], null, null) > 0) n++; } catch (Exception ignored) { } }
                     return n;
@@ -1018,15 +1285,32 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return ""; }
         }
 
-        /** 이전 책 되살리기: the system folder picker, opened at Download/반듯스캔; what was chosen is read in
-         *  restoreFromTree (window.onRestore). */
+        /** 다운로드/반듯스캔 폴더: "ok" (allowed - or Android 9 and older, where files are reached by path), "none" (never
+         *  allowed) or "lost" (allowed once, no longer: taken back, the folder removed, the app installed again). */
+        @JavascriptInterface
+        public String folderState() {
+            if (Build.VERSION.SDK_INT < 29) return "ok";
+            treeAt = 0;
+            if (folder() != null) return "ok";
+            return getSharedPreferences(PREFS, MODE_PRIVATE).getString(TREE_KEY, null) != null ? "lost" : "none";
+        }
+
+        /** 이전 책 되살리기 · 폴더 허락: the system folder screen, opened at Download/반듯스캔 (made first if it is not there,
+         *  so it can be chosen); what was chosen is read in restoreFromTree (window.onRestore). */
         @JavascriptInterface
         public void restoreFrom() {
             runOnUiThread(() -> {
+                File d = dlBase();
+                if (!d.exists()) {                                            // (no folder yet: made, so it can be chosen)
+                    //noinspection ResultOfMethodCallIgnored
+                    d.mkdirs();
+                    if (!d.exists() && Build.VERSION.SDK_INT >= 29) try { publishCatalog("{\"app\":\"반듯스캔\",\"v\":1,\"saved\":0,\"books\":{}}".getBytes("UTF-8")); } catch (Exception ignored) { }
+                }
                 Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                 if (Build.VERSION.SDK_INT >= 26) it.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents", "primary:" + Environment.DIRECTORY_DOWNLOADS + "/반듯스캔"));
-                it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                        EXT_DOCS, "primary:" + Environment.DIRECTORY_DOWNLOADS + "/반듯스캔"));
+                it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
                 try { startActivityForResult(it, REQ_TREE); }
                 catch (ActivityNotFoundException e) { toJs("window.onRestore && window.onRestore({\"ok\":false,\"why\":\"noapp\"})"); }
             });
