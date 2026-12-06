@@ -41,6 +41,22 @@ import android.content.ClipData;
 
 import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
+import android.graphics.Rect;
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions;
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.database.Cursor;
 import java.util.ArrayList;
 import java.util.List;
@@ -365,7 +381,95 @@ public class MainActivity extends Activity {
         return "ok:" + src.length();
     }
 
+    // ------------------------------------------------------------ 글자 인식 (ML Kit, on the phone)
+    private final Map<String, TextRecognizer> ocrClients = new HashMap<>();
+    private final ExecutorService ocrExec = Executors.newSingleThreadExecutor();
+    private TextRecognizer ocrClient(String s) {
+        synchronized (ocrClients) {
+            TextRecognizer r = ocrClients.get(s);
+            if (r != null) return r;
+            switch (s) {
+                case "ja": r = TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build()); break;
+                case "zh": r = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build()); break;
+                case "hi": r = TextRecognition.getClient(new DevanagariTextRecognizerOptions.Builder().build()); break;
+                default: r = TextRecognition.getClient(new KoreanTextRecognizerOptions.Builder().build()); break;   // 한국어 + 영어
+            }
+            ocrClients.put(s, r);
+            return r;
+        }
+    }
+    private void toJs(String js) { runOnUiThread(() -> web.evaluateJavascript(js, null)); }
+    private static JSONArray box(Rect r) { JSONArray a = new JSONArray(); a.put(r.left); a.put(r.top); a.put(r.right); a.put(r.bottom); return a; }
+    /** How much of a reading is in the script's own letters (Latin counts for all): the reading of the script that
+     *  fits the page best is kept when more than one language is on. */
+    private static int scriptScore(String s, String t) {
+        int n = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            boolean latin = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+            boolean hangul = c >= 0xAC00 && c <= 0xD7A3, kana = c >= 0x3040 && c <= 0x30FF, han = c >= 0x4E00 && c <= 0x9FFF, deva = c >= 0x0900 && c <= 0x097F;
+            if (latin || (s.equals("ko") && hangul) || (s.equals("ja") && (kana || han)) || (s.equals("zh") && han) || (s.equals("hi") && deva)) n++;
+        }
+        return n;
+    }
+
     private class Bridge {
+        /** 글자 인식: a page (JPEG) read on the phone, in the languages given ("ko" always, then "ja", "zh", "hi"); the
+         *  answer comes back as window.onOcr(id, {s, w, h, lines: [{t, b: [l, t, r, b], w: [{t, b}]}]}) or null. */
+        @JavascriptInterface
+        public void ocr(final String id, final String base64, final String scripts) {
+            ocrExec.execute(() -> {
+                String out = "null";
+                try {
+                    byte[] b = Base64.decode(base64, Base64.DEFAULT);
+                    Bitmap bm = BitmapFactory.decodeByteArray(b, 0, b.length);
+                    if (bm != null) {
+                        InputImage img = InputImage.fromBitmap(bm, 0);
+                        JSONObject best = null; int bestScore = -1;
+                        for (String sc : (scripts == null || scripts.isEmpty() ? "ko" : scripts).split(",")) {
+                            if (sc.isEmpty()) continue;
+                            Text t;
+                            try { t = Tasks.await(ocrClient(sc).process(img)); } catch (Exception e) { continue; }   // (a language still being fetched: left out)
+                            JSONArray lines = new JSONArray(); int score = 0;
+                            for (Text.TextBlock blk : t.getTextBlocks()) for (Text.Line ln : blk.getLines()) {
+                                Rect r = ln.getBoundingBox(); if (r == null) continue;
+                                JSONObject L = new JSONObject(); L.put("t", ln.getText()); L.put("b", box(r));
+                                JSONArray ws = new JSONArray();
+                                for (Text.Element el : ln.getElements()) { Rect er = el.getBoundingBox(); if (er == null) continue; JSONObject W = new JSONObject(); W.put("t", el.getText()); W.put("b", box(er)); ws.put(W); }
+                                L.put("w", ws); lines.put(L); score += scriptScore(sc, ln.getText());
+                            }
+                            if (score > bestScore) { bestScore = score; best = new JSONObject(); best.put("s", sc); best.put("w", bm.getWidth()); best.put("h", bm.getHeight()); best.put("lines", lines); }
+                        }
+                        bm.recycle();
+                        if (best != null) out = best.toString();
+                    }
+                } catch (Exception e) { out = "null"; }
+                toJs("window.onOcr && window.onOcr(" + JSONObject.quote(id) + "," + out + ")");
+            });
+        }
+
+        /** 글자 인식: a language turned on in 설정 - its model made ready (Google Play services fetches it the first time);
+         *  tells window.onOcrState(lang, "downloading" | "ready" | "failed"). */
+        @JavascriptInterface
+        public void ocrPrepare(final String lang) {
+            ocrExec.execute(() -> {
+                Bitmap bm = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888);
+                InputImage img = InputImage.fromBitmap(bm, 0);
+                String state = "failed";
+                for (int i = 0; i < 90; i++) {                      // up to ~6 minutes for the first fetch
+                    try { Tasks.await(ocrClient(lang).process(img)); state = "ready"; break; }
+                    catch (Exception e) {
+                        String m = String.valueOf(e.getMessage()).toLowerCase();
+                        if (!(m.contains("download") || m.contains("unavailable") || m.contains("waiting"))) { state = "failed"; break; }
+                        if (i == 0) toJs("window.onOcrState && window.onOcrState(" + JSONObject.quote(lang) + ",\"downloading\")");
+                        try { Thread.sleep(4000); } catch (InterruptedException ie) { break; }
+                    }
+                }
+                bm.recycle();
+                toJs("window.onOcrState && window.onOcrState(" + JSONObject.quote(lang) + "," + JSONObject.quote(state) + ")");
+            });
+        }
+
         /** 책: bytes written to the book's own PDF (a new file, or added at its end - the page writes them as a PDF
          *  update), then, if asked, the person's copy in Download/반듯스캔 brought up to date. Returns "ok:<size>",
          *  "perm" or "err:<message>". */
