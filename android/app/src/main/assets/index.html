@@ -1111,6 +1111,48 @@ function refineOnMap(pm, q) {
 /* the object lying on the table, whatever its colour: the table is what the photo's border shows, so every
    colour seen along the border and connected to it is background, the rest is the object. Finds dark or
    two-tone covers that the "white paper" scoring above does not see as one sheet. */
+// corners where each side's line meets the next (a side whose lines run parallel keeps the corner it had)
+function meetLines(lines, q) {
+  return [0, 1, 2, 3].map((i) => {
+    const [pa, da] = lines[(i + 3) % 4], [pb, db] = lines[i], det = da[0] * (-db[1]) - (-db[0]) * da[1];
+    if (Math.abs(det) < 1e-9) return q[i];
+    const s = ((pb[0] - pa[0]) * (-db[1]) - (-db[0]) * (pb[1] - pa[1])) / det;
+    return [pa[0] + s * da[0], pa[1] + s * da[1]];
+  });
+}
+// an object's quad from its outline's straight runs: for each side of the rough quad, the longest straight piece of the
+// outline running its way (within 15 deg, at least a quarter of it, nearer it than the opposite side), fitted
+function straightQuad(cnt, q, D) {
+  const ap = new CV.Mat(); CV.approxPolyDP(cnt, ap, 0.008 * D, true); const V = matPts(ap); ap.delete();
+  const n = V.length; if (n < 4) return null;
+  const pts = matPts(cnt), dl = (m, a, b) => { const ux = b[0] - a[0], uy = b[1] - a[1]; return Math.abs((m[0] - a[0]) * uy - (m[1] - a[1]) * ux) / (Math.hypot(ux, uy) + 1e-9); };
+  const lines = [];
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4], d = q[(i + 3) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]) + 1e-9, dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L;
+    let run = null, rl = 0;
+    for (let j = 0; j < n; j++) {
+      const p = V[j], r = V[(j + 1) % n], ex = r[0] - p[0], ey = r[1] - p[1], el = Math.hypot(ex, ey);
+      if (el < 0.25 * L || Math.abs(ex * dx + ey * dy) / el < 0.966) continue;
+      const m = [(p[0] + r[0]) / 2, (p[1] + r[1]) / 2]; if (dl(m, a, b) > dl(m, c, d)) continue;
+      if (el > rl) { rl = el; run = [p, r]; }
+    }
+    if (!run) return null;
+    const [p, r] = run, ex = r[0] - p[0], ey = r[1] - p[1];
+    const near = pts.filter(([x, y]) => { const t = ((x - p[0]) * ex + (y - p[1]) * ey) / (rl * rl); return t > 0.05 && t < 0.95 && Math.abs((x - p[0]) * ey - (y - p[1]) * ex) / rl < 0.01 * D; });
+    lines.push(near.length > 20 ? fitLineRobust(near) : [p, [ex / rl, ey / rl]]);
+  }
+  const q2 = orderQuad(meetLines(lines, q));
+  return q2.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)) ? q2 : null;
+}
+// the share of a quad covered by a 0/255 mask (a 40 x 40 grid of points across it)
+function fillIn(F, W, H, q) {
+  let n = 0, on = 0;
+  for (let j = 0; j < 40; j++) for (let i = 0; i < 40; i++) {
+    const u = (i + 0.5) / 40, v = (j + 0.5) / 40, x = (1 - v) * ((1 - u) * q[0][0] + u * q[1][0]) + v * ((1 - u) * q[3][0] + u * q[2][0]), y = (1 - v) * ((1 - u) * q[0][1] + u * q[1][1]) + v * ((1 - u) * q[3][1] + u * q[2][1]);
+    const xi = Math.round(x), yi = Math.round(y); if (xi < 0 || yi < 0 || xi >= W || yi >= H) continue; n++; if (F[yi * W + xi]) on++;
+  }
+  return n ? on / n : 0;
+}
 function objectQuad(rgb, W, H) {
   const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(W, H), 0, 0, CV.INTER_AREA); CV.GaussianBlur(sm, sm, new CV.Size(5, 5), 0);
   const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); sm.delete();
@@ -1159,16 +1201,11 @@ function objectQuad(rgb, W, H) {
         const near = pts.filter(([x, y]) => { const t = ((x - p0[0]) * dx + (y - p0[1]) * dy) / (Ls * Ls), d = Math.abs((x - p0[0]) * dy - (y - p0[1]) * dx) / Ls; return t > 0.1 && t < 0.9 && d < 0.03 * D; });
         lines.push(near.length > 20 ? fitLineRobust(near) : [p0, [dx / Ls, dy / Ls]]);
       }
-      q = [0, 1, 2, 3].map((i) => {
-        const [pa, da] = lines[(i + 3) % 4], [pb, db] = lines[i], det = da[0] * (-db[1]) - (-db[0]) * da[1];
-        if (Math.abs(det) < 1e-9) return q[i];
-        const s = ((pb[0] - pa[0]) * (-db[1]) - (-db[0]) * (pb[1] - pa[1])) / det;
-        return [pa[0] + s * da[0], pa[1] + s * da[1]];
-      });
+      q = meetLines(lines, q);
     }
-    const qa = Math.abs(polyArea(q)), F2 = fg.data;
-    const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4, dd = Math.max(3, Math.round(0.012 * D));
-    const sides = [0, 1, 2, 3].map((i) => {                 // object just inside, background just outside, all along the side
+    let qa = Math.abs(polyArea(q)), fill = ba / Math.max(qa, 1); const F2 = fg.data;
+    const sidesOf = (q) => { const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4, dd = Math.max(3, Math.round(0.012 * D));
+     return [0, 1, 2, 3].map((i) => {                 // object just inside, background just outside, all along the side
       const p0 = q[i], p1 = q[(i + 1) % 4], dx = p1[0] - p0[0], dy = p1[1] - p0[1], Ls = Math.hypot(dx, dy) + 1e-9; let nx = -dy / Ls, ny = dx / Ls;
       if ((cx - p0[0]) * nx + (cy - p0[1]) * ny < 0) { nx = -nx; ny = -ny; }
       let ok = 0; const n = 30;
@@ -1179,8 +1216,19 @@ function objectQuad(rgb, W, H) {
         if (F2[yi * W + xi] && !F2[yo * W + xo]) ok++;
       }
       return ok / n;
-    });
-    out = { q, area: qa / N, fill: ba / Math.max(qa, 1), sides };
+    }); };
+    let sides = sidesOf(q);
+    // something joined to the object on one side (a cup's shadow beside a cover) bends the outline there and tilts
+    // that side off the object: its sides taken instead from the outline's longest straight runs
+    if (Math.min(...sides) < 0.45 && !self.NO_STRAIGHTQ) {
+      const q2 = straightQuad(best, q, D), s2 = q2 && sidesOf(q2), a2 = q2 && Math.abs(polyArea(q2));
+      if (q2 && a2 / N > 0.08 && Math.min(...s2) >= Math.min(...sides) + 0.15) {
+        const f2 = fillIn(F2, W, H, q2);                   // (the joined thing lies outside: the share of the quad that is object)
+        self.STRAIGHTQ_LOG = { sides: s2.map((v) => +v.toFixed(2)), was: sides.map((v) => +v.toFixed(2)), fill: +f2.toFixed(2) };
+        if (f2 >= 0.85) { q = q2; sides = s2; qa = a2; fill = f2; self.STRAIGHTQ_LOG.used = true; }
+      }
+    }
+    out = { q, area: qa / N, fill, sides };
   }
   for (let i = 0; i < cs.size(); i++) cs.get(i).delete();
   del(cs, hi, fg);
@@ -1242,6 +1290,54 @@ const inQuad = (q, p, tol) => {                         // p inside quad q, or w
     if (((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / L < -tol) inside = false; }
   return inside;
 };
+// a sheet found that is one band of a bigger object (a white cover top over a dark photo): its two neighbouring sides
+// run on past its corners as edges as clear as along the sheet (the same way, a third as strong or more), and stop
+// at a line that is itself such an edge - the quad taken out to that line
+function extendSheet(rgb, pm, q, horiz, vert, dbg) {
+  const { W, H } = pm, D = Math.max(W, H);
+  const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(W, H), 0, 0, CV.INTER_AREA); CV.GaussianBlur(sm, sm, new CV.Size(3, 3), 0);
+  const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); sm.delete();
+  const ch = new CV.MatVector(); CV.split(lab, ch); lab.delete();
+  const G = [];                                          // per channel (L, a x2, b x2): Sobel x, y
+  for (let c = 0; c < 3; c++) { const m = ch.get(c), gx = new CV.Mat(), gy = new CV.Mat(); CV.Sobel(m, gx, CV.CV_32F, 1, 0, 3); CV.Sobel(m, gy, CV.CV_32F, 0, 1, 3); G.push([gx.data32F.slice(), gy.data32F.slice(), c ? 2 : 1]); del(gx, gy, m); }
+  ch.delete();
+  const tol = Math.max(2, Math.round(0.005 * D));
+  const across = (x, y, nx, ny) => {                    // the strongest edge running along the line, within tol of it
+    let best = 0;
+    for (let t = -tol; t <= tol; t++) { const xi = Math.round(x + nx * t), yi = Math.round(y + ny * t); if (xi < 0 || yi < 0 || xi >= W || yi >= H) continue; const i = yi * W + xi;
+      for (const [gx, gy, k] of G) { const p = Math.abs(gx[i] * nx + gy[i] * ny), m = Math.hypot(gx[i], gy[i]); if (p >= 0.8 * m && p * k > best) best = p * k; } }
+    return best;
+  };
+  const samples = (a, b, from = 0, to = 1, n = 40) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) + 1e-9, nx = -dy / L, ny = dx / L, out = [];
+    for (let k = 0; k < n; k++) { const t = from + (to - from) * (k + 0.5) / n, x = a[0] + dx * t, y = a[1] + dy * t; if (x < 0 || y < 0 || x >= W || y >= H) continue; out.push(across(x, y, nx, ny)); } return out; };
+  const med = (v) => { const s = v.slice().sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
+  const meet = (l, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], den = l.nx * dx + l.ny * dy; if (Math.abs(den) < 1e-9) return null; const t = (l.rho - l.nx * a[0] - l.ny * a[1]) / den; return [a[0] + dx * t, a[1] + dy * t, t]; };
+  const out = []; let best = null;
+  for (let s = 0; s < 4; s++) {                          // side s moved out; its neighbours Pa->A and Pb->B run on
+    const A = q[s], B = q[(s + 1) % 4], Pa = q[(s + 3) % 4], Pb = q[(s + 2) % 4];
+    const refA = med(samples(Pa, A, 0.1, 0.9)), refB = med(samples(Pb, B, 0.1, 0.9)), floor = 12;
+    if (refA < floor || refB < floor) continue;
+    const sup = (v, ref) => v.length ? v.filter((x) => x >= Math.max(floor, 0.33 * ref)).length / v.length : 0;
+    const sideDir = [B[0] - A[0], B[1] - A[1]], hor = Math.abs(sideDir[0]) > Math.abs(sideDir[1]);
+    for (const l of (hor ? horiz : vert)) {
+      const na = meet(l, Pa, A), nb = meet(l, Pb, B); if (!na || !nb) continue;
+      if (na[2] < 1.12 || nb[2] < 1.12) continue;
+      const sa = sup(samples(A, na), refA), sb = sup(samples(B, nb), refB), ta = sup(samples(A, na, 0.7, 1), refA), tb = sup(samples(B, nb, 0.7, 1), refB);
+      const sn = sup(samples(na, nb, 0.05, 0.95), (refA + refB) / 2);
+      const row = { s, t: +((na[2] + nb[2]) / 2).toFixed(2), sa: +sa.toFixed(2), sb: +sb.toFixed(2), ta: +ta.toFixed(2), tb: +tb.toFixed(2), sn: +sn.toFixed(2), score: (ta + tb) / 2 + sn };
+      if (dbg) out.push(row);
+      // (thresholds from 30 GT photos and the white-band cover: on the GT ones no side runs on from both corners - at
+      // most one, the other's end 0.05 - the cover's 0.53 / 1 along, 0.35 / 1 at the end, its new side 0.93)
+      if ((sa + sb) / 2 >= 0.7 && Math.min(sa, sb) >= 0.45 && (ta + tb) / 2 >= 0.6 && Math.min(ta, tb) >= 0.25 && sn >= 0.85
+        && [na, nb].every(([x, y]) => x > -0.03 * W && y > -0.03 * H && x < 1.03 * W && y < 1.03 * H)
+        && (!best || row.score > best.score + 0.05 || (Math.abs(row.score - best.score) <= 0.05 && row.t < best.t))) {
+        const nq = q.slice(); nq[s] = [na[0], na[1]]; nq[(s + 1) % 4] = [nb[0], nb[1]]; best = { ...row, q: nq }; }
+    }
+  }
+  for (const g of G) { g[0] = g[1] = null; }
+  if (dbg) self.EXT_LOG = out;
+  return best;
+}
 function detectPaper(rgb) {
   const DT = self.DP_T; let dt0 = performance.now(); const lap = (k) => { if (!DT) return; const n2 = performance.now(); DT[k] = Math.round((DT[k] || 0) + n2 - dt0); dt0 = n2; };
   const pm = paperMap(rgb, 640); pm.sideCache = new Map(); lap('map'); const { horiz, vert } = lineCandidates(pm), { W, H } = pm; lap('lines');
@@ -1314,8 +1410,15 @@ function detectPaper(rgb) {
     out = q.map(([x, y]) => [x / pm2.sc, y / pm2.sc]);
     if (pm2.mat) del(pm2.mat, pm2.matA, pm2.matB);
   }
+  // 문서: the sheet found may be one band of a cover (its white top over a dark photo): taken out to the whole thing
+  let ext = null;
+  if (ST.mode !== "3d" && !self.NO_EXTEND && !best.blob) {
+    try { ext = extendSheet(rgb, pm, best.q, horiz, vert); } catch (e) { console.warn("extend", e); }
+    self.EXT_USED = ext && { s: ext.s, t: ext.t, sa: ext.sa, sb: ext.sb, ta: ext.ta, tb: ext.tb, sn: ext.sn };
+    if (ext) { out = out.slice(); out[ext.s] = ext.q[ext.s].map((v) => v / pm.sc); out[(ext.s + 1) % 4] = ext.q[(ext.s + 1) % 4].map((v) => v / pm.sc); }
+  }
   const second = cands.find((c) => c.q.some((p, i) => Math.hypot(p[0] - best.q[i][0], p[1] - best.q[i][1]) > 0.05 * Math.max(W, H)));
-  const info = { score: +best.score.toFixed(3), second: second ? +second.score.toFixed(3) : 0, sides: best.sides.map((s) => +s.toFixed(2)), n: cands.length, mask: !!best.mask };
+  const info = { score: +best.score.toFixed(3), second: second ? +second.score.toFixed(3) : 0, sides: best.sides.map((s) => +s.toFixed(2)), n: cands.length, mask: !!best.mask, extended: !!ext };
   info.uncertain = best.score < 0.1 || best.sides.filter((s) => s <= 0.06).length >= 2 || best.sides.some((s) => s < 0.04);
   return { corners: orderQuad(out), info };
 }
@@ -4621,7 +4724,7 @@ async function processPage(P, k, n) {
     } else if (P.twin && !(ST.mode === "3d" && !self.BOOK3D && P.half)) { const j = PG.list.indexOf(P.twin); if (j >= 0) PG.list.splice(j, 1); P.twin = null; P.half = null; }
     await finishPage(P, r, prog, t0); P.gpu = GPU.used - g0; P.gpuBad = GPU.bad;
   } catch (err) { if (!err.blank) console.error(err); P.err = true; P.errBlank = !!err.blank; P.res = null; }
-  P.working = false; if (PG.dec && PG.dec.P === P) PG.dec = null; if (P.pix) PG.dec = { P, kind: "color", C: P.pix };
+  P.working = false; if (PG.dec && PG.dec.P === P) PG.dec = null; if (P.pix) PG.dec = { P, kind: "color", src: P.base.color, C: P.pix };
   renderPager();
 }
 /* ------------------------------------------------------------ 작업 스레드 (Web Worker) for 문서
@@ -4797,6 +4900,7 @@ function wkMain() {
     // m.type === "scan"
     if (self.WK_FAILTEST) throw new Error("test failure");                    // (tests: the page is then done on the screen's thread)
     if (self.WK_CRASHTEST || (self.WK_CRASHFILE && !m.retry && m.file && String(m.file.name).includes(self.WK_CRASHFILE))) { setTimeout(() => { throw new Error("test crash"); }, 0); await new Promise(() => {}); }
+    ST.mode = "doc";                                       // (an engine that made 책 pages before still had "3d": a 앞표지 was looked at as a book)
     const tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot);
     if (m.sz) post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) });   // the photo as opened here, for the screen's one-time check
     let cr = null, rgba0 = null; if (!m.corners) { prog(4, "종이 찾는 중"); rgba0 = CV.imread(ST.src); cr = corners(rgba0); }
@@ -5149,6 +5253,7 @@ function wkScan(P, k, n, show, mode) {
           const T = m.pix;
           P.base = { color: m.colorBlob ? Promise.resolve(m.colorBlob) : T ? rgbaBlob(T, m.res.W, m.res.H) : colorP };
           if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
+          if (PG.dec && PG.dec.P === P) PG.dec = null; if (T) PG.dec = { P, kind: "color", src: P.base.color, C: T };   // (the old result's pixels dropped)
           let origRes; P.origView = new Promise((r) => { origRes = r; }); WK.orig.set(m.id, origRes);
           P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = !!m.split;
           return resolve(true);
@@ -5201,6 +5306,7 @@ function wkTakeOut(P, o, m, t0) {
   P.bw8 = o.bw8; P.bw8z = null; P.cache = {}; P.ready = {}; P.origP = null; P.colorful = o.colorful;
   const T = o.pix; P.base = { color: o.colorBlob ? Promise.resolve(o.colorBlob) : rgbaBlob(T, o.res.W, o.res.H) };
   if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
+  if (PG.dec && PG.dec.P === P) PG.dec = null;
   P.res = o.res; P.view = "color"; P.engine = ST.mode; P.orient = o.res.orient || 0; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = false;
 }
 function wkTakeBook(P, m, t0, list = PG.list) {
@@ -5408,11 +5514,14 @@ function busy(on, pct, spin) {
   if (!ST.working) for (const b of document.querySelectorAll("#toneSeg button")) b.disabled = on;
 }
 /* outputs of a page: 보통 컬러본 is kept as JPEG, 흑백 as an 8-bit plane; the rest is made when needed */
+// (kept for the page's present result only: a page made again - 수정 → 스캔하기 - has a new picture, often of another
+// size; the old pixels laid on it came out as streaks in 진하게 / 연하게)
 async function decodedColor(P, kind = "color") {
-  if (!PG.dec || PG.dec.P !== P || PG.dec.kind !== kind) {
-    const bmp = await pumped(createImageBitmap(await P.base[kind])), c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+  const src = P.base[kind], n = 4 * P.res.W * P.res.H;
+  if (!PG.dec || PG.dec.P !== P || PG.dec.kind !== kind || PG.dec.src !== src || PG.dec.C.length !== n) {
+    const bmp = await pumped(createImageBitmap(await src)), c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
     const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
-    PG.dec = { P, kind, C: x.getImageData(0, 0, c.width, c.height).data };
+    PG.dec = { P, kind, src, C: x.getImageData(0, 0, c.width, c.height).data };
   }
   return PG.dec.C;
 }
