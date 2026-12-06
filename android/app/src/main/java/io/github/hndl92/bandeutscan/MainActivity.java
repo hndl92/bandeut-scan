@@ -502,6 +502,72 @@ public class MainActivity extends Activity {
             return f.exists() ? f.length() : -1;
         }
 
+        /** 책 이름 바꾸기: the book's own PDF renamed; its Download copy written again under the new name (the old one
+         *  removed); its photos moved from Pictures/반듯스캔/<old>/ to <new>/ with "<old>_" at the start of their names
+         *  made "<new>_". Returns {"ok":true,"photos":moved,"kept":left} - photos this app cannot change (written
+         *  before it was installed again) are left where they are - or "exists" / "err:<message>". */
+        @JavascriptInterface
+        public String bookRename(String oldTitle, String newTitle) {
+            try {
+                String on = bookName(oldTitle), nn = bookName(newTitle);
+                if (on.equals(nn)) return "{\"ok\":true,\"photos\":0,\"kept\":0}";
+                File of = bookFile(oldTitle), nf = bookFile(newTitle);
+                if (nf.exists()) return "exists";
+                if (of.exists() && !of.renameTo(nf)) return "err:책 파일 이름을 바꾸지 못했습니다";
+                int moved = 0, kept = 0; boolean hadCopy = false;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = getContentResolver();
+                    Uri dl = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    try (Cursor c = cr.query(dl, new String[]{MediaStore.Downloads._ID},
+                            MediaStore.Downloads.DISPLAY_NAME + "=? AND " + MediaStore.Downloads.RELATIVE_PATH + "=?",
+                            new String[]{on + ".pdf", Environment.DIRECTORY_DOWNLOADS + "/반듯스캔/"}, null)) {
+                        while (c != null && c.moveToNext()) {
+                            hadCopy = true;
+                            try { cr.delete(Uri.withAppendedPath(dl, String.valueOf(c.getLong(0))), null, null); } catch (Exception ignored) { }
+                        }
+                    } catch (Exception ignored) { }
+                    Uri im = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                    String base = Environment.DIRECTORY_PICTURES + "/반듯스캔/";
+                    try (Cursor c = cr.query(im, new String[]{MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME},
+                            MediaStore.Images.Media.RELATIVE_PATH + "=?", new String[]{base + on + "/"}, null)) {
+                        while (c != null && c.moveToNext()) {
+                            Uri u = Uri.withAppendedPath(im, String.valueOf(c.getLong(0)));
+                            String dn = c.getString(1);
+                            ContentValues v = new ContentValues();
+                            v.put(MediaStore.Images.Media.RELATIVE_PATH, base + nn);
+                            if (dn != null && dn.startsWith(on + "_")) v.put(MediaStore.Images.Media.DISPLAY_NAME, nn + "_" + dn.substring(on.length() + 1));
+                            try { if (cr.update(u, v, null, null) > 0) moved++; else kept++; } catch (Exception e) { kept++; }
+                        }
+                    } catch (Exception ignored) { }
+                } else {
+                    File dd = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "반듯스캔");
+                    File od = new File(dd, on + ".pdf");
+                    if (od.exists()) { hadCopy = true; //noinspection ResultOfMethodCallIgnored
+                        od.delete(); }
+                    File pd = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "반듯스캔");
+                    File op = new File(pd, on), np = new File(pd, nn);
+                    File[] list = op.isDirectory() ? op.listFiles() : null;
+                    if (list != null) {
+                        //noinspection ResultOfMethodCallIgnored
+                        np.mkdirs();
+                        java.util.List<String> paths = new java.util.ArrayList<>();
+                        for (File x : list) {
+                            String dn = x.getName(), to = dn.startsWith(on + "_") ? nn + "_" + dn.substring(on.length() + 1) : dn;
+                            File y = new File(np, to);
+                            if (x.renameTo(y)) { moved++; paths.add(y.getAbsolutePath()); paths.add(x.getAbsolutePath()); } else kept++;
+                        }
+                        if (kept == 0) { //noinspection ResultOfMethodCallIgnored
+                            op.delete(); }
+                        if (!paths.isEmpty()) MediaScannerConnection.scanFile(MainActivity.this, paths.toArray(new String[0]), null, null);
+                    }
+                }
+                if (hadCopy && nf.exists()) publishBook(newTitle);
+                return "{\"ok\":true,\"photos\":" + moved + ",\"kept\":" + kept + "}";
+            } catch (Exception e) {
+                return "err:" + e.getMessage();
+            }
+        }
+
         /** Saves a JPEG into Pictures/반듯스캔/<folder> (a book's own folder). Returns "ok:<folder>", "perm" or "err:<message>". */
         @JavascriptInterface
         public String saveImageIn(String base64, String name, String folder) {
