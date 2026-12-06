@@ -315,15 +315,15 @@ td.after { color: var(--good); font-weight: 600; }
 .sframe { position: relative; background: var(--surface-2); border-radius: 10px; padding: 10px; height: 300px; box-sizing: border-box; }
 .sframe .in { position: relative; width: 100%; height: 100%; border-radius: 4px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
 .sframe svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.sframe .after { animation: sreveal 14s linear infinite; }   /* the light goes over once (2.2 s), the scan stays (9.8 s), the photo again (2 s) */
+.sframe .after { animation: sreveal 14s linear infinite; }   /* the light goes down once (4 s, about a page's real scan), the scan stays (8 s), the photo again (2 s) */
 .sframe .beam, .workmsg .scanbeam { position: absolute; inset: 0; pointer-events: none; }
 .sframe .beam { animation: sbeam 14s linear infinite; }
 .sframe .beam::before, .workmsg .scanbeam::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 90px; background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, .36)); }
 .sframe .beam::after, .workmsg .scanbeam::after { content: ""; position: absolute; left: -8px; right: -8px; bottom: -2px; height: 4px; border-radius: 2px; background: #f4fff9;
   box-shadow: 0 0 14px 5px rgba(47, 190, 120, .75), 0 0 40px 12px rgba(47, 190, 120, .35); }
-@keyframes sreveal { 0% { clip-path: inset(0 0 100% 0); opacity: 1; } 15.7% { clip-path: inset(0 0 0 0); opacity: 1; } 85.7% { clip-path: inset(0 0 0 0); opacity: 1; }
+@keyframes sreveal { 0% { clip-path: inset(0 0 100% 0); opacity: 1; } 28.6% { clip-path: inset(0 0 0 0); opacity: 1; } 85.7% { clip-path: inset(0 0 0 0); opacity: 1; }
   90% { clip-path: inset(0 0 0 0); opacity: 0; } 90.1%, 100% { clip-path: inset(0 0 100% 0); opacity: 0; } }
-@keyframes sbeam { 0% { transform: translateY(-100%); opacity: 1; } 15.7% { transform: translateY(0); opacity: 1; } 17%, 100% { transform: translateY(0); opacity: 0; } }
+@keyframes sbeam { 0% { transform: translateY(-100%); opacity: 1; } 28.6% { transform: translateY(0); opacity: 1; } 30%, 100% { transform: translateY(0); opacity: 0; } }
 .sdock { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; }
 .sdock > .btn { width: 100%; min-width: 0; white-space: nowrap; grid-column: span 12; min-height: 50px; font-size: min(.95rem, 4.1vw); }
 .sdock > .tool { min-height: 42px; font-size: min(.88rem, 3.8vw); }
@@ -383,6 +383,16 @@ td.after { color: var(--good); font-weight: 600; }
 .bk-rows .r { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 .bk-rows .r span:last-child { color: var(--fg); font-weight: 600; }
 .bk-file { font-size: .74rem; color: var(--muted); word-break: break-all; }
+/* 책 첫 화면 아래: 저장한 책 목록 (최근 것 먼저) - 누르면 그 책 */
+.bk-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+.bk-list .lh { font: 700 .82rem var(--font-ui); color: var(--muted); padding: 2px 2px 0; }
+.bk-list button { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 7px 10px; color: var(--fg); font: 600 .92rem var(--font-ui); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.bk-list button:active { transform: scale(.98); }
+.bk-list button.on { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
+.bk-list .th { width: 34px; height: 46px; border-radius: 3px; background: var(--surface-2) center / cover no-repeat; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+.bk-list .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-list .sub { display: block; font: 500 .76rem var(--font-ui); color: var(--muted); margin-top: 2px; }
+.bk-list .dt { font: 500 .76rem var(--font-ui); color: var(--muted); white-space: nowrap; }
 
 
 /* ---- v2.7.1: 같은 쪽입니다 - the page before and the new one side by side ---- */
@@ -394,6 +404,7 @@ td.after { color: var(--good); font-weight: 600; }
 .dup figure { margin: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; min-width: 0; }
 .dup figure img { width: 100%; aspect-ratio: 1 / 1.414; object-fit: contain; background: #fff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
 .dup figcaption { font-size: .8rem; font-weight: 600; color: var(--fg); }
+.dup .dupno { width: 100%; aspect-ratio: 1 / 1.414; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; box-sizing: border-box; border: 1.5px dashed var(--line); border-radius: 4px; color: var(--muted); font: 600 .85rem var(--font-ui); }
 .dup figcaption span { color: var(--muted); font-weight: 500; }
 .dup .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .dup .btns .btn { min-height: 46px; font-size: min(.9rem, 3.9vw); white-space: nowrap; padding: 8px 4px; }
@@ -443,6 +454,7 @@ td.after { color: var(--good); font-weight: 600; }
     </div>
     <p class="sinfo" id="sInfo" hidden></p>
     <div class="bk-card" id="bkCard" hidden></div>
+    <div class="bk-list" id="bkList" hidden role="list" aria-label="책 목록"></div>
     <div class="sframe" id="sFrame"><div class="in"><svg class="before" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M14 140 L110 136 L112 150 L12 150Z" fill="#000" opacity=".12"/><path d="M22 18 L102 12 L110 136 L14 140 Z" fill="#f4f2ec"/><path d="M30 40 Q62 34 96 38 M30 56 Q62 50 97 54 M29 72 Q62 66 98 70 M29 88 Q62 82 99 86 M28 104 Q62 98 100 102 M28 120 Q62 114 101 118" stroke="#3a3f3c" stroke-width="1.6" fill="none"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M8 38 Q34 28 60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Q34 106 8 116 Z" fill="#000" opacity=".15" transform="translate(0 4)"/><path d="M8 38 Q34 28 60 40 L60 120 Q34 106 8 116 Z" fill="#f4f2ec"/><path d="M60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Z" fill="#efece4"/><path d="M60 40 V120" stroke="#b9b2a2" stroke-width="1"/><path d="M15 52 Q36 45 55 55 M15 60 Q36 53 55 63 M15 68 Q36 61 55 71 M15 76 Q36 69 55 79 M15 84 Q36 77 55 87 M15 92 Q36 85 55 95 M15 100 Q36 93 55 103 M65 55 Q84 45 105 52 M65 63 Q84 53 105 60 M65 71 Q84 61 105 68 M65 79 Q84 69 105 76 M65 87 Q84 77 105 84 M65 95 Q84 85 105 92 M65 103 Q84 93 105 100" stroke="#3a3f3c" stroke-width="1.3" fill="none"/></g></g></svg><svg class="after" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="12" y="8" width="96" height="134" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M22 32 H98 M22 48 H98 M22 64 H98 M22 80 H98 M22 96 H98 M22 112 H98 M22 128 H98" stroke="#111" stroke-width="1.5"/><path d="M52 32 V128" stroke="#111" stroke-width="1.5"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="5" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><rect x="63" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M11 48 H51 M11 55 H51 M11 62 H51 M11 69 H51 M11 76 H51 M11 83 H51 M11 90 H51 M69 48 H109 M69 55 H109 M69 62 H109 M69 69 H109 M69 76 H109 M69 83 H109 M69 90 H109" stroke="#111" stroke-width="1.3"/><path d="M29 102 H33 M87 102 H91" stroke="#111" stroke-width="1.2"/></g></g></svg><div class="beam"></div></div></div>
     <div class="sdock dock" id="startDock">
       <div class="msgbar" id="msgBar" role="status" aria-live="polite"><i class="mb-fill" id="mbFill"></i><span class="mb-ic" id="mbIc"></span><span class="mb-t" id="mbT"></span><span class="mb-r" id="mbR"></span></div>
@@ -3531,8 +3543,9 @@ const MSG_IC = {
   i: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.2"/></svg>',
 };
 const msgFmt = (s) => s < 60 ? (s < 10 ? s.toFixed(1) : Math.round(s)) + "초" : Math.floor(s / 60) + "분 " + Math.round(s % 60) + "초";
+const MSG_HOLD = 1.6;                                      // (알림이 떠 있는 시간: 모두 1.6배 - 읽을 틈)
 function msgEvent(t, k = "ok", ms = 2500) {               // a short notice over whatever the bar says; none: the notice off
-  clearTimeout(MSG.timer); MSG.ev = t ? { t, k, until: performance.now() + ms } : null;
+  ms = Math.round(ms * MSG_HOLD); clearTimeout(MSG.timer); MSG.ev = t ? { t, k, until: performance.now() + ms } : null;
   if (t) MSG.timer = setTimeout(() => { MSG.ev = null; msgRender(); }, ms + 30); msgRender();
 }
 // a failure stays until the next tap on a button
@@ -3631,8 +3644,9 @@ function startFit() {
   const f = $("sFrame"), d = $("startDock"); if (!f || !d || $("vStart").hidden) return;
   try { startArt(); } catch (e) {}
   const top = f.getBoundingClientRect().top + scrollY, h = Math.round(innerHeight - d.offsetHeight - top - 28);   // (16 the card's padding, 12 clear of the bar)
-  f.hidden = ST.mode === "3d" && h < 120;                  // 책: the title, the books and the card first; the picture only if it fits
+  f.hidden = ST.mode === "3d";                             // 책: 그림 대신 책 목록
   f.style.height = Math.max(200, Math.min(620, h)) + "px";
+  const L = $("bkList"); if (L && ST.mode === "3d" && !L.hidden) { const lt = L.getBoundingClientRect().top + scrollY; L.style.maxHeight = Math.max(140, Math.round(innerHeight - d.offsetHeight - lt - 28)) + "px"; }
 }
 addEventListener("resize", dockRoom);
 function loadImage(file) {
@@ -4386,7 +4400,7 @@ function renderPager() {
   $("bDrop").hidden = n < 2 || ST.working; $("bBack1").textContent = ST.working ? "결과로" : "새 사진"; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = ST.mode === "3d" ? `책에 저장 (${done}쪽)` : `모두 저장 (${done}장)`;
   $("actGrid").classList.toggle("multi", n > 1); dockRoom();
-  if (n > 1) $("bSave").textContent = ST.view === "orig" ? "이 원본 저장" : "이 스캔 저장";
+  if (n > 1) $("bSave").textContent = ST.mode === "3d" && !COVMK ? "이 쪽 책에 저장" : ST.view === "orig" ? "이 원본 저장" : "이 스캔 저장";
 }
 function goPage(k, buzz) {
   // corners are set on the left page of a spread (in 책 2D each half keeps its own block, so both are shown)
@@ -4487,7 +4501,7 @@ window.appBack = () => {
   if (!$("vResult").hidden) {
     if (ST.mode === "3d" && !COVMK) {                     // 책: back to the first screen (the corners are under [수정])
       const t = bookTitleNow(), n = PG.list.filter((P) => P.res && P.bookSaved !== t + "|" + P.key).length;
-      if (n && !(self.BACK_WARN && performance.now() - self.BACK_WARN < 4000)) { self.BACK_WARN = performance.now(); msgEvent(`저장하지 않은 ${n}쪽이 있습니다 · 한 번 더 누르면 첫 화면`, "warn", 4000); haptic(true); return true; }
+      if (n && !(self.BACK_WARN && performance.now() - self.BACK_WARN < 4000 * MSG_HOLD)) { self.BACK_WARN = performance.now(); msgEvent(`저장하지 않은 ${n}쪽이 있습니다 · 한 번 더 누르면 첫 화면`, "warn", 4000); haptic(true); return true; }
       self.BACK_WARN = 0; show("vStart"); return true;
     }
     show("vAdjust"); enterAdjust(PG.cur); return true;
@@ -5736,7 +5750,7 @@ function swapToImg(url, still) {
 }
 function showView(buzz) {
   const P = curPage(), v = ST.view; if (!P) return; P.view = v;
-  $("bSave").textContent = COVMK && PG.list.length === 1 ? "앞표지로 넣기" : ST.mode === "3d" && PG.list.length === 1 ? "책에 저장" : v === "orig" ? "이 원본 저장" : PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
+  $("bSave").textContent = COVMK && PG.list.length === 1 ? "앞표지로 넣기" : ST.mode === "3d" && PG.list.length === 1 ? "책에 저장" : ST.mode === "3d" && !COVMK ? "이 쪽 책에 저장" : v === "orig" ? "이 원본 저장" : PG.list.length > 1 ? "이 스캔 저장" : `${VIEW_LABEL[v]} 저장`;
   for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", v === kk);
   $("toneSeg").classList.toggle("off", v === "orig");
   if (ST.urls[v]) { showImgNow(ST.urls[v]); drawGuides(); kickPaint(); if (buzz) haptic(); if (self.SHOW_TIMING) { $("tChip").textContent = "이미 만든 그림 · 바로 표시"; $("tChip").hidden = false; } return; }
@@ -5999,7 +6013,7 @@ async function saveAll() {
   else pop(`${ok}/${pages.length}장 저장했습니다. ` + (SAVE_MSG[last] || ""), true);
 }
 $("bSaveAll").onclick = () => (ST.mode === "3d" ? saveBook() : saveAll());
-$("bSave").onclick = () => (COVMK && PG.list.length === 1 ? coverPut() : ST.mode === "3d" && PG.list.length === 1 ? saveBook() : saveCurrent());
+$("bSave").onclick = () => (COVMK && PG.list.length === 1 ? coverPut() : ST.mode === "3d" && !COVMK ? saveBook(PG.list.length > 1 ? curPage() : undefined) : saveCurrent());
 
 /* ------------------------------------------------------------ 책: the book's PDF
    A book is one PDF named by its title: 앞표지, then 목차, then the body pages in the order they were saved. It is
@@ -6159,19 +6173,24 @@ function pdfPiece(meta, items) {
     put(it.jpeg); put("\nendstream\nendobj\n");
     xref.push([cnt, off]); put(`${cnt} 0 obj\n<< /Length ${cs.length} >>\nstream\n${cs}\nendstream\nendobj\n`);
     xref.push([pid, off]); put(`${pid} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${H}] /Resources << /XObject << /Im0 ${img} 0 R >>${txt ? ` /Font << /F1 ${meta.font} 0 R >>` : ""} >> /Contents ${cnt} 0 R >>\nendobj\n`);
-    add.push({ id: pid, kind: it.kind, replace: it.replace || 0 });
+    add.push({ id: pid, kind: it.kind, replace: it.replace || 0, no: it.no || 0, est: !!it.est, ph: it.ph || "" });
   }
-  const swap = new Map(add.filter((k) => k.replace).map((k) => [k.replace, { id: k.id, kind: k.kind }]));
-  const old = (meta.kids || []).map((k) => swap.get(k.id) || k), news = add.filter((k) => !k.replace).map((k) => ({ id: k.id, kind: k.kind }));
+  // 쪽마다 그 쪽 번호(no, est: 앞뒤에서 센 것)와 사진 이름(ph)을 함께 둠
+  const kid = (k) => { const o = { id: k.id, kind: k.kind }; if (k.no) { o.no = k.no; if (k.est) o.est = true; } if (k.ph) o.ph = k.ph; return o; };
+  const had = new Set((meta.kids || []).map((k) => k.id)), swap = new Map(add.filter((k) => k.replace && had.has(k.replace)).map((k) => [k.replace, k]));
+  const old = (meta.kids || []).map((k) => { const n = swap.get(k.id); return n ? kid({ ...k, id: n.id, ...(n.no ? { no: n.no, est: n.est } : {}), ph: n.ph || k.ph }) : k; });
+  const news = add.filter((k) => !(k.replace && had.has(k.replace))).map(kid);
   const cov = news.filter((k) => k.kind === "cover").pop() || old.find((k) => k.kind === "cover");
-  meta.kids = [cov, ...old.filter((k) => k.kind === "toc"), ...news.filter((k) => k.kind === "toc"), ...old.filter((k) => k.kind === "body"), ...news.filter((k) => k.kind === "body")].filter(Boolean);
+  const body = old.filter((k) => k.kind === "body");          // 새 본문 쪽은 쪽 번호 순서 자리에 (번호를 모르면 끝에)
+  for (const k of news.filter((k) => k.kind === "body")) { const j = k.no ? body.findIndex((q) => q.no && q.no > k.no) : -1; if (j >= 0) body.splice(j, 0, k); else body.push(k); }
+  meta.kids = [cov, ...old.filter((k) => k.kind === "toc"), ...news.filter((k) => k.kind === "toc"), ...body].filter(Boolean);
   xref.push([2, off]); put(`2 0 obj\n<< /Type /Pages /Kids [${meta.kids.map((k) => k.id + " 0 R").join(" ")}] /Count ${meta.kids.length} >>\nendobj\n`);
   const xo = off; xref.sort((a, b) => a[0] - b[0]);
   let x = "xref\n" + (first ? "0 1\n0000000000 65535 f \n" : "");
   for (let i = 0; i < xref.length;) { let j = i; while (j + 1 < xref.length && xref[j + 1][0] === xref[j][0] + 1) j++; x += `${xref[i][0]} ${j - i + 1}\n`; for (let k = i; k <= j; k++) x += String(xref[k][1]).padStart(10, "0") + " 00000 n \n"; i = j + 1; }
   x += `trailer\n<< /Size ${meta.next} /Root 1 0 R${first ? "" : ` /Prev ${meta.xref}`} >>\nstartxref\n${xo}\n%%EOF\n`;
   put(x); meta.xref = xo; meta.size = off;
-  return { blob: new Blob(parts, { type: "application/pdf" }), added: add.length };
+  return { blob: new Blob(parts, { type: "application/pdf" }), added: add.length, add };
 }
 // the web app: each book's whole PDF kept in this browser (IndexedDB)
 function bookDB() { return new Promise((res, rej) => { const r = indexedDB.open("bd-books", 1); r.onupgradeneeded = () => r.result.createObjectStore("pdf"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
@@ -6203,7 +6222,7 @@ async function bookAppend(title, items, last, lastSig, lastPrev, lastMore) {
   const bodyK = meta.kids.filter((k) => k.kind === "body"); meta.lastId = bodyK.length ? bodyK[bodyK.length - 1].id : 0;
   if (lastMore) { meta.lastText = lastMore.text || ""; meta.lastNo = lastMore.no || null; }
   const all2 = booksAll(); meta.cover = meta.cover || (all2[title] && all2[title].cover) || null; all2[title] = meta; booksPut(all2);
-  return { meta };
+  return { meta, add: pc.add };
 }
 // the web app: the whole book handed over (a download, or the share sheet on iPhone)
 async function bookExport(title, from) {
@@ -6257,7 +6276,7 @@ function bookUi() {
   try {
     const book = ST.mode === "3d", tw = $("bkTitle"); if (!tw) return;
     const was = bookUi.mode; bookUi.mode = book;
-    tw.hidden = !book; $("bkCard").hidden = !book; $("startDock").classList.toggle("book", book);
+    tw.hidden = !book; $("bkCard").hidden = !book; if (!book) $("bkList").hidden = true; $("startDock").classList.toggle("book", book);
     $("camLbl").textContent = book ? "카메라로 본문 찍기" : COVMK ? "카메라로 표지 찍기" : "카메라로 찍기"; $("pickLbl").textContent = book ? "갤러리에서 본문 고르기" : "갤러리 열기";
     if (was !== undefined && was !== book) dockRoom();
     if (!book) return;
@@ -6265,7 +6284,23 @@ function bookUi() {
     titleRender();
     const all = booksAll(), typed = inp.value.trim(), t = bookTitleNow(), m = all[t];
     const recent = Object.values(all).filter((b) => b && b.title).sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 5), chips = $("bkChips");
-    chips.textContent = ""; chips.hidden = !recent.length;
+    chips.textContent = ""; chips.hidden = true;            // (최근 책 버튼: 아래 책 목록이 대신)
+    const L = $("bkList"), books = Object.values(all).filter((b) => b && b.title).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    L.textContent = ""; L.hidden = !books.length;
+    if (books.length) {
+      const h = document.createElement("div"); h.className = "lh"; h.textContent = `책 ${books.length}권`; L.appendChild(h);
+      const md = (t) => { const d = new Date(t || 0), n = new Date(); return d.toDateString() === n.toDateString() ? `오늘 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}` : `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+      for (const b of books) {
+        const r = document.createElement("button"); r.type = "button"; r.setAttribute("role", "listitem"); r.classList.toggle("on", b.title === t && !!m);
+        r.innerHTML = `<span class="th"></span><span class="nm"></span><span class="dt"></span>`;
+        if (b.cover) r.querySelector(".th").style.backgroundImage = `url("${b.cover}")`;
+        r.querySelector(".nm").textContent = b.title; const sub = document.createElement("span"); sub.className = "sub";
+        sub.textContent = `본문 ${b.body || 0}쪽` + (b.toc ? ` · 목차 ${b.toc}쪽` : ""); r.querySelector(".nm").appendChild(sub);
+        r.querySelector(".dt").textContent = md(b.updated);
+        r.onclick = () => { if (b.title === t && m && TITLE.mode !== "edit") return; Object.assign(TITLE, { mode: null, orig: "", prev: "" }); inp.value = b.title; inp.blur(); bookTitleKeep(); haptic(); L.scrollTop = 0; };
+        L.appendChild(r);
+      }
+    }
     for (const b of recent) { const c = document.createElement("button"); c.type = "button"; c.textContent = b.title; c.classList.toggle("on", b.title === typed);
       c.onclick = () => { if (b.title === typed && TITLE.mode !== "edit") return; Object.assign(TITLE, { mode: null, orig: "", prev: "" }); inp.value = b.title; inp.blur(); bookTitleKeep(); haptic(); }; chips.appendChild(c); }
     const d = m && m.updated ? new Date(m.updated) : null, today = new Date().toDateString() === (d && d.toDateString());
@@ -6330,7 +6365,7 @@ async function bookRename(old, nw) {
     }
   } catch (e) { return { err: String(e && e.message || e) }; }
   const a2 = booksAll(); a2[nw] = { ...a2[old], title: nw }; delete a2[old]; booksPut(a2);
-  for (const P of PG.list) if (P.bookSaved && P.bookSaved.startsWith(old + "|")) P.bookSaved = nw + P.bookSaved.slice(old.length);
+  for (const P of PG.list) { if (P.bookSaved && P.bookSaved.startsWith(old + "|")) P.bookSaved = nw + P.bookSaved.slice(old.length); if (P.bookRef && P.bookRef.title === old) P.bookRef.title = nw; }
   return { ok: true, photos, kept };
 }
 // 앞표지 (made flat, as 문서) / 목차 (as 책): photographed, made in an engine on its own, into the book at once
@@ -6421,7 +6456,8 @@ function askSame(aUrl, aCap, bUrl, bCap, k, n) {
     d.innerHTML = `<div class="dup" role="dialog" aria-label="같은 쪽입니다"><h3>같은 쪽입니다 <small>${k} / ${n}</small></h3>
       <div class="two"><figure><img alt="앞 쪽"><figcaption>앞 쪽 <span></span></figcaption></figure><figure><img alt="새 쪽"><figcaption>새 쪽 <span></span></figcaption></figure></div>
       <div class="btns"><button class="btn" type="button" data-a="keep">앞 쪽 그대로</button><button class="btn primary" type="button" data-a="new">새로 바꾸기</button><button class="btn wide" type="button" data-a="both">둘 다 넣기</button></div></div>`;
-    const im = d.querySelectorAll("img"), sp = d.querySelectorAll("figcaption span"); im[0].src = aUrl; im[1].src = bUrl; sp[0].textContent = "· " + aCap; sp[1].textContent = "· " + bCap;
+    const im = d.querySelectorAll("img"), sp = d.querySelectorAll("figcaption span"); im[1].src = bUrl;
+    if (aUrl) im[0].src = aUrl; else { const ph = document.createElement("div"); ph.className = "dupno"; ph.textContent = aCap + "이 이미 있습니다"; im[0].replaceWith(ph); } sp[0].textContent = "· " + aCap; sp[1].textContent = "· " + bCap;
     const done = (a) => { SAME_SHEET = null; d.remove(); res(a); };
     d.querySelectorAll("[data-a]").forEach((b) => { b.onclick = () => { haptic(); done(b.dataset.a); }; });
     SAME_SHEET = done; document.body.appendChild(d);
@@ -6441,19 +6477,20 @@ async function pagePrev(jpeg) {                            // a page small enoug
 }
 // 책에 저장: the body pages of this result added to the book, in order, nothing asked - except for a page that looks
 // like the one before it (the book's last page, or the page before it here): both are shown and one or both kept
-async function saveBook() {
+async function saveBook(only) {
   if (ST.working || self.BOOK_SAVING) return;
-  if (!APP) { const rd = takeReady("book"); if (rd) { const r = await shareFiles(rd, "book"); if (r === "ok") pop("PDF를 저장했습니다"); else if (r !== "declined") pop("저장하지 못했습니다", true); return; } }
+  if (!APP && !only) { const rd = takeReady("book"); if (rd) { const r = await shareFiles(rd, "book"); if (r === "ok") pop("PDF를 저장했습니다"); else if (r !== "declined") pop("저장하지 못했습니다", true); return; } }
   const title = bookTitleFix(), tag = (P) => title + "|" + P.key;
-  const pages = PG.list.filter((P) => P.res && P.bookSaved !== tag(P));
+  const pages = (only ? [only] : PG.list).filter((P) => P.res && P.bookSaved !== tag(P));
   if (!pages.length) { pop(`이미 「${title}」에 넣었습니다`); return; }
   self.BOOK_SAVING = true; $("bSaveAll").disabled = true; $("bSave").disabled = true;
   const urls = [];
   try {
-    const m0 = booksAll()[title] || {};
+    const m0 = booksAll()[title] || {}, kids0 = m0.kids || [], bodyK = kids0.filter((k) => k.kind === "body");
     // the page before: the book's last page first, then each page kept here
     let prev = m0.last ? { th: m0.last, sig: m0.lastSig, url: m0.lastPrev, cap: `책 ${m0.body || 0}쪽`, id: m0.lastId, inBook: true, tx: m0.lastText || "", no: m0.lastNo || null } : null;
-    const plan = [], bodyIds = (m0.kids || []).filter((k) => k.kind === "body").map((k) => k.id); let swapped = 0, left = 0, asked = 0, cancel = false;
+    const plan = [], bodyIds = bodyK.map((k) => k.id); let swapped = 0, remade = 0, left = 0, asked = 0, cancel = false;
+    const phOf = (id) => { const k = bodyK.find((q) => q.id === id); return (k && k.ph) || `p${pad4(bodyIds.indexOf(id) + 1)}`; };   // (예전 책: 넣은 순서 이름)
     // the same page: the same photo; else by the text (letter pairs shared 0.25+: same, under 0.12: not - a page shot
     // again 0.49-0.58, different pages at most 0.07, read by a weaker reader than the app's); else by the page numbers
     // read (a page with little text; a number alone is often missed or misread, so it never outvotes the text); else
@@ -6466,10 +6503,26 @@ async function saveBook() {
     };
     const useOcr = ocrCan() && (setGet("ocrPdf") || !self.NO_OCR_SAME);
     const all = []; for (let i = 0; i < pages.length; i++) { toast(`책에 넣는 중… ${i + 1}/${pages.length}`); const ocr = useOcr ? await pageOcr(pages[i]) : null;
-      all.push({ P: pages[i], th: await pageThumb(pages[i]), sig: pageSig(pages[i]), cap: `이번 ${PG.list.indexOf(pages[i]) + 1}쪽`, ocr, tx: ocrText(ocr), no: ocr ? pages[i].pageNo : null }); }
+      const R0 = pages[i].bookRef, ref = R0 && R0.title === title ? bodyK.find((k) => k.id === R0.id) : null;   // 이미 이 책에 넣었다가 [수정]으로 다시 만든 쪽
+      all.push({ P: pages[i], th: await pageThumb(pages[i]), sig: pageSig(pages[i]), cap: `이번 ${PG.list.indexOf(pages[i]) + 1}쪽`, ocr, tx: ocrText(ocr), no: ocr ? pages[i].pageNo : null, ref }); }
+    // 쪽 번호: 읽은 번호; 못 읽은 쪽은 이번에 넣는 바로 뒤 쪽에서 하나 빼거나, 바로 앞 쪽(처음이면 책의 마지막 쪽)에 하나 더해 정함
+    for (const c of all) c.pn = c.no || (c.ref && c.ref.no) || null;
+    for (let i = all.length - 2; i >= 0; i--) if (!all[i].pn && all[i + 1].pn > 1) { all[i].pn = all[i + 1].pn - 1; all[i].est = true; }
+    for (let i = 0; i < all.length; i++) if (!all[i].pn) { const b = i ? all[i - 1].pn : m0.lastNo || null; if (b) { all[i].pn = b + 1; all[i].est = true; } }
     const total = all.filter((c, i) => like(i ? all[i - 1] : prev, c)).length;   // (how many to ask, as far as can be told beforehand)
     for (const cur of all) {
-      const P = cur.P, same = like(prev, cur);
+      const P = cur.P;
+      if (cur.ref) { cur.replace = cur.ref.id; cur.ph = phOf(cur.ref.id); remade++; plan.push(cur); prev = cur; continue; }   // 책의 그 쪽을 덮어씀 (사진도 같은 이름으로)
+      const same = like(prev, cur);
+      const dup = !same && cur.no ? bodyK.find((k) => k.no === cur.no && !k.est && !plan.some((c) => c.replace === k.id)) : null;   // 읽은 쪽 번호가 이미 책에 있음
+      if (dup) {
+        asked++;
+        const bUrl = URL.createObjectURL(await pageBlob(P, "color")); urls.push(bUrl);
+        const a = await askSame(null, `책의 ${cur.no}쪽`, bUrl, cur.cap, asked, Math.max(asked, total));
+        if (a === "cancel") { cancel = true; break; }
+        if (a === "keep") { P.bookSaved = tag(P); left++; continue; }
+        if (a === "new") { swapped++; cur.replace = dup.id; cur.ph = phOf(dup.id); }
+      }
       if (same) {
         asked++;
         const bUrl = URL.createObjectURL(await pageBlob(P, "color")); urls.push(bUrl);
@@ -6479,7 +6532,7 @@ async function saveBook() {
         if (a === "keep") { P.bookSaved = tag(P); left++; continue; }          // the new one left out
         if (a === "new") {                                                       // the new one in the old one's place
           swapped++;
-          if (prev.inBook) { cur.replace = prev.id; cur.pos = bodyIds.indexOf(prev.id) + 1; }
+          if (prev.inBook) { cur.replace = prev.id; cur.ph = phOf(prev.id); }
           else { const j = plan.indexOf(prev); if (j >= 0) plan.splice(j, 1); prev.P.bookSaved = tag(prev.P); }
         }
       }
@@ -6489,20 +6542,20 @@ async function saveBook() {
     if (!plan.length) { pop(`새로 넣을 쪽이 없습니다 · 앞 쪽 ${left}쪽 그대로`); return; }
     const items = [];
     const putText = ocrCan() && setGet("ocrPdf");
-    for (const c of plan) { const b = await pageBlob(c.P, c.P.view === "bw" ? "bw" : "color"); if (!b) continue; c.jpeg = new Uint8Array(await b.arrayBuffer()); items.push({ jpeg: c.jpeg, kind: "body", replace: c.replace || 0, ocr: putText ? c.ocr : null }); }
+    // 사진 이름: 쪽 번호로 (이름_p0270.jpg; 번호를 모르면 이름_n0005.jpg); 바꾸는 쪽은 그 쪽의 이름 그대로 - 덮어씀
+    const used = new Set(kids0.map((k) => k.ph).filter(Boolean)); let seq = bodyK.length;
+    for (const c of plan) if (!c.ph) { const b = c.pn ? `p${pad4(c.pn)}` : `n${pad4(++seq)}`; let q = b; for (let i = 2; used.has(q); i++) q = `${b}_${i}`; c.ph = q; used.add(q); }
+    for (const c of plan) { const b = await pageBlob(c.P, c.P.view === "bw" ? "bw" : "color"); if (!b) continue; c.jpeg = new Uint8Array(await b.arrayBuffer()); c.item = items.length; items.push({ jpeg: c.jpeg, kind: "body", replace: c.replace || 0, ocr: putText ? c.ocr : null, no: c.pn || 0, est: !!c.est, ph: c.ph }); }
     const lastC = plan[plan.length - 1], r = await bookAppend(title, items, lastC.th, lastC.sig, await pagePrev(lastC.jpeg), { text: (lastC.tx || "").slice(0, 600), no: lastC.no || null });
     if (r.err) { pop(SAVE_MSG[r.err] || "책에 넣지 못했습니다 · " + r.err, true); return; }
-    for (const c of plan) c.P.bookSaved = tag(c.P);
+    for (const c of plan) { c.P.bookSaved = tag(c.P); const a = r.add && r.add[c.item]; if (a) c.P.bookRef = { title, id: a.id, ph: c.ph }; }
     const added = plan.filter((c) => !c.replace).length, body = r.meta.body;
-    // the photos: each page under its page number in the book (a page put in an old one's place: that number, marked)
-    const names = []; let n = body - added;
-    for (const c of plan) names.push([c.jpeg, c.replace ? `${fileSafe(title)}_p${pad4(c.pos)}_바꿈.jpg` : `${fileSafe(title)}_p${pad4(++n)}.jpg`]);
-    await bookPhotos(title, names);
+    await bookPhotos(title, plan.filter((c) => c.jpeg).map((c) => [c.jpeg, `${fileSafe(title)}_${c.ph}.jpg`]));
     let tail = "";
     if (!APP) { const x = await bookExport(title, "book"); tail = x === "again" ? " · 저장 버튼을 한 번 더 누르면 PDF를 받습니다" : x === "ok" ? "" : x === "declined" ? " · PDF 받기를 취소했습니다" : " · PDF를 받지 못했습니다"; }
     const nos = plan.map((c) => c.no).filter(Boolean), withText = items.some((it) => it.ocr);
     const noTxt = !nos.length ? "" : nos.length <= 3 ? " · " + nos.map((n) => n + "쪽").join(", ") : ` · ${Math.min(...nos)}~${Math.max(...nos)}쪽`;   // (the page numbers printed on them, as read)
-    pop(`「${title}」에 ${added}쪽을 이어 붙였습니다` + (swapped ? ` · ${swapped}쪽 바꿈` : "") + (left ? ` · ${left}쪽 뺌` : "") + (withText ? " · 글자도 넣음" : putText && OCRST.ko === "downloading" ? " · 글자 인식은 내려받는 중" : "") + noTxt + ` · 모두 ${body}쪽` + tail, bookTailBad(tail));
+    pop((added ? `「${title}」에 ${added}쪽을 이어 붙였습니다` + (remade ? ` · ${remade}쪽 다시 만든 것으로 바꿈` : "") : `「${title}」의 ${remade + swapped}쪽을 바꿨습니다`) + (swapped && added ? ` · ${swapped}쪽 바꿈` : "") + (left ? ` · ${left}쪽 뺌` : "") + (withText ? " · 글자도 넣음" : putText && OCRST.ko === "downloading" ? " · 글자 인식은 내려받는 중" : "") + noTxt + ` · 모두 ${body}쪽` + tail, bookTailBad(tail));
   } finally { for (const u of urls) setTimeout(() => URL.revokeObjectURL(u), 2000); self.BOOK_SAVING = false; $("bSaveAll").disabled = false; $("bSave").disabled = false; bookUi(); }
 }
 const bookTailBad = (tail) => /받지 못했|취소/.test(tail);

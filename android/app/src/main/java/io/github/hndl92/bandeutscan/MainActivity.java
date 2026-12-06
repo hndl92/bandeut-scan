@@ -576,6 +576,18 @@ public class MainActivity extends Activity {
                 String sub = "반듯스캔/" + bookName(folder);
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentResolver cr = getContentResolver();
+                    // the same name in the book's folder already (a page made again): written over, not a second copy
+                    Uri im = MediaStore.Images.Media.EXTERNAL_CONTENT_URI, have = null;
+                    try (Cursor c = cr.query(im, new String[]{MediaStore.Images.Media._ID},
+                            MediaStore.Images.Media.DISPLAY_NAME + "=? AND " + MediaStore.Images.Media.RELATIVE_PATH + "=?",
+                            new String[]{name, Environment.DIRECTORY_PICTURES + "/" + sub + "/"}, null)) {
+                        if (c != null && c.moveToFirst()) have = Uri.withAppendedPath(im, String.valueOf(c.getLong(0)));
+                    } catch (Exception ignored) { }
+                    if (have != null) {
+                        try (OutputStream out = cr.openOutputStream(have, "wt")) {
+                            if (out != null) { out.write(bytes); return "ok:Pictures/" + sub; }
+                        } catch (Exception ignored) { }   // (not this app's: a new one beside it)
+                    }
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
                     v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
