@@ -1,0 +1,44 @@
+# 시험용: OpenCV.js 4.10.0을 지금 앱과 같은 설정으로 두 가지 빌드해 내려받을 수 있게 올림 (앱·배포와 무관, 이 가지에서만 돎)
+#   simd=0: 지금 앱의 opencv.js(docs.opencv.org 4.10.0)와 같은 설정 - 빌드 도구가 같은 결과를 내는지 확인용
+#   simd=1: 같은 설정 + WebAssembly SIMD (-msimd128, CV_ENABLE_INTRINSICS=ON)
+name: OpenCV.js SIMD build (test)
+
+on:
+  push:
+    branches: [opencv-simd-build]
+    paths: ['.github/workflows/opencv-simd.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        simd: [0, 1]
+    steps:
+      - name: Emscripten SDK 2.0.10 (OpenCV 4.x가 시험한 판)
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          cd "$HOME/emsdk" && ./emsdk install 2.0.10 && ./emsdk activate 2.0.10
+      - name: OpenCV 4.10.0 source
+        run: git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv"
+      - name: Build opencv.js
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh"
+          cd "$HOME"
+          EXTRA=""; if [ "${{ matrix.simd }}" = "1" ]; then EXTRA="--simd"; fi
+          emcmake python3 opencv/platforms/js/build_js.py build_js $EXTRA
+          ls -la build_js/bin/
+          # 앱이 쓰는 npm 판(@techstark/opencv-js)과 같은 손질: 'Module = {}' → 'var Module = {}'
+          sed -i 's/^    Module = {};$/    var Module = {};/' build_js/bin/opencv.js
+          sha256sum build_js/bin/opencv.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencv-js-4.10.0-simd${{ matrix.simd }}
+          path: /home/runner/build_js/bin/opencv.js
+          retention-days: 14
