@@ -20,8 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         # 2.0.10(첫 실행)은 SIMD 헤더가 찾는 emscripten/version.h가 없어 SIMD 빌드 불가 → 더 새 판 둘. 같은 판의 SIMD 끈 것도 함께 (빌드 도구 차이와 SIMD 차이를 따로 보려고)
-        emsdk: ['3.1.10', '3.1.64']
-        simd: [0, 1]
+        # 3차: 3.1.10 SIMD에서 결과가 바뀌던 줄이기(resize.cpp)·펴기(imgwarp.cpp)만 SIMD를 끈 판 (simd: 2)
+        emsdk: ['3.1.10']
+        simd: [2]
     steps:
       - name: Emscripten SDK ${{ matrix.emsdk }}
         run: |
@@ -29,15 +30,22 @@ jobs:
           cd "$HOME/emsdk" && ./emsdk install ${{ matrix.emsdk }} && ./emsdk activate ${{ matrix.emsdk }}
       - name: OpenCV 4.10.0 source
         run: git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv"
+      - name: 줄이기·펴기 파일만 SIMD 끄기 (simd 2)
+        if: matrix.simd == 2
+        run: |
+          for f in modules/imgproc/src/resize.cpp modules/imgproc/src/imgwarp.cpp; do
+            sed -i '1i #define CV_DISABLE_OPTIMIZATION 1' "$HOME/opencv/$f"; head -3 "$HOME/opencv/$f"; done
       - name: Build opencv.js
         run: |
           source "$HOME/emsdk/emsdk_env.sh"
           cd "$HOME"
-          EXTRA=""; if [ "${{ matrix.simd }}" = "1" ]; then EXTRA="--simd"; fi
+          EXTRA=""; if [ "${{ matrix.simd }}" != "0" ]; then EXTRA="--simd"; fi
           emcmake python3 opencv/platforms/js/build_js.py build_js $EXTRA
           ls -la build_js/bin/
           # 앱이 쓰는 npm 판(@techstark/opencv-js)과 같은 손질: 'Module = {}' → 'var Module = {}'
           sed -i 's/^    Module = {};$/    var Module = {};/' build_js/bin/opencv.js
+          # 새 변환기(3.x)는 끝이 'return cv.ready'(Promise) - 앱은 window.cv에 Mat가 생기기를 기다리므로 예전처럼 모듈을 돌려줌
+          sed -i 's/^  return cv\.ready$/  return cv/' build_js/bin/opencv.js; grep -c '^  return cv$' build_js/bin/opencv.js || true
           sha256sum build_js/bin/opencv.js
       - uses: actions/upload-artifact@v4
         with:
