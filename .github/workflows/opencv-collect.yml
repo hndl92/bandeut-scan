@@ -1,0 +1,34 @@
+# 시험용: 빌드 결과(artifact)를 이 가지의 opencv-build/ 폴더에 올림 - 작업 환경에서 artifact 저장소 주소로는 받을 수 없어서
+name: OpenCV.js collect (test)
+
+on:
+  push:
+    branches: [opencv-simd-build]
+    paths: ['.github/workflows/opencv-collect.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47862368429
+          github-token: ${{ github.token }}
+          path: opencv-build/
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47863232774
+          github-token: ${{ github.token }}
+          path: opencv-build/
+      - name: Commit
+        run: |
+          find opencv-build -type f -exec ls -la {} \; ; find opencv-build -type f -exec sha256sum {} \;
+          git config user.name "hndl92"; git config user.email "hndl92@gmail.com"
+          git add opencv-build
+          git commit -m "시험: OpenCV.js 빌드 결과 (opencv-build/)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+          git push origin HEAD:opencv-simd-build
