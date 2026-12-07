@@ -321,6 +321,7 @@ td.after { color: var(--good); font-weight: 600; }
 .sframe .after { animation: sreveal 14s linear infinite; }   /* the light goes down once (4 s, about a page's real scan), the scan stays (8 s), the photo again (2 s) */
 .sframe .beam, .workmsg .scanbeam { position: absolute; inset: 0; pointer-events: none; }
 .sframe .beam { animation: sbeam 14s linear infinite; }
+.sframe.still .after { animation: none; clip-path: none; opacity: 1; } .sframe.still .beam { display: none; }   /* 책: 움직임 없이 펴진 그림만 */
 .sframe .beam::before, .workmsg .scanbeam::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 90px; background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, .36)); }
 .sframe .beam::after, .workmsg .scanbeam::after { content: ""; position: absolute; left: -8px; right: -8px; bottom: -2px; height: 4px; border-radius: 2px; background: #f4fff9;
   box-shadow: 0 0 14px 5px rgba(47, 190, 120, .75), 0 0 40px 12px rgba(47, 190, 120, .35); }
@@ -334,7 +335,7 @@ td.after { color: var(--good); font-weight: 600; }
 .workmsg, :root .workmsg { background: transparent !important; overflow: hidden; }
 .workmsg .scanbeam { animation: wsweep 4.4s linear infinite; }
 #vResult.many .workmsg .scanbeam { animation-duration: 2.75s; }   /* 3장 이상: 2.5초에 한 번 (흐려지기 0.25초) - 여러 엔진이 나눠 결과가 더 자주 나옴 */   /* 처리 중: 첫 화면과 같은 속도 - 4초에 한 번 위에서 아래로, 바닥에서 0.4초에 흐려지고 다시 위에서 (문서 한 장 평균 약 4초) */
-.workmsg.wait .scanbeam { display: none; }
+.workmsg.wait .scanbeam, .workmsg.nopv .scanbeam { display: none; }
 @keyframes wsweep { 0% { transform: translateY(-100%); opacity: 1; } 90.9% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(0); opacity: 0; } }
 #vResult.working .workbox { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #vResult.working .sheet img { filter: saturate(.55) brightness(.96); opacity: 1; }
@@ -348,6 +349,9 @@ td.after { color: var(--good); font-weight: 600; }
    its label on one line; several photos: [새 사진 3][이 스캔 저장 4][모두 저장 5] of 12 - the main one the widest */
 #viewBar { flex-wrap: nowrap; gap: 6px; }
 #viewBar .seg { flex: 0 1 auto; min-width: 0; }
+/* [문서|그림]: 처리 방식 - 고른 쪽은 진녹색, 묶음에 옅은 테두리 (옆의 보기 단추들과 구별) */
+#kindSeg { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+#kindSeg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
 #viewBar .seg button { min-width: 0; white-space: nowrap; font-size: clamp(.75rem, 3.9vw, .88rem); padding: 8px clamp(4px, 2.2vw, 10px); }
 .agrid > .btn, .adock > .btn { font-size: min(.95rem, 4.1vw); }
 .adock.multi > .btn:not(.tool), .agrid.multi > .btn:not(.tool) { font-size: min(.9rem, 3.8vw); }
@@ -497,9 +501,9 @@ td.after { color: var(--good); font-weight: 600; }
   <!-- 1. start -->
   <section class="panel" id="vStart">
     <div class="seg modeseg" role="group" aria-label="스캔 종류">
-      <button type="button" id="mDoc" aria-pressed="true">문서</button>
-      <button type="button" id="mCov" aria-pressed="false">그림</button>
-      <button type="button" id="mAuto" aria-pressed="false">자동</button>
+      <button type="button" id="mDoc" aria-pressed="false" hidden>문서</button>
+      <button type="button" id="mCov" aria-pressed="false" hidden>그림</button>
+      <button type="button" id="mAuto" aria-pressed="true">문서·그림</button>
       <button type="button" id="m3D" aria-pressed="false">책</button>
     </div>
     <div class="bk-title" id="bkTitle" hidden>
@@ -523,7 +527,7 @@ td.after { color: var(--good); font-weight: 600; }
       <div class="rows" id="bkHidRows" hidden></div>
     </div>
     <div class="bk-empty" id="bkEmpty" hidden><button type="button" class="btn ghost" id="bkRestore">이전 책 되살리기</button></div>
-    <div class="sframe" id="sFrame"><div class="in"><svg class="before" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M14 140 L110 136 L112 150 L12 150Z" fill="#000" opacity=".12"/><path d="M22 18 L102 12 L110 136 L14 140 Z" fill="#f4f2ec"/><path d="M30 40 Q62 34 96 38 M30 56 Q62 50 97 54 M29 72 Q62 66 98 70 M29 88 Q62 82 99 86 M28 104 Q62 98 100 102 M28 120 Q62 114 101 118" stroke="#3a3f3c" stroke-width="1.6" fill="none"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M8 38 Q34 28 60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Q34 106 8 116 Z" fill="#000" opacity=".15" transform="translate(0 4)"/><path d="M8 38 Q34 28 60 40 L60 120 Q34 106 8 116 Z" fill="#f4f2ec"/><path d="M60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Z" fill="#efece4"/><path d="M60 40 V120" stroke="#b9b2a2" stroke-width="1"/><path d="M15 52 Q36 45 55 55 M15 60 Q36 53 55 63 M15 68 Q36 61 55 71 M15 76 Q36 69 55 79 M15 84 Q36 77 55 87 M15 92 Q36 85 55 95 M15 100 Q36 93 55 103 M65 55 Q84 45 105 52 M65 63 Q84 53 105 60 M65 71 Q84 61 105 68 M65 79 Q84 69 105 76 M65 87 Q84 77 105 84 M65 95 Q84 85 105 92 M65 103 Q84 93 105 100" stroke="#3a3f3c" stroke-width="1.3" fill="none"/></g></g><g data-art="pic" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M15 140 L108 135 L111 150 L12 150Z" fill="#000" opacity=".14"/><path d="M24 20 L100 13 L108 135 L15 140Z" fill="#d9d2c2"/><path d="M24 20 L100 13 L105.1 91.1 L18.2 96.8Z" fill="#4d7f96"/><path d="M91.2 37 L90.9 40.2 L89.5 43.1 L87.3 45.5 L84.4 47.2 L81.2 48 L78 47.7 L75 46.5 L72.7 44.5 L71.2 41.8 L70.6 38.8 L71.1 35.6 L72.5 32.7 L74.7 30.3 L77.5 28.6 L80.6 27.9 L83.8 28.1 L86.6 29.3 L89 31.3 L90.6 34Z" fill="#d9b565"/><path d="M18.2 96.8 L45.5 58.9 L66 82.8 L85 63.2 L104.6 83.8 L105.1 91.1Z" fill="#3c5f6d"/><path d="M18.2 96.8 L39.9 74.9 L61.7 89.1 L78.6 75.8 L105.1 91.1Z" fill="#4f8f7c"/><path d="M28 106.9 L95.2 102.7 L95.6 110.6 L27.6 114.8Z" fill="#3a3f3c"/><path d="M27.2 120.8 L76 117.9 L76.1 120.7 L27.1 123.5Z" fill="#6f7672"/><path d="M26.8 128 L63.4 125.9 L63.4 128.7 L26.7 130.7Z" fill="#6f7672"/><path d="M24 20 L71.1 15.7 L42.9 138.5 L15 140Z" fill="#fff" opacity=".10"/></g></g></svg><svg class="after" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="12" y="8" width="96" height="134" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M22 32 H98 M22 48 H98 M22 64 H98 M22 80 H98 M22 96 H98 M22 112 H98 M22 128 H98" stroke="#111" stroke-width="1.5"/><path d="M52 32 V128" stroke="#111" stroke-width="1.5"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="5" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><rect x="63" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M11 48 H51 M11 55 H51 M11 62 H51 M11 69 H51 M11 76 H51 M11 83 H51 M11 90 H51 M69 48 H109 M69 55 H109 M69 62 H109 M69 69 H109 M69 76 H109 M69 83 H109 M69 90 H109" stroke="#111" stroke-width="1.3"/><path d="M29 102 H33 M87 102 H91" stroke="#111" stroke-width="1.2"/></g></g><g data-art="pic" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><path d="M18 9 L102 9 L102 141 L18 141Z" fill="#fbf7ec"/><path d="M18 9 L102 9 L102 93.5 L18 93.5Z" fill="#2b7fb0"/><path d="M91.1 34.1 L90.5 37.5 L89 40.5 L86.6 42.9 L83.5 44.5 L80.2 45 L76.8 44.5 L73.7 42.9 L71.3 40.5 L69.8 37.5 L69.2 34.1 L69.8 30.7 L71.3 27.7 L73.7 25.2 L76.8 23.7 L80.2 23.2 L83.5 23.7 L86.6 25.2 L89 27.7 L90.5 30.7Z" fill="#ffc233"/><path d="M18 93.5 L43.2 53.9 L64.2 81.6 L83.5 61.8 L102 85.6 L102 93.5Z" fill="#1f5673"/><path d="M18 93.5 L38.2 71 L60 88.2 L76.8 75 L102 93.5Z" fill="#2a9d7a"/><path d="M28.1 105.4 L91.9 105.4 L91.9 113.9 L28.1 113.9Z" fill="#17202a"/><path d="M28.1 120.5 L73.4 120.5 L73.4 123.6 L28.1 123.6Z" fill="#5a6570"/><path d="M28.1 128.5 L61.7 128.5 L61.7 131.5 L28.1 131.5Z" fill="#5a6570"/><rect x="18" y="9" width="84" height="132" fill="none" stroke="#d5dbd8" stroke-width=".6"/></g></g></svg><div class="beam"></div></div></div>
+    <div class="sframe" id="sFrame"><div class="in"><svg class="before" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M14 140 L110 136 L112 150 L12 150Z" fill="#000" opacity=".12"/><path d="M22 18 L102 12 L110 136 L14 140 Z" fill="#f4f2ec"/><path d="M30 40 Q62 34 96 38 M30 56 Q62 50 97 54 M29 72 Q62 66 98 70 M29 88 Q62 82 99 86 M28 104 Q62 98 100 102 M28 120 Q62 114 101 118" stroke="#3a3f3c" stroke-width="1.6" fill="none"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M8 38 Q34 28 60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Q34 106 8 116 Z" fill="#000" opacity=".15" transform="translate(0 4)"/><path d="M8 38 Q34 28 60 40 L60 120 Q34 106 8 116 Z" fill="#f4f2ec"/><path d="M60 40 Q86 28 112 38 L112 116 Q86 106 60 120 Z" fill="#efece4"/><path d="M60 40 V120" stroke="#b9b2a2" stroke-width="1"/><path d="M15 52 Q36 45 55 55 M15 60 Q36 53 55 63 M15 68 Q36 61 55 71 M15 76 Q36 69 55 79 M15 84 Q36 77 55 87 M15 92 Q36 85 55 95 M15 100 Q36 93 55 103 M65 55 Q84 45 105 52 M65 63 Q84 53 105 60 M65 71 Q84 61 105 68 M65 79 Q84 69 105 76 M65 87 Q84 77 105 84 M65 95 Q84 85 105 92 M65 103 Q84 93 105 100" stroke="#3a3f3c" stroke-width="1.3" fill="none"/></g></g><g data-art="pic" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M15 140 L108 135 L111 150 L12 150Z" fill="#000" opacity=".14"/><path d="M24 20 L100 13 L108 135 L15 140Z" fill="#d9d2c2"/><path d="M24 20 L100 13 L105.1 91.1 L18.2 96.8Z" fill="#4d7f96"/><path d="M91.2 37 L90.9 40.2 L89.5 43.1 L87.3 45.5 L84.4 47.2 L81.2 48 L78 47.7 L75 46.5 L72.7 44.5 L71.2 41.8 L70.6 38.8 L71.1 35.6 L72.5 32.7 L74.7 30.3 L77.5 28.6 L80.6 27.9 L83.8 28.1 L86.6 29.3 L89 31.3 L90.6 34Z" fill="#d9b565"/><path d="M18.2 96.8 L45.5 58.9 L66 82.8 L85 63.2 L104.6 83.8 L105.1 91.1Z" fill="#3c5f6d"/><path d="M18.2 96.8 L39.9 74.9 L61.7 89.1 L78.6 75.8 L105.1 91.1Z" fill="#4f8f7c"/><path d="M28 106.9 L95.2 102.7 L95.6 110.6 L27.6 114.8Z" fill="#3a3f3c"/><path d="M27.2 120.8 L76 117.9 L76.1 120.7 L27.1 123.5Z" fill="#6f7672"/><path d="M26.8 128 L63.4 125.9 L63.4 128.7 L26.7 130.7Z" fill="#6f7672"/><path d="M24 20 L71.1 15.7 L42.9 138.5 L15 140Z" fill="#fff" opacity=".10"/></g></g><g data-art="auto" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#8a6a4a"/><path d="M10.0 26.0 L59.0 20.0 L64.0 93.0 L15.0 98.0 Z" fill="#000" opacity=".14"/><path d="M8.0 23.0 L57.0 17.0 L62.0 90.0 L13.0 95.0Z" fill="#f4f2ec"/><path d="M15.6 32.3 Q33.2 22.8 51.8 27.9 M16.2 40.9 Q33.8 31.5 52.4 36.7 M16.8 49.6 Q34.4 40.2 53.0 45.4 M17.4 58.2 Q35.0 48.9 53.6 54.2 M18.0 66.9 Q35.6 57.6 54.2 62.9 M18.6 75.5 Q36.2 66.3 54.8 71.7 M19.2 84.2 Q36.8 75.0 55.4 80.4" stroke="#3a3f3c" stroke-width="1.4" fill="none"/><path d="M76.5 17.0 L100.5 20.0 L97.5 66.0 L73.5 63.0 Z" fill="#000" opacity=".14"/><path d="M75.0 15.0 L99.0 18.0 L96.0 64.0 L93.1 61.6 L90.0 63.2 L87.1 60.8 L84.0 62.5 L81.1 60.1 L78.0 61.8 L75.1 59.3 L72.0 61.0Z" fill="#ece8de"/><path d="M80.7 20.4 L92.7 21.9" stroke="#4a4f4b" stroke-width="2.2" fill="none"/><path d="M77.6 27.4 L87.4 28.6 M77.3 32.0 L87.1 33.2 M77.0 36.6 L86.8 37.8 M76.7 41.2 L86.5 42.4 M90.5 29.0 L94.9 29.5 M90.2 33.6 L94.6 34.1 M89.9 38.2 L94.3 38.7 M89.6 42.8 L94.0 43.3" stroke="#7b807b" stroke-width="1" fill="none"/><path d="M76.3 46.2 L93.6 48.4" stroke="#7b807b" stroke-width=".6" stroke-dasharray="1.5 1.2" fill="none"/><path d="M76.0 51.8 L82.7 52.6 M86.5 53.1 L93.3 53.9" stroke="#4a4f4b" stroke-width="1.8" fill="none"/><path d="M68.0 75.0 L113.0 80.0 L108.0 140.0 L62.0 135.0 Z" fill="#000" opacity=".14"/><path d="M66.0 72.0 L111.0 77.0 L106.0 137.0 L60.0 132.0Z" fill="#d9d2c2"/><path d="M66.0 72.0 L111.0 77.0 L107.8 115.4 L62.2 110.4Z" fill="#4d7f96"/><path d="M104.1 88.3 L103.7 90.0 L102.7 91.4 L101.3 92.5 L99.6 93.0 L97.8 93.1 L96.0 92.6 L94.4 91.7 L93.2 90.3 L92.5 88.8 L92.4 87.1 L92.8 85.4 L93.8 84.0 L95.2 82.9 L96.9 82.4 L98.7 82.3 L100.5 82.8 L102.1 83.7 L103.3 85.1 L104.0 86.6Z" fill="#d9b565"/><path d="M62.2 110.4 L77.4 95.1 L87.8 107.8 L98.9 101.1 L108.1 111.8 L107.8 115.4Z" fill="#3c5f6d"/><path d="M62.2 110.4 L74.0 102.6 L85.2 110.5 L95.7 106.8 L107.8 115.4Z" fill="#4f8f7c"/><path d="M67.2 115.8 L101.9 119.6 L101.6 123.2 L66.8 119.4Z" fill="#3a3f3c"/><path d="M66.5 123.0 L91.2 125.7 L91.1 126.9 L66.3 124.2Z" fill="#6f7672"/><path d="M66.1 126.6 L84.5 128.6 L84.4 129.8 L66.0 127.8Z" fill="#6f7672"/><path d="M66.0 72.0 L90.8 74.8 L69.2 133.0 L60.0 132.0Z" fill="#fff" opacity=".10"/><path d="M10.5 112.0 L47.5 107.0 L49.5 128.0 L12.5 133.0 Z" fill="#000" opacity=".14"/><path d="M9.0 110.0 L46.0 105.0 L48.0 126.0 L11.0 131.0Z" fill="#efe9da"/><path d="M12.7 113.8 L19.4 112.9 L20.0 119.6 L13.4 120.5Z" fill="#5d8279"/><path d="M22.9 114.5 L39.2 112.3" stroke="#4a4f4b" stroke-width="1.8" fill="none"/><path d="M23.3 118.7 L43.3 116.0 M13.8 124.7 L33.4 122.0 M14.1 127.6 L29.2 125.6" stroke="#7b807b" stroke-width=".9" fill="none"/></g></g></svg><svg class="after" viewBox="0 0 300 375" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g data-art="doc"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="12" y="8" width="96" height="134" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M22 32 H98 M22 48 H98 M22 64 H98 M22 80 H98 M22 96 H98 M22 112 H98 M22 128 H98" stroke="#111" stroke-width="1.5"/><path d="M52 32 V128" stroke="#111" stroke-width="1.5"/></g></g><g data-art="book" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><rect x="5" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><rect x="63" y="36" width="52" height="74" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M11 48 H51 M11 55 H51 M11 62 H51 M11 69 H51 M11 76 H51 M11 83 H51 M11 90 H51 M69 48 H109 M69 55 H109 M69 62 H109 M69 69 H109 M69 76 H109 M69 83 H109 M69 90 H109" stroke="#111" stroke-width="1.3"/><path d="M29 102 H33 M87 102 H91" stroke="#111" stroke-width="1.2"/></g></g><g data-art="pic" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><path d="M18 9 L102 9 L102 141 L18 141Z" fill="#fbf7ec"/><path d="M18 9 L102 9 L102 93.5 L18 93.5Z" fill="#2b7fb0"/><path d="M91.1 34.1 L90.5 37.5 L89 40.5 L86.6 42.9 L83.5 44.5 L80.2 45 L76.8 44.5 L73.7 42.9 L71.3 40.5 L69.8 37.5 L69.2 34.1 L69.8 30.7 L71.3 27.7 L73.7 25.2 L76.8 23.7 L80.2 23.2 L83.5 23.7 L86.6 25.2 L89 27.7 L90.5 30.7Z" fill="#ffc233"/><path d="M18 93.5 L43.2 53.9 L64.2 81.6 L83.5 61.8 L102 85.6 L102 93.5Z" fill="#1f5673"/><path d="M18 93.5 L38.2 71 L60 88.2 L76.8 75 L102 93.5Z" fill="#2a9d7a"/><path d="M28.1 105.4 L91.9 105.4 L91.9 113.9 L28.1 113.9Z" fill="#17202a"/><path d="M28.1 120.5 L73.4 120.5 L73.4 123.6 L28.1 123.6Z" fill="#5a6570"/><path d="M28.1 128.5 L61.7 128.5 L61.7 131.5 L28.1 131.5Z" fill="#5a6570"/><rect x="18" y="9" width="84" height="132" fill="none" stroke="#d5dbd8" stroke-width=".6"/></g></g><g data-art="auto" style="display:none"><g transform="scale(2.5)"><rect width="120" height="150" fill="#e9ecea"/><path d="M9.0 17.0 L57.0 17.0 L57.0 88.0 L9.0 88.0Z" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M14.8 26.9 Q33.0 26.9 51.2 26.9 M14.8 35.5 Q33.0 35.5 51.2 35.5 M14.8 44.0 Q33.0 44.0 51.2 44.0 M14.8 52.5 Q33.0 52.5 51.2 52.5 M14.8 61.0 Q33.0 61.0 51.2 61.0 M14.8 69.5 Q33.0 69.5 51.2 69.5 M14.8 78.1 Q33.0 78.1 51.2 78.1" stroke="#111" stroke-width="1.3" fill="none"/><path d="M27.2 26.9 L27.2 78.1" stroke="#111" stroke-width="1.3"/><path d="M73.0 17.0 L97.0 17.0 L97.0 63.0 L94.0 60.9 L91.0 63.0 L88.0 60.9 L85.0 63.0 L82.0 60.9 L79.0 63.0 L76.0 60.9 L73.0 63.0Z" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M79.0 21.6 L91.0 21.6" stroke="#111" stroke-width="2.2" fill="none"/><path d="M76.4 29.0 L86.2 29.0 M76.4 33.6 L86.2 33.6 M76.4 38.2 L86.2 38.2 M76.4 42.8 L86.2 42.8 M89.3 29.0 L93.6 29.0 M89.3 33.6 L93.6 33.6 M89.3 38.2 L93.6 38.2 M89.3 42.8 L93.6 42.8" stroke="#444" stroke-width="1" fill="none"/><path d="M76.4 47.8 L93.6 47.8" stroke="#444" stroke-width=".6" stroke-dasharray="1.5 1.2" fill="none"/><path d="M76.4 53.3 L83.1 53.3 M86.9 53.3 L93.6 53.3" stroke="#111" stroke-width="1.8" fill="none"/><path d="M65.0 72.0 L111.0 72.0 L111.0 134.0 L65.0 134.0Z" fill="#fbf7ec"/><path d="M65.0 72.0 L111.0 72.0 L111.0 111.7 L65.0 111.7Z" fill="#2b7fb0"/><path d="M105.0 84.4 L104.7 86.1 L103.9 87.7 L102.6 88.9 L100.9 89.7 L99.0 90.0 L97.2 89.7 L95.5 88.9 L94.2 87.7 L93.4 86.1 L93.1 84.4 L93.4 82.7 L94.2 81.1 L95.5 79.9 L97.2 79.1 L99.0 78.8 L100.9 79.1 L102.6 79.9 L103.9 81.1 L104.7 82.7Z" fill="#ffc233"/><path d="M65.0 111.7 L78.8 94.3 L90.3 106.1 L100.9 98.0 L111.0 108.0 L111.0 111.7Z" fill="#1f5673"/><path d="M65.0 111.7 L76.0 102.4 L88.0 109.2 L98.1 104.2 L111.0 111.7Z" fill="#2a9d7a"/><path d="M70.5 116.6 L105.5 116.6 L105.5 120.4 L70.5 120.4Z" fill="#17202a"/><path d="M70.5 124.1 L95.4 124.1 L95.4 125.3 L70.5 125.3Z" fill="#5a6570"/><path d="M70.5 127.8 L88.9 127.8 L88.9 129.0 L70.5 129.0Z" fill="#5a6570"/><path d="M65.0 72.0 L111.0 72.0 L111.0 134.0 L65.0 134.0Z" fill="none" stroke="#d5dbd8" stroke-width=".6"/><path d="M10.0 104.0 L48.0 104.0 L48.0 126.0 L10.0 126.0Z" fill="#fff" stroke="#d5dbd8" stroke-width=".6"/><path d="M13.4 108.4 L20.3 108.4 L20.3 115.4 L13.4 115.4Z" fill="#0f6b5c"/><path d="M23.7 110.6 L40.4 110.6" stroke="#111" stroke-width="1.8" fill="none"/><path d="M23.7 115.0 L44.2 115.0 M13.4 119.8 L33.6 119.8 M13.4 122.9 L29.0 122.9" stroke="#444" stroke-width=".9" fill="none"/></g></g></svg><div class="beam"></div></div></div>
     <div class="sdock dock" id="startDock">
       <div class="msgbar" id="msgBar" role="status" aria-live="polite"><i class="mb-fill" id="mbFill"></i><span class="mb-ic" id="mbIc"></span><span class="mb-t" id="mbT"></span><span class="mb-r" id="mbR"></span></div>
       <label class="btn tool" for="cam" id="camLbl">카메라로 찍기</label>
@@ -582,15 +586,18 @@ td.after { color: var(--good); font-weight: 600; }
       <button class="pg-btn" type="button" data-d="1" aria-label="다음 장">›</button>
     </div>
     <div class="bar" id="viewBar">
+      <div class="seg" role="group" aria-label="처리 방식" id="kindSeg">
+        <button type="button" id="kDoc" aria-pressed="true">문서</button>
+        <button type="button" id="kPic" aria-pressed="false">그림</button>
+      </div>
+      <div class="seg" role="group" aria-label="진하기" id="toneSeg">
+        <button type="button" data-s="1" aria-pressed="true">보통</button>
+        <button type="button" data-s="1.8" aria-pressed="false">선명</button>
+      </div>
       <div class="seg" role="group" aria-label="결과 종류">
         <button type="button" id="tOrig" aria-pressed="false">원본</button>
         <button type="button" id="tCol" aria-pressed="true">컬러</button>
         <button type="button" id="tBw" aria-pressed="false">흑백</button>
-      </div>
-      <div class="seg" role="group" aria-label="글자 진하기" id="toneSeg">
-        <button type="button" data-s="0.6" aria-pressed="false">연하게</button>
-        <button type="button" data-s="1" aria-pressed="true">보통</button>
-        <button type="button" data-s="1.8" aria-pressed="false">진하게</button>
       </div>
     </div>
     <div class="sheet" id="sheet">
@@ -660,7 +667,7 @@ td.after { color: var(--good); font-weight: 600; }
 const $ = (id) => document.getElementById(id);
 let CV = null;                       // OpenCV namespace once ready (never await it: it is thenable)
 const ST = { img: null, src: null, rot: 0, corners: null, auto: null, uncertain: false, long: 2800, res: null, strength: 1, view: "color", mode: "doc" };
-var AUTOT = false;                                            // (시험용) 자동 모드: 문서 화면 그대로, 사진마다 문서 방식 / 그림 방식을 알아서 고름
+var UNI = !self.NO_UNI, AUTOT = UNI;                          // 문서·그림 통합(UNI): 첫 화면은 [문서·그림 | 책] - 사진마다 문서 방식 / 그림 방식을 알아서 고름. 문서·그림 단추는 숨기기만 함 (되살리기: UNI = false → 문서 | 그림 | 자동 | 책; 시험 페이지는 self.NO_UNI)
 var COVT = false;                                             // (시험용) 그림 모드 (표지·포스터·그림): 문서 화면 그대로, 사진을 표지 방식(평평·진하게·표지 모서리·표지 방향)으로 처리해 문서처럼 저장
 var COVMK = null, COV_SHEET = null;                          // 앞표지 만들기 중 / 앞표지 선택 창 (here: read by the start screen before its code below runs)
 var BOOKINFO = { t: "", at: 0, v: null }, BKLIST = { showHid: false, q: "" };   // 책 쪽 수 다시 센 것 (잠깐 둠) / 목록 상태
@@ -2655,7 +2662,24 @@ function background(ch, xh) {                          // ch: CV_8U single chann
 /* 컬러본: every colour kept as printed; only the light is divided out, and the light is measured on bare
    paper alone (the 컬러본 divides each spot by its own surroundings, which bleaches big colour fills).
    Returns RGBA bytes, or null on failure. */
+/* 편 그림(색 입히기 전)을 JPEG으로 따로 둠: 결과 화면 [그림]이 사진을 다시 열어 펴지 않고 이것에 그림 색만 입힘. 문서 경로와 3차원 펴기 경로가
+   모두 trueColor로 끝나므로 거기서 한 번 (화소를 캔버스에 옮기는 것까지만 여기서, 압축은 색 처리와 나란히). 엔진의 문서 스캔 작업만 켬 (RSX.keep) */
+const RSX = { keep: false, flatP: null };
+function flatJpeg(cur) {
+  try {
+    const a4 = new CV.Mat(); CV.cvtColor(cur, a4, CV.COLOR_RGB2RGBA);
+    const oc = new OffscreenCanvas(a4.cols, a4.rows); oc.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(a4.data.buffer, a4.data.byteOffset, a4.data.length), a4.cols, a4.rows), 0, 0); a4.delete();
+    return oc.convertToBlob({ type: "image/jpeg", quality: 0.92 }).catch(() => null);
+  } catch (e) { return null; }
+}
+async function picFromFlat(blob) {                        // 편 그림 → 그림 색: { W, H, rgba, bw8 }
+  const bm = await createImageBitmap(blob), oc = new OffscreenCanvas(bm.width, bm.height); oc.getContext("2d", { willReadFrequently: true }).drawImage(bm, 0, 0); bm.close();
+  const rgba = CV.imread(oc), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete(); oc.width = oc.height = 1;
+  const W = rgb.cols, H = rgb.rows, out = photoFinish(rgb, self.COVER_FIN || "fit"); rgb.delete();
+  return { W, H, rgba: out.rgba, bw8: out.bw8 };
+}
 function trueColor(cur, xh, black) {
+  if (RSX.keep && !RSX.flatP && typeof OffscreenCanvas !== "undefined") RSX.flatP = flatJpeg(cur);
   let tcT = performance.now(); const TCL = (k) => { const n2 = performance.now(); (self.TC_T = self.TC_T || {})[k] = ((self.TC_T || {})[k] || 0) + n2 - tcT; tcT = n2; };
   const W = cur.cols, H = cur.rows, N = W * H, f = Math.min(1, 512 / Math.max(W, H));
   const mats = [];
@@ -3401,7 +3425,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
     if (!self.NO_PHOTOMODE && (self.PHOTOMODE || ratio < 0.6 || cover)) {
       progress(84, "색 보정 중"); await nextFrame();
       photo.delete();
-      const out = photoFinish(base, cover ? (self.COVER_FIN || "fit") : "photo"); base.delete();
+      const out = photoFinish(base, cover || opts.picTone ? (self.COVER_FIN || "fit") : "photo"); base.delete();   // (picTone: 결과 화면 [그림] - 종이가 아닌 쪽도 그림 색으로)
       return { W, H, ng: null, nc: null, black: 0, xh: 20, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru: out.rgba, bw8: out.bw8, photo: true };
     } }
 
@@ -3726,6 +3750,11 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   photo.delete(); if (GPU.ph) { GPU.gl.deleteTexture(GPU.ph); GPU.ph = null; }
   del(MX, MY);
   RSL('onestep');
+  if (opts.picTone) {                                    // (결과 화면 [그림]: 문서로 편 모양 그대로, 색만 그림 방식)
+    progress(84, "색 보정 중"); await nextFrame();
+    const out = photoFinish(cur, self.COVER_FIN || "fit"); if (cur !== base) cur.delete(); base.delete();
+    return { W, H, ng: null, nc: null, black: 0, xh: xh / pxs, rows, guides: { rulesH: [], tlines: [], rulesV: [] }, tru: out.rgba, bw8: out.bw8, photo: true, orient: orientDeg };
+  }
   progress(84, "그림자·얼룩 지우는 중");
   await nextFrame();
   const xhF = xh / pxs;
@@ -3963,6 +3992,8 @@ function msgNow() {
     if (ST.working) {
       const d = PG.list.filter((Q) => ready(Q)).length, el = TB.t0 ? msgFmt((performance.now() - TB.t0) / 1000) : "";
       const u = ST.mode === "3d" ? "쪽" : "장";
+      const re = n > 1 && BATCH.pages && BATCH.pages.length < n ? BATCH.pages.length : 0;   // 일부만 다시: "N장 중 N-1장 완료" 대신
+      if (re) return { k: "", i: "spin", t: re > 1 ? `${re}${u} 다시 처리 중` : "다시 처리 중", r: el, f: MSG.pp };
       return n > 1 ? { k: "", i: "spin", t: `${n}${u} 중 ${d}${u} 완료`, r: el, f: 100 * d / n } : { k: "", i: "spin", t: "스캔하는 중", r: el, f: MSG.pp };
     }
     if (pn) return pn;
@@ -4023,10 +4054,14 @@ function note3Short(m) {
 function startArt() {
   bookUi();
   const book = ST.mode === "3d";
-  const art = book ? "book" : COVT ? "pic" : "doc";               // (자동 모드는 우선 문서 그림)               // (그림 모드: 색 있는 그림 한 장이 반듯하게·제 색으로)
+  const art = book ? "book" : COVT ? "pic" : AUTOT ? "auto" : "doc";   // (자동: 문서 한 장 + 그림 한 장)               // (그림 모드: 색 있는 그림 한 장이 반듯하게·제 색으로)
   for (const g of document.querySelectorAll("#sFrame [data-art]")) g.style.display = g.dataset.art === art ? "" : "none";
+  $("sFrame").classList.toggle("still", book);
   let n = 50; try { n = maxPages(); } catch (e) {}          // (setMode runs once before the settings exist)
   $("sInfo").innerHTML = (book ? "펼친 면은 두 쪽으로" : "여러 장도 한 번에") + ` · 최대 <b>${n}${book ? "쪽" : "장"}</b>`;
+}
+function artRestart() {                                   // 첫 화면 움직임: 모드 단추를 누르면 처음(사진)부터 다시
+  for (const e of document.querySelectorAll("#sFrame .after, #sFrame .beam")) for (const an of e.getAnimations ? e.getAnimations() : []) { try { an.currentTime = 0; } catch (x) {} }
 }
 function startFit() {
   const f = $("sFrame"), d = $("startDock"); if (!f || !d || $("vStart").hidden) return;
@@ -4459,7 +4494,7 @@ function cornerCopy(L) {
 function autoCorners(silent) {
   if (!CV || !ST.src) return;
   // 앞표지: 표지 찾기 (단순한 사각형 하나 - 종이 찾기보다 몇 배 빠름), 네 변이 덜 또렷하면 종이 찾기로
-  const cov = ST.mode !== "3d" && ST.imgPage && ST.imgPage.flat && !self.NO_COVERQ ? coverQuadSafe(ST.src) : null;
+  const cov = ST.mode !== "3d" && ST.imgPage && (ST.imgPage.flat || ST.imgPage.picTone) && !self.NO_COVERQ ? coverQuadSafe(ST.src) : null;   // (그림인 쪽 - 평평한 그림이든 [그림]으로 바꾼 쪽이든 - 은 표지 찾기부터)
   if (cov) { cornersSet(cov, false, true, silent); return; }
   const CL = self.CORNER_L ?? 0, small = ST.mode !== "3d" && CL && ST.img && Math.max(ST.src.width, ST.src.height) > CL * 1.05 ? cornerCopy(CL) : null;
   const rgba = CV.imread(small || ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
@@ -4773,7 +4808,7 @@ const PG = { list: [], cur: 0, incoming: [] };
 const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
 const curPage = () => PG.list[PG.cur];
 const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" ? pinsKey(P.pins) : 0, ST.mode === "3d" && P.gutter ? P.gutter.map((p) => p.map(Math.round)) : 0, ST.mode === "3d" && P.blocks ? P.blocks.filter((b, k) => !P.half || k === (P.half === "R" ? 1 : 0)).map((b) => [b.kind, b.q.map((p) => p.map(Math.round)), b.bow ? [b.bow.t, b.bow.b].map((v) => v ? v.map((x) => Math.round(x * 1e3)) : 0) : 0]) : 0]);   // a half page: only its own block
-function stash() { const P = curPage(); if (P && ST.img) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins, gutter: ST.gutter, an: ST.an, blocks: ST.blocks, bans: ST.bans, blocksEdited: ST.blocksEdited }); }
+function stash() { const P = curPage(); if (P && ST.img && ST.imgPage === P) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins, gutter: ST.gutter, an: ST.an, blocks: ST.blocks, bans: ST.bans, blocksEdited: ST.blocksEdited }); }   // (이 화면의 사본이 그 쪽 것일 때만: [수정]한 다른 쪽의 모서리·방향이 결과 화면 [돌리기]한 쪽에 덮이던 것 막음)
 function renderPager() {
   const n = PG.list.length, inAdj = !$("vAdjust").hidden, done = PG.list.filter((P) => P.res).length;
   // a page corrected while the rest are still being made: that page alone (no paging, no mode change there)
@@ -4796,8 +4831,9 @@ function renderPager() {
   $("bScan").textContent = ST.working ? "이 장 다시 스캔" : n < 2 ? "스캔하기" : todo === n ? `모두 스캔 (${n}장)` : todo ? `스캔 (${todo}장)` : "결과 보기";
   $("bDrop").hidden = n < 2 || ST.working; $("bBack1").textContent = ST.working ? "결과로" : "새 사진"; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = ST.mode === "3d" ? `책에 저장 (${done}쪽)` : `모두 저장 (${done}장)`;
-  $("actGrid").classList.toggle("multi", n > 1); $("vResult").classList.toggle("many", n >= 3); dockRoom();
+  $("actGrid").classList.toggle("multi", n > 1); $("vResult").classList.toggle("many", n >= 3); retakeUi(); dockRoom();   // (결과 단추 배치는 첫 결과 전에도: 처리 중 화면에 옛 [새 사진]이 보이던 것)
   if (n > 1) $("bSave").textContent = ST.mode === "3d" && !COVMK ? "이 쪽 책에 저장" : ST.view === "orig" ? "이 원본 저장" : "이 스캔 저장";
+  else if (!PG.list.some((P) => P.res)) $("bSave").textContent = COVMK ? "표지 넣기" : ST.mode === "3d" ? "책에 저장" : "컬러본 저장";   // (한 장 처리 중: 앞 묶음의 '이 스캔 저장'이 남던 것)
 }
 function goPage(k, buzz) {
   // corners are set on the left page of a spread (in 책 2D each half keeps its own block, so both are shown)
@@ -4941,6 +4977,7 @@ $("bAuto").onclick = () => { autoCorners(); stash(); renderPager(); haptic(); };
 /* 문서 / 책 */
 function setMode(m) {
   ST.mode = m === "3d" ? "3d" : "doc"; setTimeout(() => { if (typeof wkPrep === "function") wkPrep(); }, 300);
+  if (UNI) { if (ST.mode === "doc") { AUTOT = true; COVT = false; } } else { $("mDoc").hidden = $("mCov").hidden = false; $("mAuto").textContent = "자동"; }
   $("mDoc").setAttribute("aria-pressed", ST.mode === "doc" && !COVT && !AUTOT); $("mCov").setAttribute("aria-pressed", ST.mode === "doc" && COVT); $("mAuto").setAttribute("aria-pressed", ST.mode === "doc" && AUTOT); $("m3D").setAttribute("aria-pressed", ST.mode === "3d");
   $("aDoc").setAttribute("aria-pressed", ST.mode === "doc"); $("a3D").setAttribute("aria-pressed", ST.mode === "3d");
   startArt();
@@ -4949,18 +4986,35 @@ function setMode(m) {
 }
 // what the mode takes, said for a moment in the message bar when it is chosen (and when the app is ready)
 function modeInfo() { let n = 50; try { n = maxPages(); } catch (e) {} msgEvent(ST.mode === "3d" ? `펼친 면은 두 쪽으로 · 최대 ${n}쪽` : `여러 장도 한 번에 · 최대 ${n}장`, "", 4000); }
-$("mDoc").onclick = () => { COVMK = null; COVT = false; AUTOT = false; setMode("doc"); bookUi(); modeInfo(); };
-$("mAuto").onclick = () => { COVMK = null; COVT = false; AUTOT = true; setMode("doc"); bookUi(); modeInfo(); };   // (시험용) 자동 모드
-$("mCov").onclick = () => { COVMK = null; COVT = true; AUTOT = false; setMode("doc"); bookUi(); modeInfo(); };   // (시험용) 그림 모드
+$("mDoc").onclick = () => { artRestart(); COVMK = null; COVT = false; AUTOT = false; setMode("doc"); bookUi(); modeInfo(); };
+$("mAuto").onclick = () => { artRestart(); COVMK = null; COVT = false; AUTOT = true; setMode("doc"); bookUi(); modeInfo(); };   // (시험용) 자동 모드
+$("mCov").onclick = () => { artRestart(); COVMK = null; COVT = true; AUTOT = false; setMode("doc"); bookUi(); modeInfo(); };   // (시험용) 그림 모드
 setTimeout(() => { for (const c of ["ko", ...(setGet("ocrLangs") || [])]) ocrPrepare(c); }, 1500);   // 글자 인식: 한국어·영어 always, fetched by Google Play services the first time
-$("m3D").onclick = () => { COVMK = null; COVT = false; AUTOT = false; setMode("3d"); modeInfo(); };
+$("m3D").onclick = () => { artRestart(); COVMK = null; COVT = false; AUTOT = false; setMode("3d"); modeInfo(); };
 $("aDoc").onclick = () => setMode("doc");
 $("a3D").onclick = () => { COVT = false; AUTOT = false; setMode("3d"); };
 setMode("doc");                                     // the app always opens on 문서; 책 only when pressed
 $("bBack1").onclick = () => { if (ST.working) { ready(curPage()) ? showResultPage(PG.cur) : (show("vResult"), pendingView()); return; } $("file").click(); };
 $("bBack2").onclick = () => { if ($("bBack2").disabled) return; show("vAdjust"); enterAdjust(PG.cur, true); };
 // 표지 결과 화면의 [돌리기]: 사진을 시계 방향으로 90° 돌려 다시 폄 (책을 거꾸로·옆으로 놓고 찍은 표지)
-$("bTurn").onclick = () => { const P = curPage(); if (!P || !P.res || ST.working || self.BOOK_SAVING || (ST.mode === "3d" && !COVMK)) return; const d = ((P.orient || 0) + 90) % 360; P.handTurned = true; P.oriented = true; pageTurn(P, d); P.key = null; haptic(); scanAll(); };   // 지금 보이는 결과에서 시계 방향 90°: 엔진이 바로 세운 만큼(P.orient)도 사진에 얹고, 손으로 돌린 쪽은 다시 바로 세우지 않음
+$("bTurn").onclick = () => { const P = curPage(); if (!P || !P.res || P.turning || ST.working || self.BOOK_SAVING || (ST.mode === "3d" && !COVMK)) return; haptic(); turnResult(P).catch((e) => { console.warn("turn", e); P.turning = false; }); };
+/* [돌리기]: 다시 처리하지 않고 결과를 시계 방향 90° 돌림 (컬러·흑백 화소를 그대로 돌리고 연하게·진하게는 그것에서 다시) - [수정] 화면의
+   돌리기처럼 바로. 사진 방향(P.rot)·모서리도 같이 돌려 두어 나중에 [수정]·다시 처리해도 같은 방향으로 나옴 (엔진이 세운 만큼 P.orient도 얹고,
+   손으로 돌린 쪽은 다시 세우지 않음) */
+async function turnResult(P) {
+  P.turning = true; const t0 = performance.now();
+  const W = P.res.W, H = P.res.H, N = W * H, d = ((P.orient || 0) + 90) % 360;
+  const C = P.pix && P.pix.length === 4 * N ? P.pix : await decodedColor(P), B = await bw8Of(P);
+  const R = new Uint8ClampedArray(4 * N), r32 = new Uint32Array(R.buffer), c32 = new Uint32Array(C.buffer, C.byteOffset, N), Bn = B ? new Uint8Array(N) : null;
+  for (let y = 0, i = 0; y < H; y++) { const o = H - 1 - y; for (let x = 0; x < W; x++, i++) { const j = x * H + o; r32[j] = c32[i]; if (Bn) Bn[j] = B[i]; } }   // (x, y) → (H-1-y, x)
+  if (PG.dec && PG.dec.P === P) PG.dec = null;
+  P.res = { ...P.res, W: H, H: W, guides: { rulesH: [], tlines: [], rulesV: [] } };
+  P.pix = R; if (Bn) { P.bw8 = Bn; P.bw8z = null; } P.cache = {}; P.ready = {}; P.base = { color: rgbaBlob(R, H, W) };
+  P.base.color.then(() => { if (P.pix === R && curPage() !== P) P.pix = null; }, () => {});
+  pageTurn(P, d); Object.assign(P, { orient: 0, handTurned: true, oriented: true, origP: null, origView: null, alt: null, flatBase: null }); P.key = keyOf(P);
+  P.turnMs = Math.round(performance.now() - t0); P.turning = false;
+  if (curPage() === P && !$("vResult").hidden) showResultPage(PG.cur);
+}
 window.addEventListener("resize", () => { if (!$("vAdjust").hidden) drawPreview(); if (!$("vResult").hidden) drawGuides(); });
 
 (function barh() { const f = () => { const a = document.querySelector(".appbar"); if (a) document.documentElement.style.setProperty("--barh", a.offsetHeight + "px"); }; addEventListener("resize", f); addEventListener("load", f); f(); })();
@@ -5000,6 +5054,7 @@ function pendingView() {
   const P = curPage(); if (ready(P)) { resultUi(); return; }
   const s = BATCH.act && BATCH.act.get(P), u = BATCH.prev && BATCH.prev.get(P), k = PG.cur, n = PG.list.length;
   if (u) $("outImg").src = u; else if (P && P.thumbUrl) $("outImg").src = P.thumbUrl;
+  $("workMsg").classList.toggle("nopv", !u);                // 빛은 잘라 편 사진이 뜬 뒤부터 (그 전엔 원본 사진만)
   if (P) { ST.view = P.view || "color"; for (const [id, kk] of [["tOrig", "orig"], ["tCol", "color"], ["tBw", "bw"]]) $(id).setAttribute("aria-pressed", ST.view === kk); }
   resultUi();
   const txt = s ? s.txt : P && P.err ? "이 장은 처리하지 못했습니다.\n[수정]에서 모서리를 맞춰 다시 스캔하세요." : "차례를 기다리는 중";
@@ -5126,7 +5181,7 @@ async function scanParts(P, oq, an, prog) {
     an = await D3.analyze(ST.src, oq, { step: (msg) => prog(30, msg) }); an.rot = P.rot; an.frame0 = oq.map((p) => p.slice()); P.an = an;
   }
   if (!parts) {
-    r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, an) : await runScan(ST.src, oq, ST.long, prog, { noOrient: !!P.handTurned, flat: !!P.flat });
+    r = ST.mode === "3d" && self.runScan3D ? await self.runScan3D(ST.src, oq, ST.long, prog, an) : await runScan(ST.src, oq, ST.long, prog, { noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone });
     // a book page found on the whole sheet (no text blocks): laid out on the paper the same way
     if (ST.mode === "3d" && self.D3 && D3.book && !r.photo) { try { parts = D3.book(r); } catch (e) { console.error(e); parts = null; } }
     P.book = parts ? D3.bookLog : null;
@@ -5374,6 +5429,13 @@ function wkMain() {
     if (m.type === "book") { await bookJob(m, prog); return; }
     if (m.type === "bookfind") { await bookFind(m, prog); return; }
     // m.type === "scan"
+    if (m.flatBlob && m.picTone) {                          // 결과 화면 [그림]: 둔 편 그림에 그림 색만 (사진을 다시 열거나 펴지 않음)
+      const tJob = performance.now(); prog(60, "색 보정 중");
+      const pf = await picFromFlat(m.flatBlob), W = pf.W, H = pf.H, T = pf.rgba, bw8 = Uint8Array.from(pf.bw8), colorful = colourShare(T, W, H) >= 0.06;
+      const res = { W, H, black: 0, xh: 20, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, photo: true, orient: m.orient || 0 };
+      post({ type: "done", id, res, pix: T, bw8, colorful, colorBlob: null, found: null, f35: m.f35, sec: (performance.now() - tJob) / 1000, gpu: 0, gpuBad: GPU.bad, split: false, W: 0, H: 0, log: {}, warn: [], sameFlat: true }, [bw8.buffer, T.buffer]);
+      post({ type: "orig", id, blob: null }); return;
+    }
     if (self.WK_FAILTEST) throw new Error("test failure");                    // (tests: the page is then done on the screen's thread)
     if (self.WK_CRASHTEST || (self.WK_CRASHFILE && !m.retry && m.file && String(m.file.name).includes(self.WK_CRASHFILE))) { setTimeout(() => { throw new Error("test crash"); }, 0); await new Promise(() => {}); }
     ST.mode = "doc";                                       // (an engine that made 책 pages before still had "3d": a 앞표지 was looked at as a book)
@@ -5394,7 +5456,12 @@ function wkMain() {
       const c = ng.slice(); toned = Promise.race([new Promise((res) => TONED.set(id, res)), new Promise((res) => setTimeout(() => res({ none: true }), 15000))]);
       post({ type: "split", id, ng: c, black, xh, W, H }, [c.buffer]);
     };
-    const r = await runScan(ST.src, q, m.long, prog, { noOrient: !!m.noOrient, split, flat: !!m.flat });
+    RSX.keep = !m.flat && (!!m.keepFlat || !!m.picTone); RSX.flatP = null;
+    const r = await runScan(ST.src, q, m.long, prog, { noOrient: !!m.noOrient, split, flat: !!m.flat, picTone: !!m.picTone }).finally(() => { RSX.keep = false; });
+    const flatBlob = RSX.flatP ? await RSX.flatP : null; RSX.flatP = null;
+    if (m.picTone && !r.photo && flatBlob) {               // (3차원 펴기 경로는 문서 색으로 끝남: 그 편 그림에 그림 색)
+      const pf = await picFromFlat(flatBlob); Object.assign(r, { tru: pf.rgba, bw8: pf.bw8, photo: true, ng: null, nc: null, guides: { rulesH: [], tlines: [], rulesV: [] } });
+    }
     prog(93, "선명하게 다듬는 중");                       // as finishPage
     const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
     const tm = toned ? await toned : null; TONED.delete(id); let splitUsed = false;
@@ -5411,7 +5478,7 @@ function wkMain() {
     const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0 };
     const log = {}; for (const k of LOGS) log[k] = self[k];
     const sec = (performance.now() - (self.SEC_SCANONLY ? t0 : tJob)) / 1000;   // 처리시간 shown: the whole page, its corners included
-    post({ type: "done", id, res, pix: T, bw8, colorful, colorBlob, found: cr, f35, sec, gpu: GPU.used - g0, gpuBad: GPU.bad, split: splitUsed, W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, [bw8.buffer].concat(T ? [T.buffer] : []));
+    post({ type: "done", id, res, pix: T, bw8, colorful, colorBlob, flat: flatBlob, found: cr, f35, sec, gpu: GPU.used - g0, gpuBad: GPU.bad, split: splitUsed, W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, [bw8.buffer].concat(T ? [T.buffer] : []));
     // 원본 for viewing: the working copy as JPEG, encoded while the next page starts
     ST.src.convertToBlob({ type: "image/jpeg", quality: 0.9 }).then((blob) => post({ type: "orig", id, blob }), () => post({ type: "orig", id, blob: null }));
   };
@@ -5650,7 +5717,7 @@ $("bNew").addEventListener("click", (e) => {               // 책: [다시 찍�
 /* 책 결과: [다시 찍기] (not 새 사진) - a new photo for the page on screen; only that page is made again and put in its
    place. A spread photographed again replaces both its pages; one page photographed for a page of a spread replaces
    that page only (the facing one is kept) */
-function retakeUi() { const turn = !!COVMK || ST.mode !== "3d"; $("bTurn").hidden = !turn; $("actGrid").classList.toggle("turn", turn); $("bNew").hidden = !COVMK; $("actGrid").classList.toggle("nonew", !COVMK); $("bNew").textContent = COVMK && COVMK.pick ? "다시 고르기" : COVMK ? "다시 찍기" : "새 사진"; $("bNew").htmlFor = COVMK ? (COVMK.pick ? "covCam" : "covMk") : "file"; }   // (결과의 [새 사진]은 뺌: 새 사진은 [수정] 화면의 [새 사진]으로 · 앞표지 만들기의 [다시 찍기]·[다시 고르기]만 남김) · [돌리기]: 문서·그림·자동 (책 쪽은 없음)
+function retakeUi() { $("kindSeg").hidden = ST.mode === "3d" || !!COVMK; const turn = !!COVMK || ST.mode !== "3d"; $("bTurn").hidden = !turn; $("actGrid").classList.toggle("turn", turn); $("bNew").hidden = !COVMK; $("actGrid").classList.toggle("nonew", !COVMK); $("bNew").textContent = COVMK && COVMK.pick ? "다시 고르기" : COVMK ? "다시 찍기" : "새 사진"; $("bNew").htmlFor = COVMK ? (COVMK.pick ? "covCam" : "covMk") : "file"; }   // (결과의 [새 사진]은 뺌: 새 사진은 [수정] 화면의 [새 사진]으로 · 앞표지 만들기의 [다시 찍기]·[다시 고르기]만 남김) · [돌리기]: 문서·그림·자동 (책 쪽은 없음)
 $("reCam").addEventListener("change", (e) => {
   WK.picking = 0; clearTimeout(WK.pickGuard);
   const f = (e.target.files || [])[0]; e.target.value = ""; if (f) retakePage(f);
@@ -5761,7 +5828,8 @@ function wkScan(P, k, n, show, mode) {
     P.warmEng = x.pages ? "used" : x.warmMs != null && x.warmMs >= 0 ? "done" : x.warmed ? "busy" : "none"; x.pages = (x.pages || 0) + 1;   // (시험용) the engine's warm-up when the page went to it
     let colorRes; const colorP = new Promise((r) => { colorRes = r; });
     const t0 = performance.now();
-    wkSend(x, { type: "scan", file: P.file, rot: P.rot, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, retry: !!P.wkRetried,
+    wkSend(x, { type: "scan", file: P.file, rot: P.rot, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone, keepFlat: !P.flat && !P.picTone && !self.NO_KEEPFLAT, orient: P.orient || 0,
+      flatBlob: P.picTone && P.flatBase && P.flatBase.key === keyOf(P) ? P.flatBase.blob : null, retry: !!P.wkRetried,
       sz: WK.sizeOK === undefined, split: !!setGet("split") && (() => { const a = WK.pool.filter((y) => y.alive).length, left = BATCH.pages ? BATCH.pages.length - BATCH.next : 0; return a > 1 && left < a; })() }, {
       kind: "scan",
       sz: (s) => { P.wkSz = s; wkSizeFrom(P, s); },
@@ -5779,7 +5847,7 @@ function wkScan(P, k, n, show, mode) {
           if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
           if (PG.dec && PG.dec.P === P) PG.dec = null; if (T) PG.dec = { P, kind: "color", src: P.base.color, C: T };   // (the old result's pixels dropped)
           let origRes; P.origView = new Promise((r) => { origRes = r; }); WK.orig.set(m.id, origRes);
-          P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = !!m.split;
+          P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); if (!m.sameFlat) P.flatBase = m.flat ? { blob: m.flat, key: P.key } : null; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = !!m.split;
           return resolve(true);
         }
         if (m.type === "fail" && !m.crash) { if (m.blank) { P.err = true; P.errBlank = true; P.res = null; return resolve(true); } console.warn("worker scan", m.msg); }
@@ -5847,9 +5915,10 @@ async function coverOrient(P) {
   if (dims) [q, W, H] = turnPts(P.corners, deg, dims[0], dims[1]);
   else {
     const x = wkPick(P.file); if (!x) return;
-    const m = await new Promise((res) => wkSend(x, { type: "corners", file: P.file, rot: deg, cover: !!P.flat }, { kind: "corners", end: res }));
+    const m = await new Promise((res) => wkSend(x, { type: "corners", file: P.file, rot: P.flat ? deg : 0, cover: !!P.flat }, { kind: "corners", end: res }));
     if (!m || m.type !== "corners" || P.rot) return;
-    q = m.corners; W = m.W; H = m.H; found = { uncertain: m.uncertain, pins: [], gutter: null, an: null, blocks: null, bans: null, blocksEdited: false, wkFound: m.found, wkShown: false, unchecked: true };
+    q = m.corners; W = m.W; H = m.H; if (!P.flat) [q, W, H] = turnPts(q, deg, W, H);   // (문서 쪽: 돌리기 전 사진에서 찾아 좌표만 돌림 - 문서 찾기는 돌린 사진에서 다르게 잡기도 해 한 장씩 넣을 때와 달라지던 것)
+    found = { uncertain: m.uncertain, pins: [], gutter: null, an: null, blocks: null, bans: null, blocksEdited: false, wkFound: m.found, wkShown: false, unchecked: true };
   }
   q = orderQuad(q); const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), w = (d(q[0], q[1]) + d(q[3], q[2])) / 2, h = (d(q[0], q[3]) + d(q[1], q[2])) / 2;
   log.ms = Math.round(performance.now() - t0); log.wh = [Math.round(w), Math.round(h)];
@@ -5990,6 +6059,7 @@ async function wkScanAll(pages, n) {
     const a = [...act.entries()].sort((p, q) => p[1].k - q[1].k); if (!a.length) return;
     const lo = a[0][1]; if (PG.cur !== lo.k) { PG.cur = lo.k; renderPager(); }
     if (shown.k !== lo.k && prev.has(lo.P)) { shown.k = lo.k; $("outImg").src = prev.get(lo.P); }
+    $("workMsg").classList.toggle("nopv", !prev.has(lo.P));
     const tag = (s) => (n > 1 ? `${s.k + 1}/${n}장 · ` : "") + s.txt;
     setProg(lo.p, a.map(([, s]) => tag(s)).join("\n"));
   };
@@ -6257,6 +6327,7 @@ function showResultPage(k, buzz) {
   if (ST.working && !ready(P)) { PG.cur = k; renderPager(); pendingView(); return; }
   PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", +o.dataset.s === P.strength);
+  kindUi(P);
   fillTable(); show("vResult"); resultUi(); retakeUi(); showView(buzz); renderPager(); prefetchBw(P); printState(); timeBar();
 }
 const VIEW_LABEL = { orig: "원본", color: "컬러본", bw: "흑백본" };
@@ -6278,7 +6349,7 @@ function showView(buzz) {
   const id = ++BUILD, quick = v === "orig" || (v === "color" && P.strength === 1) || !!(P.ready && P.ready[v + P.strength]);   // a JPEG still being made counts as not ready: drawn from pixels
   // 진하게 / 연하게 take about a second: no bar, the picture is swapped when ready (a light buzz says so); it is
   // decoded before it is put in place and the page is then asked to redraw
-  const t0 = performance.now(), what = v === "orig" ? "원본" : (v === "bw" ? "흑백 " : "컬러 ") + ({ 0.6: "연하게", 1: "보통", 1.8: "진하게" }[P.strength] || "") + (v === "color" && P.strength > 1 && P.colorful ? "(진득)" : "");
+  const t0 = performance.now(), what = v === "orig" ? "원본" : (v === "bw" ? "흑백 " : "컬러 ") + ({ 0.6: "연하게", 1: "보통", 1.8: "선명" }[P.strength] || "") + (v === "color" && P.strength > 1 && P.colorful ? "(진득)" : "");
   let t1 = 0;
   // a new 연하게 / 진하게 copy: its pixels go straight onto a canvas over the picture (no JPEG to make and read
   // back first); the JPEG for saving is made after, off the main thread, and then takes the canvas's place
@@ -6349,10 +6420,28 @@ function prefetchBw(P) {
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(true); };
 $("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; showView(true); };
 $("tCol").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "color"; showView(true); };
+/* [문서|그림]: 그 쪽의 지금 모양(테두리·펴진 상태·방향)은 그대로, 색 처리만 바꿈.
+   문서 → 그림: 문서로 편 모양에 그림 색 (엔진의 picTone). 평평한 그림(flat) → 문서: 문서 처리(굴곡 펴기 포함), 거기서 다시 그림 = 편 모양 + 그림 색.
+   바꾸기 전 결과는 둬서(모양이 같은 동안) 되돌릴 때는 바로. 진하기는 그림 = 선명, 문서 = 보통 (직접 고른 적이 있으면 그 값) */
+const isPic = (P) => !!(P && (P.flat || P.picTone));
+function kindUi(P) { $("kDoc").setAttribute("aria-pressed", String(!isPic(P))); $("kPic").setAttribute("aria-pressed", String(isPic(P))); }
+const KIND_KEEP = ["res", "base", "bw8", "bw8z", "cache", "ready", "colorful", "orient", "wlog", "sec", "wsec", "origView"];
+function kindSet(P, pic) {
+  if (!P || !P.res || isPic(P) === pic || ST.working || P.turning || self.BOOK_SAVING || ST.mode === "3d" || COVMK) return;
+  const from = P.flat ? null : P.picTone ? "pic" : "doc", to = pic ? "pic" : "doc", k0 = keyOf(P);
+  P.alt = P.alt || {}; if (from) { const o = { key: k0 }; for (const k of KIND_KEEP) o[k] = P[k]; P.alt[from] = o; }
+  P.flat = false; P.picTone = pic; if (!P.strengthSet) P.strength = pic ? 1.8 : 1;
+  const a = P.alt[to]; haptic();
+  if (a && a.key === k0) { for (const k of KIND_KEEP) P[k] = a[k]; P.pix = null; if (PG.dec && PG.dec.P === P) PG.dec = null; P.key = k0; showResultPage(PG.cur); return; }
+  if (ST.imgPage === P) { ST.imgPage = null; ST.img = null; }   // (이 화면의 사본에는 엔진이 찾은 모서리가 없을 수 있음: scanAll의 stash가 그것으로 이 쪽 모서리를 지우지 않게)
+  P.key = null; scanAll();
+}
+$("kDoc").onclick = () => kindSet(curPage(), false);
+$("kPic").onclick = () => kindSet(curPage(), true);
 for (const b of document.querySelectorAll("#toneSeg [data-s]")) b.onclick = () => {
   const P = curPage(); if (!P || !P.res || b.getAttribute("aria-pressed") === "true") return;
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", o === b);
-  P.strength = ST.strength = +b.dataset.s;
+  P.strength = ST.strength = +b.dataset.s; P.strengthSet = true;
   for (const kk of ["color", "bw"]) if (ST.urls[kk]) { URL.revokeObjectURL(ST.urls[kk]); ST.urls[kk] = null; }
   showView(true);
 };
