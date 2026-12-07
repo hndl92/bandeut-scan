@@ -19,12 +19,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # 2.0.10(첫 실행)은 SIMD 헤더가 찾는 emscripten/version.h가 없어 SIMD 빌드 불가 → 더 새 판 둘. 같은 판의 SIMD 끈 것도 함께 (빌드 도구 차이와 SIMD 차이를 따로 보려고)
+        emsdk: ['3.1.10', '3.1.64']
         simd: [0, 1]
     steps:
-      - name: Emscripten SDK 2.0.10 (OpenCV 4.x가 시험한 판)
+      - name: Emscripten SDK ${{ matrix.emsdk }}
         run: |
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
-          cd "$HOME/emsdk" && ./emsdk install 2.0.10 && ./emsdk activate 2.0.10
+          cd "$HOME/emsdk" && ./emsdk install ${{ matrix.emsdk }} && ./emsdk activate ${{ matrix.emsdk }}
       - name: OpenCV 4.10.0 source
         run: git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv"
       - name: Build opencv.js
@@ -39,6 +41,6 @@ jobs:
           sha256sum build_js/bin/opencv.js
       - uses: actions/upload-artifact@v4
         with:
-          name: opencv-js-4.10.0-simd${{ matrix.simd }}
+          name: opencv-js-4.10.0-em${{ matrix.emsdk }}-simd${{ matrix.simd }}
           path: /home/runner/build_js/bin/opencv.js
           retention-days: 14
