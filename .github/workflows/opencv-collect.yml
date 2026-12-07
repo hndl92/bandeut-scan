@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          run-id: 47875672956
+          run-id: 47881102929
           github-token: ${{ github.token }}
           path: opencv-build/
       - name: Commit
@@ -25,5 +25,5 @@ jobs:
           find opencv-build -type f -exec ls -la {} \; ; find opencv-build -type f -exec sha256sum {} \;
           git config user.name "hndl92"; git config user.email "hndl92@gmail.com"
           git add opencv-build
-          git commit -m "시험: OpenCV.js 빌드 결과 - 줄이기·펴기만 SIMD 끈 판 (opencv-build/)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+          git commit -m "시험: OpenCV.js 빌드 결과 - 줄이기·펴기만 SIMD 끈 판 3.1.64 (opencv-build/)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
           git push origin HEAD:opencv-simd-build
