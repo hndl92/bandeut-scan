@@ -678,8 +678,18 @@ td.after { color: var(--good); font-weight: 600; }
   </div>
 </footer>
 
-<script>(function () { var simd = false; try { simd = typeof WebAssembly === "object" && WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11])); } catch (e) {}
-  self.CV_SIMD = simd; var s = document.createElement("script"); s.async = true; s.src = simd ? "opencv_simd.js" : "opencv.js"; document.head.appendChild(s); })();</script>
+<script>(function () {
+  var T = self.CVT = { t: {} }, now = function () { return Math.round(performance.now()); }, simd = false;
+  try { simd = typeof WebAssembly === "object" && WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11])); } catch (e) {}
+  self.CV_SIMD = T.simd = simd; var base = simd ? "opencv_simd" : "opencv"; T.wasmUrl = new URL(base + ".wasm", location.href).href; T.t.start = now();
+  var byBuf = function () { return fetch(T.wasmUrl).then(function (r) { return r.arrayBuffer(); }).then(function (b) { return WebAssembly.compile(b); }); };
+  T.mod = (typeof WebAssembly.compileStreaming === "function"
+    ? WebAssembly.compileStreaming(fetch(T.wasmUrl)).then(function (m) { T.how = "stream"; return m; }, function (e) { T.how = "buffer: " + String(e && e.message || e).slice(0, 40); return byBuf(); })
+    : byBuf().then(function (m) { T.how = "buffer"; return m; })).then(function (m) { T.t.compiled = now(); return m; });
+  T.mod.catch(function (e) { T.err = String(e).slice(0, 80); });
+  self.CV_MOD = { instantiateWasm: function (info, recv) { T.mod.then(function (m) { return WebAssembly.instantiate(m, info); }).then(function (inst) { T.t.inst = now(); recv(inst); }, function (e) { T.err = String(e).slice(0, 80); }); return {}; } };
+  var s = document.createElement("script"); s.async = true; s.src = base + ".js"; document.head.appendChild(s);
+})();</script>
 <script>
 "use strict";
 /* =====================================================================
@@ -709,6 +719,7 @@ function waitCV() {
   });
 }
 waitCV().then(() => {
+  if (self.CVT) CVT.t.ready = Math.round(performance.now());   // (시간 표시)
   $("engineDot").className = "dot ok"; $("engineTxt").textContent = "스캔 엔진 준비됨"; if (!$("vStart").hidden) modeInfo(); else msgRender();
   setTimeout(() => { if (typeof wkPrep === "function") wkPrep(); }, 300);
   if (ST.src && !$("vAdjust").hidden) { autoCorners(); if (typeof stash === "function") stash(); $("bScan").disabled = false; }
@@ -5374,7 +5385,7 @@ async function finishPage(P, r, prog, t0) {
     try { const oc = new OffscreenCanvas(ST.src.width, ST.src.height); oc.getContext("2d").drawImage(ST.src, 0, 0); P.origView = jpeg(oc, 0.9); } catch (e) { P.origView = null; }
     r.tru = null; r.bw8 = null;
     r.tc = null; r.ng = r.nc = null;
-    P.res = r; P.view = "color"; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000;
+    P.res = r; P.view = "color"; P.key = keyOf(P); P.sec = (performance.now() - t0) / 1000; P.tDone = performance.now();
 }
 /* one page: corners (auto if never looked at), the scan, then the 보통 컬러본/흑백본 and the photo as kept blobs;
    the big working arrays are dropped so many pages fit in memory */
@@ -5795,8 +5806,18 @@ function wkMain() {
     CV.imread = (c) => CV.matFromImageData(c.getContext("2d").getImageData(0, 0, c.width, c.height));
     CV.imshow = (c, m) => { let r = m; if (m.channels() !== 4) { r = new CV.Mat(); CV.cvtColor(m, r, m.channels() === 1 ? CV.COLOR_GRAY2RGBA : CV.COLOR_RGB2RGBA); }
       c.width = r.cols; c.height = r.rows; c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.data), r.cols, r.rows), 0, 0); if (r !== m) r.delete(); };
-    post({ type: "ready" });
+    post({ type: "ready", tt: { s: typeof CVT0 !== "undefined" ? CVT0 : null, inst: self.CVT_INST || null } });   // (시간 표시)
   });
+}
+// 엔진 파일이 글루(.js) + 본체(.wasm)일 때(빌드판): 엔진 스레드는 본체를 화면 쪽이 번역해 둔 것(CVT.mod)으로 받아 씀
+// - 엔진마다 다시 번역하지 않고, 화면 쪽 번역은 브라우저가 저장해 다음 실행에 바로 씀. 못 넘겨받으면 스스로 받아 번역
+const WKSPLIT = 'const CVT0 = performance.timeOrigin + performance.now(); let CVM_R; const CVM = new Promise((r) => { CVM_R = r; });\n' +
+  'const CVBUF = (u) => fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.compile(b));\n' +
+  'self.addEventListener("message", (e) => { const d = e.data; if (!d || d.type !== "cvmod") return; e.stopImmediatePropagation(); CVM_R(d.mod || (typeof WebAssembly.compileStreaming === "function" ? WebAssembly.compileStreaming(fetch(d.url)).catch(() => CVBUF(d.url)) : CVBUF(d.url))); });\n' +
+  'self.CV_MOD = { instantiateWasm(info, recv) { CVM.then((m) => WebAssembly.instantiate(m, info)).then((inst) => { self.CVT_INST = performance.timeOrigin + performance.now(); recv(inst); }, (e) => console.error("wasm", e)); return {}; } };\n';
+function wkSendMod(w) {
+  const T = self.CVT; if (!T || !T.mod) return;
+  T.mod.then((m) => { try { w.postMessage({ type: "cvmod", mod: m }); } catch (e) { T.modErr = String(e).slice(0, 40); w.postMessage({ type: "cvmod", url: T.wasmUrl }); } }, () => w.postMessage({ type: "cvmod", url: T.wasmUrl }));
 }
 async function wkSource() {
   const sc = [...document.scripts], main = sc.find((s) => s.textContent.includes("/*@ENGINE*/")), s3 = sc.find((s) => s !== main && s.textContent.includes("3D page model that 문서 uses"));
@@ -5808,7 +5829,7 @@ async function wkSource() {
   const pre = '"use strict";\nself.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;\n' +
     'self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };\n' +
     'const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;\n' +
-    "importScripts(" + JSON.stringify(WK.cvURL) + ");\n";
+    (self.CVT && CVT.mod ? WKSPLIT : "") + "importScripts(" + JSON.stringify(WK.cvURL) + ");\n";
   // 책: the corner, spread, turn and text-block steps and the page's scan, as written for this thread; what they
   // would draw on screen is left out (they run silent there)
   const book = Object.entries({ scanParts, autoCorners, cornersSet, sideNow, orientNow, turnFound, makeSrc, blocks2dNow, spreadQuad, findGutter, gutterEnds, snugCorners, gutPins, pageQuads, allPins, pinsKey, blkOf })
@@ -5830,10 +5851,10 @@ function wkEnsure(want) {                                  // the workers, start
   WK.ready = (async () => {
     try {
       const url = WK.url || (WK.url = URL.createObjectURL(new Blob([await wkSource()], { type: "text/javascript" })));
-      const ws = []; for (let i = 0; i < n; i++) ws.push(new Worker(url));
+      const ws = []; for (let i = 0; i < n; i++) { const w = new Worker(url); w.tNew = performance.now(); wkSendMod(w); ws.push(w); }
       const up = await Promise.all(ws.map((w, i) => new Promise((res) => {
         const tm = setTimeout(() => res(false), 45000);
-        w.onmessage = (e) => { if (e.data.type === "ready") { clearTimeout(tm); res(true); } };
+        w.onmessage = (e) => { if (e.data.type === "ready") { clearTimeout(tm); wkReadyAt(w, e.data); res(true); } };
         w.onerror = (e) => { console.warn("worker", e.message); clearTimeout(tm); res(false); };
       })));
       ws.forEach((w, i) => { if (!up[i]) w.terminate(); });
@@ -5857,8 +5878,8 @@ async function wkGrow() {
   if (WK.growing || !WK.url || WK.pool.filter((x) => x.alive).length >= wkMax()) return null;
   WK.growing = true;
   try {
-    const w = new Worker(WK.url), ok = await new Promise((res) => { const tm = setTimeout(() => res(false), 45000);
-      w.onmessage = (e) => { if (e.data.type === "ready") { clearTimeout(tm); res(true); } }; w.onerror = () => { clearTimeout(tm); res(false); }; });
+    const w = new Worker(WK.url); w.tNew = performance.now(); wkSendMod(w); const ok = await new Promise((res) => { const tm = setTimeout(() => res(false), 45000);
+      w.onmessage = (e) => { if (e.data.type === "ready") { clearTimeout(tm); wkReadyAt(w, e.data); res(true); } }; w.onerror = () => { clearTimeout(tm); res(false); }; });
     if (!ok || !WK.pool.length) { w.terminate(); return null; }
     const x = { w, busy: 0, alive: true }; wkWire(x); WK.pool.push(x); return x;
   } catch (e) { return null; } finally { WK.growing = false; }
@@ -5886,6 +5907,7 @@ const SETTINGS = [
     avail: gpuCan,
     note: () => !gpuCan() ? "이 폰에서는 쓸 수 없습니다." : "",
     apply: (v) => { self.GPU_ON = !!v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: !!v } }); } },
+  { group: "시험", key: "timeBar", kind: "switch", label: "시간 표시", def: true },   // (시험용, v2.7.14) 화면 위 시간 표시
   // 책: 넘겨보기·PDF를 A4 종이에 (꺼 두면 덩어리를 책 전체 가운데값 칸에 - 저장된 사진은 어느 쪽이든 덩어리 그대로)
   { group: "책", key: "bookA4", kind: "switch", label: "책 A4로 만들기", def: false, note: () => "켜면 넘겨보기·PDF에서 쪽을 A4 종이에 여백을 두고 놓습니다. 저장된 사진은 그대로입니다." },
   // 글자 인식 (the Android app: ML Kit on the phone). 한국어 and 영어 always; the others fetched once when turned on
@@ -5982,6 +6004,33 @@ $("bSet").onclick = openSettings; $("bSetBack").onclick = closeSettings;
 /* (시험용) the processing times above the result: while a batch runs, its time so far and pages done; after it,
    the total; and the page looked at, its own time */
 const TB = { t0: 0, end: 0, n: 0, maxN: 0, timer: 0 };
+/* (시험용, v2.7.14) 화면 위 시간 표시 - 폰에서 녹화로 속도를 재려고: 1줄 번역(엔진 본체를 기계어로 바꾸는 데 걸린 시간: 받기 포함,
+   stream = 브라우저가 번역 결과를 저장할 수 있는 길)·화면 쪽 엔진 준비(앱 시작부터), 2줄 엔진 스레드마다 뜨는 데 걸린 시간(번역본
+   받아 붙이기 포함)·데움, (앱) 폰 온도(배터리 온도, 열 상태 0~6, 열 여유 1.0이면 느려지기 시작 - 12-08 사용자: "휴대폰 온도도 표시"), 묶음 처리(시작부터 지난 시간·첫 결과·장별 엔진 시간). 설정 '시간 표시'로 끔 */
+const TT = { starts: 0 };
+function wkReadyAt(w, m) { TT.starts++; const t = (m && m.tt) || {}; w.tm = { up: performance.now() - w.tNew, inst: t.s && t.inst ? t.inst - t.s : null }; }
+function tbarText() {
+  const T = self.CVT, s = (v) => (v == null ? "-" : (v / 1000).toFixed(1) + "s"), ms = (v) => (v == null ? "-" : Math.round(v) + "ms");
+  const a = [(APP ? "앱" : "웹") + " " + ($("titleVer").textContent || "") + " · " + (T ? (T.simd ? "SIMD" : "기본") + " · 번역 " + (T.how || "…") + " " + ms(T.t.compiled != null ? T.t.compiled - T.t.start : null) + (T.err ? " 오류 " + T.err : "") + (T.modErr ? " 넘김X" : "") : "엔진 한 파일")
+    + " · 엔진 준비 " + s(T ? T.t.ready : null)];
+  a.push("엔진 " + WK.pool.filter((x) => x.alive).length + "개" + (TT.starts ? " · 뜬 횟수 " + TT.starts : "") + "  " + WK.pool.map((x, i) => "E" + (i + 1) + " " + (x.w.tm ? s(x.w.tm.up) : "…") + (x.warmMs != null && x.warmMs >= 0 ? "(데움 " + s(x.warmMs) + ")" : "")).join(" "));
+  if (APP && typeof APP.thermal === "function") {           // 폰 온도(앱만): 10초마다 (열 여유는 더 자주 물으면 안 나옴)
+    if (!TT.thAt || performance.now() - TT.thAt > 10000) { TT.thAt = performance.now(); try { const o = JSON.parse(String(APP.thermal())); TT.th = o; if (!TT.th0 && o.bat != null) TT.th0 = o; if (o.hr != null) TT.hr = o.hr; } catch (e) {} }
+    const o = TT.th || {}; a.push("온도 " + (o.bat != null ? o.bat.toFixed(1) + "°C" : "-") + (TT.th0 ? " (앱 시작 " + TT.th0.bat.toFixed(1) + ")" : "") + " · 열 상태 " + (o.st != null && o.st >= 0 ? o.st : "-") + " · 열 여유 " + (TT.hr != null ? TT.hr.toFixed(2) : "-"));
+  }
+  if (TB.t0) {
+    const D = PG.list.filter((P) => P.tDone > TB.t0 && P.sec != null).sort((p, q) => p.tDone - q.tDone), el = TB.end > 0 ? TB.end * 1000 : performance.now() - TB.t0;
+    a.push("처리 " + D.length + "/" + PG.list.length + "장 " + s(el) + " · 첫 결과 " + (D.length ? s(D[0].tDone - TB.t0) : "-") + " · 장별 " + D.slice(0, 16).map((P) => P.sec.toFixed(1)).join(" "));
+  }
+  return a.join("\n");
+}
+function tbarTick() {
+  let el = $("tbar"); const on = setGet("timeBar");
+  if (!on) { if (el) el.hidden = true; return; }
+  if (!el) { el = document.createElement("div"); el.id = "tbar"; el.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9999;pointer-events:none;background:rgba(0,0,0,.72);color:#fff;font:10px/1.35 ui-monospace,Menlo,monospace;padding:2px 6px;white-space:pre-wrap;"; document.body.appendChild(el); }
+  el.hidden = false; const t = tbarText(); if (el.textContent !== t) el.textContent = t;
+}
+setInterval(() => { try { tbarTick(); } catch (e) {} }, 500);
 function timeBar() { msgRender(); }                      // the pages and their time: in the message bar
 function timeTick(on) { clearInterval(TB.timer); TB.timer = on ? setInterval(() => { if (!$("vResult").hidden) timeBar(); }, 500) : 0; timeBar(); }
 const wkIdleIn = (ms) => { clearTimeout(WK.idle); WK.idle = setTimeout(() => { if (!WK.jobs.size && !ST.working && !WK.picking) wkStop(); }, ms); };
@@ -6145,7 +6194,7 @@ function wkScan(P, k, n, show, mode) {
           if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
           if (PG.dec && PG.dec.P === P) PG.dec = null; if (T) PG.dec = { P, kind: "color", src: P.base.color, C: T };   // (the old result's pixels dropped)
           let origRes; P.origView = new Promise((r) => { origRes = r; }); WK.orig.set(m.id, origRes);
-          P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); if (!m.sameFlat) P.flatBase = m.flat ? { blob: m.flat, key: P.key } : null; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = !!m.split;
+          P.res = m.res; P.view = "color"; P.engine = ST.mode; P.book = null; P.orient = m.res.orient || 0; P.key = keyOf(P); if (!m.sameFlat) P.flatBase = m.flat ? { blob: m.flat, key: P.key } : null; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.tDone = performance.now(); P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = !!m.split;
           return resolve(true);
         }
         if (m.type === "fail" && !m.crash) { if (m.blank) { P.err = true; P.errBlank = true; P.res = null; return resolve(true); } console.warn("worker scan", m.msg); }
@@ -6276,7 +6325,7 @@ function wkTakeOut(P, o, m, t0) {
   const T = o.pix; P.base = { color: o.colorBlob ? Promise.resolve(o.colorBlob) : rgbaBlob(T, o.res.W, o.res.H) };
   if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
   if (PG.dec && PG.dec.P === P) PG.dec = null;
-  P.res = o.res; P.view = "color"; P.engine = ST.mode; P.orient = o.res.orient || 0; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = false;
+  P.res = o.res; P.view = "color"; P.engine = ST.mode; P.orient = o.res.orient || 0; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.tDone = performance.now(); P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = false;
 }
 function wkTakeBook(P, m, t0, list = PG.list) {
   const g = m.page;

@@ -128,7 +128,15 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return loader.shouldInterceptRequest(request.getUrl());
+                WebResourceResponse r = loader.shouldInterceptRequest(request.getUrl());
+                String path = request.getUrl().getPath();
+                if (r != null && path != null && path.endsWith(".wasm")) {   // 스캔 엔진 본체(v2.7.14): 종류를 바로 알려 줌 - 받으면서 번역(스트리밍)하고 번역 결과를 저장할 수 있게
+                    r.setMimeType("application/wasm");
+                    java.util.Map<String, String> h = new java.util.HashMap<>();
+                    h.put("Cache-Control", "max-age=31536000");
+                    r.setResponseHeaders(h);
+                }
+                return r;
             }
 
             @Override
@@ -1580,6 +1588,21 @@ public class MainActivity extends Activity {
         public void haptic() {                                   // a light tap, as the system keyboard gives
             runOnUiThread(() -> web.performHapticFeedback(Build.VERSION.SDK_INT >= 30
                     ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY));
+        }
+
+        // (시험용, v2.7.14) 폰 온도 - 화면 위 시간 표시에: 배터리 온도(°C, 폰 안쪽 온도의 대신), 열 상태(0 보통 ~ 6, 안드로이드 10+),
+        // 열 여유(1.0에 가까우면 곧 느려짐, 안드로이드 11+; 10초에 한 번 넘게 물으면 NaN)
+        @JavascriptInterface
+        public String thermal() {
+            try {
+                Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                int t = b != null ? b.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE) : Integer.MIN_VALUE;
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                int st = Build.VERSION.SDK_INT >= 29 && pm != null ? pm.getCurrentThermalStatus() : -1;
+                float hr = Build.VERSION.SDK_INT >= 30 && pm != null ? pm.getThermalHeadroom(0) : Float.NaN;
+                return "{\"bat\":" + (t == Integer.MIN_VALUE ? "null" : String.valueOf(t / 10.0)) + ",\"st\":" + st
+                    + ",\"hr\":" + (Float.isNaN(hr) || Float.isInfinite(hr) ? "null" : String.valueOf(hr)) + "}";
+            } catch (Throwable e) { return "{}"; }
         }
 
         @JavascriptInterface
