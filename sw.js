@@ -1,5 +1,5 @@
-// 반듯 스캔 웹앱 v2.7.17: the app files are kept on the phone so it opens and works with no internet
-const CACHE = 'bandeut-scan-v2.7.17';
+// 반듯 스캔 웹앱 v2.7.18: the app files are kept on the phone so it opens and works with no internet
+const CACHE = 'bandeut-scan-v2.7.18';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-192.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 // 스캔 엔진은 이 기기가 쓸 하나만 미리 받아 둠 (페이지와 같은 SIMD 시험 - 새 판으로 바뀐 직후 인터넷이 없어도 열리게)
