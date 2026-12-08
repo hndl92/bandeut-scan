@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -22,9 +22,12 @@ jobs:
         # 2.0.10(첫 실행)은 SIMD 헤더가 찾는 emscripten/version.h가 없어 SIMD 빌드 불가 → 더 새 판 둘. 같은 판의 SIMD 끈 것도 함께 (빌드 도구 차이와 SIMD 차이를 따로 보려고)
         # 3차: 3.1.10 SIMD에서 결과가 바뀌던 줄이기(resize.cpp)·펴기(imgwarp.cpp)만 SIMD를 끈 판 (simd: 2)
         # 4차: 3.1.10 판에서 SIMD를 끈 펴기(큐빅)가 지금 앱 판보다 느리게 재짐 → 같은 방식을 3.1.64 변환기로
+        # 5차(v2.7.17): 같은 3.1.64 simd 2 + 스레드(pthreads) - 앱 화면이 교차 출처 격리될 때(웹뷰 허용 목록) 쓰는 판
         emsdk: ['3.1.64']
         simd: [2]
+        threads: [1]
     steps:
+      - uses: actions/checkout@v4
       - name: Emscripten SDK ${{ matrix.emsdk }}
         run: |
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
@@ -41,7 +44,12 @@ jobs:
           source "$HOME/emsdk/emsdk_env.sh"
           cd "$HOME"
           EXTRA=""; if [ "${{ matrix.simd }}" != "0" ]; then EXTRA="--simd"; fi
-          emcmake python3 opencv/platforms/js/build_js.py build_js $EXTRA
+          if [ "${{ matrix.threads }}" = "1" ]; then
+            # 엔진(워커)마다 미리 띄울 스레드 일꾼 3개(엔진 스레드 + 3 = 4), 스레드 쌓는 곳 512KB
+            emcmake python3 opencv/platforms/js/build_js.py build_js $EXTRA --threads --build_flags "-s PTHREAD_POOL_SIZE=3 -s DEFAULT_PTHREAD_STACK_SIZE=524288 "
+          else
+            emcmake python3 opencv/platforms/js/build_js.py build_js $EXTRA
+          fi
           ls -la build_js/bin/
           # 앱이 쓰는 npm 판(@techstark/opencv-js)과 같은 손질: 'Module = {}' → 'var Module = {}'
           sed -i 's/^    Module = {};$/    var Module = {};/' build_js/bin/opencv.js
@@ -50,8 +58,20 @@ jobs:
           # 3.1.64는 끝이 'moduleRtn=readyPromise;' - 같은 뜻으로 모듈을 돌려줌
           sed -i 's/moduleRtn=readyPromise;/moduleRtn=Module;/' build_js/bin/opencv.js; grep -c 'moduleRtn=Module;' build_js/bin/opencv.js || true
           sha256sum build_js/bin/opencv.js
+          # 스레드 판 확인용: 스레드 일꾼 관련 줄
+          grep -o 'em-pthread[^;]\{0,80\}' build_js/bin/opencv.js | head -5 || true
+          grep -o '.\{120\}return cv(Module).\{0,60\}' build_js/bin/opencv.js | head -3 || true
+          grep -o 'parallel_pthreads_set_threads_num' build_js/bin/opencv.js | head -1 || true
+          grep -o '.\{60\}allocateUnusedWorker().\{60\}' build_js/bin/opencv.js | head -2 || true
+      - name: 결과를 이 가지에 올림 (작업 환경은 artifact를 못 받음)
+        run: |
+          N=opencv-js-4.10.0-em${{ matrix.emsdk }}-simd${{ matrix.simd }}-thr${{ matrix.threads }}
+          mkdir -p "opencv-build/$N" && cp /home/runner/build_js/bin/opencv.js "opencv-build/$N/opencv.js"
+          git config user.name "hndl92"; git config user.email "hndl92@gmail.com"
+          git add opencv-build && git commit -m "시험: OpenCV.js 빌드 결과 $N (opencv-build/)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+          git pull --rebase origin opencv-simd-build && git push origin HEAD:opencv-simd-build
       - uses: actions/upload-artifact@v4
         with:
-          name: opencv-js-4.10.0-em${{ matrix.emsdk }}-simd${{ matrix.simd }}
+          name: opencv-js-4.10.0-em${{ matrix.emsdk }}-simd${{ matrix.simd }}-thr${{ matrix.threads }}
           path: /home/runner/build_js/bin/opencv.js
           retention-days: 14
