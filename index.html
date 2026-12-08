@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.7.15";</script>
+<script>self.WEB_VER = "2.7.16";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -5919,7 +5919,7 @@ const SETTINGS = [
     avail: gpuCan,
     note: () => !gpuCan() ? "이 폰에서는 쓸 수 없습니다." : "",
     apply: (v) => { self.GPU_ON = !!v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { GPU_ON: !!v } }); } },
-  { group: "시험", key: "timeBar", kind: "switch", label: "시간 표시", def: true },   // (시험용, v2.7.14) 화면 위 시간 표시
+  { group: "시험", key: "timeBar", kind: "switch", label: "시험 데이터 표시", def: true },   // (시험용, v2.7.14) 화면 위 시간 표시 (이름 12-08 사용자: "시험 데이터 표시")
   // 책: 넘겨보기·PDF를 A4 종이에 (꺼 두면 덩어리를 책 전체 가운데값 칸에 - 저장된 사진은 어느 쪽이든 덩어리 그대로)
   { group: "책", key: "bookA4", kind: "switch", label: "책 A4로 만들기", def: false, note: () => "켜면 넘겨보기·PDF에서 쪽을 A4 종이에 여백을 두고 놓습니다. 저장된 사진은 그대로입니다." },
   // 글자 인식 (the Android app: ML Kit on the phone). 한국어 and 영어 always; the others fetched once when turned on
@@ -6054,6 +6054,8 @@ function tbarText() {
     if (!TT.thAt || performance.now() - TT.thAt > 10000) { TT.thAt = performance.now(); try { const o = JSON.parse(String(APP.thermal())); TT.th = o; if (!TT.th0 && o.bat != null) TT.th0 = o; if (o.hr != null) TT.hr = o.hr; } catch (e) {} }
     const o = TT.th || {}; a.push("온도 " + (o.bat != null ? o.bat.toFixed(1) + "°C" : "-") + (TT.th0 ? " (앱 시작 " + TT.th0.bat.toFixed(1) + ")" : "") + " · 열 상태 " + (o.st != null && o.st >= 0 ? o.st : "-") + " · 열 여유 " + (TT.hr != null ? TT.hr.toFixed(2) : "-"));
   }
+  if (THR.app === undefined) { THR.app = null; try { if (APP && typeof APP.coi === "function") THR.app = JSON.parse(String(APP.coi())); } catch (e) {} }   // (v2.7.16) 앱: 허용 목록·웹 화면 부품 판
+  if (THR.app) a.push("웹뷰 " + (THR.app.wv || "-") + " · 허용목록 " + (THR.app.st || "-"));
   { const r = THR.r; a.push("스레드 " + (!r ? "확인 전" : r.err ? "확인 오류 " + r.err : "격리 " + (r.coi ? "O" : "X") + " · SAB " + (r.sab ? "O" : "X") + " · 공유메모리 " + r.mem + " · 넘기기 " + r.post + " · 안쪽 " + r.nest + " · 대기 " + r.wait + " · 코어 " + r.cores + (r.ms != null ? " (" + r.ms + "ms)" : ""))); }
   if (TB.t0) {
     const D = PG.list.filter((P) => P.tDone > TB.t0 && P.sec != null).sort((p, q) => p.tDone - q.tDone), el = TB.end > 0 ? TB.end * 1000 : performance.now() - TB.t0;

@@ -40,6 +40,8 @@ import android.window.OnBackInvokedDispatcher;
 import androidx.core.content.FileProvider;
 import androidx.print.PrintHelper;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import android.content.ClipData;
 
@@ -137,6 +139,7 @@ public class MainActivity extends Activity {
                     h.put("Cross-Origin-Opener-Policy", "same-origin");
                     h.put("Cross-Origin-Embedder-Policy", "require-corp");
                     h.put("Cross-Origin-Resource-Policy", "same-origin");
+                    h.put("Document-Isolation-Policy", "isolate-and-require-corp");   // (v2.7.16) 허용 목록(coiAllow)과 함께 - 웹 화면 부품이 이 페이지를 격리된 것으로 봄
                     if (path != null && path.endsWith(".wasm")) {   // 스캔 엔진 본체(v2.7.14): 종류를 바로 알려 줌 - 받으면서 번역(스트리밍)하고 번역 결과를 저장할 수 있게
                         r.setMimeType("application/wasm");
                         h.put("Cache-Control", "max-age=31536000");
@@ -174,6 +177,7 @@ public class MainActivity extends Activity {
             }
         });
 
+        coiAllow();
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.loadUrl(HOME);
         handleIntent(getIntent());
@@ -182,6 +186,18 @@ public class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::stepBack);
         }
+    }
+
+    /** (v2.7.16 확인용) 엔진 스레드: 웹 화면 부품은 원래 교차 출처 격리를 하지 않음(공유 메모리를 스레드에 못 넘김). androidx.webkit 1.18의
+     *  허용 목록에 이 앱 주소만 올리면, Document-Isolation-Policy 헤더를 보낸 이 페이지에서 SharedArrayBuffer 등을 씀 (웹 화면 부품이 이 기능을 알 때만). */
+    private String coiState = "-";
+    private void coiAllow() {
+        try {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)) { coiState = "미지원"; return; }
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) { coiState = "미지원(프로필)"; return; }
+            WebViewCompat.getProfile(web).setCrossOriginIsolatedAllowlist(java.util.Collections.singleton("https://appassets.androidplatform.net"));
+            coiState = "켬";
+        } catch (Throwable e) { coiState = "오류 " + e.getClass().getSimpleName(); }
     }
 
     /** Back: let the page step back (result → corners → start); leave the app only from the start view. */
@@ -1610,6 +1626,14 @@ public class MainActivity extends Activity {
                 return "{\"bat\":" + (t == Integer.MIN_VALUE ? "null" : String.valueOf(t / 10.0)) + ",\"st\":" + st
                     + ",\"hr\":" + (Float.isNaN(hr) || Float.isInfinite(hr) ? "null" : String.valueOf(hr)) + "}";
             } catch (Throwable e) { return "{}"; }
+        }
+
+        /** (v2.7.16 확인용) 허용 목록 상태와 웹 화면 부품 판 */
+        @JavascriptInterface
+        public String coi() {
+            String v = "";
+            try { android.content.pm.PackageInfo pi = WebViewCompat.getCurrentWebViewPackage(MainActivity.this); if (pi != null) v = pi.versionName; } catch (Throwable ignored) { }
+            try { return new JSONObject().put("st", coiState).put("wv", v).toString(); } catch (Exception e) { return "{}"; }
         }
 
         @JavascriptInterface

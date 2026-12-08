@@ -43,7 +43,7 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.webkit:webkit:1.18.0'
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.print:print:1.0.0'
     // 글자 인식 (ML Kit, on the phone): fetched once by Google Play services - Korean (with Latin) when the app first
