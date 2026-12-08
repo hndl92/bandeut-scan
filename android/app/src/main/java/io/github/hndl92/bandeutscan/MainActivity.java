@@ -130,10 +130,17 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 WebResourceResponse r = loader.shouldInterceptRequest(request.getUrl());
                 String path = request.getUrl().getPath();
-                if (r != null && path != null && path.endsWith(".wasm")) {   // 스캔 엔진 본체(v2.7.14): 종류를 바로 알려 줌 - 받으면서 번역(스트리밍)하고 번역 결과를 저장할 수 있게
-                    r.setMimeType("application/wasm");
+                if (r != null) {
                     java.util.Map<String, String> h = new java.util.HashMap<>();
-                    h.put("Cache-Control", "max-age=31536000");
+                    if (r.getResponseHeaders() != null) h.putAll(r.getResponseHeaders());
+                    // (v2.7.15 확인용) 교차 출처 격리 요청 - 웹 화면 부품이 따르면 엔진 스레드(공유 메모리)를 쓸 수 있음. 이 앱은 바깥 주소를 불러오지 않음
+                    h.put("Cross-Origin-Opener-Policy", "same-origin");
+                    h.put("Cross-Origin-Embedder-Policy", "require-corp");
+                    h.put("Cross-Origin-Resource-Policy", "same-origin");
+                    if (path != null && path.endsWith(".wasm")) {   // 스캔 엔진 본체(v2.7.14): 종류를 바로 알려 줌 - 받으면서 번역(스트리밍)하고 번역 결과를 저장할 수 있게
+                        r.setMimeType("application/wasm");
+                        h.put("Cache-Control", "max-age=31536000");
+                    }
                     r.setResponseHeaders(h);
                 }
                 return r;

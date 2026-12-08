@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.7.14";</script>
+<script>self.WEB_VER = "2.7.15";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -6021,6 +6021,30 @@ const TB = { t0: 0, end: 0, n: 0, maxN: 0, timer: 0 };
    받아 붙이기 포함)·데움, (앱) 폰 온도(배터리 온도, 열 상태 0~6, 열 여유 1.0이면 느려지기 시작 - 12-08 사용자: "휴대폰 온도도 표시"), 묶음 처리(시작부터 지난 시간·첫 결과·장별 엔진 시간). 설정 '시간 표시'로 끔 */
 const TT = { starts: 0 };
 function wkReadyAt(w, m) { TT.starts++; const t = (m && m.tt) || {}; w.tm = { up: performance.now() - w.tNew, inst: t.s && t.inst ? t.inst - t.s : null }; }
+// 엔진 스레드 확인 (v2.7.15): OpenCV 스레드판은 공유 메모리를 엔진 스레드와 그 안의 스레드들에 넘겨야 돌아감
+const THR = { r: null };
+function thrProbe() {
+  if (THR.r) return; const r = THR.r = { coi: !!self.crossOriginIsolated, sab: typeof SharedArrayBuffer === "function", cores: navigator.hardwareConcurrency | 0, mem: "-", post: "…", nest: "…", wait: "…", ms: null };
+  const t0 = performance.now(); let m = null;
+  try { m = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }); r.mem = Object.prototype.toString.call(m.buffer).includes("Shared") ? "O" : "X(보통)"; } catch (e) { r.mem = "X(" + e.name + ")"; r.post = r.nest = r.wait = "-"; return; }
+  const src = `onmessage = (e) => { const d = e.data; let a; try { a = new Int32Array(d.m.buffer); Atomics.store(a, 0, 7); } catch (er) { postMessage({ post: "X(" + er.name + ")" }); return; }
+    let wait = "O"; try { const v = Atomics.wait(a, 2, 0, 1); if (v !== "timed-out") wait = "X(" + v + ")"; } catch (er) { wait = "X(" + er.name + ")"; }
+    let w2; const done = (nest) => postMessage({ post: "O", wait, nest });
+    try { w2 = new Worker(URL.createObjectURL(new Blob(["onmessage = (e) => { try { Atomics.store(new Int32Array(e.data.m.buffer), 1, 9); postMessage(1); } catch (er) { postMessage(er.name); } }; onmessageerror = () => postMessage('messageerror');"], { type: "text/javascript" }))); }
+    catch (er) { done("X(" + er.name + ")"); return; }
+    const to = setTimeout(() => done("응답 없음"), 3000);
+    w2.onmessage = (ev) => { clearTimeout(to); done(ev.data === 1 ? (Atomics.load(a, 1) === 9 ? "O" : "X(안 보임)") : "X(" + ev.data + ")"); w2.terminate(); };
+    w2.onerror = () => { clearTimeout(to); done("X(오류)"); };
+    try { w2.postMessage({ m: d.m }); } catch (er) { clearTimeout(to); done("X(" + er.name + ")"); } };
+  onmessageerror = () => postMessage({ post: "X(messageerror)" });`;
+  let w; try { w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); } catch (e) { r.post = "X(" + e.name + ")"; r.nest = r.wait = "-"; return; }
+  const end = (o) => { clearTimeout(to); Object.assign(r, o); if (r.post === "O" && new Int32Array(m.buffer)[0] !== 7) r.post = "X(안 보임)"; r.ms = Math.round(performance.now() - t0); try { w.terminate(); } catch (e) {} };
+  const to = setTimeout(() => end({ post: "응답 없음", nest: "-", wait: "-" }), 5000);
+  w.onmessage = (e) => end({ nest: "-", wait: "-", ...e.data });
+  w.onerror = () => end({ post: "X(오류)", nest: "-", wait: "-" });
+  try { w.postMessage({ m }); } catch (e) { end({ post: "X(" + e.name + ")", nest: "-", wait: "-" }); }
+}
+setTimeout(() => { try { thrProbe(); } catch (e) { THR.r = { err: String(e) }; } }, 3000);   // (앱이 뜨고 엔진이 준비된 뒤)
 function tbarText() {
   const T = self.CVT, s = (v) => (v == null ? "-" : (v / 1000).toFixed(1) + "s"), ms = (v) => (v == null ? "-" : Math.round(v) + "ms");
   const a = [(APP ? "앱" : "웹") + " " + ($("titleVer").textContent || "") + " · " + (T ? (T.simd ? "SIMD" : "기본") + " · 번역 " + (T.how || "…") + " " + ms(T.t.compiled != null ? T.t.compiled - T.t.start : null) + (T.err ? " 오류 " + T.err : "") + (T.modErr ? " 넘김X" : "") : "엔진 한 파일")
@@ -6030,6 +6054,7 @@ function tbarText() {
     if (!TT.thAt || performance.now() - TT.thAt > 10000) { TT.thAt = performance.now(); try { const o = JSON.parse(String(APP.thermal())); TT.th = o; if (!TT.th0 && o.bat != null) TT.th0 = o; if (o.hr != null) TT.hr = o.hr; } catch (e) {} }
     const o = TT.th || {}; a.push("온도 " + (o.bat != null ? o.bat.toFixed(1) + "°C" : "-") + (TT.th0 ? " (앱 시작 " + TT.th0.bat.toFixed(1) + ")" : "") + " · 열 상태 " + (o.st != null && o.st >= 0 ? o.st : "-") + " · 열 여유 " + (TT.hr != null ? TT.hr.toFixed(2) : "-"));
   }
+  { const r = THR.r; a.push("스레드 " + (!r ? "확인 전" : r.err ? "확인 오류 " + r.err : "격리 " + (r.coi ? "O" : "X") + " · SAB " + (r.sab ? "O" : "X") + " · 공유메모리 " + r.mem + " · 넘기기 " + r.post + " · 안쪽 " + r.nest + " · 대기 " + r.wait + " · 코어 " + r.cores + (r.ms != null ? " (" + r.ms + "ms)" : ""))); }
   if (TB.t0) {
     const D = PG.list.filter((P) => P.tDone > TB.t0 && P.sec != null).sort((p, q) => p.tDone - q.tDone), el = TB.end > 0 ? TB.end * 1000 : performance.now() - TB.t0;
     a.push("처리 " + D.length + "/" + PG.list.length + "장 " + s(el) + " · 첫 결과 " + (D.length ? s(D[0].tDone - TB.t0) : "-") + " · 장별 " + D.slice(0, 16).map((P) => P.sec.toFixed(1)).join(" "));
