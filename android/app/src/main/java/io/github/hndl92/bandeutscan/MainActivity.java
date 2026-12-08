@@ -723,13 +723,13 @@ public class MainActivity extends Activity {
     /** PDF 만들기: the parts the page planned - PDF text ({t}, Latin-1), the hidden text's font ({b}, base64), photos of the
      *  book's folder ({f, s}) - written one after another into 다운로드/반듯스캔/<책>/<책>.pdf (written whole, over the one
      *  before). Every photo is checked first (there, the size the page counted with): nothing is written otherwise. */
-    private long pdfWriteNow(String title, JSONArray parts) throws Exception {
+    private long pdfWriteNow(String title, JSONArray parts, String suffix) throws Exception {
         java.util.Map<String, Pf> by = new java.util.HashMap<>(); for (Pf p : bookFilesOf(title)) by.put(p.n, p);
         int nf = 0;
         for (int i = 0; i < parts.length(); i++) { JSONObject x = parts.getJSONObject(i); if (!x.has("f")) continue; nf++;
             Pf p = by.get(Folder.nfc(x.getString("f"))); if (p == null) throw new Exception("사진이 없습니다 · " + x.getString("f"));
             if (p.s != x.getLong("s")) throw new Exception("사진이 바뀌었습니다 · 다시 만들어 주세요"); }
-        String bn = bookName(title), name = bn + ".pdf"; ContentResolver cr = getContentResolver(); OutputStream out; File ff = null; Folder F = null;
+        String bn = bookName(title), name = bn + suffix + ".pdf"; ContentResolver cr = getContentResolver(); OutputStream out; File ff = null; Folder F = null;
         if (Build.VERSION.SDK_INT >= 29) {
             F = folder();
             if (F != null) out = cr.openOutputStream(du(F, F.one(F.dirMake(bn).id, name, "application/pdf")), "wt");
@@ -1089,12 +1089,13 @@ public class MainActivity extends Activity {
          *  they could not be counted. */
         @JavascriptInterface
         public String bookInfo(String title) {
-            long size = -1; int body = 0, cover = 0, toc = 0, all = 0;
+            long size = -1, a4 = -1; int body = 0, cover = 0, toc = 0, all = 0;
             String on = bookName(title);
             try {
                 for (Pf p : bookFilesOf(title)) {
                     String n = p.n; if (n == null) continue;
                     if (n.equals(on + ".pdf")) { size = p.s; continue; }
+                    if (n.equals(on + "_A4.pdf")) { a4 = p.s; continue; }
                     if (!n.toLowerCase().matches(".*\\.jpe?g")) continue;
                     all++;
                     String r = n.startsWith(on + "_") ? n.substring(on.length() + 1) : n;
@@ -1103,7 +1104,7 @@ public class MainActivity extends Activity {
                     else if (r.startsWith("1_목차") || r.startsWith("목차")) toc++;
                 }
             } catch (Exception e) { all = -1; }
-            return "{\"size\":" + size + ",\"body\":" + body + ",\"cover\":" + cover + ",\"toc\":" + toc + ",\"photos\":" + all + "}";
+            return "{\"size\":" + size + ",\"a4\":" + a4 + ",\"body\":" + body + ",\"cover\":" + cover + ",\"toc\":" + toc + ",\"photos\":" + all + "}";
         }
 
         /** 책 = 사진들: the book's photos [{n, s, m}] (+ w, h, c and the page's note with notes) - {"photos": [...]}. */
@@ -1124,9 +1125,14 @@ public class MainActivity extends Activity {
         /** PDF 만들기 (off the page's thread): the page hears window.onPdfProgress(title, k, n) and then
          *  window.onPdfMade(title, "ok:<size>" | "err:<message>"). */
         @JavascriptInterface
-        public void pdfWrite(final String title, final String plan) {
+        public void pdfWrite(final String title, final String plan) { pdfWriteAs(title, plan, ""); }
+
+        /** The same, to the book's A4 PDF ("<책>_A4.pdf") when suffix is "_A4" (책 메뉴의 [A4] 탭); "" is the book's own PDF. */
+        @JavascriptInterface
+        public void pdfWriteAs(final String title, final String plan, final String suffix) {
+            final String sf = "_A4".equals(suffix) ? "_A4" : "";
             new Thread(() -> {
-                String r; try { r = "ok:" + pdfWriteNow(title, new JSONArray(plan)); } catch (Exception e) { r = "err:" + e.getMessage(); }
+                String r; try { r = "ok:" + pdfWriteNow(title, new JSONArray(plan), sf); } catch (Exception e) { r = "err:" + e.getMessage(); }
                 toJs("window.onPdfMade && window.onPdfMade(" + JSONObject.quote(title) + "," + JSONObject.quote(r) + ")");
             }).start();
         }
@@ -1163,9 +1169,13 @@ public class MainActivity extends Activity {
         /** 책 목록 메뉴: the book's PDF opened in a PDF viewer (send false) or handed to the share sheet (send true).
          *  "ok", "none" (no PDF yet), "noapp" (nothing on the phone opens PDFs) or "err:<message>". */
         @JavascriptInterface
-        public String bookOpen(String title, boolean send) {
+        public String bookOpen(String title, boolean send) { return bookOpenAs(title, send, ""); }
+
+        /** The same for the book's A4 PDF (suffix "_A4"). */
+        @JavascriptInterface
+        public String bookOpenAs(String title, boolean send, String suffix) {
             try {
-                Pf p = bookFileNamed(title, bookName(title) + ".pdf");
+                Pf p = bookFileNamed(title, bookName(title) + ("_A4".equals(suffix) ? "_A4" : "") + ".pdf");
                 if (p == null) return "none";
                 Uri uri = p.u;
                 if (uri == null) {                                    // (안드로이드 9 이하: 파일 - 앱 임시 폴더로 옮겨 넘김)
@@ -1181,7 +1191,7 @@ public class MainActivity extends Activity {
                     s0.putExtra(Intent.EXTRA_STREAM, uri);
                     s0.setClipData(android.content.ClipData.newRawUri("", uri));
                     s0.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    it = Intent.createChooser(s0, "책 PDF 보내기");
+                    it = Intent.createChooser(s0, "책 PDF 공유");
                 } else {
                     it = new Intent(Intent.ACTION_VIEW);
                     it.setDataAndType(uri, "application/pdf");
