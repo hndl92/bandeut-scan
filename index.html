@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.7.26";</script>
+<script>self.WEB_VER = "2.7.27";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -7830,7 +7830,7 @@ function bookUi() {
   try {
     const book = ST.mode === "3d", tw = $("bkTitle"); if (!tw) return;
     const was = bookUi.mode; bookUi.mode = book;
-    tw.hidden = !book; $("bkCard").hidden = !book; if (!book) $("bkList").hidden = true; $("startDock").classList.toggle("book", book);
+    tw.hidden = !book; $("bkCard").hidden = !book; if (!book) { $("bkList").hidden = true; $("bkEmpty").hidden = true; } $("startDock").classList.toggle("book", book);
     $("camLbl").textContent = book ? "카메라로 본문 찍기" : COVMK ? "카메라로 표지 찍기" : "카메라로 찍기"; $("pickLbl").textContent = book ? "갤러리에서 본문 고르기" : "갤러리 열기";
     if (was !== undefined && was !== book) dockRoom();
     if (!book) return;
@@ -7984,7 +7984,7 @@ function bookSortGet() { try { return localStorage.getItem("bd.bookSort") || "re
 function bookListUi(all, t, m) {
   const L = $("bkList"), sort = bookSortGet(), books = Object.values(all).filter((b) => b && b.title);
   const shown = books.filter((b) => !b.hidden), hid = books.filter((b) => b.hidden);
-  $("bkEmpty").hidden = !!books.length || !(APP && APP.restoreFrom);   // (책이 하나도 없음: 앱을 다시 깔았을 때 다운로드/반듯스캔에서)
+  $("bkEmpty").hidden = !!books.length || !(APP && APP.restoreFrom) || ST.mode !== "3d";   // (책이 하나도 없음: 앱을 다시 깔았을 때 다운로드/반듯스캔에서)
   L.hidden = !books.length; if (!books.length) return;
   const by = { recent: (a, b) => (b.updated || 0) - (a.updated || 0), name: (a, b) => a.title.localeCompare(b.title, "ko"),
     mine: (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (b.updated || 0) - (a.updated || 0) }[sort] || ((a, b) => 0);
