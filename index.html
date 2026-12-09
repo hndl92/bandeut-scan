@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.7.23";</script>
+<script>self.WEB_VER = "2.7.24";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -419,6 +419,8 @@ td.after { color: var(--good); font-weight: 600; }
 .bk-plus { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 1.35rem/30px var(--font-ui); }
 .bk-cover img { width: 100%; height: 100%; object-fit: cover; }
 .bk-edit { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 0; background: rgba(0, 0, 0, .58); color: #fff; font: 700 .74rem var(--font-ui); }
+.bk-cover .bk-edit { transform: translateY(101%); transition: transform .2s ease; padding: 9px 0; } .bk-cover.peek .bk-edit { transform: none; }   /* (v2.7.24 '바꾸기'는 살짝 누르면 잠깐) */
+.bk-card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .bk-rows .tap { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s; align-items: center; }
 .bk-add { display: inline-block; margin-left: 6px; padding: 2px 9px; border-radius: 99px; border: 1.5px solid var(--accent); color: var(--accent); background: var(--surface); font: 700 .76rem/1.35 var(--font-ui); }
 .bk-rows { display: flex; flex-direction: column; justify-content: center; gap: 7px; font-size: .88rem; color: var(--muted); min-width: 0; }
@@ -6391,7 +6393,22 @@ async function retakePage(file) {
   } catch (e) { console.warn("retake", e); msg = String(e && e.message || e); bad = true; }
   self.RETAKE = null; msgRender(true); pop(msg, bad);
 }
-$("bkCard").addEventListener("click", (e) => { if (e.target.closest("#bkTocBtn")) tocChoice(); else if (e.target.closest("#bkCovBtn")) coverChoice(); });
+const BKLP = { t: 0, x: 0, y: 0, eat: false, pk: 0 };   /* (v2.7.24) 책 카드: 꾹 누르면 책 메뉴, 표지는 살짝 누르면 '바꾸기'만 잠깐 */
+$("bkCard").addEventListener("click", (e) => {
+  if (BKLP.eat) { BKLP.eat = false; return; }
+  if (e.target.closest("#bkTocBtn")) { tocChoice(); return; }
+  const b = e.target.closest("#bkCovBtn"); if (!b) return;
+  if (b.classList.contains("none") || self.COVER_TAP_OLD) { coverChoice(); return; }
+  if (e.target.closest(".bk-edit") && b.classList.contains("peek")) { b.classList.remove("peek"); coverChoice(); return; }
+  b.classList.add("peek"); clearTimeout(BKLP.pk); BKLP.pk = setTimeout(() => { const c = $("bkCovBtn"); if (c) c.classList.remove("peek"); }, 2500); haptic();
+});
+$("bkCard").addEventListener("pointerdown", (e) => {
+  const t = bookTitleNow(); if (!t || !booksAll()[t] || ST.working) return; BKLP.x = e.clientX; BKLP.y = e.clientY; clearTimeout(BKLP.t);
+  BKLP.t = setTimeout(() => { BKLP.t = 0; BKLP.eat = true; setTimeout(() => { BKLP.eat = false; }, 700); haptic(); bookMenu(t); }, 450);
+});
+$("bkCard").addEventListener("pointermove", (e) => { if (BKLP.t && Math.hypot(e.clientX - BKLP.x, e.clientY - BKLP.y) > 10) { clearTimeout(BKLP.t); BKLP.t = 0; } });
+for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("bkCard").addEventListener(ev, () => { clearTimeout(BKLP.t); BKLP.t = 0; });
+$("bkCard").addEventListener("contextmenu", (e) => e.preventDefault());
 function wkPick(file) {                                   // the least busy worker; of those, one that has this photo open already
   const a = WK.pool.filter((x) => x.alive); if (!a.length) return null;
   const lo = Math.min(...a.map((x) => x.busy)), b = a.filter((x) => x.busy === lo);
