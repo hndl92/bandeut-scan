@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.7.20";</script>
+<script>self.WEB_VER = "2.7.21";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -8296,7 +8296,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     });
     d.appendChild(w); haptic();
   };
-  const lpEnd = () => { clearTimeout(LP.t); clearInterval(LP.auto); LP.t = 0; LP.auto = 0; if (LP.el) { LP.el.classList.remove("drag"); LP.el.style.transform = ""; } if (LP.bub) LP.bub.remove(); LP.bub = null; LP.held = false; LP.el = null; };
+  const lpEnd = () => { clearTimeout(LP.t); clearInterval(LP.auto); LP.t = 0; LP.auto = 0; if (LP.sw) for (const c of strip.children) c.style.transform = ""; LP.sw = false; if (LP.el) { LP.el.classList.remove("drag"); LP.el.style.transform = ""; } if (LP.bub) LP.bub.remove(); LP.bub = null; LP.held = false; LP.el = null; };
   const lpTarget = () => {                                 // 끄는 자리 → 본문 안 자리와 말풍선
     const B = bodyAt(), p0 = B.indexOf(LP.k), cr = LP.el.getBoundingClientRect(), step = LP.bw + 6;
     const t = Math.max(0, Math.min(B.length - 1, p0 + Math.round(LP.dx / step) + LP.ex)); LP.to = t;
@@ -8305,14 +8305,17 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     LP.bub.textContent = txt; LP.bub.style.left = Math.max(80, Math.min((innerWidth || 360) - 80, cr.left + cr.width / 2)) + "px"; LP.bub.style.top = (cr.top - 46) + "px";
   };
   strip.addEventListener("pointerdown", (e) => {
-    const c = e.target.closest && e.target.closest(".sc"); if (!c || c.disabled || c.dataset.k == null || !LOOK || busy || MN.el) return;
-    const k = +c.dataset.k; if (!pages[k] || pages[k].kind === "cover") return;
-    lpEnd(); const br = c.getBoundingClientRect(); Object.assign(LP, { k, x0: e.clientX, y0: e.clientY, el: c, dx: 0, ex: 0, to: -1, pid: e.pointerId, bl: br.left, br: br.right, bw: br.width });
-    LP.t = setTimeout(() => { LP.t = 0; if (!LP.el) return; LP.held = true; LP.eat = true; try { strip.setPointerCapture(LP.pid); } catch (err) {} c.classList.add("drag"); c.style.transform = "translateY(-12px) scale(1.06)"; haptic(); }, 450);
+    const c = e.target.closest && e.target.closest(".sc"); if (!c || c.dataset.k == null || !LOOK || busy || MN.el) return;
+    const k = +c.dataset.k; if (!pages[k]) return; const cov = pages[k].kind === "cover";
+    lpEnd(); const br = c.getBoundingClientRect(); Object.assign(LP, { k, x0: e.clientX, y0: e.clientY, el: c, dx: 0, ex: 0, to: -1, pid: e.pointerId, bl: br.left, br: br.right, bw: br.width, sw: false });
+    if (!cov) LP.t = setTimeout(() => { LP.t = 0; if (!LP.el || LP.sw) return; LP.held = true; LP.eat = true; try { strip.setPointerCapture(LP.pid); } catch (err) {} c.classList.add("drag"); c.style.transform = "translateY(-12px) scale(1.06)"; haptic(); }, 450);
   });
   strip.addEventListener("pointermove", (e) => {
     if (!LP.el) return; const dx = e.clientX - LP.x0, dy = e.clientY - LP.y0;
-    if (!LP.held) { if (Math.hypot(dx, dy) > 10) lpEnd(); return; }
+    if (!LP.held) {                                         /* (v2.7.21) 꾹 누르기 전에 좌우로 밀면: 작은 그림 줄을 손가락 따라 밀고, 떼면 그만큼 쪽을 넘김 */
+      if (!LP.sw && Math.hypot(dx, dy) > 10) { clearTimeout(LP.t); LP.t = 0; if (Math.abs(dx) > Math.abs(dy)) { LP.sw = true; try { strip.setPointerCapture(LP.pid); } catch (err) {} } else { lpEnd(); return; } }
+      if (LP.sw) { LP.dx = dx; for (const c of strip.children) c.style.transform = `translateX(${dx}px)`; }
+      return; }
     if (pages[LP.k].kind !== "body") return;               // (목차 쪽은 옮기지 않음 - 메뉴만)
     LP.dx = dx; const sr = strip.getBoundingClientRect();
     const lim = Math.max(sr.left - LP.bl, Math.min(sr.right - LP.br, dx)); LP.el.style.transform = `translate(${lim}px, -12px) scale(1.06)`;
@@ -8321,7 +8324,9 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     lpTarget();
   });
   strip.addEventListener("pointerup", async () => {
-    if (!LP.el) return; const held = LP.held, k = LP.k, moved = Math.abs(LP.dx) > 10 || LP.ex, to = LP.to; lpEnd();
+    if (!LP.el) return; const held = LP.held, k = LP.k, moved = Math.abs(LP.dx) > 30 || LP.ex,   /* (v2.7.21) 꾹 누른 뒤 30px 안으로만 움직였으면 메뉴 */ to = LP.to, sw = LP.sw, sdx = LP.dx, bw = LP.bw; lpEnd();
+    if (sw) { for (const c of strip.children) c.style.transform = ""; LP.eat = true; setTimeout(() => { LP.eat = false; }, 400);
+      const n = Math.round(-sdx / (bw + 6)) || (Math.abs(sdx) > 30 ? (sdx < 0 ? 1 : -1) : 0); if (n) { show(LOOK.at + n); haptic(); } return; }
     if (!held) return; LP.eat = true; setTimeout(() => { LP.eat = false; }, 500);
     if (moved) { if (pages[k].kind === "body" && to >= 0) await pageMove(k, to); return; }
     const c = strip.querySelector(`.sc[data-k="${k}"]`); if (c) c.classList.add("lift"); pageMenu(k);
