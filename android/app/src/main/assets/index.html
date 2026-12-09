@@ -409,6 +409,7 @@ td.after { color: var(--good); font-weight: 600; }
 .bk-edit { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 0; background: rgba(0, 0, 0, .58); color: #fff; font: 700 .74rem var(--font-ui); }
 .bk-cover .bk-edit { transform: translateY(101%); transition: transform .2s ease; padding: 9px 0; } .bk-cover.peek .bk-edit { transform: none; }   /* (v2.7.24 '바꾸기'는 살짝 누르면 잠깐) */
 .bk-card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.dup, .fvm { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } .dup input, .fvm input { -webkit-user-select: text; user-select: text; }   /* (v2.7.25 창 글자는 골라지지 않게) */
 .bk-rows .tap { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s; align-items: center; }
 .bk-add { display: inline-block; margin-left: 6px; padding: 2px 9px; border-radius: 99px; border: 1.5px solid var(--accent); color: var(--accent); background: var(--surface); font: 700 .76rem/1.35 var(--font-ui); }
 .bk-rows { display: flex; flex-direction: column; justify-content: center; gap: 7px; font-size: .88rem; color: var(--muted); min-width: 0; }
@@ -8075,7 +8076,14 @@ function pdfRow(ps) {                                    // PDF 상자의 단추
   const off = ps.st === "none" ? " disabled" : "";
   return `${mk}<button class="btn" type="button" data-a="view"${off}>보기</button><button class="btn" type="button" data-a="send"${off}>공유</button>`;
 }
+function lpGuard() {                                   /* (v2.7.25) 꾹 눌러 창을 띄운 뒤 손가락을 뗄 때까지 글자 고르기 막기 */
+  if (self.SEL_OLD) return; const no = (e) => e.preventDefault(); let done = false;
+  const end = () => { if (done) return; done = true; setTimeout(() => { try { getSelection().removeAllRanges(); } catch (_) {} document.removeEventListener("selectstart", no, true); document.removeEventListener("contextmenu", no, true); }, 60); };
+  document.addEventListener("selectstart", no, true); document.addEventListener("contextmenu", no, true);
+  for (const ev of ["pointerup", "pointercancel", "touchend"]) document.addEventListener(ev, end, { once: true, capture: true }); setTimeout(end, 3000);
+}
 async function bookMenu(title) {
+  lpGuard();
   const b = booksAll()[title]; if (!b) return; const a4 = pdfTabA4(title), ps = await pdfState(title, a4).catch(() => ({ st: "none", now: 0, nowBody: b.body || 0 }));
   const inf = APP ? bookInfoNow(title, true) : null, nb = inf && inf.photos >= 0 ? inf.body : b.body || 0, nt = inf && inf.photos >= 0 ? inf.toc : b.toc || 0;
   const pr = (on) => (on ? "true" : "false");
