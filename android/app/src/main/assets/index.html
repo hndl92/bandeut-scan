@@ -494,6 +494,7 @@ td.after { color: var(--good); font-weight: 600; }
 .fv .strip .sc.on { outline: 2px solid var(--accent); opacity: 1; } .fv .strip .sc:disabled { visibility: hidden; }
 .fv .strip .sc img { width: 100%; height: 100%; object-fit: contain; background: #fff; display: block; pointer-events: none; }
 /* (v2.7.20) 작은 그림 꾹 누르기 - 끌기·메뉴·지우기 확인, 넘겨보기 안 알림 */
+.fv.nolbl .lbl { display: none; } .fv.nolbl .bot { padding: 4px 14px 6px; gap: 4px; }
 .fv .strip { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .fv .strip .sc.drag { position: relative; z-index: 3; outline: 3px solid var(--accent); opacity: 1; box-shadow: 0 10px 22px rgba(0, 0, 0, .6); transition: none; }
 .fv .strip .sc.lift { position: relative; z-index: 97; outline: 3px solid var(--accent); opacity: 1; transform: translateY(-10px) scale(1.06); box-shadow: 0 8px 18px rgba(0, 0, 0, .5); }
@@ -8152,7 +8153,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     <div class="stage"><img alt=""></div>
     <div class="bot"><div class="bar"><div class="trk"></div><div class="fill"></div><div class="knob"></div><div class="bub" hidden></div></div><div class="lbl"><span>${pages[0].kind === "cover" ? "표지" : "처음"}</span><span>${lastBody && lastBody.no ? lastBody.no + "쪽" : pages.length + "쪽"}</span></div><div class="strip"></div></div>
     <div class="grid" hidden></div>`;
-  d.querySelector(".tt").textContent = title;
+  d.querySelector(".tt").textContent = title; if (!self.LOOK_LBL) d.classList.add("nolbl");   /* (v2.7.23 '표지 … 181쪽' 줄 없이 쪽 칸을 넓게) */
   const img = d.querySelector(".stage img"), stage = d.querySelector(".stage"), bar = d.querySelector(".bar"), bub = d.querySelector(".bub"), strip = d.querySelector(".strip"), grid = d.querySelector(".grid");
   const ICON_GRID = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>`;
   const ICON_ONE = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18"/></svg>`;
@@ -8160,7 +8161,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   // (v2.7.18) 칸 고정: 모든 책 같은 자리 - 작은 그림 5장(1:1.6), 쪽 칸 = 남은 높이; 흰 쪽은 이 책의 비율로 그 안에
   const fR = (fits.find(Boolean) || null), RB = fR ? fR.H / fR.W : 1.414, TN = 5;
   const lay = () => { if (self.LOOK_FLOW) return; const vw = innerWidth || 360, vh = innerHeight || 708, tw = (vw - 28 - (TN - 1) * 6) / TN, S = Math.round(tw * (self.LOOK_THUMB16 ? 1.6 : 1.3));   /* (v2.7.22 작은 그림 줄 낮게: 1.6 → 1.3배) */
-    const Hs = Math.max(200, vh - 52 - (8 + 28 + 6 + 16 + 6 + S + 10)), pw = Math.min(vw - 16, Hs / RB);
+    const Hs = Math.max(200, vh - 52 - (self.LOOK_LBL ? 8 + 28 + 6 + 16 + 6 + S + 10 : 4 + 28 + 4 + S + 6)), pw = Math.min(vw - 16, Hs / RB);
     d.classList.add("fixed"); stage.style.height = Hs + "px"; img.style.width = Math.round(pw) + "px"; img.style.height = Math.round(pw * RB) + "px";
     strip.style.height = S + "px"; strip.style.setProperty("--tw", tw.toFixed(1) + "px"); for (const c of strip.children) { c.style.width = tw.toFixed(1) + "px"; c.style.height = S + "px"; } };
   LOOK = { title, at: 0, urls: new Map(), close: null, zoom: { k: 1, tx: 0, ty: 0 } };
