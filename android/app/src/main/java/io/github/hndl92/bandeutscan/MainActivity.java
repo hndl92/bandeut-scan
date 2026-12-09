@@ -1357,6 +1357,30 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return "err:" + e.getMessage(); }
         }
 
+        /** (v2.7.20) 책 넘겨보기 [이 쪽 지우기]: one photo in the book's folder removed. "ok", "none" (not there), "kept"
+         *  (not this app's to remove: written before it was installed again) or "err:<message>". */
+        @JavascriptInterface
+        public String photoDelete(String title, String name) {
+            try {
+                if (name == null || name.contains("/") || !name.startsWith(bookName(title) + "_")) return "err:이 책의 사진이 아닙니다";
+                if (Build.VERSION.SDK_INT >= 29) {
+                    Folder F = folder();
+                    if (F != null) {
+                        Folder.Ent bd = F.dirIf(bookName(title)), e = bd == null ? null : F.child(bd.id, name);
+                        if (e != null && !e.dir) return F.fs.delete(e.id) ? "ok" : "kept";
+                    }
+                    Uri u = findInBook(title, name);
+                    if (u == null) return "none";
+                    try { return getContentResolver().delete(u, null, null) > 0 ? "ok" : "kept"; } catch (Exception e) { return "kept"; }
+                }
+                File a = new File(bookDirF(title), name);
+                if (!a.exists()) return "none";
+                if (!a.delete()) return "kept";
+                MediaScannerConnection.scanFile(MainActivity.this, new String[]{a.getAbsolutePath()}, null, null);
+                return "ok";
+            } catch (Exception e) { return "err:" + e.getMessage(); }
+        }
+
         /** 앞표지는 한 장: the book's photos whose names start with prefix, other than keep, removed (a cover put in again
          *  replaces the one before; older versions named each cover by its time). Returns how many were removed. */
         @JavascriptInterface
