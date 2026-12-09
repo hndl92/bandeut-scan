@@ -420,7 +420,10 @@ td.after { color: var(--good); font-weight: 600; }
 .bk-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
 .bk-list .lh { display: flex; justify-content: space-between; align-items: center; font: 700 .82rem var(--font-ui); color: var(--muted); padding: 2px 2px 0; }
 .bk-list .srt { border: none; background: none; color: var(--accent); font: 700 .8rem var(--font-ui); padding: 4px 2px; cursor: pointer; white-space: nowrap; flex: none; }
-.bk-list .rows { display: flex; flex-direction: column; gap: 6px; }
+.bk-list .rows { display: flex; flex-direction: column; gap: 6px; position: relative; }
+.bkswp { position: absolute; right: 0; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-left: 6px; box-sizing: border-box; }
+.bk-list .bkswp button { display: flex; align-items: center; justify-content: center; padding: 0 4px; border: none; border-radius: 10px; background: #6b7873; color: #fff; font: 700 .86rem var(--font-ui); white-space: nowrap; text-align: center; box-shadow: none; transform: none; }
+.bk-list .bkswp button.del { background: #c0392b; }
 .bk-find { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; font: 500 .9rem var(--font-ui); background: var(--surface); color: var(--fg); }
 .bk-list .hidt { border: none; background: none; color: var(--muted); font: 600 .8rem var(--font-ui); padding: 6px 2px; text-align: left; cursor: pointer; }
 .bk-list button.bkr { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; transition: transform .12s; }
@@ -510,6 +513,13 @@ td.after { color: var(--good); font-weight: 600; }
 .fv .fvm-pop .hd b { font: 700 1rem var(--font-ui); } .fv .fvm-pop .hd small { display: block; color: #6b7873; font: 600 .78rem var(--font-ui); margin-top: 2px; }
 .fv .fvm-pop .row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: none; border-bottom: 1px solid #eef1ef; background: #fff; color: #17201c; font: 600 .98rem var(--font-ui); text-align: left; }
 .fv .fvm-pop .row.no > span { flex: 1; } .fv .fvm-pop .row.del { color: #c0392b; border-bottom: none; }
+.fv .fvm-pop .lb2 { font: 700 .8rem var(--font-ui); color: #6b7873; padding: 12px 16px 6px; }
+.fv .fvm-pop .four { display: grid; grid-template-columns: 56px 1fr 56px 13px 58px; gap: 8px; padding: 0 16px 16px; }
+.fv .fvm-pop .four.only { grid-template-columns: 1fr 58px; } .fv .fvm-pop .four.only .del { grid-column: 2; }
+.fv .fvm-pop .four button, .fv .fvm-pop .four output { height: 56px; border-radius: 12px; border: 1.5px solid #cfd8d3; background: #fff; color: #17201c; font: 700 1.6rem var(--font-ui); display: flex; align-items: center; justify-content: center; padding: 0; }
+.fv .fvm-pop .four output { border: 2.5px solid var(--accent); font: 700 1.7rem var(--font-num); }
+.fv .fvm-pop .four .sep { width: 1px; background: #e3e8e5; justify-self: center; }
+.fv .fvm-pop .four .del { color: #c0392b; flex-direction: column; gap: 1px; font: 700 .7rem var(--font-ui); }
 .fv .fvm-pop .st { display: grid; grid-template-columns: 50px 84px 50px; gap: 6px; align-items: center; }
 .fv .fvm-pop .st button { height: 46px; border-radius: 10px; border: 1.5px solid #cfd8d3; background: #fff; color: #17201c; font: 700 1.4rem var(--font-ui); }
 .fv .fvm-pop .st output { height: 46px; border-radius: 10px; border: 2px solid var(--accent); display: flex; align-items: center; justify-content: center; font: 700 1.35rem var(--font-num); }
@@ -8020,8 +8030,18 @@ function lpFrame() {
   LP.rows.forEach((x, i) => { if (x === LP.row) return; const s2 = LP.from < to && i > LP.from && i <= to ? -h : to < LP.from && i >= to && i < LP.from ? h : 0; x.style.transform = s2 ? `translateY(${s2}px)` : ""; });
   if (v) LP.raf = requestAnimationFrame(lpFrame);
 }
+const SW = { row: null, panel: null, x0: 0, off: 0, open: false, on: false, eat: false, W: 176 };   /* (v2.7.26) 책 줄을 왼쪽으로 밀면 [목록 빼기][책 지우기] */
+function swClose() { if (SW.row) { SW.row.style.transition = ""; SW.row.style.transform = ""; } if (SW.panel) SW.panel.remove(); Object.assign(SW, { row: null, panel: null, open: false, on: false, off: 0 }); }
+function swPanel(r) {
+  const R = $("bkRows"), p = document.createElement("div"); p.className = "bkswp"; p.style.top = r.offsetTop + "px"; p.style.height = r.offsetHeight + "px"; p.style.width = SW.W + "px";
+  p.innerHTML = `<button type="button" data-a="hide">목록 빼기</button><button type="button" class="del" data-a="del">책 지우기</button>`;
+  p.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (!b) return; e.stopPropagation(); const t = r.dataset.t; swClose(); haptic(); bookAct(t, b.dataset.a); });
+  R.appendChild(p); return p;
+}
+document.addEventListener("pointerdown", (e) => { if (SW.row && !e.target.closest(".bkswp") && e.target.closest("button.bkr") !== SW.row) swClose(); }, true);
 $("bkRows").addEventListener("pointerdown", (e) => {
   const r = e.target.closest("button.bkr"); if (!r || LP.busy) return; lpReset();
+  if (!self.SW_OLD) { if (SW.row && SW.row !== r) swClose(); SW.x0 = e.clientX; SW.on = false; }
   Object.assign(LP, { row: r, x: e.clientX, y: e.clientY, py: e.clientY });
   LP.t = setTimeout(() => {
     if (LP.row !== r) return; LP.lifted = true; r.classList.add("lift"); haptic();
@@ -8033,7 +8053,12 @@ $("bkRows").addEventListener("pointerdown", (e) => {
 });
 $("bkRows").addEventListener("pointermove", (e) => {
   if (!LP.row) return; const dx = e.clientX - LP.x, dy = e.clientY - LP.y;
-  if (!LP.lifted) { if (Math.hypot(dx, dy) > 10) lpReset(); return; }       // (끌기 전에 움직이면 목록 넘기기)
+  if (!LP.lifted) {
+    if (!self.SW_OLD && (SW.on || (Math.hypot(dx, dy) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2 && (dx < 0 || SW.row === LP.row)))) {   /* (v2.7.26) 옆으로 밀기 */
+      const r = LP.row; clearTimeout(LP.t);
+      if (!SW.on) { SW.on = true; if (SW.row !== r) { swClose(); SW.row = r; } if (!SW.panel) SW.panel = swPanel(r); r.style.transition = "none"; r.style.position = "relative"; r.style.zIndex = "2"; try { r.setPointerCapture(e.pointerId); } catch (x) {} }
+      SW.off = Math.max(-SW.W - 24, Math.min(0, dx + (SW.open ? -SW.W : 0))); r.style.transform = `translateX(${SW.off}px)`; return; }
+    if (Math.hypot(dx, dy) > 10) lpReset(); return; }       // (끌기 전에 움직이면 목록 넘기기)
   LP.py = e.clientY; if (Math.abs(dy) > 8 && !LP.moved) { LP.moved = true; $("bkRows").classList.add("dragging"); } if (!LP.moved) return;
   if (!LP.raf) LP.raf = requestAnimationFrame(lpFrame);
 });
@@ -8042,9 +8067,11 @@ $("bkRows").addEventListener("contextmenu", (e) => e.preventDefault());
 $("bkRows").addEventListener("pointercancel", () => lpReset());
 $("bkRows").addEventListener("pointerup", () => {
   if (!LP.row) return; const r = LP.row, lifted = LP.lifted, moved = LP.moved; clearTimeout(LP.t); cancelAnimationFrame(LP.raf); LP.raf = 0;
+  if (SW.on) { SW.on = false; LP.row = null; SW.eat = true; setTimeout(() => { SW.eat = false; }, 400); r.style.transition = "transform .16s ease";   /* (v2.7.26) 반 넘게 밀었으면 열림 */
+    if (SW.off < -SW.W * 0.45) { SW.open = true; r.style.transform = `translateX(${-SW.W}px)`; haptic(); } else swClose(); return; }
   if (!lifted) { LP.row = null; return; }                    // (짧게 누름: click이 그 책을 고름)
   LP.eat = true;
-  if (!moved) { lpReset(); bookMenu(r.dataset.t); return; }
+  if (!moved) { lpReset(); if (self.SW_OLD) bookMenu(r.dataset.t); return; }   /* (v2.7.26 꾹 누르기는 순서 옮기기만 - 책 메뉴는 책 카드에서) */
   const from = LP.from, to = LP.to, titles = LP.rows.map((x) => x.dataset.t);
   r.classList.add("settle"); r.style.transform = `translateY(${LP.tops[to] - LP.tops[from]}px)`;   // (빈자리로 미끄러져 들어감)
   LP.busy = true;
@@ -8058,6 +8085,7 @@ $("bkRows").addEventListener("pointerup", () => {
 });
 $("bkRows").addEventListener("click", (e) => {
   const r = e.target.closest("button.bkr"); if (!r) return;
+  if (SW.eat) { SW.eat = false; return; } if (SW.open && SW.row === r) { swClose(); return; }
   if (LP.eat) { LP.eat = false; return; }                    // (길게 누른 뒤 손을 뗀 것)
   bookPick(r.dataset.t);
 });
@@ -8090,8 +8118,8 @@ async function bookMenu(title) {
   const close = bookSheet(`<h3><span class="nm1"></span> <small>본문 ${nb}쪽${nt ? ` · 목차 ${nt}쪽` : ""}</small></h3>
     <button class="btn" type="button" data-a="look"${ps.now ? "" : " disabled"}>책 넘겨보기</button>
     <div class="pdfbox"><div class="tabs" role="tablist"><button type="button" role="tab" data-t="" aria-pressed="${pr(!a4)}">기본</button><button type="button" role="tab" data-t="a4" aria-pressed="${pr(a4)}">A4</button></div><div class="row3">${pdfRow(ps)}</div></div>
-    <button class="btn" type="button" data-a="hide">목록에서 빼기</button>
-    <button class="btn danger" type="button" data-a="del">책 전체 지우기</button>
+    <button class="btn" type="button" data-a="hide">목록 빼기</button>
+    <button class="btn danger" type="button" data-a="del">책 지우기</button>
     <button class="btn ghost" type="button" data-a="close">닫기</button>`, (k) => bookAct(title, k));
   const sh = document.querySelector(".lm-sheet"); sh.querySelector(".nm1").textContent = title;
   sh.querySelector(".tabs").addEventListener("click", async (e) => {      // 탭: 메뉴는 그대로, 상자만 그 PDF로
@@ -8217,14 +8245,17 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     if (!(k > 1.05)) k = 2;
     const r = img.getBoundingClientRect(), py = cy - (r.top + r.height / 2); zoomSet(k, -bx * k, py * (1 - k));
   };
+  const stripBuild = (i) => {
+    strip.textContent = "";
+    for (let k = i - (self.LOOK_FLOW ? 3 : 2); k <= i + (self.LOOK_FLOW ? 3 : 2); k++) { const c = document.createElement("button"); c.type = "button"; c.className = "sc" + (k === i ? " on" : ""); if (k >= 0 && k < pages.length) { const im = document.createElement("img"); im.alt = ""; im.draggable = false; fitUrl(k, 160).then((x) => { im.src = x || ""; }); c.appendChild(im); c.dataset.k = k; c.onclick = () => { if (LP.eat) { LP.eat = false; return; } show(k); haptic(); }; } else c.disabled = true; strip.appendChild(c); }
+    lay();   /* (v2.7.18 칸 고정: 작은 그림 칸 크기) */
+  };
   const show = async (i) => {
     i = Math.max(0, Math.min(pages.length - 1, i)); LOOK.at = i; const o = pages[i];
     d.querySelector(".pg").textContent = label(o); zoomSet(1, 0, 0);
     const u = await fitUrl(i); if (LOOK && LOOK.at === i) img.src = u || "";
     d.querySelector(".fill").style.width = pos(i) + "%"; d.querySelector(".knob").style.left = pos(i) + "%";
-    strip.textContent = "";
-    for (let k = i - (self.LOOK_FLOW ? 3 : 2); k <= i + (self.LOOK_FLOW ? 3 : 2); k++) { const c = document.createElement("button"); c.type = "button"; c.className = "sc" + (k === i ? " on" : ""); if (k >= 0 && k < pages.length) { const im = document.createElement("img"); im.alt = ""; im.draggable = false; fitUrl(k, 160).then((x) => { im.src = x || ""; }); c.appendChild(im); c.dataset.k = k; c.onclick = () => { if (LP.eat) { LP.eat = false; return; } show(k); haptic(); }; } else c.disabled = true; strip.appendChild(c); }
-    lay();   /* (v2.7.18 칸 고정: 작은 그림 칸 크기) */
+    stripBuild(i);
     for (const k of [i + 1, i - 1]) if (k >= 0 && k < pages.length) fitUrl(k).then((x) => { if (x) { const pre = new Image(); pre.src = x; } });   // (앞뒤 쪽 미리)
   };
   // 밀어서 넘기기 / 두 번 누르기 확대(2.5배 ↔ 맞춤) / 두 손가락 확대 / 확대한 채로 끌어 옮기기
@@ -8274,6 +8305,10 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
       reopen(pages[k].n, `${short(pages[k])}${josa(short(pages[k]))} 옮겼습니다 · PDF는 다시 만들어야 합니다`);
     } finally { busy = false; }
   };
+  const noteFix = async (nm, v, ph) => {
+    try { const r = await fetch(await photoUrl(title, nm, 0, await photoVer(title, nm))); if (!r.ok) return; const u8 = new Uint8Array(await r.arrayBuffer()), nt = jpegNote(u8); if (!nt) return;
+      if (nt.no === v && nt.ph === ph && !nt.est) return; nt.no = v; nt.ph = ph; delete nt.est; await photoPut(title, nm, jpegWithNote(u8, nt)); } catch (e) { console.warn("noteFix", e); }
+  };
   const renumber = async (k, v) => {                       // 쪽 번호 고치기: 기록의 번호, 사진 이름(p0229), 차례(번호 자리로)
     busy = true; let msg = `${v}쪽으로 고쳤습니다`;
     try {
@@ -8282,7 +8317,9 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
       const used = new Set(pages.filter((x) => x !== o).map((x) => x.ph)); for (const q of meta.kids) if (q !== a && q.ph) used.add(q.ph);
       let nn = `p${pad4(v)}`; for (let s = 2; used.has(nn); s++) nn = `p${pad4(v)}_${s}`;
       let name = o.n;
-      if (nn !== o.ph) { const r = await photoRename(title, o.n, `${fileSafe(title)}_${nn}.jpg`); if (r === "ok") { a.ph = nn; name = `${fileSafe(title)}_${nn}.jpg`; } else msg += " · 사진 이름은 그대로(" + r.replace(/^err:?/, "") + ")"; }
+      let renamed = nn === o.ph;
+      if (nn !== o.ph) { const r = await photoRename(title, o.n, `${fileSafe(title)}_${nn}.jpg`); if (r === "ok") { a.ph = nn; name = `${fileSafe(title)}_${nn}.jpg`; renamed = true; } else msg += " · 사진 이름은 그대로(" + r.replace(/^err:?/, "") + ")"; }
+      if (renamed) await noteFix(name, v, a.ph || nn);   /* (v2.7.26) 사진 안 주석 칸의 번호도 - 사진으로 책을 다시 세울 때 옛 번호로 돌아가지 않게 */
       const body = meta.kids.filter((q) => q.kind === "body" && q !== a), j = body.findIndex((q) => q.no && q.no > v); body.splice(j < 0 ? body.length : j, 0, a);
       meta.kids = [...meta.kids.filter((q) => q.kind !== "body"), ...body]; lastFix(meta); all[title] = meta; booksPut(all); bookRecount(); bookUi();
       reopen(name, msg + " · PDF는 다시 만들어야 합니다");
@@ -8321,15 +8358,16 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     Object.assign(MN, { k, v0: o.no || 0, v: o.no || prevNo, conf: false });
     const w = document.createElement("div"); w.className = "fvm"; MN.el = w;
     w.innerHTML = `<div class="fvm-pop" role="dialog"><div class="hd"><img alt=""><div><b></b><small></small></div></div>`
-      + (body ? `<div class="row no"><span>쪽 번호</span><div class="st"><button type="button" data-d="-1" aria-label="번호 하나 빼기">−</button><output></output><button type="button" data-d="1" aria-label="번호 하나 더하기">+</button></div></div>` : "")
-      + `<button type="button" class="row del"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>이 쪽 지우기</span></button></div>`;
+      + `<div class="lb2">${body ? "쪽 번호" : ""}</div><div class="four${body ? "" : " only"}">`   /* (v2.7.26 라안: [−][번호][+] | [지우기] 같은 모양 단추) */
+      + (body ? `<button type="button" data-d="-1" aria-label="번호 하나 빼기">−</button><output></output><button type="button" data-d="1" aria-label="번호 하나 더하기">+</button><span class="sep"></span>` : "")
+      + `<button type="button" class="del" aria-label="이 쪽 지우기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>지우기</span></button></div></div>`;
     const pop2 = w.querySelector(".fvm-pop"), sr = strip.getBoundingClientRect(); pop2.style.bottom = Math.max(12, (innerHeight || 708) - sr.top + 14) + "px";
     const head = () => { w.querySelector(".hd b").textContent = body ? `${MN.v}쪽` : short(o); w.querySelector(".hd small").textContent = `${title} · ` + (body ? `본문 ${nBody}쪽 중 ${o.bi}번째` : label(o)); const out = w.querySelector("output"); if (out) out.textContent = MN.v; };
     head(); fitUrl(k, 160).then((u) => { const im = w.querySelector(".hd img"); if (im) im.src = u || ""; });
     w.addEventListener("click", (e) => {
       if (busy) return; if (e.target === w) { menuClose(!MN.conf); return; }
       const s = e.target.closest("[data-d]"); if (s) { MN.v = Math.max(1, Math.min(9999, MN.v + +s.dataset.d)); head(); if (LOOK.at === k) d.querySelector(".pg").textContent = `${MN.v}쪽 · ${o.bi}/${nBody}`; haptic(); return; }
-      if (e.target.closest(".row.del")) { delAsk(k); haptic(); }
+      if (e.target.closest(".del")) { delAsk(k); haptic(); }
     });
     d.appendChild(w); haptic();
   };
@@ -8341,6 +8379,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     if (!LP.bub) { LP.bub = document.createElement("div"); LP.bub.className = "lpbub"; d.appendChild(LP.bub); }
     LP.bub.textContent = txt; LP.bub.style.left = Math.max(80, Math.min((innerWidth || 360) - 80, cr.left + cr.width / 2)) + "px"; LP.bub.style.top = (cr.top - 46) + "px";
   };
+  if (self.LOOK_DRAG_OLD) {
   strip.addEventListener("pointerdown", (e) => {
     const c = e.target.closest && e.target.closest(".sc"); if (!c || c.dataset.k == null || !LOOK || busy || MN.el) return;
     const k = +c.dataset.k; if (!pages[k]) return; const cov = pages[k].kind === "cover";
@@ -8369,6 +8408,37 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     const c = strip.querySelector(`.sc[data-k="${k}"]`); if (c) c.classList.add("lift"); pageMenu(k);
   });
   strip.addEventListener("pointercancel", () => lpEnd()); strip.addEventListener("contextmenu", (e) => e.preventDefault());
+  } else {
+  /* (v2.7.26) 작은 그림 줄: 잡고 좌우로 움직이면 가운데 틀 밑의 쪽이 위에 바로(작은 그림 먼저, 0.14초 멈추면 선명하게), 놓으면 그 쪽.
+     꾹 누르면(0.45초) 누르는 동안 바로 메뉴. 짧게 누르면 그 쪽으로 */
+  const SC = { k: -1, x0: 0, y0: 0, pid: 0, t: 0, sw: false, menu: false, at0: 0, step: 60, ft: 0 };
+  const scEnd = () => { clearTimeout(SC.t); SC.t = 0; for (const c of strip.children) c.style.transform = ""; SC.k = -1; SC.sw = false; SC.menu = false; };
+  const scrubTo = (i) => {
+    i = Math.max(0, Math.min(pages.length - 1, i)); if (i === LOOK.at) return; LOOK.at = i;
+    d.querySelector(".pg").textContent = label(pages[i]); zoomSet(1, 0, 0); d.querySelector(".fill").style.width = pos(i) + "%"; d.querySelector(".knob").style.left = pos(i) + "%";
+    stripBuild(i);
+    fitUrl(i, 160).then((u) => { if (LOOK && LOOK.at === i && SC.sw && u) img.src = u; });
+    clearTimeout(SC.ft); SC.ft = setTimeout(() => { fitUrl(i).then((u) => { if (LOOK && LOOK.at === i && u) img.src = u; }); }, 140);
+  };
+  strip.addEventListener("pointerdown", (e) => {
+    const c = e.target.closest && e.target.closest(".sc"); if (!c || c.dataset.k == null || !LOOK || busy || MN.el) return;
+    const k = +c.dataset.k; if (!pages[k]) return; scEnd();
+    Object.assign(SC, { k, x0: e.clientX, y0: e.clientY, pid: e.pointerId, at0: LOOK.at, step: c.getBoundingClientRect().width + 6, sw: false, menu: false });
+    if (pages[k].kind !== "cover") SC.t = setTimeout(() => { SC.t = 0; if (SC.k !== k || SC.sw) return; SC.menu = true; LP.eat = true; setTimeout(() => { LP.eat = false; }, 900); lpGuard();
+      const cc = strip.querySelector(`.sc[data-k="${k}"]`); if (cc) cc.classList.add("lift"); pageMenu(k); }, 450);
+  });
+  strip.addEventListener("pointermove", (e) => {
+    if (SC.k < 0 || SC.menu) return; const dx = e.clientX - SC.x0, dy = e.clientY - SC.y0;
+    if (!SC.sw) { if (Math.hypot(dx, dy) <= 10) return; clearTimeout(SC.t); SC.t = 0; if (Math.abs(dx) <= Math.abs(dy)) { scEnd(); return; } SC.sw = true; try { strip.setPointerCapture(SC.pid); } catch (err) {} }
+    scrubTo(SC.at0 + Math.round(-dx / SC.step));
+    const off = Math.max(-SC.step * 0.6, Math.min(SC.step * 0.6, dx + (LOOK.at - SC.at0) * SC.step)); for (const c of strip.children) c.style.transform = `translateX(${off}px)`;
+  });
+  strip.addEventListener("pointerup", () => {
+    if (SC.k < 0) return; const sw = SC.sw, menu = SC.menu, at = LOOK.at; scEnd(); if (menu) return;
+    if (sw) { LP.eat = true; setTimeout(() => { LP.eat = false; }, 400); show(at); haptic(); }
+  });
+  strip.addEventListener("pointercancel", () => { const sw = SC.sw; scEnd(); if (sw) show(LOOK.at); }); strip.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
   // 모아 보기
   const gridShow = (on) => {
     grid.hidden = !on; d.classList.toggle("grid-on", on); d.querySelector(".gd").innerHTML = on ? ICON_ONE : ICON_GRID; d.querySelector(".gd").setAttribute("aria-label", on ? "한 쪽씩 보기" : "모아 보기");
