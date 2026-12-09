@@ -878,7 +878,7 @@ function quadFromContour(cnt) {
 }
 function findPaper(rgb, all) {
   const sc = 900 / Math.max(rgb.rows, rgb.cols);
-  const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+  const sm = new CV.Mat(); rsz(rgb, sm, sc);
   CV.GaussianBlur(sm, sm, new CV.Size(5, 5), 0);
   const h = sm.rows, w = sm.cols, N = w * h;
   const hsv = new CV.Mat(), lab = new CV.Mat(), gray = new CV.Mat(), gx = new CV.Mat(), gy = new CV.Mat();
@@ -1002,7 +1002,7 @@ function paperMap(rgb, longSide, near, keep) {            // keep: 줄인 사진
   // near (a quad, in this map's pixels): only P, and only in bands round its sides (what refineOnMap reads) - the
   // same numbers there as for the whole map, in a fraction of the time
   const sc = Math.min(1, longSide / Math.max(rgb.rows, rgb.cols));
-  const sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+  const sm = new CV.Mat(); rsz(rgb, sm, sc);
   const W = sm.cols, H = sm.rows, N = W * H, P = new CV.Mat(H, W, CV.CV_8U), PD = P.data, k = (Math.max(5, Math.round(0.011 * Math.max(W, H))) | 1);
   // colour distance from grey looked up by (a, b): the same numbers as computing it per pixel, several times faster
   if (!self.CHROMA_LUT) { const T = new Float32Array(65536); for (let a = 0; a < 256; a++) for (let b = 0; b < 256; b++) T[a * 256 + b] = 2.5 * Math.hypot(a - 128, b - 128); self.CHROMA_LUT = T; }
@@ -2212,6 +2212,13 @@ function inkMask(gray, xh, weak) {                     // returns Uint8Array 0/2
   const bg = new CV.Mat(), bg2 = new CV.Mat();
   CV.resize(med, bg, new CV.Size(W, H), 0, 0, CV.INTER_LINEAR); CV.resize(gs, bg2, new CV.Size(W, H), 0, 0, CV.INTER_LINEAR);
   const O = new Uint8Array(W * H), G = gray.data, B = bg.data, B2 = bg2.data;
+  if (!self.NO_CVINK && (!weak || (weak.t || 0.9) === 0.9) && CV.compare && CV.max) {   /* (③-1 오픈CV: 밝기/바탕 < 0.8 ⇔ 5·밝기 < 4·바탕, 0.9 ⇔ 10·밝기 < 9·바탕 - 정수라 똑같음) */
+    const b = new CV.Mat(), one = new CV.Mat(H, W, CV.CV_8U, new CV.Scalar(1)), g16 = new CV.Mat(), b16 = new CV.Mat(), o = new CV.Mat();
+    CV.max(bg, bg2, b); CV.max(b, one, b);
+    gray.convertTo(g16, CV.CV_16U, 5, 0); b.convertTo(b16, CV.CV_16U, 4, 0); CV.compare(g16, b16, o, CV.CMP_LT); O.set(o.data);
+    if (weak) { const O2 = weak.a = new Uint8Array(W * H); gray.convertTo(g16, CV.CV_16U, 10, 0); b.convertTo(b16, CV.CV_16U, 9, 0); CV.compare(g16, b16, o, CV.CMP_LT); O2.set(o.data); }
+    del(b, one, g16, b16, o, sm, med, gs, bg, bg2); return O;
+  }
   if (weak) { const O2 = weak.a = new Uint8Array(W * H), wt = weak.t || 0.9; for (let i = 0; i < O.length; i++) { const b = Math.max(B[i], B2[i], 1), q = G[i] / b; O[i] = q < 0.8 ? 255 : 0; if (q < wt) O2[i] = 255; } }
   else for (let i = 0; i < O.length; i++) { const b = Math.max(B[i], B2[i], 1); O[i] = G[i] / b < 0.8 ? 255 : 0; }
   del(sm, med, gs, bg, bg2); return O;
@@ -4078,7 +4085,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
 
 /* the corner points pulled onto the sheet's own tips (moved here from the corner screen: the workers use it too) */
 function cornerTips(rgb, q, skip) {
-  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 1000 / D0), sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 1000 / D0), sm = new CV.Mat(); rsz(rgb, sm, sc);
   const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); sm.delete();
   const W = lab.cols, H = lab.rows, L = lab.data, D = Math.max(W, H), out = [], log = [];
   const at = (x, y) => { const i = 3 * (Math.round(clamp(y, 0, H - 1)) * W + Math.round(clamp(x, 0, W - 1))); return [L[i] * 0.6, L[i + 1], L[i + 2]]; };
@@ -4486,7 +4493,7 @@ function bookOutline(src, oq, blocks) {
   const tb = (blocks || []).filter((b) => b.kind === "text" && b.q && !b.inv); if (!tb.length || !CV) return null;
   const ownL = blocks[0].kind === "text" && blocks[0].q ? blocks[0] : null, ownR = blocks[blocks.length - 1].kind === "text" && blocks[blocks.length - 1].q ? blocks[blocks.length - 1] : null;   // 바깥 옆 변은 그쪽 쪽의 글 상자가 있을 때만
   const rgba = CV.imread(src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
-  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 1000 / D0), sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA); rgb.delete();
+  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 1000 / D0), sm = new CV.Mat(); rsz(rgb, sm, sc); rgb.delete();
   const bl = new CV.Mat(); CV.GaussianBlur(sm, bl, new CV.Size(5, 5), 0); sm.delete(); const lab = new CV.Mat(); CV.cvtColor(bl, lab, CV.COLOR_RGB2Lab); bl.delete();
   const W = lab.cols, H = lab.rows, Lb = lab.data.slice(), D = Math.max(W, H); lab.delete();
   const at = (x, y) => { const i = 3 * (Math.round(clamp(y, 0, H - 1)) * W + Math.round(clamp(x, 0, W - 1))); return [Lb[i] * 0.6, Lb[i + 1], Lb[i + 2]]; };
@@ -4540,9 +4547,10 @@ function blocks2dNow(force, refine) {
   if (ST.mode !== "3d" || self.BOOK3D || !ST.corners || !ST.src || !CV || !D3.findBlock2d) return;
   if (ST.blocksEdited && ST.blocks && !force) return;
   const oq = orderQuad(ST.corners), g = ST.gutter && gutPins(oq, ST.gutter, true).length === 2 ? ST.gutter.slice().sort((a, b) => a[1] - b[1]) : null;
+  const RAW = [], keepF = refine && typeof refine === "object" ? refine.keep : null; if (keepF) refine = false;   /* (29-④ 다시 찾지 않는 쪽: 처음 찾은 것) */
   const inner = (pq) => { const c = [0, 1].map((j) => pq.reduce((a, p) => a + p[j], 0) / 4); return pq.map((p) => [c[0] + 0.8 * (p[0] - c[0]), c[1] + 0.8 * (p[1] - c[1])]); };
   const blk = (f, pq) => f.q ? { inv: !!f.inv, q: f.q, bow: f.bow, mag: f.mag, lv: f.lv, kind: f.kind, page: pq, why: f.why, up: f.up, pno: f.pno, pinfo: f.pinfo, alt: f.alt, keep: f.keep, lines: f.lines, xhP: f.xhP, spP: f.spP } : { q: inner(pq), kind: "blank", page: pq, why: f.why };
-  ST.blocks = pageQuads(oq, g).map((pq) => { try { return blk(D3.findBlock2d(ST.src, pq), pq); } catch (e) { console.error(e); return { q: pq.map((p) => p.slice()), kind: "page", page: pq }; } });
+  ST.blocks = pageQuads(oq, g).map((pq, i) => { try { const f = (keepF && keepF[i]) || D3.findBlock2d(ST.src, pq); RAW[i] = f; return blk(f, pq); } catch (e) { console.error(e); return { q: pq.map((p) => p.slice()), kind: "page", page: pq }; } });
   // one page's text found, the other's not (a list, wide gaps, a page photographed at a slant): that page looked at
   // again with looser tests, taken if its text is set like its partner's; else it is only squared up (and said so)
   if (ST.blocks.length === 2) for (const [x, y] of [[ST.blocks[0], ST.blocks[1]], [ST.blocks[1], ST.blocks[0]]])
@@ -4562,7 +4570,23 @@ function blocks2dNow(force, refine) {
     let q2 = null; try { q2 = bookOutline(ST.src, oq, ST.blocks); } catch (e) { console.error(e); }
     if (q2) { const Wd = ST.src.width, Hd = ST.src.height, mv = Math.max(...q2.map((p, i) => Math.hypot(p[0] - oq[i][0], p[1] - oq[i][1])));
       ST.corners = q2.map(([x, y]) => [clamp(x, 0, Wd - 1), clamp(y, 0, Hd - 1)]); ST.auto = ST.corners.map((p) => p.slice());
-      if (mv > 0.012 * Math.max(Wd, Hd)) { blocks2dNow(force, false); if (ST.blocks && ST.blocks[0]) ST.blocks[0].oref = self.OUTREF_LOG; return; } }
+      if (mv > 0.012 * Math.max(Wd, Hd)) {
+        let keep = null;
+        if (!self.B2_REFALL) {                               /* (29-④ 쪽마다 다시 찾을지) */
+          const D = Math.max(Wd, Hd), oq2 = orderQuad(ST.corners), g2 = ST.gutter && gutPins(oq2, ST.gutter, true).length === 2 ? ST.gutter.slice().sort((a, b) => a[1] - b[1]) : null;
+          const P1 = pageQuads(oq, g), P2 = pageQuads(oq2, g2);
+          const sd = (pq, s, p) => { const a = pq[s], b = pq[(s + 1) % 4], c = [0, 1].map((j) => pq.reduce((u, v) => u + v[j], 0) / 4), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+            let nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L; if ((c[0] - a[0]) * nx + (c[1] - a[1]) * ny < 0) { nx = -nx; ny = -ny; } return (p[0] - a[0]) * nx + (p[1] - a[1]) * ny; };   // 안쪽 +
+          if (P1.length === P2.length && P1.length === RAW.length) keep = RAW.map((f, i) => {
+            if (!f || !f.q || f.kind !== "text" || f.inv) return null;
+            for (let s = 0; s < 4; s++) {
+              if (Math.min(...f.q.map((p) => sd(P1[i], s, p))) < 0.015 * D || Math.min(...f.q.map((p) => sd(P2[i], s, p))) < 0.015 * D) return null;
+              if ((s === 0 || s === 2) && Math.max(...[s, (s + 1) % 4].map((c) => -sd(P1[i], s, P2[i][c]))) > 0.025 * D) return null;   // 위·아래가 넓어짐
+            }
+            return f; });
+          self.OUTREF_KEEP = keep ? keep.map((f) => f ? 1 : 0) : null;
+        }
+        blocks2dNow(force, keep && keep.some(Boolean) ? { keep } : false); if (ST.blocks && ST.blocks[0]) { ST.blocks[0].oref = self.OUTREF_LOG; if (self.OUTREF_KEEP) ST.blocks[0].orefKeep = self.OUTREF_KEEP; } return; } }
     if (ST.blocks[0]) ST.blocks[0].oref = self.OUTREF_LOG; }
   if (ST.blocks.length === 2 && ST.blocks.every((b) => b.page) && !ST.wholePage) {          /* (쪽 크기 맞추기 ㉮㉯) */
     const homog = (s, d) => { const A = [], bb = []; for (let i = 0; i < 4; i++) { const [x, y] = s[i], [u, v] = d[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); bb.push(u); A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); bb.push(v); }
@@ -4735,7 +4759,7 @@ function gutterEnds(isPaper, inImg, a, b, D) {
 /* a spread already framed whole (the paper finder took both pages): the gutter is the darkest column near the
    middle - the fold's shadow, with paper to both sides of it */
 function findGutter(rgb, q) {
-  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 800 / D0), sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 800 / D0), sm = new CV.Mat(); rsz(rgb, sm, sc);
   const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); sm.delete();
   const W = lab.cols, H = lab.rows, Lb = lab.data, D = Math.max(W, H), log = {};
   try {
@@ -4764,7 +4788,7 @@ function findGutter(rgb, q) {
   } finally { lab.delete(); self.GUTTER_LOG = log; }
 }
 function spreadQuad(rgb, q) {
-  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 800 / D0), sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 800 / D0), sm = new CV.Mat(); rsz(rgb, sm, sc);
   const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); sm.delete();
   const W = lab.cols, H = lab.rows, Lb = lab.data, D = Math.max(W, H), log = {};
   try {
@@ -4890,7 +4914,7 @@ function spreadQuad(rgb, q) {
    corner worn round. The handle then sits on the table beside the corner; it is moved in along the corner's
    bisector onto the sheet itself (at most 3 % of the photo) */
 function snugCorners(rgb, q) {
-  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 1000 / D0), sm = new CV.Mat(); CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+  const D0 = Math.max(rgb.cols, rgb.rows), sc = Math.min(1, 1000 / D0), sm = new CV.Mat(); rsz(rgb, sm, sc);
   const lab = new CV.Mat(); CV.cvtColor(sm, lab, CV.COLOR_RGB2Lab); sm.delete();
   const W = lab.cols, H = lab.rows, Lb = lab.data, D = Math.max(W, H), log = [];
   try {
@@ -5693,7 +5717,11 @@ async function scanParts(P, oq, an, prog) {
   }
   return { parts, r, an };
 }
-async function processPage(P, k, n) {
+async function processPage(P, k, n) {                  /* (① 책: 사진 한 번만 읽기 - 감싼 것은 아래 processPage0) */
+  const on = ST.mode === "3d" && typeof rdcStart === "function"; if (on) rdcStart();
+  try { return await processPage0(P, k, n); } finally { if (on) rdcEnd(); }
+}
+async function processPage0(P, k, n) {
   const tPage = performance.now();
   PG.cur = k; P.working = true; P.err = false; renderPager();
   const tag = n > 1 ? `${k + 1}/${n}장 · ` : "", prog = (p, txt) => setProg(p, tag + txt);
@@ -5862,7 +5890,9 @@ function wkMain() {
     return { out: { res, pix: T, bw8, colorful, colorBlob }, tr: [bw8.buffer].concat(T ? [T.buffer] : []) };
   };
   // 책: a photo's paper, spread, turn and text blocks, as autoCorners finds them on the screen's thread
-  const bookFind = async (m, prog) => {
+  const bookFind = async (m, prog) => { rdcStart(); try { return await bookFind0(m, prog); } finally { rdcEnd(); } };   /* (① 사진 한 번만 읽기) */
+  const bookJob = async (m, prog) => { rdcStart(); try { return await bookJob0(m, prog); } finally { rdcEnd(); } };
+  const bookFind0 = async (m, prog) => {
     const id = m.id; WARN.length = 0; prog(1, "사진 여는 중"); for (const k of LOGS) self[k] = null;   // (a warm-up's logs are not this photo's)
     ST.mode = "3d"; ST.wholePage = !!m.whole; if (m.long) ST.long = m.long; await open(m.file, m.rot);
     if (m.sz) post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) });
@@ -5874,7 +5904,7 @@ function wkMain() {
   };
   // 책: one photo - its paper, spread, turn and text blocks found as on the screen's thread (unless given), then
   // its page or both pages of the spread made, each finished as a page
-  const bookJob = async (m, prog) => {
+  const bookJob0 = async (m, prog) => {
     const id = m.id, tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); for (const k of LOGS) self[k] = null;
     ST.mode = "3d"; ST.wholePage = !!m.whole; if (m.long) ST.long = m.long; await open(m.file, m.rot);
     if (m.sz) post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) });
@@ -8594,6 +8624,33 @@ $("bShare").onclick = async () => {
 
 <script>
 "use strict";
+/* (v2.7.19 ① 사진 한 번만 읽기) 책 한 장을 처리하는 동안 작업본(ST.src)은 한 번만 읽고(그 화소의 사본을 줌), 쪽 펴기의 원본 해상도
+   사진은 한 번만 만들어 두 쪽이 같이 씀. 처리가 끝나면 버림. 끄기 self.NO_RDC */
+const RDC = { on: 0, a: null, full: null, orig: null };
+function rdcStart() {
+  if (self.NO_RDC || typeof CV === "undefined" || !CV || !CV.imread) return; if (RDC.on++) return;
+  const f = RDC.orig = CV.imread;
+  CV.imread = (c) => { if (!c || c !== ST.src) return f(c);
+    const e = RDC.a; if (e && e.c === c && e.w === c.width && e.h === c.height) return e.m.clone();
+    const m = f(c); if (RDC.a) RDC.a.m.delete(); RDC.a = { c, w: c.width, h: c.height, m: m.clone() }; return m; };
+}
+function rsz(rgb, sm, sc) {                         /* (29-⑥) 줄이기: 책 처리 중 작업본에서 온 사진이면 1000짜리를 한 번만 */
+  if (RDC.on && !self.NO_RSTEP && typeof ST !== "undefined" && ST.src && rgb.cols === ST.src.width && rgb.rows === ST.src.height && rgb.type() === CV.CV_8UC3) {
+    const D0 = Math.max(rgb.cols, rgb.rows), s1 = Math.min(1, 1000 / D0);
+    if (s1 < 1 && (sc === s1 || (self.RSTEP_ALL && sc < s1))) {   /* 1000 그대로 쓰는 곳만(같은 결과). 640·800·900까지 줄이는 것은 시험(RSTEP_ALL): 18장 모두 바뀌고 사진 11이 옆으로 돌아 뺌 */
+      const d = rgb.data, n = d.length; let fp = ""; for (let k = 0; k <= 96; k++) fp += d[Math.floor(k * (n - 1) / 96)] + ",";   // 같은 사진인지(표본 97곳)
+      let e = RDC.small; if (!e || e.fp !== fp || e.w !== rgb.cols || e.h !== rgb.rows) { if (e) e.m.delete(); const m = new CV.Mat(); CV.resize(rgb, m, new CV.Size(0, 0), s1, s1, CV.INTER_AREA); e = RDC.small = { fp, w: rgb.cols, h: rgb.rows, s1, m }; }
+      if (sc === e.s1) { e.m.copyTo(sm); return; }
+      CV.resize(e.m, sm, new CV.Size(Math.round(rgb.cols * sc), Math.round(rgb.rows * sc)), 0, 0, CV.INTER_AREA); return;
+    }
+  }
+  CV.resize(rgb, sm, new CV.Size(0, 0), sc, sc, CV.INTER_AREA);
+}
+function rdcEnd() {
+  if (!RDC.on || --RDC.on) return;
+  if (RDC.orig) CV.imread = RDC.orig; RDC.orig = null;
+  if (RDC.a) { RDC.a.m.delete(); RDC.a = null; } if (RDC.full) { RDC.full.m.delete(); RDC.full = null; } if (RDC.small) { RDC.small.m.delete(); RDC.small = null; }
+}
 /* ---- 1. the 3D page model that 문서 uses for strongly bent sheets (lines bowed more than ~1.2 % of the page);
    kept exactly as released in v2.4 so 문서 does not change ---- */
 /* =====================================================================
@@ -9884,6 +9941,14 @@ $("bShare").onclick = async () => {
         const tG = performance.now();
         if (!self.B2_CVMAPS) {
           const MX = new CV.Mat(Ho, Wo, CV.CV_32F), MY = new CV.Mat(Ho, Wo, CV.CV_32F), X = MX.data32F, Yd = MY.data32F;
+          if (!self.NO_MAPFAST) {                             /* (③-2 같은 식·같은 순서, 열마다 칸 번호·칸 안 위치는 한 번만) */
+            const CI = new Int32Array(Wo), CT = new Float64Array(Wo), CU = new Float64Array(Wo);
+            for (let x = 0; x < Wo; x++) { const fx = x / g2, i = Math.min(gw - 2, fx | 0), tx = fx - i; CI[x] = i; CT[x] = tx; CU[x] = 1 - tx; }
+            for (let y = 0; y < Ho; y++) { const fy = y / g2, j = Math.min(gh - 2, fy | 0), ty = fy - j, vy = 1 - ty, row = j * gw, o0 = y * Wo;
+              for (let x = 0; x < Wo; x++) { const tx = CT[x], ux = CU[x], a2 = row + CI[x], o = o0 + x, w00 = ux * vy, w10 = tx * vy, w01 = ux * ty, w11 = tx * ty;
+                X[o] = GX[a2] * w00 + GX[a2 + 1] * w10 + GX[a2 + gw] * w01 + GX[a2 + gw + 1] * w11; Yd[o] = GY[a2] * w00 + GY[a2 + 1] * w10 + GY[a2 + gw] * w01 + GY[a2 + gw + 1] * w11; } }
+            return { MX, MY };
+          }
           for (let y = 0; y < Ho; y++) { const fy = y / g2, j = Math.min(gh - 2, fy | 0), ty = fy - j;
             for (let x = 0; x < Wo; x++) { const fx = x / g2, i = Math.min(gw - 2, fx | 0), tx = fx - i, a2 = j * gw + i, o = y * Wo + x, w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
               X[o] = GX[a2] * w00 + GX[a2 + 1] * w10 + GX[a2 + gw] * w01 + GX[a2 + gw + 1] * w11; Yd[o] = GY[a2] * w00 + GY[a2 + 1] * w10 + GY[a2 + gw] * w01 + GY[a2 + gw + 1] * w11; } }
@@ -9910,14 +9975,19 @@ $("bShare").onclick = async () => {
       const { R, Y, Wb, Hb, mL, mR, mT, mB, yOf, HxAt, fL, fR, ymid } = M;
       // render from the photo at its own resolution
       progress(40, "본문 펴는 중"); await nextFrame();
-      let src = srcCanvas, k = 1;
+      let src = srcCanvas, k = 1, photoK = null, fkey = null;
       if (srcCanvas === ST.src && ST.img && !self.NO_FULLRES) {
         const im = ST.img, fr2 = Math.min(1, 4096 / Math.max(im.naturalWidth, im.naturalHeight)), rr = ST.rot % 360, w = Math.round(im.naturalWidth * fr2), hh = Math.round(im.naturalHeight * fr2);
-        if (Math.max(w, hh) > Math.max(srcCanvas.width, srcCanvas.height) * 1.05) { const c = document.createElement("canvas"); c.width = (rr % 180) ? hh : w; c.height = (rr % 180) ? w : hh;
-          const ctx = c.getContext("2d"); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(rr * Math.PI / 180); ctx.drawImage(im, -w / 2, -hh / 2, w, hh); k = c.width / srcCanvas.width; src = c; }
+        if (Math.max(w, hh) > Math.max(srcCanvas.width, srcCanvas.height) * 1.05) {
+          const fk = RDC.on ? RDC.full : null; if (RDC.on) fkey = { im, rr, w, h: hh };
+          if (fk && fk.im === im && fk.rr === rr && fk.w === w && fk.h === hh) { photoK = fk.m; k = ((rr % 180) ? hh : w) / srcCanvas.width; }   /* (① 두 번째 쪽: 만들어 둔 것) */
+          else { const c = document.createElement("canvas"); c.width = (rr % 180) ? hh : w; c.height = (rr % 180) ? w : hh;
+          const ctx = c.getContext("2d"); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(rr * Math.PI / 180); ctx.drawImage(im, -w / 2, -hh / 2, w, hh); k = c.width / srcCanvas.width; src = c; } }
       }
       tm.r_canvas = performance.now() - t;
-      const rgba = CV.imread(src), photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete(); if (src !== srcCanvas) src.width = src.height = 1;
+      let photo; if (photoK) photo = photoK;
+      else { const rgba = CV.imread(src); photo = new CV.Mat(); CV.cvtColor(rgba, photo, CV.COLOR_RGBA2RGB); rgba.delete(); if (src !== srcCanvas) src.width = src.height = 1;
+        if (fkey && src !== srcCanvas) { if (RDC.full) RDC.full.m.delete(); RDC.full = { ...fkey, m: photo }; } }
       tm.r_imread = performance.now() - t - tm.r_canvas;
       const OW = Wb + mL + mR, OH = Hb + mT + mB, so = longSide / Math.max(OW, OH); let Wo = Math.round(OW * so), Ho = Math.round(OH * so);
       const tMF = performance.now(), sq = opts.shape ? {} : null, { MX, MY } = mapsFor(M, Wo, Ho, so, (x, y) => { const q = toPhoto(x, y); return [q[0] * k, q[1] * k]; }, sq);
@@ -9933,7 +10003,30 @@ $("bShare").onclick = async () => {
           for (const pq of opts.keep) { const pp = CV.matFromArray(pq.length, 1, CV.CV_32SC2, pq.map(fw).flatMap((p) => [Math.round(p[0]), Math.round(p[1])])), kv = new CV.MatVector(); kv.push_back(pp); CV.fillPoly(kk, kv, new CV.Scalar(255)); kv.delete(); pp.delete(); }
           const KD = kk.data; for (let i = 0; i < MK.length; i++) if (!KD[i]) MK[i] = 0; kk.delete(); }
         const { SX, SY, gw, g2 } = sq; let kp, xa = Wo, xb = -1, ya = Ho, yb = -1;
-        if (!self.B2_CVMAPS) { kp = new Uint8Array(Wo * Ho);
+        if (!self.B2_CVMAPS && !self.NO_MAPFAST) { kp = new Uint8Array(Wo * Ho);   /* (③-2 같은 식, 열마다 값은 한 번만) */
+          const CI = new Int32Array(Wo), CT = new Float64Array(Wo), CU = new Float64Array(Wo);
+          for (let x = 0; x < Wo; x++) { const fx = x / g2, i = Math.min(gw - 2, fx | 0), tx = fx - i; CI[x] = i; CT[x] = tx; CU[x] = 1 - tx; }
+          /* (③-5) 칸(4×4 화소)마다: 네 모서리가 가리키는 곳이 모두 표시 안쪽 깊이(테두리에서 10화소 넘게)면 칸 전체가 안쪽, 모두 바깥
+             멀리면 칸 전체가 바깥 - 칸 안의 점은 네 모서리의 볼록 껍질 안이라(가중치 0~1) 반올림까지 쳐도 모서리에서 (칸 폭 + 1)화소 안.
+             경계 칸만 화소마다 셈. 결과 같음. 끄기 self.NO_KEEPCELL */
+          const R = 10, FL = new Uint8Array(gw * sq.gh).fill(2);
+          if (!self.NO_KEEPCELL) {
+            const mm = new CV.Mat(H, W, CV.CV_8U), er = new CV.Mat(), dl = new CV.Mat(), ke = CV.Mat.ones(2 * R + 1, 2 * R + 1, CV.CV_8U); mm.data.set(MK);
+            CV.erode(mm, er, ke, new CV.Point(-1, -1), 1, CV.BORDER_CONSTANT, new CV.Scalar(0)); CV.dilate(mm, dl, ke, new CV.Point(-1, -1), 1, CV.BORDER_CONSTANT, new CV.Scalar(0));
+            const ED = er.data, DD = dl.data;
+            for (let j = 0; j < sq.gh - 1; j++) for (let i = 0; i < gw - 1; i++) { const a2 = j * gw + i, cs = [a2, a2 + 1, a2 + gw, a2 + gw + 1];
+              let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const c of cs) { const u = SX[c], v = SY[c]; if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
+              if (!(x1 - x0 <= R - 2 && y1 - y0 <= R - 2)) continue; let ins = 0, out = 0, bad = false;
+              for (const c of cs) { const rx = Math.round(SX[c]), ry = Math.round(SY[c]); if (!(rx >= 0 && ry >= 0 && rx < W && ry < H)) { bad = true; break; } const o = ry * W + rx; if (ED[o]) ins++; if (!DD[o]) out++; }
+              if (!bad) FL[a2] = ins === 4 ? 1 : out === 4 ? 0 : 2; }
+            del(mm, er, dl, ke);
+          }
+          for (let y = 0; y < Ho; y++) { const fy = y / g2, j = Math.min(sq.gh - 2, fy | 0), ty = fy - j, vy = 1 - ty, row = j * gw, o0 = y * Wo;
+            for (let x = 0; x < Wo; x++) { const a2 = row + CI[x], fl = FL[a2]; if (fl === 1) { kp[o0 + x] = 1; continue; } if (fl === 0) continue;
+              const tx = CT[x], ux = CU[x], w00 = ux * vy, w10 = tx * vy, w01 = ux * ty, w11 = tx * ty;
+              const sx = Math.round(SX[a2] * w00 + SX[a2 + 1] * w10 + SX[a2 + gw] * w01 + SX[a2 + gw + 1] * w11), sy = Math.round(SY[a2] * w00 + SY[a2 + 1] * w10 + SY[a2 + gw] * w01 + SY[a2 + gw + 1] * w11);
+              if (sx >= 0 && sy >= 0 && sx < W && sy < H && MK[sy * W + sx]) kp[o0 + x] = 1; } }
+        } else if (!self.B2_CVMAPS) { kp = new Uint8Array(Wo * Ho);
           for (let y = 0; y < Ho; y++) { const fy = y / g2, j = Math.min(sq.gh - 2, fy | 0), ty = fy - j;
             for (let x = 0; x < Wo; x++) { const fx = x / g2, i = Math.min(gw - 2, fx | 0), tx = fx - i, a2 = j * gw + i, w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
               const sx = Math.round(SX[a2] * w00 + SX[a2 + 1] * w10 + SX[a2 + gw] * w01 + SX[a2 + gw + 1] * w11), sy = Math.round(SY[a2] * w00 + SY[a2 + 1] * w10 + SY[a2 + gw] * w01 + SY[a2 + gw + 1] * w11);
@@ -9948,7 +10041,8 @@ $("bShare").onclick = async () => {
       }
       const P0 = photo.data, pr = [], pg = [], pb = []; for (let i = 0; i < photo.rows * photo.cols; i += 97) { pr.push(P0[3 * i]); pg.push(P0[3 * i + 1]); pb.push(P0[3 * i + 2]); }
       tm.r_maps = performance.now() - t - tm.r_canvas - tm.r_imread;
-      let cur = new CV.Mat(); CV.remap(photo, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, new CV.Scalar(percentile(pr, 85), percentile(pg, 85), percentile(pb, 85), 255)); del(MX, MY, photo);
+      const pct = self.NO_P256B ? percentile : percentile256;   /* (③-4 같은 값, 빠르게) */
+      let cur = new CV.Mat(); CV.remap(photo, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, new CV.Scalar(pct(pr, 85), pct(pg, 85), pct(pb, 85), 255)); del(MX, MY); if (!RDC.full || RDC.full.m !== photo) photo.delete();
       if (keep) { const c2 = cur.roi(new CV.Rect(cut[0], cut[1], cut[2], cut[3])).clone(); cur.delete(); cur = c2; Wo = cut[2]; Ho = cut[3]; }
       tm.render = performance.now() - t; t = performance.now();
       let r;
@@ -10124,19 +10218,32 @@ $("bShare").onclick = async () => {
     const b0 = bsp(xc), nB = NK + 3, nT = nB * (NV + 1);
     const basis = (x, v) => { const V = (v - yc) / (H / 2), bb = bsp(x), out = new Array(nT); for (let i = 0; i < nB; i++) { const f = bb[i] - b0[i]; out[2 * i] = f; out[2 * i + 1] = f * V; } return out; };
     let coef = new Array(nT).fill(0);
-    const g = (x, v) => { const f = basis(x, v); let s2 = 0; for (let k = 0; k < nT; k++) s2 += coef[k] * f[k]; return s2; };
+    /* (③-3) 한 점의 기저는 0 아닌 것이 많아야 16개(스플라인 4칸 × 가운데 기준 4칸, 각 2개): 그 범위만, 같은 값을 같은 순서로.
+       0을 더하는 것은 합을 바꾸지 않음(합은 +0에서 시작). 계수에 유한하지 않은 값이 있으면 예전 길로 */
+    const FAST = !self.NO_FSFAST, s0b = (() => { const xx = clamp(xc, kxa, kxb); let s = 0; while (s < NK - 1 && xx > knots[s + 1]) s++; return s; })();
+    const FK = new Int32Array(2 * nB), FV = new Float64Array(2 * nB); let FN = 0;
+    const basisF = (x, v) => { const V = (v - yc) / (H / 2), xx = clamp(x, kxa, kxb); let s0 = 0; while (s0 < NK - 1 && xx > knots[s0 + 1]) s0++;
+      const t = (xx - knots[s0]) / ((knots[s0 + 1] - knots[s0]) || 1), t2 = t * t, t3 = t2 * t, c = [(1 - t) ** 3 / 6, (3 * t3 - 6 * t2 + 4) / 6, (-3 * t3 + 3 * t2 + 3 * t + 1) / 6, t3 / 6];
+      const lo = Math.min(s0, s0b), hi = Math.max(s0, s0b) + 3; FN = 0;
+      for (let i = lo; i <= hi; i++) { const bi = i >= s0 && i <= s0 + 3 ? c[i - s0] : 0, f = bi - b0[i]; FK[FN] = 2 * i; FV[FN++] = f; FK[FN] = 2 * i + 1; FV[FN++] = f * V; } };
+    let coefOK = true;
+    const g = (x, v) => { if (FAST && coefOK) { basisF(x, v); let s2 = 0; for (let n = 0; n < FN; n++) s2 += coef[FK[n]] * FV[n]; return s2; }
+      const f = basis(x, v); let s2 = 0; for (let k = 0; k < nT; k++) s2 += coef[k] * f[k]; return s2; };
     // a long line tells the page's shape far better than a short one (a title, a label, a paragraph's last words)
     for (const r of body) { r.v = median(r.pts.map((q) => q[1])); r.lw = clamp((r.x1 - r.x0) / (0.6 * W), 0.1, 1) ** 2 / Math.max(1, r.pts.length / 40); r.w = r.pts.map(() => 1); }
     for (let it = 0; it < 6; it++) {
       const A = Array.from({ length: nT }, () => new Array(nT).fill(0)), Bv = new Array(nT).fill(0);
-      let wsum = 0; for (const r of body) r.pts.forEach(([x, y], i) => { const w = r.w[i] * r.lw; if (!w) return; wsum += w; const f = basis(x, r.v), t = y - r.v; for (let a = 0; a < nT; a++) { if (!f[a]) continue; Bv[a] += w * f[a] * t; for (let b2 = 0; b2 < nT; b2++) A[a][b2] += w * f[a] * f[b2]; } });
+      let wsum = 0;
+      if (FAST) for (const r of body) r.pts.forEach(([x, y], i) => { const w = r.w[i] * r.lw; if (!w) return; wsum += w; basisF(x, r.v); const t = y - r.v;
+        for (let p = 0; p < FN; p++) { const fa = FV[p]; if (!fa) continue; const a = FK[p], Aa = A[a]; Bv[a] += w * fa * t; for (let q = 0; q < FN; q++) Aa[FK[q]] += w * fa * FV[q]; } });
+      else for (const r of body) r.pts.forEach(([x, y], i) => { const w = r.w[i] * r.lw; if (!w) return; wsum += w; const f = basis(x, r.v), t = y - r.v; for (let a = 0; a < nT; a++) { if (!f[a]) continue; Bv[a] += w * f[a] * t; for (let b2 = 0; b2 < nT; b2++) A[a][b2] += w * f[a] * f[b2]; } });
       // the bend changes smoothly along the line (second differences of the spline kept small), more so in how it
       // changes down the page; a little damping keeps an empty stretch calm
       const lam = (self.FB_LAM ?? 0.02) * wsum / nB;
       for (let j = 0; j <= NV; j++) for (let i = 1; i < nB - 1; i++) { const id = [2 * (i - 1) + j, 2 * i + j, 2 * (i + 1) + j], wv = [1, -2, 1], l2 = lam * (j ? 4 : 1);
         for (let a = 0; a < 3; a++) for (let b2 = 0; b2 < 3; b2++) A[id[a]][id[b2]] += l2 * wv[a] * wv[b2]; }
       for (let a = 0; a < nT; a++) A[a][a] += 1e-4 * wsum / nT;
-      const c2 = solveN(A, Bv); if (!c2) return null; coef = c2;
+      const c2 = solveN(A, Bv); if (!c2) return null; coef = c2; coefOK = coef.every((v) => Number.isFinite(v));
       for (const r of body) { r.v = median(r.pts.map(([x, y]) => y - g(x, r.v))); r.w = r.pts.map(([x, y]) => { const e = Math.abs(y - r.v - g(x, r.v)); return e < 0.3 * xh ? 1 : e > 1.2 * xh ? 0 : 0.3 * xh / e; }); }
       // a "line" that does not run along the others (a chart's curve, its labels, a line found twice) is left out
       if (it === 2) for (let i = body.length - 1; i >= 0; i--) { const r = body[i], e = median(r.pts.map(([x, y]) => Math.abs(y - r.v - g(x, r.v)))); if (e > 0.25 * xh && body.length > 6) body.splice(i, 1); }
