@@ -62,6 +62,10 @@ body { font-family: var(--font-ui); font-size: 15px; line-height: 1.55; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.hdrback { flex: none; width: 40px; height: 44px; margin: 0 -6px 0 -10px; color: #fff; background: transparent; border: 0; display: grid; place-items: center; }   /* (v2.7.29) 아이폰 웹앱 '‹' */
+.hdrback svg { width: 26px; height: 26px; }
+body:not(.setbackshow) #bSetBack { display: none; }   /* (v2.7.29) 설정 [돌아가기] 뺌 - 안드로이드 뒤로 가기 / 아이폰 제목줄 '‹' */ .hdrback[hidden] { display: none; }
+body.hdrbk .appbar .brand .logo { display: none; } body.hdrbk .appbar-in { justify-content: flex-start; } body.hdrbk .appbar-in .bar-r { margin-left: auto; }
 .logo { flex: none; width: 44px; height: 44px; border-radius: 12px; background: #fff; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
 .logo svg { width: 26px; height: 30px; display: block; }
 h1 { font-size: 1.42rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin: 0; color: var(--bar-fg); white-space: nowrap; }
@@ -77,6 +81,7 @@ body:not(.hdrold) .engine { padding: 0; background: transparent; width: 22px; he
 body:not(.hdrold) .engine .dot { width: 9px; height: 9px; box-shadow: 0 0 0 3px rgba(255, 211, 122, .2); }
 body:not(.hdrold) .engine .dot.ok { box-shadow: 0 0 0 3px rgba(127, 240, 184, .18); }
 body:not(.hdrold) .engine .dot:not(.ok):not(.err), body:not(.hdrold) .engine .dot.busy { background: #ffd37a; animation: dotp 1.1s ease-in-out infinite; }
+body:not(.hdrold):not(.dotshow) .engine .dot.ok:not(.busy) { visibility: hidden; }   /* (v2.7.29) 준비됨이면 점 없음 */
 @keyframes dotp { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 body:not(.hdrold) .iconbtn { width: 44px; height: 44px; margin-right: -2px; }
 @media (max-width: 360px) { .engine #engineTxt { display: none; } }
@@ -394,6 +399,15 @@ body.msgoff.msgfix #actGrid > #msgBar.pop.slow.out, body.msgoff.msgfix #adjDock 
 @keyframes mbout { to { opacity: 0; transform: translateY(18px); } }
 body.msgoff.msgfix .dock > #msgBar.pop:not(.undo) { pointer-events: none; }
 body.msgoff.mbcover #pagerR .pg-txt { visibility: hidden; }
+#viewBar > .vb1, #viewBar > .vb2 { display: flex; gap: 8px; align-items: center; min-width: 0; }
+#viewBar > .vb2 { flex: 1; justify-content: space-between; }
+#viewBar > .vb1:has(> #kindSeg[hidden]) { display: none; }
+body.vbtwo.cardsplit.resfit #vResult > #viewBar { background: transparent; border: none !important; padding: 0; border-radius: 0; box-shadow: none; align-items: stretch; }
+body.vbtwo.cardsplit.resfit #vResult > #viewBar > .vb1, body.vbtwo.cardsplit.resfit #vResult > #viewBar > .vb2 { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 6px; }
+body.vbtwo #kindSeg { box-shadow: none; background: transparent; padding: 0; gap: 0; border: 1px solid var(--accent); border-radius: 10px; overflow: hidden; }
+body.vbtwo #kindSeg button { background: var(--surface); border-radius: 0; color: var(--accent); font-weight: 700; box-shadow: none; padding: 0 14px; }
+body.vbtwo #kindSeg button + button { border-left: 1px solid var(--accent); }
+body.vbtwo #kindSeg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
 @keyframes mbpop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 body.msgsep.msgtint .dock > #msgBar:not(.err):not(.warn) { background: #f2f8f5; border-color: rgba(15, 107, 87, .16); }
 body.msgsep.msgwhite .dock > #msgBar:not(.err):not(.warn) { background: var(--surface); border-color: var(--line); }
@@ -435,9 +449,9 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .sdock > .btn.ic { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 9px; } .sdock > .btn.ic svg { flex: none; }
 /* a page being made: the photo with less colour and a scanner light going over it; a page waiting: no light */
 .workmsg, :root .workmsg { background: transparent !important; overflow: hidden; }
-.workmsg .scanbeam { animation: wsweep 4.4s linear 1 forwards; }   /* 쪽마다 한 번만 지나감 (beamOnce) */
-#vResult.many .workmsg .scanbeam { animation-duration: 2.75s; }   /* 3장 이상: 2.5초에 한 번 (흐려지기 0.25초) - 여러 엔진이 나눠 결과가 더 자주 나옴 */   /* 처리 중: 첫 화면과 같은 속도 - 4초에 한 번 위에서 아래로, 바닥에서 0.4초에 흐려지고 다시 위에서 (문서 한 장 평균 약 4초) */
-.workmsg.wait .scanbeam, .workmsg.nopv .scanbeam, .workmsg.beamed .scanbeam { display: none; }
+.workmsg .scanbeam { animation: wsweep 3.3s linear 1 forwards; }   /* (v2.7.29) 3.0초 + 0.3초 */   /* 쪽마다 한 번만 지나감 (beamOnce) */
+#vResult.many .workmsg .scanbeam { animation-duration: 2.2s; }   /* (v2.7.29) 2.0초 + 0.2초 */   /* 3장 이상: 2.5초에 한 번 (흐려지기 0.25초) - 여러 엔진이 나눠 결과가 더 자주 나옴 */   /* 처리 중: 첫 화면과 같은 속도 - 4초에 한 번 위에서 아래로, 바닥에서 0.4초에 흐려지고 다시 위에서 (문서 한 장 평균 약 4초) */
+.workmsg.wait .scanbeam, .workmsg.nopv .scanbeam, .workmsg.beamed .scanbeam, .workmsg.bwait .scanbeam { display: none; }
 #outImg:not([src]) { visibility: hidden; }   /* 그림이 아직 없을 때 깨진 그림 표시·대체 글이 보이지 않게 */
 @keyframes wsweep { 0% { transform: translateY(-100%); opacity: 1; } 90.9% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(0); opacity: 0; } }
 #vResult.working .workbox { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -567,6 +581,13 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .fv .stage { flex: none; overflow: hidden; touch-action: none; background: #fff; }
 .fv.fixed .stage { display: flex; align-items: center; justify-content: center; background: #1b211f; }
 .fv.fixed .stage img { max-height: none; background: #fff; }
+.fv.nok .bar { height: 14px; } .fv.nok .bar .knob { display: none; }
+.fv.nok .bar .trk, .fv.nok .bar .fill { top: 4px; height: 6px; border-radius: 99px; } .fv.nok .bar .trk { background: rgba(156, 201, 189, .32); } .fv.nok .bar .fill { background: #4fc2a9; }
+.fv.nok .bar:not(.cont) .trk, .fv.nok .bar:not(.cont) .fill { display: none; }
+.fv.nok .bar .segs { position: absolute; left: 0; right: 0; top: 4px; height: 6px; display: flex; gap: 3px; pointer-events: none; }
+.fv.nok .bar .segs i { flex: 1; min-width: 3px; border-radius: 99px; background: rgba(156, 201, 189, .32); } .fv.nok .bar .segs i.cur { background: #4fc2a9; }
+.fv.nok .bar .bub { bottom: 18px; }
+.fv.fixed.frame .stage { background: #fff; box-shadow: inset 0 0 0 8px #1b211f; align-items: flex-end; padding-bottom: 8px; box-sizing: border-box; }   /* (v2.7.29) 고정 흰 틀, 남는 곳은 위에 */
 .fv.fixed .bot { flex: none; } .fv.fixed .strip { flex: none; }
 .fv.fixed .strip .sc { aspect-ratio: auto; flex: none; }
 .fv .stage img { display: block; width: 100%; max-height: calc(100vh - 140px); object-fit: contain; transform-origin: center; -webkit-user-drag: none; user-select: none; }
@@ -636,6 +657,8 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .covsheet .btn.ic { flex-direction: row; gap: 10px; }
 .lm-sheet .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .lm-sheet .row2.hd2 { gap: 10px; margin-top: 2px; } .lm-sheet .row2.hd2 .btn { min-height: 44px; font-size: .92rem; background: #fff; border: 1.5px solid #d4dcd8; color: var(--ink); box-shadow: none; } .lm-sheet .row2.hd2 .btn.dl { color: #c0392b; }
+.sheetcancel { flex: none; min-height: 48px; margin-top: 4px; color: var(--accent) !important; font-weight: 700 !important; }   /* (v2.7.29) 아이폰 [취소] */
+.fv .fvm-pop.sheet > .sheetcancel, .fv .fvm-sheet > .sheetcancel { display: block; width: 100%; }
 .covback .dup { touch-action: pan-x; } .covback .dup > .grab { display: block; flex: none; width: 40px; height: 4px; border-radius: 2px; background: #c9d1cd; margin: -6px auto -2px; }
 .lm-sheet .pdfbox { border: 1px solid var(--line); border-radius: 12px; display: grid; overflow: hidden; background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
 .lm-sheet .pdfbox .tabs { display: grid; grid-template-columns: 1fr 1fr; }
@@ -661,7 +684,7 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 </style>
 
 <header class="appbar">
-  <div class="appbar-in">
+  <div class="appbar-in"><button class="iconbtn hdrback" id="bHdrBack" type="button" aria-label="뒤로" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 26 30"><rect x="1.5" y="1.5" width="23" height="27" rx="1.5" fill="#fff" stroke="#0f6b5c" stroke-width="2.4"/><path d="M6 9.5H20M6 14H20M6 18.5H20M6 23H20M11 9.5V23" stroke="#17201c" stroke-width="1.7"/><circle cx="1.8" cy="1.8" r="2.3" fill="#ff5a1f"/><circle cx="24.2" cy="28.2" r="2.3" fill="#ff5a1f"/></svg></span>
       <div><h1>반듯 스캔<small class="titlever" id="titleVer"></small></h1><p class="by">by njaykim</p></div>
@@ -763,10 +786,13 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
       <button class="pg-btn" type="button" data-d="1" aria-label="다음 장">›</button>
     </div>
     <div class="bar" id="viewBar">
+      <div class="vb1">
       <div class="seg" role="group" aria-label="처리 방식" id="kindSeg">
         <button type="button" id="kDoc" aria-pressed="true">문서</button>
         <button type="button" id="kPic" aria-pressed="false">그림</button>
       </div>
+      </div>
+      <div class="vb2">
       <div class="seg" role="group" aria-label="진하기" id="toneSeg">
         <button type="button" data-s="1" aria-pressed="true">보통</button>
         <button type="button" data-s="1.8" aria-pressed="false">선명</button>
@@ -775,6 +801,7 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
         <button type="button" id="tOrig" aria-pressed="false">원본</button>
         <button type="button" id="tCol" aria-pressed="true">컬러</button>
         <button type="button" id="tBw" aria-pressed="false">흑백</button>
+      </div>
       </div>
     </div>
     <div class="sheet" id="sheet">
@@ -4375,7 +4402,7 @@ function show(v, force) {
   if (SETS.open && !force) { SETS.ret = v; return; }                // 설정 open: the screen asked for is where its 돌아가기 goes
   if (v === "vAdjust" && MSG.ev && MSG.ev.k !== "err") { clearTimeout(MSG.timer); MSG.ev = null; }   /* (v2.7.28) 수정 화면은 안내부터 */
   document.body.classList.toggle("msground", !self.MSG_FLAT); document.body.classList.toggle("cardsplit", !self.CARD_ONE);
-  for (const id of ["vStart", "vAdjust", "vResult", "vSettings"]) $(id).hidden = id !== v; window.scrollTo({ top: 0 }); dockRoom();
+  for (const id of ["vStart", "vAdjust", "vResult", "vSettings"]) $(id).hidden = id !== v; window.scrollTo({ top: 0 }); if (typeof hdrBackUi === "function") hdrBackUi(); dockRoom();
   if (v === "vStart") setTimeout(() => booksCheck(), 300);          // (책 목록: 첫 화면으로 올 때마다 다시 맞추고 셈)
 }
 const SETS = { open: false, ret: "vStart" };
@@ -4393,7 +4420,7 @@ function adjFit() {
   ADJAV.w = v.clientWidth - padL - padR; ADJAV.h = Math.max(120, bot - top - padT - padB - used); cardMsg(v, dk); return ADJAV;
 }
 function startMsgFit() {                                  // (v2.7.28) 첫 화면도 알림을 떠 있는 띠로: 단추 바로 위 8, 그림·책 목록은 그 위로 (startFit이 띠 자리를 빼고 잼)
-  const B = document.body; B.classList.toggle("cardsplit", !self.CARD_ONE); B.classList.toggle("msground", !self.MSG_FLAT); B.classList.toggle("pgslim", !self.PG_FAT); B.classList.toggle("pgin", !self.PG_OUT); B.classList.toggle("pgbot", !self.PG_TOP); B.classList.toggle("msgfix", !self.MSG_FLOAT && !($("vStart") && !$("vStart").hidden && !self.RES_OLD && setGet("msgShow") === false));   /* 첫 화면은 떠 있는 띠 */ B.classList.toggle("msgoff", setGet("msgShow") === false); B.classList.toggle("msgslim", !!self.MSG_SLIM && !self.MSG_FLOAT); B.classList.toggle("msgsep", !!self.MSG_SEP && !self.MSG_FLOAT);
+  const B = document.body; B.classList.toggle("cardsplit", !self.CARD_ONE); B.classList.toggle("msground", !self.MSG_FLAT); B.classList.toggle("pgslim", !self.PG_FAT); B.classList.toggle("pgin", !self.PG_OUT); B.classList.toggle("pgbot", !self.PG_TOP); B.classList.toggle("vbtwo", !self.VB_ONE); B.classList.toggle("dotshow", !!self.DOT_SHOW); B.classList.toggle("setbackshow", !!self.SET_BACK_SHOW); B.classList.toggle("msgfix", !self.MSG_FLOAT && !($("vStart") && !$("vStart").hidden && !self.RES_OLD && setGet("msgShow") === false));   /* 첫 화면은 떠 있는 띠 */ B.classList.toggle("msgoff", setGet("msgShow") === false); B.classList.toggle("msgslim", !!self.MSG_SLIM && !self.MSG_FLOAT); B.classList.toggle("msgsep", !!self.MSG_SEP && !self.MSG_FLOAT);
   B.classList.toggle("msgline", !!(self.MSG_LINE ?? "inset") && !self.MSG_FLOAT);   /* 12-10 02:54 사용자: 글자만 + 가로선(단추 폭), 32 기본 */ B.classList.toggle("msglfull", self.MSG_LINE === "full"); B.classList.toggle("msgtint", self.MSG_BG === "tint"); B.classList.toggle("msgwhite", self.MSG_BG === "white"); document.documentElement.style.setProperty("--mbh", (self.MSG_H || 32) + "px"); /* 12-10 02:06 사용자: C안 기본(얇게, 그림 상자 안). 예전 self.PG_FAT·PG_OUT */
   const v = $("vStart"), on = v && !v.hidden && !self.RES_OLD; B.classList.toggle("sfit", !!on);
   if (on) { const dk = $("startDock"), top = v.getBoundingClientRect().top; v.style.minHeight = Math.max(0, Math.round(dk.getBoundingClientRect().top - (B.classList.contains("msgsep") ? 0 : 8) - top)) + "px"; cardMsg(v, dk); }
@@ -5453,6 +5480,20 @@ const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain:
 const curPage = () => PG.list[PG.cur];
 const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" ? pinsKey(P.pins) : 0, ST.mode === "3d" && P.gutter ? P.gutter.map((p) => p.map(Math.round)) : 0, ST.mode === "3d" && P.blocks ? P.blocks.filter((b, k) => !P.half || k === (P.half === "R" ? 1 : 0)).map((b) => [b.kind, b.q.map((p) => p.map(Math.round)), b.bow ? [b.bow.t, b.bow.b].map((v) => v ? v.map((x) => Math.round(x * 1e3)) : 0) : 0]) : 0]);   // a half page: only its own block
 function stash() { const P = curPage(); if (P && ST.img && ST.imgPage === P) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins, gutter: ST.gutter, an: ST.an, blocks: ST.blocks, bans: ST.bans, blocksEdited: ST.blocksEdited }); }   // (이 화면의 사본이 그 쪽 것일 때만: [수정]한 다른 쪽의 모서리·방향이 결과 화면 [돌리기]한 쪽에 덮이던 것 막음)
+function lookSegs(d, i, n) {   /* (v2.7.29) 넘겨보기 위치 막대: 칸(45쪽까지) / 이어진 막대 */
+  if (self.LOOK_KNOB) return; d.classList.add("nok"); const bar = d.querySelector(".bar"), many = n > 45; bar.classList.toggle("cont", many);
+  let s = bar.querySelector(".segs"); if (many) { if (s) s.remove(); return; }
+  if (!s || s.children.length !== n) { if (s) s.remove(); s = document.createElement("div"); s.className = "segs"; for (let k = 0; k < n; k++) s.appendChild(document.createElement("i")); bar.appendChild(s); }
+  [...s.children].forEach((e, k) => { e.className = k === i ? "cur" : ""; });
+}
+function pgRight() {   /* (v2.7.29) 넘김 줄 오른쪽 끝 고정 자리: 처리 중 '완료 5장 12초', 끝나면 '완료 8장 21초'(메시지 고정 끔), 수정 화면 '확인 3장' */
+  if (self.PG_TOP) return;
+  const u = ST.mode === "3d" ? "쪽" : "장", set = (id, t) => { const el = $(id); let tm = el.querySelector(".pg-time"); if (!tm) { tm = document.createElement("span"); tm.className = "pg-time"; el.querySelector(".pg-txt").appendChild(tm); } if (tm.textContent !== t) tm.textContent = t; };
+  const done = PG.list.filter((P) => P.res).length;
+  set("pagerR", ST.working ? `완료 ${done}${u}` + (TB.t0 ? " " + msgFmt((performance.now() - TB.t0) / 1000) : "")
+    : TB.end > 0 && setGet("msgShow") === false ? `완료 ${TB.n || PG.list.length}${u} ${msgFmt(TB.end)}` : "");
+  set("pagerA", `확인 ${PG.list.filter((P) => P.seen).length}${u}`);
+}
 function renderPager() {
   const n = PG.list.length, inAdj = !$("vAdjust").hidden, done = PG.list.filter((P) => P.res).length;
   // a page corrected while the rest are still being made: that page alone (no paging, no mode change there)
@@ -5468,15 +5509,14 @@ function renderPager() {
     });
     el.querySelector(".pg-btn[data-d='-1']").disabled = PG.cur === 0;
     el.querySelector(".pg-btn[data-d='1']").disabled = PG.cur === n - 1;
-    el.querySelector(".pg-sub").textContent = id === "pagerA" ? ` · 확인 ${PG.list.filter((P) => P.seen).length}장` : ST.working ? ` · 완료 ${done}장` : "";
+    el.querySelector(".pg-sub").textContent = self.PG_TOP ? (id === "pagerA" ? ` · 확인 ${PG.list.filter((P) => P.seen).length}장` : ST.working ? ` · 완료 ${done}장` : "") : "";
   }
-  { const el = $("pagerR"), P = PG.list[PG.cur], fin = !ST.working && TB.end > 0 && !self.PG_TOP && setGet("msgShow") === false;   /* (v2.7.28) 메시지 창 끔: 총 처리 시간을 넘김 줄 오른쪽 끝에 */
-    let tm = el.querySelector(".pg-time"); if (!tm) { tm = document.createElement("span"); tm.className = "pg-time"; el.querySelector(".pg-txt").appendChild(tm); }
-    tm.textContent = fin ? `${TB.n || n}${ST.mode === "3d" ? "쪽" : "장"} ${msgFmt(TB.end)}` : "";
-    el.classList.remove("one"); }
+  pgRight(); $("pagerR").classList.remove("one");
+  clearInterval(PG.tick); PG.tick = ST.working && !self.PG_TOP ? setInterval(pgRight, 500) : 0;   /* 처리 중 시간이 실시간으로 */
   // scan button: how many pages still need scanning
   const todo = PG.list.filter((P) => P.key !== keyOf(P) || !P.res).length;
-  $("bScan").textContent = ST.working ? "이 장 다시 스캔" : n < 2 ? "스캔하기" : todo === n ? `모두 스캔 (${n}장)` : todo ? `스캔 (${todo}장)` : "결과 보기";
+  const redo = !self.ADJ_LABEL_OLD && todo > 0 && PG.list.every((P) => P.key === keyOf(P) && P.res || P.res && P.key !== keyOf(P));   /* (v2.7.29) 고친 장만 남음 */
+  $("bScan").textContent = ST.working ? "이 장 다시 스캔" : redo ? (n < 2 ? "다시 스캔" : `다시 스캔 (${todo}장)`) : n < 2 ? (todo || self.ADJ_LABEL_OLD ? "스캔하기" : "결과 보기") : todo === n ? `모두 스캔 (${n}장)` : todo ? `스캔 (${todo}장)` : "결과 보기";
   $("bDrop").hidden = n < 2 || ST.working; $("bBack1").textContent = ST.working ? "결과로" : "새 사진"; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = ST.mode === "3d" ? `책에 저장 (${done}쪽)` : `모두 저장 (${done}장)`;
   $("actGrid").classList.toggle("multi", n > 1); $("vResult").classList.toggle("many", n >= 3); retakeUi(); dockRoom();   // (결과 단추 배치는 첫 결과 전에도: 처리 중 화면에 옛 [새 사진]이 보이던 것)
@@ -5719,7 +5759,10 @@ function beamOnce(P, pv) {
   const w = $("workMsg"), S = BATCH.beamed || (BATCH.beamed = new Set());
   w.classList.toggle("nopv", !pv); if (!pv || !P || (WKB.P === P && WKB.S === S)) return;
   WKB.P = P; WKB.S = S; const seen = S.has(P); w.classList.toggle("beamed", seen); if (seen) return;
-  S.add(P); const b = w.querySelector(".scanbeam"); for (const an of b && b.getAnimations ? b.getAnimations() : []) { try { an.currentTime = 0; an.play(); } catch (e) {} }
+  S.add(P); const b = w.querySelector(".scanbeam"), img = $("outImg");
+  const go = () => { if (WKB.P !== P) return; w.classList.remove("bwait"); for (const an of b && b.getAnimations ? b.getAnimations() : []) { try { an.currentTime = 0; an.play(); } catch (e) {} } };
+  if (self.BEAM_NOWAIT || !img || !img.decode) { go(); return; }
+  w.classList.add("bwait"); img.decode().catch(() => {}).then(() => requestAnimationFrame(() => requestAnimationFrame(go)));   /* 새 그림이 그려진 뒤 처음부터 */
 }
 // 처리가 시작되자마자 보일 그 쪽의 원본 사진: 사진 파일을 그대로 그림 주소로 (브라우저가 화면 밖 스레드에서 풀고, 찍힌 방향대로 세움) -
 // 엔진이 사진을 열어 잘라 편 사진을 보낼 때까지(폰 2~3초) 빈 칸이던 것. 손으로·쥔 방향으로 돌린 쪽(rot)은 방향이 달라 쓰지 않음
@@ -6325,7 +6368,7 @@ const SET = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SET_K
 const gpuCan = () => typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
 const GPU_SEEN = { used: 0, failed: 0 };                   // the last batch, as the engines reported it
 const SETTINGS = [
-  { group: "화면", key: "msgShow", kind: "switch", label: "메시지 고정", def: true, apply: () => { MSG.key = ""; dockRoom(); } },   /* (v2.7.28) 12-10 사용자 */
+  { group: "화면", key: "msgShow", kind: "switch", label: "메시지 고정", def: false, apply: () => { MSG.key = ""; dockRoom(); } },   /* (v2.7.28) 12-10 사용자 */
   { group: "처리", key: "wkN", kind: "seg", label: "동시 처리", def: 3, options: [[1, "1장"], [2, "2장"], [3, "3장"]],
     max: () => wkTier(),
     apply: () => { if (!ST.working && !WK.jobs.size) wkStop(); } },      // the next batch starts with the new number
@@ -8266,9 +8309,18 @@ function bookSheet(html, on) {
   BK_SHEET = close; document.body.appendChild(d); sheetGrab(d, close); haptic(); return close;
 }
 /* (v2.7.28) 아래에서 올라오는 창: 맨 위 손잡이, 아래로 끌어내리면 닫힘(뒤로 가기·바깥 누르기도 그대로) */
+function iosWeb() { return !self.IOS_BACK_OFF && ((IOS && !APP) || !!self.FORCE_IOS); }   /* (v2.7.29) 아이폰 웹앱: 뒤로 가기 버튼이 없음 */
+function hdrBackUi() {                                    /* (v2.7.29) 제목줄 '‹' - 안드로이드 뒤로 가기가 하는 일이 있을 때만 */
+  const b = $("bHdrBack"); if (!b) return; const on = (!$("vSettings").hidden && (iosWeb() || !self.SET_ARROW_OFF)) || iosWeb() && (!$("vAdjust").hidden || !$("vResult").hidden || (!!COVMK && !$("vStart").hidden));
+  b.hidden = !on; document.body.classList.toggle("hdrbk", on);
+}
 function sheetGrab(d, close, sel) {
   const sh = d.querySelector(sel || ".dup"); if (!sh || self.SHEET_OLD) return;
-  const g = document.createElement("i"); g.className = "grab"; sh.insertBefore(g, sh.firstChild);
+  if (self.GRAB_SHOW) { const g = document.createElement("i"); g.className = "grab"; sh.insertBefore(g, sh.firstChild); }
+  if (iosWeb()) {                 /* (v2.7.29) 아이폰 웹앱: 뒤로 가기가 없으니 맨 아래 [취소] */
+    const c = document.createElement("button"); c.type = "button"; c.className = "btn sheetcancel"; c.textContent = "취소";
+    c.addEventListener("click", (e) => { e.stopPropagation(); close(); }); sh.appendChild(c);
+  }
   let y0 = 0, x0 = 0, dy = 0, on = false, t0 = 0, pid = -1, eat = false;
   sh.addEventListener("pointerdown", (e) => { if (e.target.closest("input")) return; y0 = e.clientY; x0 = e.clientX; dy = 0; on = false; t0 = performance.now(); pid = e.pointerId; });
   sh.addEventListener("pointermove", (e) => {
@@ -8398,10 +8450,11 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   const ICON_ONE = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18"/></svg>`;
   const W = Math.round(Math.min(1440, (innerWidth || 360) * (devicePixelRatio || 1)));
   // (v2.7.18) 칸 고정: 모든 책 같은 자리 - 작은 그림 5장(1:1.6), 쪽 칸 = 남은 높이; 흰 쪽은 이 책의 비율로 그 안에
-  const fR = (fits.find(Boolean) || null), RB = fR ? fR.H / fR.W : 1.414, TN = 5;
+  const fR = (fits.find(Boolean) || null), RB = self.LOOK_RB || (fR ? fR.H / fR.W : 1.414), TN = 5;
   const lay = () => { if (self.LOOK_FLOW) return; const vw = innerWidth || 360, vh = innerHeight || 708, tw = (vw - 28 - (TN - 1) * 6) / TN, S = Math.round(tw * (self.LOOK_THUMB16 ? 1.6 : 1.3));   /* (v2.7.22 작은 그림 줄 낮게: 1.6 → 1.3배) */
-    const Hs = Math.max(200, vh - 52 - (self.LOOK_LBL ? 8 + 28 + 6 + 16 + 6 + S + 10 : 4 + 28 + 4 + S + 6)), pw = Math.min(vw - 16, Hs / RB);
-    d.classList.add("fixed"); stage.style.height = Hs + "px"; img.style.width = Math.round(pw) + "px"; img.style.height = Math.round(pw * RB) + "px";
+    const Hs = Math.max(200, vh - 52 - (self.LOOK_LBL ? 8 + 28 + 6 + 16 + 6 + S + 10 : 4 + (self.LOOK_KNOB ? 28 : 14) + 4 + S + 6)), pw = Math.min(vw - 16, Hs / RB);
+    const pw2 = self.LOOK_BLACK ? pw : Math.min(vw - 16, (Hs - 16) / RB);   /* (v2.7.29) 흰 틀 안에 */
+    d.classList.add("fixed"); d.classList.toggle("frame", !self.LOOK_BLACK); stage.style.height = Hs + "px"; img.style.width = Math.round(pw2) + "px"; img.style.height = Math.round(pw2 * RB) + "px";
     strip.style.height = S + "px"; strip.style.setProperty("--tw", tw.toFixed(1) + "px"); for (const c of strip.children) { c.style.width = tw.toFixed(1) + "px"; c.style.height = S + "px"; } };
   LOOK = { title, at: 0, urls: new Map(), close: null, zoom: { k: 1, tx: 0, ty: 0 } };
   // 맞춘 쪽: 흰 칸(폭 W px)에 덩어리를 제자리에 그린 그림 (한 번 만든 것은 닫을 때까지 둠); 못 그리면 사진 그대로
@@ -8440,7 +8493,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     i = Math.max(0, Math.min(pages.length - 1, i)); LOOK.at = i; const o = pages[i];
     d.querySelector(".pg").textContent = label(o); zoomSet(1, 0, 0);
     const u = await fitUrl(i); if (LOOK && LOOK.at === i) img.src = u || "";
-    d.querySelector(".fill").style.width = pos(i) + "%"; d.querySelector(".knob").style.left = pos(i) + "%";
+    d.querySelector(".fill").style.width = pos(i) + "%"; d.querySelector(".knob").style.left = pos(i) + "%"; lookSegs(d, i, pages.length);
     stripBuild(i);
     for (const k of [i + 1, i - 1]) if (k >= 0 && k < pages.length) fitUrl(k).then((x) => { if (x) { const pre = new Image(); pre.src = x; } });   // (앞뒤 쪽 미리)
   };
@@ -8464,7 +8517,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   // 위치 막대: 끌면 말풍선에 그 쪽, 놓으면 그 쪽으로
   const barAt = (e) => { const r = bar.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (pages.length - 1)); };
   let barOn = false;
-  const barShow = (i) => { bub.hidden = false; bub.textContent = short(pages[i]); bub.style.left = Math.min(85, Math.max(15, pos(i))) + "%"; d.querySelector(".knob").style.left = pos(i) + "%"; d.querySelector(".fill").style.width = pos(i) + "%"; };
+  const barShow = (i) => { bub.hidden = false; bub.textContent = short(pages[i]); bub.style.left = Math.min(85, Math.max(15, pos(i))) + "%"; d.querySelector(".knob").style.left = pos(i) + "%"; lookSegs(d, i, pages.length); d.querySelector(".fill").style.width = pos(i) + "%"; };
   bar.addEventListener("pointerdown", (e) => { barOn = true; bar.setPointerCapture(e.pointerId); barShow(barAt(e)); });
   bar.addEventListener("pointermove", (e) => { if (barOn) barShow(barAt(e)); });
   bar.addEventListener("pointerup", (e) => { if (!barOn) return; barOn = false; bub.hidden = true; show(barAt(e)); haptic(); });
@@ -8612,7 +8665,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   const scEnd = () => { clearTimeout(SC.t); SC.t = 0; for (const c of strip.children) c.style.transform = ""; SC.k = -1; SC.sw = false; SC.menu = false; };
   const scrubTo = (i) => {
     i = Math.max(0, Math.min(pages.length - 1, i)); if (i === LOOK.at) return; LOOK.at = i;
-    d.querySelector(".pg").textContent = label(pages[i]); zoomSet(1, 0, 0); d.querySelector(".fill").style.width = pos(i) + "%"; d.querySelector(".knob").style.left = pos(i) + "%";
+    d.querySelector(".pg").textContent = label(pages[i]); zoomSet(1, 0, 0); d.querySelector(".fill").style.width = pos(i) + "%"; d.querySelector(".knob").style.left = pos(i) + "%"; lookSegs(d, i, pages.length);
     stripBuild(i);
     fitUrl(i, 160).then((u) => { if (LOOK && LOOK.at === i && SC.sw && u) img.src = u; });
     clearTimeout(SC.ft); SC.ft = setTimeout(() => { fitUrl(i).then((u) => { if (LOOK && LOOK.at === i && u) img.src = u; }); }, 140);
@@ -8756,7 +8809,7 @@ $("tocMk").addEventListener("change", (e) => {           // [목차 찍기]: 찍
 });
 function coverMakeStart(quiet, pick) {
   COVMK = { title: $("bkIn").value.trim() ? bookTitleNow() : null, pick: !!pick };   // (no title yet: the cover's own, or today's; pick: from the gallery)
-  MSG.ev = null; setMode("doc"); if (!quiet) show("vStart"); bookUi(); startFit(); msgRender(true);   // (what it is, said at once: no earlier notice over it)
+  MSG.ev = null; setMode("doc"); if (!quiet) show("vStart"); hdrBackUi(); bookUi(); startFit(); msgRender(true);   // (what it is, said at once: no earlier notice over it)
 }
 // [표지 만들기]: photographed, then straight into the 문서 screens (result: [표지 넣기], [수정], [다시 찍기])
 $("covMk").addEventListener("change", (e) => {
@@ -8765,7 +8818,7 @@ $("covMk").addEventListener("change", (e) => {
   if (!COVMK) coverMakeStart(true);
   openPhotos([f]);
 });
-function coverMakeEnd() { COVMK = null; setMode("3d"); show("vStart"); bookUi(); startFit(); msgRender(true); }
+function coverMakeEnd() { COVMK = null; setMode("3d"); show("vStart"); hdrBackUi(); bookUi(); startFit(); msgRender(true); }
 async function coverPut() {
   const P = curPage(); if (!COVMK || !P || !P.res || ST.working || self.BOOK_SAVING) return;
   self.BOOK_SAVING = true; $("bSave").disabled = true; let ok = false;
@@ -8857,6 +8910,7 @@ function askSame(aUrl, aCap, bUrl, bCap, k, n, two, head) {   // two: 책에 있
     const figs = [...d.querySelectorAll("figure")], srcs = [aUrl, bUrl], caps = [`${two ? "있던 쪽" : "앞 쪽"} · ${aCap}`, `새 쪽 · ${bCap}`];
     const zs = []; figs.forEach((f, i) => { const im = f.querySelector("img"); if (!im || !srcs[i]) return; const w = document.createElement("div"); w.className = "zin"; im.replaceWith(w); w.appendChild(im); zs.push({ w, img: im, cap: i ? "새 쪽" : two ? "있던 쪽" : "앞 쪽" }); });
     for (const z of zs) holdZoom(z.w, z.img, zs);            // (어느 그림을 눌러도 두 쪽을 같은 자리로 함께)
+    if (iosWeb()) { const c = document.createElement("button"); c.type = "button"; c.className = "btn sheetcancel"; c.dataset.a = "cancel"; c.textContent = "취소"; d.querySelector(".dup").appendChild(c); }   /* (v2.7.29) 아이폰 웹앱 */
     d.querySelectorAll("[data-a]").forEach((b) => { b.onclick = () => { haptic(); done(b.dataset.a); }; });
     SAME_SHEET = done; document.body.appendChild(d);
   });
@@ -8889,6 +8943,7 @@ function holdZoom(w, img, all) {
   w.addEventListener("pointermove", (e) => { last = e; if (pane) draw(); else if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 12) end(); });
   w.addEventListener("pointerup", end); w.addEventListener("pointercancel", end); w.addEventListener("contextmenu", (e) => e.preventDefault()); w.addEventListener("dragstart", (e) => e.preventDefault()); img.draggable = false;
 }
+$("bHdrBack").onclick = () => { if (window.appBack) window.appBack(); hdrBackUi(); haptic(); };   /* (v2.7.29) 아이폰 웹앱 '‹' = 뒤로 가기 */
 const appBack0 = window.appBack;
 window.appBack = () => {
   if (LOOK) { LOOK.close(); return true; }
