@@ -221,7 +221,8 @@ public class MainActivity extends Activity {
                 Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 v.setPadding(b.left, 0, b.right, 0);
                 statusSpace.getLayoutParams().height = b.top;
-                navSpace.getLayoutParams().height = b.bottom;
+                Insets ime = insets.getInsets(WindowInsets.Type.ime());   // (v2.7.30) 글자판이 뜨면 그만큼 화면을 줄여 아래 단추 판이 그 위로
+                navSpace.getLayoutParams().height = Math.max(b.bottom, ime.bottom);
                 statusSpace.requestLayout();
                 navSpace.requestLayout();
                 return WindowInsets.CONSUMED;
