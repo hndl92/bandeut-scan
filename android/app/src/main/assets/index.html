@@ -722,6 +722,11 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .covsheet .btn.ic { flex-direction: row; gap: 10px; }
 .lm-sheet .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .lm-sheet .row2.hd2 { gap: 10px; margin-top: 2px; }
+body.vbtwo:not(.vbbox) #kindSeg { padding: 4px; gap: 2px; box-sizing: border-box; }   /* (v2.7.32 사용자 D) 왼쪽 [문서|그림]: 바탕 + 테두리 그대로, 고른 쪽은 오른쪽 [보통]처럼 흰색, 글자도 오른쪽과 같게 */
+body.vbtwo:not(.vbbox) #kindSeg button, body.vbtwo:not(.vbbox) #kindSeg button:not([aria-pressed="true"]) { height: 48px; min-height: 48px; border: 0; border-radius: 8px; font: 600 .88rem var(--font-ui); color: var(--muted); background: transparent; box-shadow: none; }
+body.vbtwo:not(.vbbox) #kindSeg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+body.vbtwo:not(.vbbox) .bkdest { font: 600 .88rem var(--font-ui); }
+.msgbar.mhide { display: none !important; }   /* (v2.7.32 설정 '화면에 메시지 표시' 끔: 첫 화면 안내문만) */
 .fv.lt .dk .cnt { background: none; padding: 0; height: auto; display: flex; opacity: 1; }   /* (v2.7.31) 왼쪽 칸 = [다른 책으로 ▾] - [지우기]와 같은 단추 */
 .fv.lt .mvb { width: 100%; min-height: 44px; height: 44px; padding: 0 3px; gap: 1px; font: 700 1rem var(--font-ui); letter-spacing: -.02em; white-space: nowrap; color: var(--fg); }
 .fv.lt .mvb b { font-size: .62rem; color: var(--muted); font-weight: 600; }
@@ -736,17 +741,23 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .fv.lt .top .cx { width: auto; height: auto; flex: none; border: 1.5px solid rgba(255, 255, 255, .6); background: none; color: #fff; font: 600 .84rem var(--font-ui); padding: 5px 12px; border-radius: 99px; margin-right: 8px; white-space: nowrap; }
 .fv.lt:not(.sel-on) .top .cx, .fv.lt.sel-on .top .gd, .fv.lt.sel-on .top .pgc { display: none; }
 .fv.lt.sel-on:not(.picked):not(.grid-on) .card::after { content: ""; position: absolute; right: 10px; top: 10px; width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid #9aa7a1; background: rgba(255, 255, 255, .85); z-index: 3; pointer-events: none; }
-.fv > #msgBar { left: 20px; right: 20px; bottom: calc(var(--dkh, 64px) + 14px); z-index: 7; border-radius: 10px; }
+.fv > #msgBar { position: absolute; margin: 0; justify-content: center; text-align: center; left: var(--mbL, 12px); right: var(--mbR, 12px); bottom: var(--mbB, 80px); z-index: 7; min-height: var(--pgh, 36px); height: var(--pgh, 36px); border-radius: 0 0 var(--r) var(--r); }   /* (v2.7.32 다른 화면과 같게: 흰 상자 아래쪽에 맞춰 같은 폭·높이) */
+.fv > #msgBar .mb-t { flex: 0 1 auto; } .fv > #msgBar:not(.err):not(.warn) { background: rgba(226, 242, 234, .74); } body.msgoff.msgfix .fv > #msgBar.pop:not(.err):not(.warn), body.msgfix .fv > #msgBar.pop:not(.err):not(.warn) { background: rgba(226, 242, 234, .86) !important; } .fv:has(> #msgBar.pop) .card .bar .segs { visibility: hidden; }   /* (띠가 떠 있는 동안 아래 위치 막대는 숨김 - 다른 화면이 넘김 줄 글자를 숨기는 것과 같음) */
 .fv > #msgBar:not(.pop) { display: none; }
 
 .rdv { position: fixed; inset: 0; z-index: 91; background: #fff; overflow: hidden; touch-action: none; font-family: var(--font-ui); user-select: none; -webkit-user-select: none; }   /* (v2.7.31) 책 읽기 */
 .rdv .rst { position: absolute; inset: 0 0 6px 0; display: flex; align-items: center; justify-content: center; }
 .rdv .rst img { display: block; box-sizing: border-box; background: #fff; object-fit: contain; transform-origin: 0 0; -webkit-user-drag: none; }
-.rdv .rpg { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 3px; }
-.rdv .rpg .segs { position: absolute; left: 0; right: 0; top: 0; height: 3px; display: flex; gap: 2px; pointer-events: none; }
-.rdv .rpg .segs i { flex: 1; min-width: 2px; border-radius: 99px; background: var(--line); }
+.rdv .rpg { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 4px; }
+.rdv .rpz { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; touch-action: none; }   /* (v2.7.32 진행 선 자리를 누르기 쉽게) */
+.rdv .rz { position: absolute; top: 0; bottom: 30px; width: 25%; pointer-events: none; opacity: 0; transition: opacity .6s; display: flex; align-items: center; color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.rdv .rz.l { left: 0; justify-content: flex-start; padding-left: 4px; background: linear-gradient(to right, color-mix(in srgb, var(--accent) 9%, transparent), transparent); }
+.rdv .rz.r { right: 0; justify-content: flex-end; padding-right: 4px; background: linear-gradient(to left, color-mix(in srgb, var(--accent) 9%, transparent), transparent); }
+.rdv .rz svg { width: 26px; height: 26px; } .rdv.hint .rz { opacity: 1; } .rdv .rz.flash { opacity: 1; transition: none; }
+.rdv .rpg .segs { position: absolute; left: 0; right: 0; top: 0; height: 4px; display: flex; gap: 2px; pointer-events: none; }
+.rdv .rpg .segs i { flex: 1; min-width: 2px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 16%, transparent); }   /* (v2.7.32 조금 더 보이게) */
 .rdv .rpg .segs i.cur { background: var(--accent); }
-.rdv .rpg .segs i.done { background: color-mix(in srgb, var(--accent) 45%, #fff); }
+.rdv .rpg .segs i.done { background: color-mix(in srgb, var(--accent) 55%, #fff); }
 .rdv .rpg .rfill { position: absolute; left: 0; top: 0; height: 3px; border-radius: 2px; background: var(--accent); }
 .rdv .rpg.cont { background: var(--line); border-radius: 2px; }
 .rdv .rtop { position: absolute; left: 0; right: 0; top: 0; height: 56px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--bar); color: #fff; transition: transform .18s, opacity .18s; }
@@ -754,11 +765,11 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .rdv .rtop .bk svg { width: 26px; height: 26px; }
 .rdv .rtop .tt { flex: 1; min-width: 0; font: 700 1rem var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rdv .rbot { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 18px rgba(0, 0, 0, .08); transition: transform .18s, opacity .18s; }
-.rdv .rbar { position: relative; height: 28px; touch-action: none; }
+.rdv .rbar { position: relative; height: 40px; margin: -6px 0; touch-action: none; }   /* (v2.7.32 누를 자리 넓게) */
 .rdv .rbar .trk, .rdv .rbar .fill { position: absolute; top: 12px; height: 4px; border-radius: 2px; left: 0; }
 .rdv .rbar .trk { right: 0; background: var(--line); }
 .rdv .rbar .fill { background: var(--accent); }
-.rdv .rbar .segs { position: absolute; left: 0; right: 0; top: 11px; height: 6px; display: flex; gap: 3px; pointer-events: none; }
+.rdv .rbar .segs { position: absolute; left: 0; right: 0; top: 17px; height: 6px; display: flex; gap: 3px; pointer-events: none; }
 .rdv .rbar .segs i { flex: 1; min-width: 3px; border-radius: 99px; background: var(--line); } .rdv .rbar .segs i.cur { background: var(--accent); }
 .rdv .rlb { display: flex; justify-content: space-between; align-items: baseline; margin-top: 2px; font: 700 .95rem var(--font-num); color: var(--fg); }
 .rdv .rlb .r { font-weight: 600; color: var(--muted, #6b7873); }
@@ -4592,7 +4603,7 @@ const MSG_HOLD = 1.6;                                      // (알림이 떠 있
 function msgEvent(t, k = "ok", ms = 2500) {               // a short notice over whatever the bar says; none: the notice off
   if (t) t = String(t).replace(/\.\s+(?=\S)/g, " · ").replace(/[.\s]+$/, "");   /* (v2.7.28) 마침표 없앰 */
   ms = Math.round(ms * MSG_HOLD); clearTimeout(MSG.timer); MSG.ev = t ? { t, k, until: performance.now() + ms } : null;
-  if (MSG.ev) { MSG.ev.slow = !!MSG.nextSlow; } MSG.nextSlow = false;
+  if (MSG.ev) { MSG.ev.slow = !!MSG.nextSlow; MSG.ev.must = !!MSG.nextMust || ((k === "err" || k === "warn") && !MSG.nextLow); } MSG.nextSlow = false; MSG.nextMust = false; MSG.nextLow = false;   /* (v2.7.32) must: 메시지를 꺼도 보이는 것(메시지_정리 1번) - 실패·경고는 저절로, 할 일 안내는 MSG.nextMust, 처리 결과의 문제는 MSG.nextLow로 뺌 */
   if (t) MSG.timer = setTimeout(() => { MSG.ev = null; msgRender(); }, ms + 30); msgRender();
 }
 // a failure stays until the next tap on a button
@@ -4633,7 +4644,6 @@ function msgNow() {
   }
   if (!CV) return $("engineDot").classList.contains("err") ? { k: "err", t: "스캔 엔진을 불러오지 못했습니다" } : { k: "", i: "spin", t: "스캔 엔진을 준비하는 중…" };
   if (self.XTRA_BUSY) return { k: "", i: "spin", t: self.XTRA_BUSY.t };
-  if (COVMK && on("vStart")) return { k: "", i: "i", t: "앞표지 만들기 · 찍거나 갤러리에서 고르세요" };
   if (on("vStart") && ST.mode === "3d") { const t = bookTitleNow(), typed = !!$("bkIn").value.trim(), m = booksAll()[t];
     return m ? { k: "", i: "i", t: `「${t}」에 이어서 넣습니다` } : typed ? { k: "", i: "i", t: `새 책 「${t}」으로 넣습니다` } : { k: "", i: "i", t: "제목을 비우면 처음 넣을 때 날짜·시각으로 정합니다" }; }
   // 문서·그림 첫 화면: 두 문구를 5초씩 번갈아 (그림이 네 장을 한꺼번에 찍는 것처럼 보일 수 있어 - 찍기는 한 장씩)
@@ -4643,6 +4653,7 @@ function msgNow() {
 function msgRender(force) {
   const el = $("msgBar"); if (!el) return;
   let m; try { m = msgNow(); } catch (e) { return; }
+  { let off = false, guide = true; try { off = setGet("msgOn") === false; guide = (!$("vStart").hidden && m !== MSG.ev && (m.i === "i" || m.i === "lock") && !LOOK && !READ) || (m === MSG.ev && !!m.must) || (m.k === "err" && /스캔 엔진을 불러오지/.test(m.t));   /* (꺼도 보임: 첫 화면 안내문, 메시지_정리 1번) */ } catch (e) { off = false; }   /* (처음 불릴 때는 설정·넘겨보기가 아직 없음) */ el.classList.toggle("mhide", off && !guide); if (off && !guide) { MSG.key = ""; document.body.classList.remove("mbcover"); return; } }
   const ic = m.i || { ok: "ok", warn: "warn", err: "err" }[m.k] || "i", f = Math.round(m.f || 0), key = [m.k, ic, m.t, m.r || "", f, m === MSG.ev ? 1 : 0].join("|");
   if (MSG.outT) return;
   if (key === MSG.key && !force) return; MSG.key = key;
@@ -5761,9 +5772,15 @@ window.appBack = () => {
       if (n && !(self.BACK_WARN && performance.now() - self.BACK_WARN < 4000 * MSG_HOLD)) { self.BACK_WARN = performance.now(); msgEvent(`저장하지 않은 ${n}쪽이 있습니다 · 한 번 더 누르면 첫 화면`, "warn", 4000); haptic(true); return true; }
       self.BACK_WARN = 0; show("vStart"); return true;
     }
+    if (COVMK && !self.BACK_ADJ) { coverMakeEnd(); return true; }   /* (v2.7.32) 표지 결과에서 뒤로 = 표지 만들기를 끝내고 책 첫 화면 (예전엔 표지 상태가 남아 첫 화면 사진이 표지로 처리됨) */
+    if (!COVMK && !self.BACK_ADJ) {                         /* (v2.7.32) 문서·그림 결과: 뒤로 = 첫 화면 (수정 화면을 거치던 예전 흐름 self.BACK_ADJ) - 저장 안 한 장이 있으면 한 번 더 */
+      const n = PG.list.filter((P) => P.res && !P.docSaved).length;
+      if (n && !(self.BACK_WARN && performance.now() - self.BACK_WARN < 4000 * MSG_HOLD)) { self.BACK_WARN = performance.now(); msgEvent(`저장하지 않은 ${n}장이 있습니다 · 한 번 더 누르면 첫 화면`, "warn", 4000); haptic(true); return true; }
+      self.BACK_WARN = 0; show("vStart"); return true;
+    }
     show("vAdjust"); enterAdjust(PG.cur); return true;
   }
-  if (!$("vAdjust").hidden) { show("vStart"); return true; }
+  if (!$("vAdjust").hidden) { if (COVMK) { coverMakeEnd(); return true; } show("vStart"); return true; }
   return false;
 };
 // a quarter turn: in 문서 mode the corners already found are turned with the photo (finding them again took
@@ -6486,6 +6503,7 @@ const SET = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SET_K
 const gpuCan = () => typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
 const GPU_SEEN = { used: 0, failed: 0 };                   // the last batch, as the engines reported it
 const SETTINGS = [
+  { group: "화면", key: "msgOn", kind: "switch", label: "메시지 표시", def: true, apply: () => { MSG.key = ""; msgRender(true); dockRoom(); } },   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
   { group: "화면", key: "msgShow", kind: "switch", label: "메시지 고정", def: false, apply: () => { MSG.key = ""; dockRoom(); } },   /* (v2.7.28) 12-10 사용자 */
   { group: "처리", key: "wkN", kind: "seg", label: "동시 처리", def: 3, options: [[1, "1장"], [2, "2장"], [3, "3장"]],
     max: () => wkTier(),
@@ -6684,9 +6702,10 @@ function pickStart() {
   WK.pickGuard = setTimeout(() => { WK.picking = 0; if (!WK.jobs.size && !ST.working) wkStop(); }, 600000);
   wkEnsure();
 }
+for (const id of ["pickLbl", "camLbl"]) $(id).addEventListener("click", (e) => { if (self.SHEET_PICK_AT && Date.now() - self.SHEET_PICK_AT < 3000) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);   /* (v2.7.32) 앞표지·목차 창에서 고른 직후의 두 번째 누름 */
 for (const id of ["pickLbl", "camLbl", "bNew"]) $(id).addEventListener("click", pickStart);
 $("bNew").addEventListener("click", (e) => {               // 책: [다시 찍기] waits for the pages still being made
-  if (ST.mode === "3d" && !COVMK && self.RETAKE) { e.preventDefault(); pop("다른 쪽을 만드는 중입니다 · 끝난 뒤에 다시 눌러 주세요"); }
+  if (ST.mode === "3d" && !COVMK && self.RETAKE) { e.preventDefault(); MSG.nextMust = true; pop("다른 쪽을 만드는 중입니다 · 끝난 뒤에 다시 눌러 주세요"); }
 });
 /* 책 결과: [다시 찍기] (not 새 사진) - a new photo for the page on screen; only that page is made again and put in its
    place. A spread photographed again replaces both its pages; one page photographed for a page of a spread replaces
@@ -7178,7 +7197,7 @@ async function scanAll() {
   const bn = ST.mode === "3d" ? bookNote(done) : "";
   if (ST.mode === "3d") setTimeout(ocrPrefetch, 1500);
   if (LIMIT.endCut) msgEvent(`최대 ${maxPages()}쪽까지만 처리합니다`, "warn", 4000);   // (then the batch's time, kept)
-  else if (bn) msgEvent(bn, "warn", 6000); else { const m = msgDone(), one = PG.list.length === 1; MSG.nextSlow = one; if (one || m.k !== "ok" || setGet("msgShow") !== false) msgEvent(m.t, m.k, one ? 6000 : 2200); }   /* 끔 + 여러 장: 결과 알림 안 띄움(실패 경고는 띄움) */   /* (v2.7.28) 메시지 창 끔: 시간은 넘김 줄에 */
+  else if (bn) { MSG.nextLow = true; msgEvent(bn, "warn", 6000); } else { const m = msgDone(), one = PG.list.length === 1; MSG.nextSlow = one; MSG.nextLow = true; if (one || m.k !== "ok" || setGet("msgShow") !== false) msgEvent(m.t, m.k, one ? 6000 : 2200); }   /* 끔 + 여러 장: 결과 알림 안 띄움(실패 경고는 띄움) */   /* (v2.7.28) 메시지 창 끔: 시간은 넘김 줄에 */
 };
 let BUILD = 0;
 function busy(on, pct, spin) {
@@ -7588,11 +7607,11 @@ async function saveBlob(blob, name) {                    // -> "ok" | "perm" | "
 const SAVE_MSG = { again: "저장할 이미지가 준비됐습니다. 저장 버튼을 한 번 더 눌러 주세요.", perm: "저장 권한을 묻는 창에서 허용을 누른 뒤 다시 저장해 주세요.", declined: "저장을 취소했습니다.", rate: "저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요.", no: "이 화면에서는 저장 버튼을 쓸 수 없습니다. 이미지를 길게 눌러 저장하세요." };
 const WHERE = () => APP ? "갤러리의 반듯스캔 앨범에" : IOS ? "" : DL ? "" : "다운로드 폴더에";
 async function saveCurrent() {
-  const rd = takeReady("one"); if (rd) { const r = await shareFiles(rd, "one"); if (r === "ok") pop("저장했습니다."); else if (r !== "declined") pop("저장하지 못했습니다.", true); return; }
+  const rd = takeReady("one"); if (rd) { const r = await shareFiles(rd, "one"); if (r === "ok") { pop("저장했습니다."); const P0 = curPage(); if (P0) P0.docSaved = true; } else if (r !== "declined") pop("저장하지 못했습니다.", true); return; }
   const P = curPage(); if (!P || !P.res || ST.working) return;
   const kind = ST.view, blob = await pageBlob(P, kind); if (!blob) return;
   const r = await saveBlob(blob, pageName(PG.cur, kind)), label = (PG.list.length > 1 ? `${PG.cur + 1}장 ` : "") + VIEW_LABEL[kind];
-  if (r === "ok") pop(`${label}을 ${WHERE()} 저장했습니다.`.replace("을  저장", "을 저장"));
+  if (r === "ok") { pop(`${label}을 ${WHERE()} 저장했습니다.`.replace("을  저장", "을 저장")); P.docSaved = true; }
   else pop(SAVE_MSG[r] || "저장하지 못했습니다. " + r, true);
 }
 /* every scanned page, each with its own 원본/컬러/흑백 and 연하게/보통/진하게 */
@@ -7600,20 +7619,20 @@ async function saveAll() {
   if (ST.working) return;
   const pages = PG.list.map((P, k) => [P, k]).filter(([P]) => P.res); if (!pages.length) return;
   if (!APP && IOS && canShareFiles()) {                   // iPhone: every page in one share sheet ("이미지 N개 저장")
-    const rd = takeReady("all"); if (rd) { const r = await shareFiles(rd, "all"); if (r === "ok") pop(`${rd.length}장을 저장했습니다.`); else if (r !== "declined") pop("저장하지 못했습니다.", true); return; }
+    const rd = takeReady("all"); if (rd) { const r = await shareFiles(rd, "all"); if (r === "ok") { pop(`${rd.length}장을 저장했습니다.`); for (const [P] of pages) P.docSaved = true; } else if (r !== "declined") pop("저장하지 못했습니다.", true); return; }
     $("bSaveAll").disabled = true; toast("저장할 이미지를 준비하는 중…");
     const files = [];
     for (const [P, k] of pages) { const b = await pageBlob(P, P.view); if (b) files.push(new File([b], pageName(k, P.view), { type: "image/jpeg" })); }
     $("bSaveAll").disabled = false;
     const r = await shareFiles(files, "all");
-    if (r === "ok") pop(`${files.length}장을 저장했습니다.`); else if (r === "again") pop(SAVE_MSG.again); else if (r !== "declined") pop("저장하지 못했습니다.", true);
+    if (r === "ok") { pop(`${files.length}장을 저장했습니다.`); for (const [P] of pages) P.docSaved = true; } else if (r === "again") (MSG.nextMust = true, pop(SAVE_MSG.again)); else if (r !== "declined") pop("저장하지 못했습니다.", true);
     return;
   }
   $("bSaveAll").disabled = true; let ok = 0, last = "";
   for (const [P, k] of pages) {
     toast(`저장하는 중… ${ok + 1}/${pages.length}`);
     const blob = await pageBlob(P, P.view); if (!blob) continue;
-    const r = await saveBlob(blob, pageName(k, P.view)); if (r === "ok") ok++; else { last = r; if (r === "perm" || r === "no" || r === "declined") break; }
+    const r = await saveBlob(blob, pageName(k, P.view)); if (r === "ok") { ok++; P.docSaved = true; } else { last = r; if (r === "perm" || r === "no" || r === "declined") break; }
     await new Promise((res) => setTimeout(res, APP ? 30 : 400));      // browsers drop downloads fired too fast
   }
   $("bSaveAll").disabled = false;
@@ -8518,7 +8537,7 @@ async function bookRead(title) {
   const kb = new Map(((meta && meta.kids) || []).filter((k) => k.blk && k.ph).map((k) => [k.ph, k.blk]));
   const fits = bookFit(pages.map((o) => (o.kind !== "cover" && kb.get(o.ph)) || null), pdfTabA4(title)), fR = fits.find(Boolean), RB = fR ? fR.H / fR.W : 1.5;
   const d = document.createElement("div"); d.className = "rdv"; d.setAttribute("role", "dialog");
-  d.innerHTML = `<div class="rst"><img alt="" draggable="false"></div><div class="rpg"></div>
+  d.innerHTML = `<div class="rst"><img alt="" draggable="false"></div><div class="rz l"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="rz r"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="rpg"></div><div class="rpz"></div>
     <div class="rtop"><button class="bk" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="tt"></div></div>
     <div class="rbot"><div class="rbar"></div><div class="rlb"><span class="c"></span><span class="r"></span></div></div>
     <div class="rtoast" hidden></div>`;
@@ -8555,7 +8574,8 @@ async function bookRead(title) {
     if (!READ || R.at !== i) return; R.raw = true; zoom(1, 0, 0); place(); img.src = u;
     for (const k of [i + 1, i - 1]) if (k >= 0 && k < n) url(k).then((x) => { if (x) { const q = new Image(); q.src = x; q.decode().catch(() => {}); } });
   };
-  const bars = (on) => { d.classList.toggle("bars", on); };
+  const bars = (on) => { d.classList.toggle("bars", on); d.classList.toggle("hint", on); };
+  const flash = (side) => { if (R.z.k > 1) return; const z = d.querySelector(".rz." + side); z.classList.add("flash"); clearTimeout(z.ft); z.ft = setTimeout(() => z.classList.remove("flash"), 60); };
   const toast = (t) => { const e = d.querySelector(".rtoast"); e.textContent = t; e.hidden = false; clearTimeout(R.tt); R.tt = setTimeout(() => { e.hidden = true; }, 2600); };
   // 손짓: 한 손가락 - 밀기 넘김 / 누르기(양 끝 넘김, 가운데 띠) / 확대 중엔 옮기기, 두 손가락 - 확대
   const pts = new Map(); let g = null, tap0 = 0;
@@ -8573,7 +8593,7 @@ async function bookRead(title) {
     if (R.z.k > 1) { if (!moved) { const now = performance.now(); if (now - tap0 < 320) { zoom(1, 0, 0); tap0 = 0; } else { tap0 = now; setTimeout(() => { if (tap0 === now) bars(!d.classList.contains("bars")); }, 330); } } return; }
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) { show(R.at + (dx < 0 ? 1 : -1)); haptic(); return; }
     if (moved) return; const x = e.clientX / (st.clientWidth || innerWidth);
-    if (x < 0.25) { if (R.at > 0) { show(R.at - 1); haptic(); } } else if (x > 0.75) { if (R.at < n - 1) { show(R.at + 1); haptic(); } } else bars(!d.classList.contains("bars")); };
+    if (x < 0.25) { flash("l"); if (R.at > 0) { show(R.at - 1); haptic(); } } else if (x > 0.75) { flash("r"); if (R.at < n - 1) { show(R.at + 1); haptic(); } } else bars(!d.classList.contains("bars")); };
   st.addEventListener("pointerup", up); st.addEventListener("pointercancel", up);
   // 아래 막대: 끄는 동안 쪽 번호가 바로 바뀌고, 멈추면 그 쪽
   const at = (e) => { const r = bar.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (n - 1)); };
@@ -8581,6 +8601,11 @@ async function bookRead(title) {
   bar.addEventListener("pointermove", (e) => { if (R.drag) show(at(e), true); });
   const bUp = (e) => { if (!R.drag) return; R.drag = false; const i = at(e); R.at = -1; show(i); haptic(); };
   bar.addEventListener("pointerup", bUp); bar.addEventListener("pointercancel", bUp);
+  { const z = d.querySelector(".rpz"), zat = (e) => { const r = z.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, (e.clientX - r.left - 6) / (r.width - 12))) * (n - 1)); };   /* (띠가 없을 때도 아래 진행 선 자리를 누르거나 끌면 그 쪽으로 - 이름을 잠깐 보여 줌) */
+    const say = (i) => toast(`${nm(pages[i])} · ${i + 1} / ${n}`);
+    z.addEventListener("pointerdown", (e) => { z.setPointerCapture(e.pointerId); R.zd = true; const i = zat(e); show(i, true); say(i); });
+    z.addEventListener("pointermove", (e) => { if (!R.zd) return; const i = zat(e); if (i !== R.at) { show(i, true); say(i); } });
+    const zUp = (e) => { if (!R.zd) return; R.zd = false; const i = zat(e); R.at = -1; show(i); haptic(); }; z.addEventListener("pointerup", zUp); z.addEventListener("pointercancel", zUp); }
   const onKey = (e) => { if (e.key === "ArrowRight" || e.key === "PageDown") show(R.at + 1); else if (e.key === "ArrowLeft" || e.key === "PageUp") show(R.at - 1); };
   addEventListener("resize", lay); addEventListener("keydown", onKey);
   const close = () => { if (!READ) return; READ = null; clearTimeout(R.lt); clearTimeout(R.tt); removeEventListener("resize", lay); removeEventListener("keydown", onKey); d.remove(); };
@@ -8589,6 +8614,7 @@ async function bookRead(title) {
   let start = 0, last = null; try { last = (JSON.parse(localStorage.getItem("bdReadAt") || "{}") || {})[title] || null; } catch (e) {}
   if (last) { const k = pages.findIndex((o) => o.n === last); if (k > 0) start = k; }
   lay(); await show(start); if (start > 0) toast(`지난번에 본 ${nm(pages[start])}부터`);
+  d.classList.add("hint"); setTimeout(() => { if (!d.classList.contains("bars")) d.classList.remove("hint"); }, 1600);   /* (처음 열 때 양 끝을 눌러도 넘어간다는 표시를 잠깐) */
 }
 { const appBackR = window.appBack; window.appBack = () => { if (READ) { READ.close(); return true; } return appBackR ? appBackR() : false; }; }
 window.onBookOpen = (r) => { if (r === "noapp") pop("PDF를 열 앱이 없습니다 · [공유]로 다른 앱에 보내 주세요", true); };
@@ -8623,7 +8649,7 @@ async function bookAct(title, k) {
     try { localStorage.setItem("bd.bookSort", "mine"); } catch (e) {} bookUi(); return; }
   if (k === "hide") {
     bookMetaSet(title, (b) => { b.hidden = true; });
-    msgEvent(`「${title}」을 숨겼습니다 · 눌러서 되돌리기`, "ok", 5000); MSG.ev.undo = () => { bookMetaSet(title, (b) => { delete b.hidden; }); pop("되돌렸습니다"); };
+    haptic();   /* (v2.7.32 12-13 사용자: 숨긴 책은 목록에서 바로 되돌릴 수 있어 알림·되돌리기 없음) */
     return;
   }
   if (k === "del") {
@@ -8930,7 +8956,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
     busy = true;
     try {
       const o = pages[k], r = await photoDelete(title, o.n);
-      if (r === "kept") { toast("앱을 다시 깔기 전에 만든 사진이라 앱이 지울 수 없습니다 · 파일 관리자에서 지워 주세요"); return; }
+      if (r === "kept") { MSG.nextMust = true; toast("앱을 다시 깔기 전에 만든 사진이라 앱이 지울 수 없습니다 · 파일 관리자에서 지워 주세요"); return; }
       if (r !== "ok" && r !== "none") { toast("지우지 못했습니다 · " + r.replace(/^err:?/, "")); return; }
       const all = booksAll(), meta = all[title];
       if (meta && meta.kids) { const a = kidOf(meta, o); if (a) meta.kids = meta.kids.filter((q) => q !== a); if (o.kind === "cover") meta.cover = null; lastFix(meta); all[title] = meta; booksPut(all); }
@@ -9055,8 +9081,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   const SEL = { on: false, ks: new Set(), lp: 0 }; let gridCols = 3; try { gridCols = Math.max(1, Math.min(5, +localStorage.getItem("bdGridCols") || 3)); } catch (e) {}
   const seld = document.createElement("div"); seld.className = "seld"; seld.hidden = true; seld.innerHTML = `<span class="l"><button type="button" class="btn mvb" data-a="mv"><span>다른 책으로</span><b>▾</b></button></span><span class="n"></span><span class="r"><button type="button" class="btn del" data-a="del"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>지우기</button></span>`; d.appendChild(seld);
   LOOK.sel = SEL.ks;
-  LOOK.ckTap = (e) => { if (!SEL.on || d.classList.contains("grid-on")) return false; const cd = d.querySelector(".card"); if (!cd) return false; const r = cd.getBoundingClientRect();   /* (✓ 둘레 56px 안을 누르면 그 쪽 선택 풀기) */
-    if (e.clientX < r.right - 56 || e.clientX > r.right || e.clientY < r.top || e.clientY > r.top + 56) return false; selToggle(LOOK.at); return true; };
+  LOOK.ckTap = (e) => { if (!SEL.on || d.classList.contains("grid-on")) return false; selToggle(LOOK.at); return true; };   /* (v2.7.32 고르는 중: 쪽 아무 데나 한 번 누르면 고르기·풀기 - 동그라미·꾹 누르기를 찾을 필요 없음) */
   /* (v2.7.31 BX) 다른 책으로 옮기기: 아래 판 왼쪽 [다른 책으로 ▾] → 책 목록 → 고르면 받을 책을 정하고 고르기 시작 - 위 제목 줄 「원칙」으로 옮길 쪽 고르기 + [취소],
      아래 판 [옮기기](초록, 0쪽이면 흐림) [선택 N쪽] [지우기], 메시지 띠 안내. 쪽은 오른쪽 위 동그라미(✓)나 꾹 눌러 고르고 풂. 옮긴 뒤 메시지가 떠 있는 동안
      왼쪽 단추 = [되돌리기](테두리, 0.6초 동안은 안 눌림). 받을 책 없이 꾹 눌러 고른 때는 왼쪽 [다른 책으로 ▾] - 책을 고르면 바로 옮김(여러 쪽 지우기에도 씀) */
@@ -9078,7 +9103,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   const mvStart = async (t) => {                             // (받을 책을 정하고 고르기 시작: 지금 쪽은 바로 고름)
     const p = edShut(); if (p) { try { await p; } catch (e) {} if (!LOOK) return; }
     MV.dst = t; SEL.on = true; SEL.ks = new Set(pages[LOOK.at] && pages[LOOK.at].kind !== "cover" ? [LOOK.at] : []); selUi(); haptic();
-    msgEvent("옮길 쪽을 선택하고, 옮기기를 누르세요", "ok", 6000);
+    MSG.nextMust = true; msgEvent("옮길 쪽을 선택하고, 옮기기를 누르세요", "ok", 6000);
   };
   const mvDo = async (ks, dst) => {
     if (busy || !ks.length) return; busy = true;
@@ -9086,7 +9111,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
       const rr = await pagesMove(title, ks.map((k) => pages[k].n), dst); if (rr.err) { pop("옮기지 못했습니다 · " + rr.err, true); return; } if (LOOKSES) LOOKSES.mv += rr.n; haptic();
       const msg = `「${dst}」${roJ(dst)} ${rr.n}쪽을 옮겼습니다` + (rr.kept ? ` · ${rr.kept}쪽은 원래 폴더에 남음` : ""), left = pages.filter((_, i) => !ks.includes(i));
       LOOK_UNDO = { src: title, dst, names: (rr.phs || []).map((ph) => `${fileSafe(dst)}_${ph}.jpg`), n: rr.n, t0: performance.now(), until: performance.now() + 5000 * MSG_HOLD };
-      if (!left.length) { close(); pop(msg); return; } reopen(left[Math.min(ks[0], left.length - 1)].n, msg);
+      if (!left.length) { close(); return; } reopen(left[Math.min(ks[0], left.length - 1)].n);   /* (12-13 사용자: 옮긴 알림 글 없음 - 왼쪽 단추 [되돌리기]로) */
     } finally { busy = false; }
   };
   const mvUndo = async () => {
@@ -9103,7 +9128,9 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   d.querySelector(".top").insertAdjacentHTML("beforeend", `<button type="button" class="cx">취소</button>`);
   d.querySelector(".top .cx").onclick = (e) => { e.stopPropagation(); selEnd(); haptic(); };
   { msgEvent(null); const mb = $("msgBar"), home = mb.parentNode, nx = mb.nextSibling; d.appendChild(mb); LOOK.mbBack = () => { if (mb.parentNode === d) home.insertBefore(mb, nx); msgRender(true); };   // (메시지 띠: 다른 화면과 같은 띠를 아래 판 위에)
-    const dkh = () => { const k = d.querySelector(".dk"); d.style.setProperty("--dkh", ((k && k.offsetHeight) || 64) + "px"); }; requestAnimationFrame(dkh); msgRender(true); }
+    const dkh = () => { const k = d.querySelector(".dk"); d.style.setProperty("--dkh", ((k && k.offsetHeight) || 64) + "px");
+      const cd = d.querySelector(".card"); if (cd && cd.offsetWidth) { const c = cd.getBoundingClientRect(), f = d.getBoundingClientRect(); d.style.setProperty("--mbL", (c.left - f.left) + "px"); d.style.setProperty("--mbR", (f.right - c.right) + "px"); d.style.setProperty("--mbB", (f.bottom - c.bottom) + "px"); } };
+    requestAnimationFrame(dkh); const pl0 = LOOK.place; LOOK.place = () => { pl0(); dkh(); }; msgRender(true); }
   if (LOOK_UNDO && LOOK_UNDO.src === title) { const w = LOOK_UNDO.until - performance.now(); if (w > 0) MV.ut = setTimeout(() => { if (LOOK) mvUi(); }, w + 50); }
   mvUi();
   const selUi = () => { seld.hidden = !SEL.on; d.classList.toggle("sel-on", SEL.on); d.classList.toggle("picked", SEL.ks.has(LOOK.at)); lookSegs(d, LOOK.at, pages.length); seld.querySelector(".n").textContent = `선택 ${SEL.ks.size}쪽`; seld.querySelectorAll("button").forEach((b) => { b.disabled = !SEL.ks.size; }); mvUi(); for (const c of grid.querySelectorAll(".c")) c.classList.toggle("pick", SEL.ks.has(+c.dataset.i)); };
@@ -9238,7 +9265,7 @@ function coverChoice() {
   d.addEventListener("click", (e) => {
     const a = e.target.closest("[data-a]"), k = a && a.dataset.a;
     if (e.target === d || k === "close") { close(); return; }
-    if (k === "pick" || k === "make") { pickStart(); setTimeout(close, 0); }   // (the label opens the gallery / the camera first)
+    if (k === "pick" || k === "make") { self.SHEET_PICK_AT = Date.now(); pickStart(); setTimeout(close, 0); }   // (the label opens the gallery / the camera first)
   });
   COV_SHEET = close; document.body.appendChild(d); sheetGrab(d, close); haptic();
 }
@@ -9254,7 +9281,7 @@ function tocChoice() {
   d.addEventListener("click", (e) => {
     const a = e.target.closest("[data-a]"), k = a && a.dataset.a;
     if (e.target === d || k === "close") { close(); return; }
-    if (k === "pick" || k === "make") { pickStart(); setTimeout(close, 0); }   // (the label opens the gallery / the camera first)
+    if (k === "pick" || k === "make") { self.SHEET_PICK_AT = Date.now(); pickStart(); setTimeout(close, 0); }   // (the label opens the gallery / the camera first)
   });
   COV_SHEET = close; document.body.appendChild(d); sheetGrab(d, close); haptic();
 }
@@ -9586,7 +9613,7 @@ async function saveBook(only) {
     const nos = plan.map((c) => c.no).filter(Boolean), withText = items.some((it) => it.ocr);
     const noTxt = !nos.length ? "" : nos.length <= 3 ? " · " + nos.map((n) => n + "쪽").join(", ") : ` · ${Math.min(...nos)}~${Math.max(...nos)}쪽`;   // (the page numbers printed on them, as read)
     pop((added ? `「${title}」에 ${added}쪽을 이어 붙였습니다` + (remade ? ` · ${remade}쪽 다시 만든 것으로 바꿈` : "") : `「${title}」의 ${remade + swapped}쪽을 바꿨습니다`) + (swapped && added ? ` · ${swapped}쪽 바꿈` : "") + (left ? ` · ${left}쪽 뺌` : "") + (withText ? " · 글자도 넣음" : putText && OCRST.ko === "downloading" ? " · 글자 인식은 내려받는 중" : "") + noTxt + ` · 모두 ${body}쪽` + tail, bookTailBad(tail));
-    if (added && self.SAVE_MOVE_ON && MSG.ev) {   /* (12-12 23:19: 저장 전 받는 책 단추로 바꿈 - 꺼 둠) */   /* (v2.7.30) 저장 직후: 알림을 누르면 방금 넣은 쪽을 다른 책으로 */
+    if (false) {   /* (12-13 사용자: 저장 직후 "눌러서 다른 책으로" 없앰) */   /* (12-12 23:19: 저장 전 받는 책 단추로 바꿈 - 꺼 둠) */   /* (v2.7.30) 저장 직후: 알림을 누르면 방금 넣은 쪽을 다른 책으로 */
       const nm = plan.filter((c) => !c.replace).map((c) => `${fileSafe(title)}_${c.ph}.jpg`), t0 = title;
       MSG.ev.t += " · 눌러서 다른 책으로"; MSG.ev.until = performance.now() + 9000; clearTimeout(MSG.timer); MSG.timer = setTimeout(() => { MSG.ev = null; msgRender(); }, 9030);
       MSG.ev.undo = () => bookPickFor(t0, nm.length, async (dst) => { const rr = await pagesMove(t0, nm, dst); pop(rr.err ? "옮기지 못했습니다 · " + rr.err : `「${dst}」${roJ(dst)} ${rr.n}쪽을 옮겼습니다` + (rr.kept ? ` · ${rr.kept}쪽은 원래 폴더에 남음` : ""), !!rr.err); if (!rr.err && $("bkIn").value.trim() === t0) { $("bkIn").value = dst; bookTitleKeep(); } });

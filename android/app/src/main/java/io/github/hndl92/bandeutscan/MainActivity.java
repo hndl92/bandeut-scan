@@ -171,7 +171,10 @@ public class MainActivity extends Activity {
                 // (v2.7.18) 갤러리가 두 번 열리던 것: 갤러리를 연 지 1.5초 안, 또는 고른 사진을 돌려준 지 1.5초 안에 다시 열라는
                 // 요청은 받지 않음(그 요청만 빈 손으로 끝냄) - 녹화 12-08: [완료] 뒤 앱이 0.2초 보이고 빈 갤러리가 다시 열려 고른 것이 사라짐
                 long now = System.currentTimeMillis();
-                if ((pendingPick != null && now - pickAt < 1500) || now - pickDoneAt < 1500) { callback.onReceiveValue(null); return true; }
+                // (v2.7.32) 갤러리·카메라가 열리는 중(pendingPick)에 들어온 새 요청은 시간과 상관없이 받지 않음 - 처음 누른 것이 이김.
+                // 12-13: 앞표지 창 [갤러리]를 누른 뒤 갤러리가 늦게 뜨는 동안 같은 자리(첫 화면 [갤러리])를 또 누르면, 1.5초가 지난
+                // 두 번째 요청이 첫 요청(표지)을 빈 손으로 끝내고 고른 사진이 책 쪽으로 처리됐음. (2분 넘게 남은 요청은 끊긴 것으로 보고 바꿈)
+                if ((pendingPick != null && now - pickAt < 120000) || now - pickDoneAt < 1500) { callback.onReceiveValue(null); return true; }
                 pickAt = now;
                 if (pendingPick != null) pendingPick.onReceiveValue(null);
                 pendingPick = callback;
