@@ -3,6 +3,10 @@
 
     <!-- only Android 9 and older need this to save into Pictures/ -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- (v2.7.33) 저장 구조 2: 사진/반듯스캔의 책 사진(앱을 다시 깔기 전 것 포함)을 읽음 - [⤓ 가져오기] [사진 폴더] 때 묻는다 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <queries>
