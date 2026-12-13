@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1214-0159"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1214-0219"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6736,7 +6736,7 @@ function nearFit(LB, q0) {
   for (let i = 0; i < 4; i++) { const a = q0[i], b = q0[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], Ln = Math.hypot(dx, dy) || 1; let nx = dy / Ln, ny = -dx / Ln; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
     let best = -1, bt = 0; for (let t = -R; t <= R; t++) { let s = 0, n = 0; for (let j = 0; j < 14; j++) { const u = 0.12 + 0.76 * j / 13, px = a[0] + dx * u + nx * t, py = a[1] + dy * u + ny * t, xi = Math.round(px - nx * 2), yi = Math.round(py - ny * 2), xo = Math.round(px + nx * 2), yo = Math.round(py + ny * 2);
         if (xi < 0 || yi < 0 || xo < 0 || yo < 0 || xi >= W || xo >= W || yi >= H || yo >= H) continue; const I = 3 * (yi * W + xi), O = 3 * (yo * W + xo); s += Math.min(40, Math.hypot(L7[I] - L7[O], L7[I + 1] - L7[O + 1], L7[I + 2] - L7[O + 2])); n++; }
-      if (n < 7) continue; const v = s / n * (1 - 0.012 * Math.abs(t)); if (v > best) { best = v; bt = t; } }
+      if (n < 7) continue; const v = s / n * (1 - (R > 12 ? 0.006 : 0.012) * Math.abs(t)); if (v > best) { best = v; bt = t; } }
     L.push({ x: a[0] + nx * bt, y: a[1] + ny * bt, ux: dx / Ln, uy: dy / Ln, t: bt }); }
   let q = []; for (let i = 0; i < 4; i++) { const A = L[(i + 3) % 4], B = L[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) { q = null; break; } const t = ((B.x - A.x) * B.uy - (B.y - A.y) * B.ux) / den; q.push([A.x + A.ux * t, A.y + A.uy * t]); }
   if (!q || !quadShapeOk(orderQuad(q))) q = q0; const r = refineQuad(L7, W, H, orderQuad(q), 4, 2); q = quadShapeOk(orderQuad(r)) ? orderQuad(r) : orderQuad(q);
@@ -6749,8 +6749,13 @@ onmessage = async (e) => { const d = e.data; if (!d) return; await ready;
     postMessage({ type: "near", id: d.id, ...(out || {}), err, ms: performance.now() - t0 }); return; }
   if (d.type !== "frame") return;
   Object.assign(self, DEF, d.cfg || {});   /* (시험: 크기·후보 수 바꿔 보기 - 매번 기본값에서 시작. 12-14 전에는 앞 시험의 설정이 남아 섞였음) */
-  const { w, h, mode, buf, id } = d, data = new Uint8ClampedArray(buf), t0 = performance.now(); let q = null, gutter = null, kind = "none", ls = 0, err = null, sup = null, hsup = null; const tm = {}; let tt = performance.now(); const lap = (k) => { const n = performance.now(); tm[k] = Math.round(n - tt); tt = n; };
-  try {
+  const { w, h, mode, buf, id } = d, data = new Uint8ClampedArray(buf), t0 = performance.now(); let out = null, err = null;
+  try { out = d.seed ? findNear(data, w, h, mode, d) : findIn(data, w, h, mode, d); } catch (er) { err = String(er && er.message || er).slice(0, 200); }
+  postMessage({ type: "res", id, ...(out || { q: null, kind: "none", ls: 0 }), seeded: !!d.seed, cq: self.CQLOG || null, ms: performance.now() - t0, err });
+};
+// 전체 찾기 (12-14 정리: 화면 전체에서 혼자 찾음 - 모델이 못 보는 그림·표지, 처음 찾기)
+function findIn(data, w, h, mode, d) {
+  let q = null, gutter = null, kind = "none", ls = 0, sup = null, hsup = null; const tm = {}; let tt = performance.now(); const lap = (k) => { const n = performance.now(); tm[k] = Math.round(n - tt); tt = n; };
     ls = lightShare(null, null, { data, W: w, H: h });
     const img = new ImageData(data, w, h);
     if (mode !== "book" && ls < (d.autoTh || 0.55)) {                 // 그림(표지·색 있는 종이): 표지 찾기 + 윤곽 찾기 → 네 변이 또렷한 것 중 가장 좋은 것 (자동 모드의 그림 기준: 밝은 바탕 넓이 0.55)
@@ -6759,7 +6764,7 @@ onmessage = async (e) => { const d = e.data; if (!d) return; await ready;
         if (b) { q = b.q.map((p) => [p[0] / k, p[1] / k]); kind = b.kind; sup = [b.mn, b.av]; } } finally { LB.lab.delete(); } lap("pic");
     }
     const pic = mode !== "book" && ls < (d.autoTh || 0.55);
-    if (!q && (!pic || ls >= (self.PIC_PAPER ?? 0.4))) {   /* (그림 쪽이어도 밝은 바탕이 0.4 넘으면(흰 봉투 0.54 등) 표지를 못 찾았을 때 종이 찾기도) */                                                   // 문서·책: 처음 테두리 찾기(작게) - 그림인데 표지를 못 찾으면 종이 찾기는 안 함(틀린 선보다 없는 게 나음)
+    if (!q && (!pic || ls >= (self.PIC_PAPER ?? 0.4))) {   /* (그림 쪽이어도 밝은 바탕이 0.4 넘으면(흰 봉투 0.54 등) 표지를 못 찾았을 때 종이 찾기도) */
       ST.mode = mode === "book" ? "3d" : "doc";
       const rgba = CV.matFromImageData(img), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
       lap("cv"); try { const r = detectPaper(rgb); q = r.corners; if (q) kind = "paper"; lap("det");
@@ -6770,7 +6775,24 @@ onmessage = async (e) => { const d = e.data; if (!d) return; await ready;
     if (q && kind === "paper") { const Q = orderQuad(q), L = Q.map((p, i) => Math.hypot(Q[(i + 1) % 4][0] - p[0], Q[(i + 1) % 4][1] - p[1])); let sg = 0, cv = true; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], c = Q[(i + 2) % 4], cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), s1 = Math.sign(cr); if (sg && s1 !== sg) cv = false; sg = s1 || sg; }
       if (!cv || Math.min(...L) < 0.12 * Math.max(...L)) { q = null; gutter = null; kind = "none"; } }   /* (12-14 찌그러진 네모(두 꼭짓점이 붙은 세모 등)는 버림: 손 올린 책에서 나왔음) */
     if ((q && !sup) || d.hq) { const LB = labBlur(img, 512), k = LB.s, off = Math.max(3, Math.round(0.012 * Math.max(LB.W, LB.H))), SP = (Q) => { const sp = sideSupport(LB.L7, LB.W, LB.H, orderQuad(Q).map((p) => [p[0] * k, p[1] * k]), off, 14); return [Math.min(...sp), sp.reduce((a, v) => a + v, 0) / 4]; };
-      try { if (q && !sup) sup = SP(q); if (d.hq) hsup = SP(d.hq.map((p) => [p[0] * w, p[1] * h])); } finally { LB.lab.delete(); } lap("sup"); }   /* (네 변 또렷함: 화면에서 잡은 선 고정·바꾸기 판단에 씀. hq = 화면이 지금 잡고 있는 네모(모델이 준 것) - 엔진 답과 견줄 수 있게 같은 잣대로) */
-  } catch (er) { err = String(er && er.message || er).slice(0, 200); }
-  postMessage({ type: "res", id, sup, hsup, tm, q: q ? orderQuad(q).map((p) => [p[0] / w, p[1] / h]) : null, gutter: gutter ? gutter.map((p) => [p[0] / w, p[1] / h]) : null, kind, ls, cq: self.CQLOG || null, ms: performance.now() - t0, err });
-};
+      try { if (q && !sup) sup = SP(q); if (d.hq) hsup = SP(d.hq.map((p) => [p[0] * w, p[1] * h])); } finally { LB.lab.delete(); } lap("sup"); }
+  return { sup, hsup, tm, q: q ? orderQuad(q).map((p) => [p[0] / w, p[1] / h]) : null, gutter: gutter ? gutter.map((p) => [p[0] / w, p[1] / h]) : null, kind, ls };
+}
+// 근처 찾기 (12-14 기준: 모델 = 어디에 있나, 엔진 = 변이 정확히 어디냐). 화면은 씨앗 네모(모델 또는 잡은 선) 둘레만 잘라 보냄 → 그 안에서
+// ① 전체 찾기 그대로(잘린 그림이라 책상·키보드 선이 적고, 멀리 있는 종이도 크게 보임) ② 씨앗의 네 변을 각각 ±R칸 안에서 가장 센 경계로(근처 맞추기) ③ 씨앗 그대로
+// → 씨앗과 크게 다르지 않은(씨앗 크기의 15 %, 책 22 % 안) 것 중 네 변이 가장 또렷한 것. 좌표는 잘린 그림 기준(0~1)으로 돌려줌
+function findNear(data, w, h, mode, d) {
+  const t0 = performance.now(), img = new ImageData(data, w, h), seed = orderQuad(d.seed.map((p) => [p[0] * w, p[1] * h])), dg = Math.hypot(...[0, 1].map((k) => Math.max(...seed.map((p) => p[k])) - Math.min(...seed.map((p) => p[k]))));
+  const rel = (Q) => Math.max(...orderQuad(Q).map((p, i) => Math.hypot(p[0] - seed[i][0], p[1] - seed[i][1]))) / dg, lim = mode === "book" ? 0.22 : 0.15, C = [];
+  const F = findIn(data, w, h, mode, d); let fq = F.q ? F.q.map((p) => [p[0] * w, p[1] * h]) : null;
+  const LB = labBlur(img, 512), k = LB.s, off = Math.max(3, Math.round(0.012 * Math.max(LB.W, LB.H)));
+  try { const SP = (Q) => { const sp = sideSupport(LB.L7, LB.W, LB.H, orderQuad(Q).map((p) => [p[0] * k, p[1] * k]), off, 14); return [Math.min(...sp), sp.reduce((a, v) => a + v, 0) / 4]; };
+    if (fq && quadShapeOk(orderQuad(fq)) && rel(fq) < lim) C.push({ q: fq, sup: F.sup || SP(fq), kind: F.kind, gutter: F.gutter, src: "full" });
+    self.NEAR_R = Math.round(0.06 * dg * k); const r = nearFit(LB, orderQuad(seed.map((p) => [p[0] * k, p[1] * k]))); self.NEAR_R = 0; const nq = r.q.map((p) => [p[0] / k, p[1] / k]);
+    if (quadShapeOk(orderQuad(nq)) && rel(nq) < lim) C.push({ q: nq, sup: r.sup, kind: "near", src: "near" });
+    C.push({ q: seed, sup: SP(seed), kind: "seed", src: "seed" });
+  } finally { LB.lab.delete(); }
+  const sc = (c) => c.sup[1] + 0.5 * c.sup[0] + (mode === "book" && c.src === "full" ? 0.15 : 0) - (c.src === "seed" ? 0.05 : 0);   // 또렷함(평균 + 가장 약한 변 절반). 책은 전체 찾기(책 바깥·접힘까지) 쪽에 덤, 씨앗 그대로는 조금 감점
+  C.sort((a, b) => sc(b) - sc(a)); const b = C[0];
+  return { q: orderQuad(b.q).map((p) => [p[0] / w, p[1] / h]), sup: b.sup, kind: b.src === "full" ? b.kind : b.kind, src: b.src, gutter: b.src === "full" && b.gutter ? b.gutter : null, ls: F.ls, alts: C.map((c) => [c.src, +c.sup[0].toFixed(2), +c.sup[1].toFixed(2), +rel(c.q).toFixed(3)]), tm: { all: Math.round(performance.now() - t0) } };
+}

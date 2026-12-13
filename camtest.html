@@ -368,29 +368,42 @@ const TS = {};
 onmessage = (e) => { const { w, h, mode, buf, hint, lock, lid } = e.data, t0 = performance.now(), d = new Uint8ClampedArray(buf); const t1 = performance.now(), trk = trackStep(TS, d, w, h, lock), tms = performance.now() - t1; const r = analyse({ data: d }, w, h, mode, hint); r.trk = trk; r.lid = lid; r.tms = tms; postMessage({ r, ms: performance.now() - t0 }); };`;
   try { const wk = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); wk.onmessage = (e) => onResult(e.data.r, e.data.ms); wk.onerror = (e) => { console.warn("worker", e); ST.wk = null; ST.busy = false; }; return wk; } catch (e) { console.warn(e); return null; }
 }
-const PV = "1214d";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
-const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, epoch: 0 };
+const PV = "1214e";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV); } catch (e) { EG.err = String(e); return; }
   EG.w.onmessage = (e) => { const d = e.data, now = performance.now(); if (d.type === "ready") { EG.ready = true; EG.ver = d.ver || "?"; return; } if (d.type === "fail") { EG.err = d.err; return; }
     const sh = EG.sentCum ? [ST.cum[0] - EG.sentCum[0], ST.cum[1] - EG.sentCum[1]] : [0, 0], mv = (q) => q && q.map((p) => [p[0] + sh[0], p[1] + sh[1]]), same = EG.sentEp === EG.epoch;   /* (엔진이 본 장면 뒤로 화면이 밀린 만큼 옮겨서 지금 자리로. 장면이 바뀌기 전에 넘긴 것은 버림) */
     if (d.type === "res") { EG.busy = false; EG.t.push([d.ms, now]); while (EG.t.length && now - EG.t[0][1] > 4000) EG.t.shift(); if (d.err) EG.err = d.err;
-      EG.last = { ...d, q: mv(d.q), gutter: mv(d.gutter), at: now }; EG.log.push([d.kind, d.q && d.q.map((p) => p.map((v) => +v.toFixed(2))), d.sup, d.tm]); if (EG.log.length > 12) EG.log.shift();
-      if (same) lkEngine(EG.last); return; }
-    if (d.type === "near") { EG.busy = false; EG.tn.push([d.ms, now]); while (EG.tn.length && now - EG.tn[0][1] > 2000) EG.tn.shift();
+      const cr = d.seeded ? EG.sentCrop : null, un = (q) => q && (cr ? q.map((p) => [cr[0] + p[0] * (cr[2] - cr[0]), cr[1] + p[1] * (cr[3] - cr[1])]) : q);   /* (근처 찾기: 잘린 그림 좌표 → 화면 좌표) */
+      EG.last = { ...d, q: mv(un(d.q)), gutter: mv(un(d.gutter)), at: now }; EG.log.push([d.seeded ? "near:" + d.src : d.kind, d.q && d.q.map((p) => p.map((v) => +v.toFixed(2))), d.sup, d.alts || d.tm]); if (EG.log.length > 12) EG.log.shift();
+      if (same) (d.seeded ? lkSeeded : lkEngine)(EG.last); return; }
+    if (d.type === "near") { EG.busy = false; if (!d.err && d.q) EG.nearRun = EG.nearRun || 0; EG.tn.push([d.ms, now]); while (EG.tn.length && now - EG.tn[0][1] > 2000) EG.tn.shift();
       if (d.err || !d.q) { EG.nearBad++; return; } if (same && EG.sentLid === LK.id && LK.q) lkNear({ q: mv(d.q), sup: d.sup }, d.alt && d.alt.q ? { q: mv(d.alt.q), sup: d.alt.sup } : null); } };
   EG.w.onerror = (e) => { EG.err = "일꾼 오류: " + (e.message || ""); EG.busy = false; };
 }
 function mlAlt() { const m = MLW.last; return m && m.q && performance.now() - m.at < 400 && MLW.run.length >= 2 ? m.q : null; }   // 모델이 지금 (두 번 넘게 잇달아) 말하는 네모
-function engTick(vw, vh) {                      // 엔진 일꾼이 쉴 때 한 장면: 잡은 선이 있으면(문서) 대개 '근처 다듬기'(수십 ms), 가끔·다듬기가 세 번 어긋나면 '전체 찾기'. 책은 늘 전체 찾기
+function engTick(vw, vh) {                      // 엔진 일꾼이 쉴 때 한 장면 (12-14 기준: 모델 = 어디에 있나, 엔진 = 변이 정확히 어디냐)
+  // 씨앗(모델이 지금 말하는 네모, 없으면 엔진이 확인한 잡은 선)이 있으면 그 둘레만 잘라 '근처 찾기'. 문서는 그 사이사이 '근처 다듬기'(수십 ms). 씨앗이 없거나 2.5초마다 '전체 찾기'(모델이 못 보는 그림·표지)
   if (!EG.w || !EG.ready || EG.busy || !ST.run || ST.fast) return; const now = performance.now();   /* (폰이 크게 움직이는 동안은 흐려서 쉼) */
-  const ma = mlAlt(), agree = !!(LK.q && ma && qd(ma, LK.q) < 0.05);   /* (모델이 같은 자리라고 하면 전체 찾기는 2.5초에 한 번이면 됨) */
-  const near = !!LK.q && ST.mode !== "book" && !self.NO_NEAR && now - EG.lastFull < (agree ? 2500 : K2.fullEvery) && EG.nearBad < 2;
-  const s = 640 / Math.max(vw, vh), w = Math.round(vw * s), h = Math.round(vh * s);
-  if (EG.cv.width !== w || EG.cv.height !== h) { EG.cv.width = w; EG.cv.height = h; } const x = EG.cv.getContext("2d", { willReadFrequently: true }); x.drawImage(vid, 0, 0, w, h); const id = x.getImageData(0, 0, w, h);
-  EG.busy = true; EG.sentCum = ST.cum.slice(); EG.sentEp = EG.epoch; EG.sentLid = LK.id; if (!near) { EG.lastFull = now; EG.nearBad = 0; }
-  const alt = LK.q && ma && !agree ? ma : null;
-  EG.w.postMessage(near ? { type: "near", w, h, q: LK.q, alt, buf: id.data.buffer, id: 1 } : { type: "frame", w, h, mode: ST.mode, buf: id.data.buffer, id: 1, hq: LK.q && !LK.conf ? LK.q : alt }, [id.data.buffer]);
+  const seed = self.NO_SEED ? null : (mlAlt() || (LK.q && LK.conf ? LK.q : null)), fullDue = !seed || now - EG.lastFull > 2500;
+  const near = !fullDue && !!LK.q && LK.conf && ST.mode !== "book" && !self.NO_NEAR && EG.nearRun < 2 && EG.nearBad < 2 && (!mlAlt() || qd(mlAlt(), LK.q) < 0.05);
+  let x0 = 0, y0 = 0, x1 = 1, y1 = 1, sd = null;
+  if (seed && !fullDue && !near) { const pad = ST.mode === "book" ? 0.35 : 0.25, xs = seed.map((p) => p[0]), ys = seed.map((p) => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+    x0 = Math.max(0, Math.min(...xs) - pad * bw); x1 = Math.min(1, Math.max(...xs) + pad * bw); y0 = Math.max(0, Math.min(...ys) - pad * bh); y1 = Math.min(1, Math.max(...ys) + pad * bh); sd = seed.map((p) => [(p[0] - x0) / (x1 - x0), (p[1] - y0) / (y1 - y0)]); }
+  const sw = (x1 - x0) * vw, sh = (y1 - y0) * vh, k = Math.min(1, 640 / Math.max(sw, sh)), w = Math.max(16, Math.round(sw * k)), h = Math.max(16, Math.round(sh * k));   /* (멀리 있는 종이도 원래 영상에서 잘라 오니 크게 보임) */
+  if (EG.cv.width !== w || EG.cv.height !== h) { EG.cv.width = w; EG.cv.height = h; } const x = EG.cv.getContext("2d", { willReadFrequently: true }); x.drawImage(vid, x0 * vw, y0 * vh, sw, sh, 0, 0, w, h); const id = x.getImageData(0, 0, w, h);
+  EG.busy = true; EG.sentCum = ST.cum.slice(); EG.sentEp = EG.epoch; EG.sentLid = LK.id; EG.sentCrop = [x0, y0, x1, y1];
+  if (near) EG.nearRun++; else { EG.nearRun = 0; if (!sd) { EG.lastFull = now; EG.nearBad = 0; } }
+  EG.w.postMessage(near ? { type: "near", w, h, q: LK.q, buf: id.data.buffer, id: 1 } : { type: "frame", w, h, mode: ST.mode, buf: id.data.buffer, id: 1, seed: sd }, [id.data.buffer]);
+}
+function tiltR(q) { const L = q.map((p, i) => Math.hypot(q[(i + 1) % 4][0] - p[0], q[(i + 1) % 4][1] - p[1])); return Math.max(L[0] / L[2], L[2] / L[0], L[1] / L[3], L[3] / L[1]); }   // 마주 보는 변 길이 비(1 = 반듯)
+function lkSeeded(r) {                          // 근처 찾기 결과: 씨앗 둘레에서 엔진이 고른 것. 씨앗 그대로가 가장 나았으면(엔진이 더 나은 변을 못 찾음) 그대로 둠
+  if (!r.q || !r.sup) return; const now = performance.now();
+  if (r.src === "seed") { if (LK.q && qd(r.q, LK.q) < 0.05) { LK.at = now; LK.miss = 0; } return; }
+  if (r.sup[0] < 0.35 || r.sup[1] < 0.6) return;
+  if (LK.q && qd(r.q, LK.q) < 0.02) { LK.q = LK.q.map((p, i) => lerp(p, r.q[i], 0.5)); LK.at = now; LK.miss = 0; LK.conf = true; LK.sup = r.sup; if (r.gutter) LK.gutter = r.gutter; return; }
+  lkSet({ ...r, kind: r.kind === "near" ? "near" : r.kind }, LK.q ? "move" : "new"); LK.conf = true;
 }
 function engFresh() { const L = EG.last; return L && performance.now() - L.at < 2000 ? L : null; }   // 최근 엔진 전체 찾기 결과(글 표시·그림 못 찾음 판단용)
 function engHint(w, h) { return LK.q ? LK.q.map((p) => [p[0] * w, p[1] * h]) : null; }   // 알림은 잡은 선 기준으로
@@ -469,7 +482,7 @@ function mlResult(q, score, now) {
   MLW.run = MLW.run.filter((x) => now - x.t < 600 && qd(x.q, q) < 0.04); MLW.run.push({ q, t: now });
   if (LK.q) { const dq = qd(q, LK.q), tol = ST.mode === "book" ? 0.09 : 0.06;   // (책: 모델은 종이 면, 엔진은 책 바깥까지라 4~7 % 다른 것이 보통)
     if (dq < tol) { LK.at = now; LK.miss = 0; }                                // 잡은 선과 같은 자리 → 확인(놓치지 않게)
-    else if (MLW.run.length >= 2 && !ST.fast && (!LK.conf || now - LK.at > 350)) lkSet({ q, kind: "ml", sup: [0.5, 0.7] }, "move");   // 잡은 선이 0.35초 넘게 확인이 안 됐고(폰을 돌리거나 옮긴 뒤) 모델이 두 번 잇달아 다른 자리 → 모델 쪽으로 먼저, 엔진·근처 다듬기가 뒤에서 확인
+    else if (MLW.run.length >= 2 && !ST.fast && (!LK.conf || now - LK.at > 350 || (tiltR(LK.q) > 1.3 && tiltR(q) < 1.15))) lkSet({ q, kind: "ml", sup: [0.5, 0.7] }, "move");   /* (잡은 선만 찌그러지고(마주 보는 변 1.3배 넘게) 모델 네모는 반듯하면 잡은 선이 틀린 것) */   // 잡은 선이 0.35초 넘게 확인이 안 됐고(폰을 돌리거나 옮긴 뒤) 모델이 두 번 잇달아 다른 자리 → 모델 쪽으로 먼저, 엔진·근처 다듬기가 뒤에서 확인
     return; }
   if (MLW.run.length >= 2 && !ST.fast) lkSet({ q, kind: "ml", sup: [0.5, 0.7] }, "new");   // 두 번 잇달아 같은 자리(4 % 안) → 잡음
   else ST.tent = q;                                                             // 한 번 → 흰 점선 임시 선
