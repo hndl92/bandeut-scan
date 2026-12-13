@@ -106,7 +106,7 @@
 const $ = (id) => document.getElementById(id);
 const vid = $("vid"), ov = $("ov"), octx = ov.getContext("2d");
 const ST = { mode: "doc", auto: false, stream: null, track: null, run: false, quad: null, shown: null, hist: [], stableSince: 0, armed: true,
-  t: [], last: null, shots: { app: null, sys: null }, lastBlob: null, lastName: "" };
+  t: [], last: null, shots: { app: null, sys: null }, lastBlob: null, lastName: "", cum: [0, 0], mv: [] };
 const L = 256;                                 // 미리보기를 이 긴 변으로 줄여서 봄
 const K = Object.assign({ gstep: 4, outBook: 0.85, outTB: 0.25, outDoc: 0.2, fDepth: 0.12, fDepthSkin: 0.05, fArea: 0.002, fBand: 0.35, weakK: 0.55, weakD: 0.07, objD: 38, bgStep: 5, leakR: 0.85, skinF: 0.35, glare: 0.004, gutC: 0.12, gutT: 0.12 }, self.CTK || {});   // 판단 기준(시험하며 맞춤)
 const sm = document.createElement("canvas"), sctx = sm.getContext("2d", { willReadFrequently: true });
@@ -302,87 +302,135 @@ function vmap() {                               // 작게 줄인 좌표 → 덧�
 }
 function draw(res) {
   const W = ov.width, H = ov.height, dpr = window.devicePixelRatio || 1; octx.clearRect(0, 0, W, H);
-  if (!ST.shown) return; const m = vmap(), q = ST.shown.map(m), col = res.bad ? "#ff5a4f" : res.warns.length ? "#ffcc33" : "#3ccf6e";
+  let D = lkDisp(), fade = 1; if (!D && LK.fadeQ) { fade = 1 - (performance.now() - LK.fadeAt) / 400; if (fade > 0) D = LK.fadeQ; else LK.fadeQ = null; }
+  if (!D || !ST.gw) return; octx.globalAlpha = Math.max(0, fade); const m = vmap(), q = D.map((p) => m([p[0] * ST.gw, p[1] * ST.gh])), col = !LK.q ? "#bbbbbb" : res.warns.length ? "#ffcc33" : "#3ccf6e";
   octx.lineJoin = "round"; octx.lineWidth = 3 * dpr; octx.strokeStyle = col; octx.fillStyle = col + "22";
   octx.beginPath(); q.forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath(); octx.fill(); octx.stroke();
   for (const p of q) { octx.beginPath(); octx.arc(p[0], p[1], 6 * dpr, 0, 7); octx.fillStyle = col; octx.fill(); }
-  if (res.gutter) { const a = m(res.gutter[0]), b = m(res.gutter[1]); octx.setLineDash([8 * dpr, 6 * dpr]); octx.lineWidth = 2 * dpr; octx.beginPath(); octx.moveTo(a[0], a[1]); octx.lineTo(b[0], b[1]); octx.stroke(); octx.setLineDash([]); }
+  if (LK.q && LK.gutter && ST.mode === "book") { const a = m([LK.gutter[0][0] * ST.gw, LK.gutter[0][1] * ST.gh]), b = m([LK.gutter[1][0] * ST.gw, LK.gutter[1][1] * ST.gh]); octx.setLineDash([8 * dpr, 6 * dpr]); octx.lineWidth = 2 * dpr; octx.beginPath(); octx.moveTo(a[0], a[1]); octx.lineTo(b[0], b[1]); octx.stroke(); octx.setLineDash([]); }
+  octx.globalAlpha = 1;
 }
 function chips(res, extra) {
   const el = $("chips"); el.textContent = "";
   const add = (cls, t, v) => { const d = document.createElement("div"); d.className = "chip " + cls; const s = document.createElement("span"); s.textContent = t; d.appendChild(s); if (v) { const i = document.createElement("i"); i.textContent = v; d.appendChild(i); } el.appendChild(d); };
-  if (!res.quad || res.bad) add("w", res.why || "종이를 못 찾음");
+  if (!res.quad || res.bad) add(res.why === "찾는 중…" ? "n" : "w", res.why || "종이를 못 찾음");
   for (const w of res.warns) add("w", w.t, w.v);
   if (extra) add("n", extra);
   if (res.quad && !res.bad && !res.warns.length && !extra) add("g", "좋음 · 찍어도 됩니다");
 }
+// ---------------------------------------------------------------- 따라가기: 장면과 장면 사이 화면이 밀린 만큼 고정된 선도 같이 밀기
+function grayOf(d, w, h) { const g = new Float32Array(w * h); let m = 0; for (let i = 0, j = 0; i < g.length; i++, j += 4) { g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]; m += g[i]; } m /= g.length; for (let i = 0; i < g.length; i++) g[i] -= m; return g; }   // 밝기 평균을 빼서 노출이 바뀌어도 맞춤
+function shiftEst(A, B, w, h) {                // 전체가 밀린 양(작게 4분의 1로 줄여 ±8칸 = ±32칸 찾기): A 지금, B 앞 장면
+  const W = w >> 2, H = h >> 2, ds = (g) => { const o = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let k = 0; k < 4; k++) for (let l = 0; l < 4; l++) s += g[(y * 4 + k) * w + x * 4 + l]; o[y * W + x] = s / 16; } return o; };
+  const a = ds(A), b = ds(B), R = 8; let best = 1e18, bx = 0, by = 0;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { let s = 0, n = 0; for (let y = R; y < H - R; y += 2) for (let x = R; x < W - R; x += 2) { s += Math.abs(a[(y + dy) * W + x + dx] - b[y * W + x]); n++; } s /= n; if (s < best) { best = s; bx = dx; by = dy; } }
+  bx *= 4; by *= 4; best = 1e18; let fx = bx, fy = by; const M = 12;   // 다듬기: 원래 크기에서 ±4칸 (4칸 단위로 끊기던 것을 1칸 단위로)
+  for (let dy = by - 4; dy <= by + 4; dy++) for (let dx = bx - 4; dx <= bx + 4; dx++) { let s = 0, n = 0; for (let y = M + 36; y < h - M - 36; y += 3) for (let x = M + 36; x < w - M - 36; x += 3) { s += Math.abs(A[(y + dy) * w + x + dx] - B[y * w + x]); n++; } s /= n; if (s < best) { best = s; fx = dx; fy = dy; } }
+  return [fx, fy, best];
+}
+function trackPts(A, B, w, h, pts, gx, gy) {   // 꼭짓점마다 작은 조각(13×13)을 앞 장면에서 떼어 지금 장면의 밀린 자리 ±5칸에서 찾기 → 못 믿을 곳은 null
+  const r = 6, S = 5;
+  return pts.map((p) => { const px = Math.round(p[0]), py = Math.round(p[1]); if (px - r < 0 || py - r < 0 || px + r >= w || py + r >= h) return null;
+    let m = 0, v = 0, n = 0; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const t = B[(py + y) * w + px + x]; m += t; v += t * t; n++; } m /= n; if (v / n - m * m < 60) return null;   // 밋밋한 곳(무늬 없음)은 못 믿음
+    let best = 1e18, bx = 0, by = 0; for (let dy = -S; dy <= S; dy++) for (let dx = -S; dx <= S; dx++) { const cx = px + gx + dx, cy = py + gy + dy; if (cx - r < 0 || cy - r < 0 || cx + r >= w || cy + r >= h) continue;
+      let s = 0; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) s += Math.abs(A[(cy + y) * w + cx + x] - B[(py + y) * w + px + x]); if (s < best) { best = s; bx = dx; by = dy; } }
+    return best / n > 22 ? null : [gx + bx, gy + by]; });
+}
+function trackStep(st, d, w, h, lock) {        // st: 일꾼 안에 둔 앞 장면. 돌려줌: 전체 밀림 g, 따라간 네모 q(있으면)
+  const A = grayOf(d, w, h), B = st.prev && st.w === w && st.h === h ? st.prev : null; st.prev = A; st.w = w; st.h = h; if (!B) return null;
+  const [gx, gy, e] = shiftEst(A, B, w, h); const out = { g: [gx, gy], e: +e.toFixed(1) };
+  if (lock) { const mv = trackPts(A, B, w, h, lock, gx, gy), ok = mv.filter(Boolean); const md = ok.length ? [ok.map((v) => v[0]).sort((a, b) => a - b)[ok.length >> 1], ok.map((v) => v[1]).sort((a, b) => a - b)[ok.length >> 1]] : [gx, gy];
+    out.q = lock.map((p, i) => { const v = mv[i] || md; return [p[0] + v[0], p[1] + v[1]]; }); out.good = ok.length; out.md = md; }
+  return out;
+}
 // 테두리 찾기는 따로 도는 일꾼(Worker)에서: 화면·누름은 막히지 않음. 일꾼이 쉬고 있을 때만 새 장면을 넘김
 function mkWorker() {
   const src = `"use strict"; const K = ${JSON.stringify(K)}; const SIDE = ${JSON.stringify(SIDE)}; const area = ${area.toString()}; const lerp = ${lerp.toString()};
-${[boxBlur, maxFilt, morph, otsu, hull, quadOf, orderQuad, inQuad, analyse].map((f) => f.toString()).join("\n")}
-onmessage = (e) => { const { w, h, mode, buf, hint } = e.data, t0 = performance.now(); const r = analyse({ data: new Uint8ClampedArray(buf) }, w, h, mode, hint); postMessage({ r, ms: performance.now() - t0 }); };`;
+${[boxBlur, maxFilt, morph, otsu, hull, quadOf, orderQuad, inQuad, analyse, grayOf, shiftEst, trackPts, trackStep].map((f) => f.toString()).join("\n")}
+const TS = {};
+onmessage = (e) => { const { w, h, mode, buf, hint, lock, lid } = e.data, t0 = performance.now(), d = new Uint8ClampedArray(buf); const t1 = performance.now(), trk = trackStep(TS, d, w, h, lock), tms = performance.now() - t1; const r = analyse({ data: d }, w, h, mode, hint); r.trk = trk; r.lid = lid; r.tms = tms; postMessage({ r, ms: performance.now() - t0 }); };`;
   try { const wk = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); wk.onmessage = (e) => onResult(e.data.r, e.data.ms); wk.onerror = (e) => { console.warn("worker", e); ST.wk = null; ST.busy = false; }; return wk; } catch (e) { console.warn(e); return null; }
 }
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], cv: document.createElement("canvas"), err: null };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js"); } catch (e) { EG.err = String(e); return; }
   EG.w.onmessage = (e) => { const d = e.data; if (d.type === "ready") { EG.ready = true; return; } if (d.type === "fail") { EG.err = d.err; return; }
-    if (d.type === "res") { EG.busy = false; const now = performance.now(); EG.t.push([d.ms, now]); while (EG.t.length && now - EG.t[0][1] > 2000) EG.t.shift(); const r = { ...d, at: now, ref: EG.sentRef }; if (d.err) EG.err = d.err; EG.log.push([d.kind, d.q && d.q.map((p) => p.map((v) => +v.toFixed(2))), d.cq]); if (EG.log.length > 12) EG.log.shift();
-      /* (안정: 새 선이 지금 선과 5 % 안이면 바로 씀. 아니면 두 번 잇달아 같은 자리(또는 두 번 잇달아 못 찾음)일 때만 바꿈 - 한 번 튀는 틀린 선은 안 그림) */
-      const near = (a, b) => a && b && Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]))) < 0.05;
-      const keep = EG.last && performance.now() - EG.last.at < 1200;
-      if (!keep || near(r.q, EG.last.q) || (!r.q && !EG.last.q) || (EG.cand && (near(r.q, EG.cand.q) || (!r.q && !EG.cand.q)))) { EG.last = r; EG.cand = null; } else { EG.cand = r; EG.last.at = now; EG.last.ref = EG.sentRef; } } };
+    if (d.type === "res") { EG.busy = false; const now = performance.now(); EG.t.push([d.ms, now]); while (EG.t.length && now - EG.t[0][1] > 2000) EG.t.shift(); const sh = EG.sentCum ? [ST.cum[0] - EG.sentCum[0], ST.cum[1] - EG.sentCum[1]] : [0, 0], mv = (q) => q && q.map((p) => [p[0] + sh[0], p[1] + sh[1]]);   /* (엔진이 본 장면 뒤로 화면이 밀린 만큼 옮겨서 지금 자리로) */
+      if (d.err) EG.err = d.err; EG.last = { ...d, q: mv(d.q), gutter: mv(d.gutter), at: now }; EG.log.push([d.kind, d.q && d.q.map((p) => p.map((v) => +v.toFixed(2))), d.sup, d.tm]); if (EG.log.length > 12) EG.log.shift();
+      if ((EG.sentEp || 0) === (EG.epoch || 0)) lkEngine(EG.last); } };   /* (장면이 바뀌기 전에 넘긴 장면의 결과는 버림) */
   EG.w.onerror = (e) => { EG.err = "일꾼 오류: " + (e.message || ""); EG.busy = false; };
 }
 function engTick(vw, vh) {
   if (!EG.w || !EG.ready || EG.busy || !ST.run) return; const s = 640 / Math.max(vw, vh), w = Math.round(vw * s), h = Math.round(vh * s);
   if (EG.cv.width !== w || EG.cv.height !== h) { EG.cv.width = w; EG.cv.height = h; } const x = EG.cv.getContext("2d", { willReadFrequently: true }); x.drawImage(vid, 0, 0, w, h); const id = x.getImageData(0, 0, w, h);
-  EG.busy = true; EG.sentRef = ST.shown && ST.gw ? ST.shown.map((p) => [p[0] / ST.gw, p[1] / ST.gh]) : null; EG.w.postMessage({ type: "frame", w, h, mode: ST.mode, buf: id.data.buffer, id: 1 }, [id.data.buffer]);
+  EG.busy = true; EG.sentCum = ST.cum.slice(); EG.sentEp = EG.epoch || 0; EG.w.postMessage({ type: "frame", w, h, mode: ST.mode, buf: id.data.buffer, id: 1 }, [id.data.buffer]);
 }
-function engFresh() {                         // 엔진 결과를 지금 써도 되나: 1.2초 안이고, 그 뒤로 화면(가벼운 선)이 크게 안 움직였을 때
-  const L = EG.last; if (!L || performance.now() - L.at > 1200) return null;
-  if (L.ls < 0.55 && ST.mode !== "book") return L;   /* (그림·표지: 가벼운 찾기가 자주 틀려서 그 선의 움직임으로 엔진 결과를 버리지 않음 - 엔진 선만 씀) */
-  if (L.ref && ST.shown && ST.gw) { const cur = ST.shown.map((p) => [p[0] / ST.gw, p[1] / ST.gh]), mv = Math.max(...cur.map((p, i) => Math.hypot(p[0] - L.ref[i][0], p[1] - L.ref[i][1]))); if (mv > 0.04) return null; }
-  return L;
+function engFresh() { const L = EG.last; return L && performance.now() - L.at < 1500 ? L : null; }   // 최근 엔진 결과(글 표시·그림 못 찾음 판단용)
+function engHint(w, h) { return LK.q ? LK.q.map((p) => [p[0] * w, p[1] * h]) : null; }   // 알림은 고정된 선 기준으로
+// ---------------------------------------------------------------- 잡은 선 고정 (12-13 사용자 제안): 한 번 잡으면 고정, 폰이 움직이면 같이 밀어 따라가고, 더 좋은 값이 확인될 때만 바꿈
+const LK = { q: null, off: null, offAt: 0, sup: [0, 0], a: 0, at: 0, since: 0, id: 0, cand: [], miss: 0, gutter: null, kind: "", n: 0, why: "", fadeAt: 0, fadeQ: null };
+const qd = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));   // 두 네모 꼭짓점 사이 가장 먼 거리(화면 비율)
+function lkDisp() { if (!LK.q) return null; if (!LK.off) return LK.q; const t = Math.min(1, (performance.now() - LK.offAt) / 200); if (t >= 1) { LK.off = null; return LK.q; } const k = 1 - t * t * (3 - 2 * t); return LK.q.map((p, i) => [p[0] + LK.off[i][0] * k, p[1] + LK.off[i][1] * k]); }
+function lkSet(r, why) { const now = performance.now();
+  if (LK.q) { const d = lkDisp(); LK.off = d.map((p, i) => [p[0] - r.q[i][0], p[1] - r.q[i][1]]); LK.offAt = now; } else LK.off = null;   // 옮길 때는 0.2초에 걸쳐 부드럽게
+  LK.q = r.q.map((p) => p.slice()); LK.sup = r.sup || [0.5, 0.7]; LK.a = area(r.q); LK.at = now; if (why !== "soft") LK.since = now; LK.id++; LK.cand = []; LK.miss = 0; LK.gutter = r.gutter; LK.kind = r.kind; LK.n++; LK.why = why; LK.fadeQ = null;
+  if (why === "new" || why === "jump") { ST.armed = true; ST.hist = []; } }
+function lkEngine(r) {                         // 엔진 결과 하나(지금 화면 자리로 옮긴 것): 잡기 / 그대로 / 바꾸기
+  const now = performance.now();
+  if (!r.q) { LK.miss++; return; }
+  const sup = r.sup || [0.5, 0.7], a = area(r.q);
+  if (!LK.q) { const c = LK.cand.filter((x) => now - x.t < 1500 && qd(x.q, r.q) < 0.05);
+    if ((sup[0] >= 0.7 && sup[1] >= 0.85) || c.length) lkSet(r, "new"); else LK.cand = [{ ...r, t: now }]; return; }   // 네 변이 아주 또렷하면 첫 결과로 바로, 아니면 두 번 잇달아 같을 때
+  const d = qd(r.q, LK.q);
+  if (d < 0.03) { LK.at = now; LK.miss = 0; LK.cand = [];
+    if (sup[1] >= LK.sup[1] + 0.05 || (sup[1] >= LK.sup[1] - 0.05 && a > LK.a * 1.03)) lkSet(r, "soft");   // 같은 자리인데 더 좋은 값 → 그걸로
+    else { if (d >= 0.015) LK.q = LK.q.map((p, i) => lerp(p, r.q[i], 0.25)); if (r.gutter) LK.gutter = r.gutter; }   // 따라가며 생긴 작은 어긋남은 천천히 바로잡기
+    return; }
+  LK.cand = LK.cand.filter((x) => now - x.t < 1500 && qd(x.q, r.q) < 0.03); LK.cand.push({ ...r, t: now });
+  const need = d < 0.10 ? 2 : 3, minAv = d < 0.10 ? LK.sup[1] - 0.15 : 0.6;   // 조금 다름(3~10 %): 두 번 / 크게 튐: 세 번 잇달아 같아야 바꿈
+  if (LK.cand.length >= need && sup[1] >= minAv) lkSet(r, d < 0.10 ? "move" : "jump");
 }
-function engHint(w, h) { const L = engFresh(); return L && L.q ? L.q.map((p) => [p[0] * w, p[1] * h]) : null; }
+function lkTrack(trk, lid) {                   // 가벼운 일꾼이 잰 밀림으로 고정된 선 옮기기
+  if (!trk || !ST.gw) return; ST.es = (ST.es || []).concat([trk.e]).slice(-40);
+  if (trk.e > 20) { if (LK.q) { LK.fadeQ = lkDisp(); LK.fadeAt = performance.now(); } lkReset(); EG.epoch = (EG.epoch || 0) + 1; return; }   /* (앞 장면과 맞춰 봐도 많이 다름(보통 0~8, 장면이 확 바뀌면 50쯤) = 다른 장면: 잡은 선 버리고 새로 찾기) */
+  const gx = trk.g[0] / ST.gw, gy = trk.g[1] / ST.gh; ST.cum[0] += gx; ST.cum[1] += gy; ST.mv.push([performance.now(), Math.hypot(gx, gy)]);
+  if (!LK.q) return; const md = trk.md ? [trk.md[0] / ST.gw, trk.md[1] / ST.gh] : [gx, gy];
+  if (lid === LK.id && trk.q && !LK.off) LK.q = trk.q.map((p) => [p[0] / ST.gw, p[1] / ST.gh]); else LK.q = LK.q.map((p) => [p[0] + md[0], p[1] + md[1]]);
+  if (LK.gutter) LK.gutter = LK.gutter.map((p) => [p[0] + md[0], p[1] + md[1]]);
+}
+function lkTick() {                            // 놓치기: 1.5초 넘게 확인이 없고 세 번 넘게 못 찾음 / 4초 넘게 확인 없음 / 가운데가 화면 밖 → 서서히 지움
+  if (!LK.q) return; const now = performance.now(), c = [LK.q.reduce((a, p) => a + p[0], 0) / 4, LK.q.reduce((a, p) => a + p[1], 0) / 4];
+  if ((now - LK.at > 1500 && LK.miss >= 3) || now - LK.at > 4000 || c[0] < 0 || c[1] < 0 || c[0] > 1 || c[1] > 1) { LK.fadeQ = lkDisp(); LK.fadeAt = now; LK.q = null; LK.off = null; LK.cand = []; LK.gutter = null; ST.hist = []; }
+}
+function lkReset() { LK.q = null; LK.off = null; LK.cand = []; LK.gutter = null; LK.fadeQ = null; LK.miss = 0; ST.hist = []; }
 function tick() {
-  if (!ST.run) return; requestAnimationFrame(tick);
+  if (!ST.run) return; requestAnimationFrame(tick); if (ST.last && ST.gw) draw(ST.last);   /* (선은 화면 그릴 때마다: 부드럽게 옮기기) */
   if (ST.busy || !(vid.readyState >= 2 && vid.videoWidth)) return;
   const vw = vid.videoWidth, vh = vid.videoHeight, s = L / Math.max(vw, vh), w = Math.round(vw * s), h = Math.round(vh * s);
   if (sm.width !== w || sm.height !== h) { sm.width = w; sm.height = h; }
   const t0 = performance.now(); sctx.drawImage(vid, 0, 0, w, h); const img = sctx.getImageData(0, 0, w, h); ST.grab = performance.now() - t0; ST.gw = w; ST.gh = h; ST.busy = true;
   const hint = engHint(w, h); ST.hintUsed = !!hint;
-  if (ST.wk) ST.wk.postMessage({ w, h, mode: ST.mode, buf: img.data.buffer, hint }, [img.data.buffer]);
+  if (ST.wk) ST.wk.postMessage({ w, h, mode: ST.mode, buf: img.data.buffer, hint, lock: hint, lid: LK.id }, [img.data.buffer]);
   else { const t1 = performance.now(), r = analyse(img, w, h, ST.mode, hint); onResult(r, performance.now() - t1); }
   engTick(vw, vh);
 }
 function onResult(res, ms) {
-  ST.busy = false; if (!ST.run) return; ST.last = res;
-  { const L = engFresh();
-    if (L && !L.q && L.ls < 0.55 && ST.mode !== "book") { res.quad = null; res.bad = false; res.why = "테두리를 못 찾음 · 그림·표지"; res.warns = []; }   /* (그림인데 엔진도 못 찾음: 틀린 선보다 없는 게 나음) */
-    if (L && L.q && ST.hintUsed) res.kindE = L.kind;
-    if (ST.mode === "book" && res.kindE) res.gutter = L.gutter ? L.gutter.map((p) => [p[0] * ST.gw, p[1] * ST.gh]) : null; }
-  if (!res.kindE) { const g = res.gutter ? res.vals.gt : null; if (g != null && !(ST.prevGt != null && Math.abs(g - ST.prevGt) < 0.03)) res.gutter = null; ST.prevGt = g; }   /* (접힌 선은 두 번 잇달아 같은 자리일 때만 - 깜빡이며 틀린 선은 안 그림) */
-  const w = ST.gw, h = ST.gh, vw = vid.videoWidth, vh = vid.videoHeight, now = performance.now(), diag = Math.hypot(w, h);
-  ST.t.push([ST.grab, ms, now]); while (ST.t.length && now - ST.t[0][2] > 1000) ST.t.shift();
-  // 선 흔들림 줄이기 + 멈춤 판단(그린 횟수와 상관없이: 0.9초 넘게 선이 2 % 안에 있으면 멈춤)
-  let moving = false;
-  if (res.quad && !res.bad) {
-    if (ST.shown) { const mv = Math.max(...res.quad.map((p, i) => Math.hypot(p[0] - ST.shown[i][0], p[1] - ST.shown[i][1]))) / diag; ST.shown = mv < 0.03 ? ST.shown.map((p, i) => lerp(p, res.quad[i], 0.5)) : res.quad.map((p) => p.slice()); } else ST.shown = res.quad.map((p) => p.slice());
-    const far = ST.hist.some(([, q]) => Math.max(...res.quad.map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]))) / diag > 0.02);
-    if (far) { ST.hist = []; moving = true; ST.armed = true; }
-    ST.hist.push([now, res.quad]);
-  } else { ST.shown = res.quad ? res.quad.map((p) => p.slice()) : null; ST.hist = []; }
-  const stable = ST.hist.length >= 2 && now - ST.hist[0][0] >= 900;
-  draw(res); chips(res, res.quad && !res.bad && (moving || !stable) && ST.hist.length < 2 ? "움직이는 중" : null);
+  ST.busy = false; if (!ST.run) return; lkTrack(res.trk, res.lid); lkTick(); ST.last = res;
+  const w = ST.gw, h = ST.gh, vw = vid.videoWidth, vh = vid.videoHeight, now = performance.now(), E = engFresh();
+  ST.t.push([ST.grab, ms, now, res.tms || 0]); while (ST.t.length && now - ST.t[0][2] > 1000) ST.t.shift(); while (ST.mv.length && now - ST.mv[0][0] > 900) ST.mv.shift();
+  if (LK.q) { res.quad = LK.q.map((p) => [p[0] * w, p[1] * h]); res.bad = false; res.gutter = ST.mode === "book" && LK.gutter ? LK.gutter.map((p) => [p[0] * w, p[1] * h]) : null; }   /* (선 = 고정된 엔진 선. 가벼운 찾기는 알림만) */
+  else { res.quad = null; res.bad = false; res.warns = []; res.gutter = null; res.why = E && !E.q && E.ls < 0.55 && ST.mode !== "book" ? "테두리를 못 찾음 · 그림·표지" : "찾는 중…"; }
+  // 멈춤: 고정된 선이 0.9초 넘게 그대로(바뀌지 않음)이고 그동안 화면이 2 % 안으로만 밀림
+  const still = ST.mv.reduce((a, v) => a + v[1], 0) < 0.02, stable = !!LK.q && now - LK.since >= 900 && still;
+  const moving = !!LK.q && !stable;
+  chips(res, moving ? "움직이는 중" : null);
   const ok = res.quad && !res.bad && !res.warns.length && stable;
   $("shot").classList.toggle("armed", !!ok);
   if (ST.auto && ok && ST.armed) { ST.armed = false; shoot(); }
   const n = ST.t.length, mdet = ST.t.reduce((a, b) => a + b[1], 0) / Math.max(1, n), mgrab = ST.t.reduce((a, b) => a + b[0], 0) / Math.max(1, n);
-  $("info").textContent = `테두리 ${mdet.toFixed(0)}ms · ${n}회/초 · 미리보기 ${vw}×${vh}`;
+  const mtr = ST.t.reduce((a, b) => a + (b[3] || 0), 0) / Math.max(1, n); $("info").textContent = `테두리 ${mdet.toFixed(0)}ms(따라가기 ${mtr.toFixed(0)}) · ${n}회/초 · 미리보기 ${vw}×${vh}`;
   const ne = EG.t.length, me = EG.t.reduce((a, b) => a + b[0], 0) / Math.max(1, ne), L = EG.last;
-  $("eng").textContent = EG.err ? "엔진 오류: " + EG.err.slice(0, 60) : !EG.ready ? "엔진 불러오는 중…" : `엔진 ${me.toFixed(0)}ms · ${(ne / 2).toFixed(1)}회/초 · ${L ? (L.kind === "cover" ? "표지 찾기" : L.kind === "paper" ? "종이 찾기" : "못 찾음") + " · 밝은 바탕 " + L.ls.toFixed(2) : "-"}${engFresh() ? "" : " (선은 가벼운 찾기)"}`;
+  $("eng").textContent = EG.err ? "엔진 오류: " + EG.err.slice(0, 60) : !EG.ready ? "엔진 불러오는 중…" : `엔진 ${me.toFixed(0)}ms · ${(ne / 2).toFixed(1)}회/초 · ${L ? (L.kind === "cover" ? "표지 찾기" : L.kind === "contour" ? "윤곽 찾기" : L.kind === "paper" ? "종이 찾기" : "못 찾음") + " · 밝은 바탕 " + L.ls.toFixed(2) : "-"} · ${LK.q ? "고정 " + ((now - LK.since) / 1000).toFixed(1) + "초" : "고정 없음"} · 바꿈 ${LK.n}번${LK.why ? "(" + ({ new: "새로", soft: "더 좋은 값", move: "옮김", jump: "튐 확인" })[LK.why] + ")" : ""}`;
   const v = res.vals; $("dbg").textContent = `찾기 ${v.pick || "-"} · 가져오기 ${mgrab.toFixed(0)}ms · ${ST.wk ? "일꾼" : "한 줄"} · 작게 ${w}×${h}` + (res.quad ? ` · 채움 ${v.fill} · 기울기 ${v.tilt ?? "-"} · 그림자 ${v.shade ?? "-"} · 약한 변 ${v.weak ?? "-"} · 가림 깊이 ${v.depth ?? 0}% · 반사 ${v.glare ?? 0}%` + (v.gut != null ? ` · 접힘 ${v.gut}` : "") : "");
 }
 
@@ -438,11 +486,11 @@ async function shoot() {
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
 $("auto").onclick = () => { ST.auto = !ST.auto; $("auto").classList.toggle("on", ST.auto); ST.armed = true; };
-$("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.mode = b.dataset.m; for (const x of $("mode").children) x.classList.toggle("on", x === b); };
+$("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.mode = b.dataset.m; lkReset(); for (const x of $("mode").children) x.classList.toggle("on", x === b); };
 $("sysCam").onclick = () => $("file").click();
 $("go2").onclick = () => { $("start").style.display = "none"; $("file").click(); };
 $("file").onchange = async () => { const f = $("file").files[0]; $("file").value = ""; if (!f) return; ST.run = false; pending("sys", f); const m = await measure(f, "sys"); ST.shots.sys = m; ST.lastBlob = f; ST.lastName = "폰카메라_" + stamp() + ".jpg"; showResult(m); };
-$("back").onclick = () => { $("res").classList.remove("on"); if (ST.track && ST.track.readyState === "live") { ST.run = true; ST.armed = false; ST.hist = []; ST.busy = false; EG.last = null; requestAnimationFrame(tick); } };
+$("back").onclick = () => { $("res").classList.remove("on"); if (ST.track && ST.track.readyState === "live") { ST.run = true; ST.armed = false; ST.hist = []; ST.busy = false; EG.last = null; lkReset(); requestAnimationFrame(tick); } };
 $("save").onclick = () => { if (!ST.lastBlob) return; const a = document.createElement("a"); a.href = URL.createObjectURL(ST.lastBlob); a.download = ST.lastName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 $("go").onclick = async () => {
   $("err").textContent = "";
