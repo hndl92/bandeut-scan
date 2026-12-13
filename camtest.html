@@ -26,6 +26,7 @@
   #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
   #flash.go { animation: fl .35s ease-out; }
   @keyframes fl { from { opacity: .85; } to { opacity: 0; } }
+  #eng { position: absolute; left: 10px; bottom: 40px; color: #cfe3ff; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 3px #000; }
   #dbg { position: absolute; left: 10px; bottom: 8px; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 3px #000; }
   #bar { padding: 10px 14px calc(env(safe-area-inset-bottom) + 12px); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; justify-self: start; }
@@ -66,6 +67,7 @@
     <video id="vid" playsinline muted autoplay></video>
     <canvas id="ov"></canvas>
     <div id="chips"></div>
+    <div id="eng"></div>
     <div id="dbg"></div>
     <div id="flash"></div>
   </div>
@@ -162,7 +164,7 @@ const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const SIDE = ["위", "오른쪽", "아래", "왼쪽"];
 
 // ---------------------------------------------------------------- 테두리 찾기 + 알림 (작게 줄인 한 장면)
-function analyse(img, w, h, mode) {
+function analyse(img, w, h, mode, hint) {   // hint: 엔진 일꾼이 찾은 테두리(이 작은 그림 좌표) - 있으면 선과 알림은 그것으로
   const d = img.data, N = w * h, Y = new Float32Array(N), C = new Float32Array(N), R = new Float32Array(N), G = new Float32Array(N), B = new Float32Array(N), skin = new Uint8Array(N);
   for (let i = 0, j = 0; i < N; i++, j += 4) { const r = d[j], g = d[j + 1], b = d[j + 2]; R[i] = r; G[i] = g; B[i] = b; Y[i] = 0.299 * r + 0.587 * g + 0.114 * b;
     C[i] = Math.max(r, g, b) - Math.min(r, g, b);
@@ -220,9 +222,16 @@ function analyse(img, w, h, mode) {
   let pick = "paper";
   if (oOK && (!pOK || (mode !== "book" && (nT(S1) >= 2 || O.qa < K.leakR * S1.qa)))) pick = "obj";   /* (책 모드는 밝은 쪽 종이가 먼저 - 물건 쪽은 종이를 못 찾을 때만) */
   out.vals.pick = pick === "obj" ? "물건" : "종이"; if (self.CTDBG) out.vals.o = { pOK, oOK, pA: S1.qa ? +(S1.qa / N).toFixed(2) : 0, pT: nT(S1), oA: O.qa ? +(O.qa / N).toFixed(2) : 0, oF: O.fill ? +O.fill.toFixed(2) : 0, oT: nT(O) };
-  const S = pick === "obj" ? O : S1; if (!S.q) { out.why = S1.why || "종이를 못 찾음"; return out; }
-  const { lab, c, q, qa, fill } = S; out.vals.fill = +fill.toFixed(2);
-  if (qa < 0.05 * N || fill < 0.72) { out.why = fill < 0.72 ? "종이 모양이 네모가 아님" : "종이가 너무 작음"; out.quad = q; out.bad = true; return out; }
+  const S = pick === "obj" ? O : S1;
+  if (!S.q && hint) { const q = orderQuad(hint.map((p) => p.slice())), sl = [0, 1, 2, 3].map((s) => Math.hypot(q[(s + 1) % 4][0] - q[s][0], q[(s + 1) % 4][1] - q[s][1])); out.quad = q; out.vals.pick = "엔진";   /* (가벼운 찾기는 못 찾았으나 엔진은 찾음: 모양 알림만) */
+    const tilt = Math.max(Math.max(sl[0], sl[2]) / Math.max(1, Math.min(sl[0], sl[2])), Math.max(sl[1], sl[3]) / Math.max(1, Math.min(sl[1], sl[3]))); out.vals.tilt = +tilt.toFixed(2);
+    const edge = [q.some((p) => p[1] < 2), q.some((p) => p[0] > w - 3), q.some((p) => p[1] > h - 3), q.some((p) => p[0] < 2)], nm = SIDE.filter((_, k) => edge[k]);
+    if (nm.length) out.warns.push({ k: "out", t: `종이 끝이 화면 밖 (${nm.join("·")})`, v: "" }); else if (tilt > 1.3) out.warns.push({ k: "tilt", t: "많이 기울어짐 · 폰을 종이와 나란히", v: tilt.toFixed(2) });
+    return out; }
+  if (!S.q) { out.why = S1.why || "종이를 못 찾음"; return out; }
+  const { lab, c } = S; let { q, qa, fill } = S; out.vals.fill = +fill.toFixed(2);
+  if (hint) { q = orderQuad(hint.map((p) => p.slice())); qa = Math.max(1, area(q)); out.vals.pick += "+엔진"; }
+  if (!hint && (qa < 0.05 * N || fill < 0.72)) { out.why = fill < 0.72 ? "종이 모양이 네모가 아님" : "종이가 너무 작음"; out.quad = q; out.bad = true; return out; }
   out.quad = q;
   // 테두리가 배경과 헷갈림: 더 깐깐하게(밝기 변화를 더 작게만 허용) 찾은 종이와 변이 크게 다르면 그 변은 배경과 경계가 약함(306쪽 회색 책상)
   const S2 = pick === "paper" ? seg(K.gstep * K.weakK, lab, c.id) : {}, weakS = [];
@@ -311,21 +320,45 @@ function chips(res, extra) {
 function mkWorker() {
   const src = `"use strict"; const K = ${JSON.stringify(K)}; const SIDE = ${JSON.stringify(SIDE)}; const area = ${area.toString()}; const lerp = ${lerp.toString()};
 ${[boxBlur, maxFilt, morph, otsu, hull, quadOf, orderQuad, inQuad, analyse].map((f) => f.toString()).join("\n")}
-onmessage = (e) => { const { w, h, mode, buf } = e.data, t0 = performance.now(); const r = analyse({ data: new Uint8ClampedArray(buf) }, w, h, mode); postMessage({ r, ms: performance.now() - t0 }); };`;
+onmessage = (e) => { const { w, h, mode, buf, hint } = e.data, t0 = performance.now(); const r = analyse({ data: new Uint8ClampedArray(buf) }, w, h, mode, hint); postMessage({ r, ms: performance.now() - t0 }); };`;
   try { const wk = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); wk.onmessage = (e) => onResult(e.data.r, e.data.ms); wk.onerror = (e) => { console.warn("worker", e); ST.wk = null; ST.busy = false; }; return wk; } catch (e) { console.warn(e); return null; }
 }
+const EG = { w: null, ready: false, busy: false, last: null, t: [], cv: document.createElement("canvas"), err: null };
+function engStart() {
+  if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js"); } catch (e) { EG.err = String(e); return; }
+  EG.w.onmessage = (e) => { const d = e.data; if (d.type === "ready") { EG.ready = true; return; } if (d.type === "fail") { EG.err = d.err; return; }
+    if (d.type === "res") { EG.busy = false; const now = performance.now(); EG.t.push([d.ms, now]); while (EG.t.length && now - EG.t[0][1] > 2000) EG.t.shift(); EG.last = { ...d, at: now, ref: EG.sentRef }; if (d.err) EG.err = d.err; } };
+  EG.w.onerror = (e) => { EG.err = "일꾼 오류: " + (e.message || ""); EG.busy = false; };
+}
+function engTick(vw, vh) {
+  if (!EG.w || !EG.ready || EG.busy || !ST.run) return; const s = 640 / Math.max(vw, vh), w = Math.round(vw * s), h = Math.round(vh * s);
+  if (EG.cv.width !== w || EG.cv.height !== h) { EG.cv.width = w; EG.cv.height = h; } const x = EG.cv.getContext("2d", { willReadFrequently: true }); x.drawImage(vid, 0, 0, w, h); const id = x.getImageData(0, 0, w, h);
+  EG.busy = true; EG.sentRef = ST.shown && ST.gw ? ST.shown.map((p) => [p[0] / ST.gw, p[1] / ST.gh]) : null; EG.w.postMessage({ type: "frame", w, h, mode: ST.mode, buf: id.data.buffer, id: 1 }, [id.data.buffer]);
+}
+function engFresh() {                         // 엔진 결과를 지금 써도 되나: 1.2초 안이고, 그 뒤로 화면(가벼운 선)이 크게 안 움직였을 때
+  const L = EG.last; if (!L || performance.now() - L.at > 1200) return null;
+  if (L.ref && ST.shown && ST.gw) { const cur = ST.shown.map((p) => [p[0] / ST.gw, p[1] / ST.gh]), mv = Math.max(...cur.map((p, i) => Math.hypot(p[0] - L.ref[i][0], p[1] - L.ref[i][1]))); if (mv > 0.04) return null; }
+  return L;
+}
+function engHint(w, h) { const L = engFresh(); return L && L.q ? L.q.map((p) => [p[0] * w, p[1] * h]) : null; }
 function tick() {
   if (!ST.run) return; requestAnimationFrame(tick);
   if (ST.busy || !(vid.readyState >= 2 && vid.videoWidth)) return;
   const vw = vid.videoWidth, vh = vid.videoHeight, s = L / Math.max(vw, vh), w = Math.round(vw * s), h = Math.round(vh * s);
   if (sm.width !== w || sm.height !== h) { sm.width = w; sm.height = h; }
   const t0 = performance.now(); sctx.drawImage(vid, 0, 0, w, h); const img = sctx.getImageData(0, 0, w, h); ST.grab = performance.now() - t0; ST.gw = w; ST.gh = h; ST.busy = true;
-  if (ST.wk) ST.wk.postMessage({ w, h, mode: ST.mode, buf: img.data.buffer }, [img.data.buffer]);
-  else { const t1 = performance.now(), r = analyse(img, w, h, ST.mode); onResult(r, performance.now() - t1); }
+  const hint = engHint(w, h); ST.hintUsed = !!hint;
+  if (ST.wk) ST.wk.postMessage({ w, h, mode: ST.mode, buf: img.data.buffer, hint }, [img.data.buffer]);
+  else { const t1 = performance.now(), r = analyse(img, w, h, ST.mode, hint); onResult(r, performance.now() - t1); }
+  engTick(vw, vh);
 }
 function onResult(res, ms) {
   ST.busy = false; if (!ST.run) return; ST.last = res;
-  { const g = res.gutter ? res.vals.gt : null; if (g != null && !(ST.prevGt != null && Math.abs(g - ST.prevGt) < 0.03)) res.gutter = null; ST.prevGt = g; }   /* (접힌 선은 두 번 잇달아 같은 자리일 때만 - 깜빡이며 틀린 선은 안 그림) */
+  { const L = engFresh();
+    if (L && !L.q && L.ls < 0.55 && ST.mode !== "book") { res.quad = null; res.bad = false; res.why = "테두리를 못 찾음 · 그림·표지"; res.warns = []; }   /* (그림인데 엔진도 못 찾음: 틀린 선보다 없는 게 나음) */
+    if (L && L.q && ST.hintUsed) res.kindE = L.kind;
+    if (ST.mode === "book" && res.kindE) res.gutter = L.gutter ? L.gutter.map((p) => [p[0] * ST.gw, p[1] * ST.gh]) : null; }
+  if (!res.kindE) { const g = res.gutter ? res.vals.gt : null; if (g != null && !(ST.prevGt != null && Math.abs(g - ST.prevGt) < 0.03)) res.gutter = null; ST.prevGt = g; }   /* (접힌 선은 두 번 잇달아 같은 자리일 때만 - 깜빡이며 틀린 선은 안 그림) */
   const w = ST.gw, h = ST.gh, vw = vid.videoWidth, vh = vid.videoHeight, now = performance.now(), diag = Math.hypot(w, h);
   ST.t.push([ST.grab, ms, now]); while (ST.t.length && now - ST.t[0][2] > 1000) ST.t.shift();
   // 선 흔들림 줄이기 + 멈춤 판단(그린 횟수와 상관없이: 0.9초 넘게 선이 2 % 안에 있으면 멈춤)
@@ -343,6 +376,8 @@ function onResult(res, ms) {
   if (ST.auto && ok && ST.armed) { ST.armed = false; shoot(); }
   const n = ST.t.length, mdet = ST.t.reduce((a, b) => a + b[1], 0) / Math.max(1, n), mgrab = ST.t.reduce((a, b) => a + b[0], 0) / Math.max(1, n);
   $("info").textContent = `테두리 ${mdet.toFixed(0)}ms · ${n}회/초 · 미리보기 ${vw}×${vh}`;
+  const ne = EG.t.length, me = EG.t.reduce((a, b) => a + b[0], 0) / Math.max(1, ne), L = EG.last;
+  $("eng").textContent = EG.err ? "엔진 오류: " + EG.err.slice(0, 60) : !EG.ready ? "엔진 불러오는 중…" : `엔진 ${me.toFixed(0)}ms · ${(ne / 2).toFixed(1)}회/초 · ${L ? (L.kind === "cover" ? "표지 찾기" : L.kind === "paper" ? "종이 찾기" : "못 찾음") + " · 밝은 바탕 " + L.ls.toFixed(2) : "-"}${engFresh() ? "" : " (선은 가벼운 찾기)"}`;
   const v = res.vals; $("dbg").textContent = `찾기 ${v.pick || "-"} · 가져오기 ${mgrab.toFixed(0)}ms · ${ST.wk ? "일꾼" : "한 줄"} · 작게 ${w}×${h}` + (res.quad ? ` · 채움 ${v.fill} · 기울기 ${v.tilt ?? "-"} · 그림자 ${v.shade ?? "-"} · 약한 변 ${v.weak ?? "-"} · 가림 깊이 ${v.depth ?? 0}% · 반사 ${v.glare ?? 0}%` + (v.gut != null ? ` · 접힘 ${v.gut}` : "") : "");
 }
 
@@ -402,7 +437,7 @@ $("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) retur
 $("sysCam").onclick = () => $("file").click();
 $("go2").onclick = () => { $("start").style.display = "none"; $("file").click(); };
 $("file").onchange = async () => { const f = $("file").files[0]; $("file").value = ""; if (!f) return; ST.run = false; pending("sys", f); const m = await measure(f, "sys"); ST.shots.sys = m; ST.lastBlob = f; ST.lastName = "폰카메라_" + stamp() + ".jpg"; showResult(m); };
-$("back").onclick = () => { $("res").classList.remove("on"); if (ST.track && ST.track.readyState === "live") { ST.run = true; ST.armed = false; ST.hist = []; ST.busy = false; requestAnimationFrame(tick); } };
+$("back").onclick = () => { $("res").classList.remove("on"); if (ST.track && ST.track.readyState === "live") { ST.run = true; ST.armed = false; ST.hist = []; ST.busy = false; EG.last = null; requestAnimationFrame(tick); } };
 $("save").onclick = () => { if (!ST.lastBlob) return; const a = document.createElement("a"); a.href = URL.createObjectURL(ST.lastBlob); a.download = ST.lastName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 $("go").onclick = async () => {
   $("err").textContent = "";
@@ -413,7 +448,7 @@ $("go").onclick = async () => {
     ST.track = ST.stream.getVideoTracks()[0];
     try { const cap = ST.track.getCapabilities ? ST.track.getCapabilities() : {}; if (cap.focusMode && cap.focusMode.includes("continuous")) await ST.track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
     vid.srcObject = ST.stream; await vid.play().catch(() => {});
-    $("start").style.display = "none"; fit(); if (!ST.wk) ST.wk = mkWorker(); ST.run = true; ST.busy = false; requestAnimationFrame(tick);
+    $("start").style.display = "none"; fit(); if (!ST.wk) ST.wk = mkWorker(); engStart(); ST.run = true; ST.busy = false; requestAnimationFrame(tick);
   } catch (e) { $("err").textContent = "카메라를 열지 못했습니다: " + (e && e.name ? e.name : e); }
 };
 self.CAMTEST = { analyse, measure, mkWorker };           // (시험기에서 재기용)
