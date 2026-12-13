@@ -3,6 +3,10 @@
 
     <!-- only Android 9 and older need this to save into Pictures/ -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- (v2.7.33) 저장 구조 2: 사진/반듯스캔의 책 사진(앱을 다시 깔기 전 것 포함)을 읽음 - [⤓ 가져오기] [사진 폴더] 때 묻는다 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <queries>
@@ -29,7 +33,10 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize">
+            <!-- 세로 고정. Android 16(target 36)은 큰 화면(sw600dp 이상)에서 방향 고정을 무시하므로 임시로 그 무시를 끔 -->
+            <property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
