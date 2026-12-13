@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1214-0048"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6673,9 +6673,9 @@ function drawHandles() {}
 function scheduleSnap() {}
 
 // ---------------------------------------------------------------- 시험 화면: 실시간용 처음 테두리 (엔진의 단계를 작게)
-Object.assign(self, { PAPER_ROUGH: 1, NO_EXTEND: 1, PAPER_TOPN: 10, DPL: 480, FPL: 900, NO_TIPS: 1, NO_PUMP: true });   /* (12-13: 320px·8개 → 480px·12개 → 후보 10개(종이 찾기 시간 약 1/3, 정확도 같음)) */
+const DEF = { PAPER_ROUGH: 0, NO_EXTEND: 1, PAPER_TOPN: 10, DPL: 400, FPL: 600, NO_TIPS: 1, NO_PUMP: true }; Object.assign(self, DEF);   /* (12-14 정답 49장면으로 다시 잼: 400칸·후보 10개·색 찾기 600칸·정밀 다듬기 켬 = 맞음 39/48, 어긋남 0.2 %, 217ms. 전 설정 480·10·900·다듬기 끔 = 36/48, 1.3 %, 286ms) */
 const ready = new Promise((res) => { const chk = () => { const c = self.cv; if (c && c.Mat && c.getStructuringElement && c.connectedComponentsWithStats) { CV = c; res(); } else setTimeout(chk, 30); }; chk(); });
-ready.then(() => postMessage({ type: "ready" }));
+ready.then(() => postMessage({ type: "ready", ver: self.CT_VER }));
 
 // 윤곽 찾기(흔한 문서 스캐너 방식): 색 경계(Lab 세 축 Canny) → 닫힌 윤곽 → 볼록 껍질 → 네 점. 표지 찾기가 놓치는 갈색 책상 위 색 안내지 등
 function labBlur(img, L) { const s = L / Math.max(img.width, img.height), W = Math.round(img.width * s), H = Math.round(img.height * s);
@@ -6730,8 +6730,24 @@ function pickBest(LB, cands) { self.CQLOG = []; const all = [];                 
     let o = null; for (const c of all) if (c.mn >= 0.45 && c.av >= 0.8 && c.a > 1.2 * best.a && shr(best.q, 0.97).every((p) => inside(c.q, p)) && (!o || c.a > o.a)) o = c;
     if (o) best = { q: o.q, sc: 0, kind: o.kind, mn: o.mn, av: o.av, a: o.a, outer: 1 }; }
   return best; }
-onmessage = async (e) => { const d = e.data; if (!d || d.type !== "frame") return; await ready;
-  if (d.cfg) Object.assign(self, d.cfg);   /* (시험: 크기·후보 수 바꿔 보기) */
+// 근처 다듬기(12-14): 잡은 네모 가까이에서만 경계에 다시 맞춤. ① 변마다 따로, 변을 나란히 ±12칸 옮겨 보며 안팎 색 차이가 가장 큰 자리(멀수록 감점: 가까운 경계 먼저) ② 옮긴 네 변이 만나는 곳으로 네모 다시 ③ 변마다 ±4칸 안 가장 센 경계로 직선 맞춤. 전체 찾기(수백 ms)와 달리 수 ms
+function nearFit(LB, q0) {
+  const { L7, W, H } = LB, off = Math.max(3, Math.round(0.012 * Math.max(W, H))), R = self.NEAR_R || 12, c = [q0.reduce((a, p) => a + p[0], 0) / 4, q0.reduce((a, p) => a + p[1], 0) / 4], L = [];
+  for (let i = 0; i < 4; i++) { const a = q0[i], b = q0[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], Ln = Math.hypot(dx, dy) || 1; let nx = dy / Ln, ny = -dx / Ln; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    let best = -1, bt = 0; for (let t = -R; t <= R; t++) { let s = 0, n = 0; for (let j = 0; j < 14; j++) { const u = 0.12 + 0.76 * j / 13, px = a[0] + dx * u + nx * t, py = a[1] + dy * u + ny * t, xi = Math.round(px - nx * 2), yi = Math.round(py - ny * 2), xo = Math.round(px + nx * 2), yo = Math.round(py + ny * 2);
+        if (xi < 0 || yi < 0 || xo < 0 || yo < 0 || xi >= W || xo >= W || yi >= H || yo >= H) continue; const I = 3 * (yi * W + xi), O = 3 * (yo * W + xo); s += Math.min(40, Math.hypot(L7[I] - L7[O], L7[I + 1] - L7[O + 1], L7[I + 2] - L7[O + 2])); n++; }
+      if (n < 7) continue; const v = s / n * (1 - 0.012 * Math.abs(t)); if (v > best) { best = v; bt = t; } }
+    L.push({ x: a[0] + nx * bt, y: a[1] + ny * bt, ux: dx / Ln, uy: dy / Ln, t: bt }); }
+  let q = []; for (let i = 0; i < 4; i++) { const A = L[(i + 3) % 4], B = L[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) { q = null; break; } const t = ((B.x - A.x) * B.uy - (B.y - A.y) * B.ux) / den; q.push([A.x + A.ux * t, A.y + A.uy * t]); }
+  if (!q || !quadShapeOk(orderQuad(q))) q = q0; const r = refineQuad(L7, W, H, orderQuad(q), 4, 2); q = quadShapeOk(orderQuad(r)) ? orderQuad(r) : orderQuad(q);
+  const sp = sideSupport(L7, W, H, q, off, 14); return { q, sup: [Math.min(...sp), sp.reduce((a, v) => a + v, 0) / 4], sh: L.map((l) => l.t) };
+}
+onmessage = async (e) => { const d = e.data; if (!d) return; await ready;
+  if (d.type === "near") { const t0 = performance.now(), img = new ImageData(new Uint8ClampedArray(d.buf), d.w, d.h); let out = null, err = null;
+    try { const LB = labBlur(img, 512), k = LB.s; try { const r = nearFit(LB, orderQuad(d.q.map((p) => [p[0] * d.w * k, p[1] * d.h * k]))); out = { q: r.q.map((p) => [p[0] / k / d.w, p[1] / k / d.h]), sup: r.sup, sh: r.sh }; } finally { LB.lab.delete(); } } catch (er) { err = String(er && er.message || er).slice(0, 200); }
+    postMessage({ type: "near", id: d.id, ...(out || {}), err, ms: performance.now() - t0 }); return; }
+  if (d.type !== "frame") return;
+  Object.assign(self, DEF, d.cfg || {});   /* (시험: 크기·후보 수 바꿔 보기 - 매번 기본값에서 시작. 12-14 전에는 앞 시험의 설정이 남아 섞였음) */
   const { w, h, mode, buf, id } = d, data = new Uint8ClampedArray(buf), t0 = performance.now(); let q = null, gutter = null, kind = "none", ls = 0, err = null, sup = null; const tm = {}; let tt = performance.now(); const lap = (k) => { const n = performance.now(); tm[k] = Math.round(n - tt); tt = n; };
   try {
     ls = lightShare(null, null, { data, W: w, H: h });
