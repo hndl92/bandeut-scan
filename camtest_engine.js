@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1214-0134"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1214-0159"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6744,7 +6744,8 @@ function nearFit(LB, q0) {
 }
 onmessage = async (e) => { const d = e.data; if (!d) return; await ready;
   if (d.type === "near") { const t0 = performance.now(), img = new ImageData(new Uint8ClampedArray(d.buf), d.w, d.h); let out = null, err = null;
-    try { const LB = labBlur(img, 512), k = LB.s; try { const r = nearFit(LB, orderQuad(d.q.map((p) => [p[0] * d.w * k, p[1] * d.h * k]))); out = { q: r.q.map((p) => [p[0] / k / d.w, p[1] / k / d.h]), sup: r.sup, sh: r.sh }; } finally { LB.lab.delete(); } } catch (er) { err = String(er && er.message || er).slice(0, 200); }
+    try { const LB = labBlur(img, 512), k = LB.s, F = (Q) => { const r = nearFit(LB, orderQuad(Q.map((p) => [p[0] * d.w * k, p[1] * d.h * k]))); return { q: r.q.map((p) => [p[0] / k / d.w, p[1] / k / d.h]), sup: r.sup, sh: r.sh }; };
+      try { out = F(d.q); if (d.alt) { try { out.alt = F(d.alt); } catch (e2) { out.alt = null; } } } finally { LB.lab.delete(); } }   /* (alt = 모델이 지금 말하는 다른 네모: 같은 장면에서 같은 잣대로 둘 다 다듬어 또렷함을 견줌) */ catch (er) { err = String(er && er.message || er).slice(0, 200); }
     postMessage({ type: "near", id: d.id, ...(out || {}), err, ms: performance.now() - t0 }); return; }
   if (d.type !== "frame") return;
   Object.assign(self, DEF, d.cfg || {});   /* (시험: 크기·후보 수 바꿔 보기 - 매번 기본값에서 시작. 12-14 전에는 앞 시험의 설정이 남아 섞였음) */
