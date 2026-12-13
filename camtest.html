@@ -23,6 +23,9 @@
   .chip.w::before { content: "!"; color: #111; background: var(--warn); border-radius: 50%; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; flex: none; }
   .chip.g::before { content: "✓"; color: #111; background: var(--ok); border-radius: 50%; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; flex: none; }
   .chip.n { color: var(--dim); }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #flash.go { animation: fl .35s ease-out; }
+  @keyframes fl { from { opacity: .85; } to { opacity: 0; } }
   #dbg { position: absolute; left: 10px; bottom: 8px; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 3px #000; }
   #bar { padding: 10px 14px calc(env(safe-area-inset-bottom) + 12px); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; justify-self: start; }
@@ -64,6 +67,7 @@
     <canvas id="ov"></canvas>
     <div id="chips"></div>
     <div id="dbg"></div>
+    <div id="flash"></div>
   </div>
   <div id="bar">
     <div class="seg" id="mode"><button data-m="doc" class="on">문서</button><button data-m="book">책</button></div>
@@ -102,7 +106,7 @@ const vid = $("vid"), ov = $("ov"), octx = ov.getContext("2d");
 const ST = { mode: "doc", auto: false, stream: null, track: null, run: false, quad: null, shown: null, hist: [], stableSince: 0, armed: true,
   t: [], last: null, shots: { app: null, sys: null }, lastBlob: null, lastName: "" };
 const L = 256;                                 // 미리보기를 이 긴 변으로 줄여서 봄
-const K = Object.assign({ gstep: 4, outBook: 0.85, outTB: 0.25, outDoc: 0.2, fDepth: 0.07, fArea: 0.003, fBand: 0.35, weakK: 0.55, weakD: 0.07 }, self.CTK || {});   // 판단 기준(시험하며 맞춤)
+const K = Object.assign({ gstep: 4, outBook: 0.85, outTB: 0.25, outDoc: 0.2, fDepth: 0.12, fDepthSkin: 0.05, fArea: 0.002, fBand: 0.35, weakK: 0.55, weakD: 0.07, objD: 38, bgStep: 5, leakR: 0.85, skinF: 0.35, glare: 0.004, gutC: 0.12, gutT: 0.12 }, self.CTK || {});   // 판단 기준(시험하며 맞춤)
 const sm = document.createElement("canvas"), sctx = sm.getContext("2d", { willReadFrequently: true });
 
 // ---------------------------------------------------------------- 작은 도구
@@ -181,7 +185,10 @@ function analyse(img, w, h, mode) {
     while (sp) { const p = st[--sp], x = p % w, y = (p / w) | 0;
       for (const nb of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]) { if (nb < 0 || M0[nb]) continue;
         if (P[nb] > 0.5 * ref && Math.abs(P[nb] - P[p]) <= GSTEP && near(nb)) { M0[nb] = 1; st[sp++] = nb; } } }
-    const M = morph(morph(morph(morph(M0, w, h, ro, false), w, h, ro, true), w, h, ro, true), w, h, ro, false);   // (가는 샘 끊고, 그림·글 구멍 메움)
+    return fromMask(morph(morph(morph(morph(M0, w, h, ro, false), w, h, ro, true), w, h, ro, true), w, h, ro, false), true);   // (가는 샘 끊고, 그림·글 구멍 메움)
+  };
+  // 0/1 마스크 → 가운데에 걸친 큰 덩어리(들) → 볼록 껍질 → 네 점
+  const fromMask = (M, multi) => { let sp = 0;
     const lab = new Int32Array(N).fill(-1), comps = [];
     for (let s0 = 0; s0 < N; s0++) { if (!M[s0] || lab[s0] >= 0) continue; const id = comps.length; let n = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; st[sp++] = s0; lab[s0] = id;
       while (sp) { const p = st[--sp], x = p % w, y = (p / w) | 0; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
@@ -190,25 +197,41 @@ function analyse(img, w, h, mode) {
       comps.push({ id, n, x0, x1, y0, y1 }); }
     const cenC = (c) => c.x0 < w * 0.5 && c.x1 > w * 0.5 && c.y0 < h * 0.5 && c.y1 > h * 0.5;
     comps.sort((a, b) => (cenC(b) ? 2 : 1) * b.n - (cenC(a) ? 2 : 1) * a.n);
-    const c = comps[0]; if (!c || c.n < 0.06 * N) return { why: "종이를 못 찾음" };
-    const keep = new Set([c.id]); for (const o of comps) if (o.n >= 0.25 * c.n && o.x0 < cx1 && o.x1 > cx0 && o.y0 < cy1 && o.y1 > cy0) keep.add(o.id);   /* (깐깐한 두 번째는 접힌 곳에서 두 쪽으로 갈라질 수 있음 - 큰 덩어리는 모두) */
+    const c = comps[0]; if (!c || c.n < 0.04 * N) return { why: "종이를 못 찾음" };
+    const keep = new Set([c.id]); if (multi) for (const o of comps) if (o.n >= 0.25 * c.n && o.x0 < cx1 && o.x1 > cx0 && o.y0 < cy1 && o.y1 > cy0) keep.add(o.id);   /* (접힌 곳에서 두 쪽으로 갈라질 수 있음 - 큰 덩어리는 모두) */
     const pts = []; for (let y = 0; y < h; y++) { let a = -1, b = -1; for (let x = 0; x < w; x++) if (keep.has(lab[y * w + x])) { if (a < 0) a = x; b = x; } if (a >= 0) { pts.push([a, y]); pts.push([b + 1, y]); } }
     const Hh = hull(pts); if (Hh.length < 4) return { why: "종이를 못 찾음" };
-    const q = quadOf(Hh), qa = area(q), nn = comps.filter((o) => keep.has(o.id)).reduce((a, o) => a + o.n, 0); return { lab, c, q, qa, fill: nn / qa };
+    const q = quadOf(Hh), qa = area(q), nn = comps.filter((o) => keep.has(o.id)).reduce((a, o) => a + o.n, 0);
+    const touch = [0, 0, 0, 0]; for (let x = 0; x < w; x++) { if (keep.has(lab[x])) touch[0]++; if (keep.has(lab[(h - 1) * w + x])) touch[2]++; } for (let y = 0; y < h; y++) { if (keep.has(lab[y * w])) touch[3]++; if (keep.has(lab[y * w + w - 1])) touch[1]++; }
+    return { lab, c, keep, q, qa, fill: nn / qa, touch };
   };
+  // 바탕: 화면 가장자리에서 안쪽으로, 색이 부드럽게 이어지는 곳까지 채움(나무 바닥·책상·그늘) → 채워지지 않은 가운데 덩어리 = 물건(어두운 표지·색 있는 종이도)
+  const BG = new Uint8Array(N); { let sp = 0; const push = (i) => { if (!BG[i]) { BG[i] = 1; st[sp++] = i; } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); } for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    const cd = (i, j) => Math.hypot(Rb[i] - Rb[j], Gb[i] - Gb[j], Bb[i] - Bb[j]) / 1.732;
+    while (sp) { const p = st[--sp], x = p % w, y = (p / w) | 0;
+      for (const nb of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]) if (nb >= 0 && !BG[nb] && cd(p, nb) <= K.bgStep) { BG[nb] = 1; st[sp++] = nb; } } }
+  const bgD = (i) => BG[i] ? 0 : 99;
+  const objMask = () => { const M0 = new Uint8Array(N); for (let i = 0; i < N; i++) M0[i] = BG[i] ? 0 : 1; return fromMask(morph(morph(morph(morph(M0, w, h, ro, false), w, h, ro, true), w, h, ro, true), w, h, ro, false), false); };
   const out = { w, h, T: Math.round(T), quad: null, warns: [], vals: {} };
-  const S1 = seg(K.gstep); if (!S1.q) { out.why = S1.why; return out; }
-  const { lab, c, q, qa, fill } = S1; out.vals.fill = +fill.toFixed(2);
-  if (qa < 0.08 * N || fill < 0.72) { out.why = fill < 0.72 ? "종이 모양이 네모가 아님" : "종이가 너무 작음"; out.quad = q; out.bad = true; return out; }
+  const S1 = seg(K.gstep), O = objMask(), nT = (X) => X.touch ? X.touch.filter((v, k) => v > 0.15 * (k % 2 ? h : w)).length : 4;
+  const pOK = !!S1.q && S1.qa >= 0.08 * N && S1.fill >= 0.72, oOK = !!O.q && O.qa >= 0.05 * N && O.qa <= 0.9 * N && O.fill >= 0.8 && nT(O) <= 1;
+  // 물건 쪽을 쓰는 때: 종이를 못 찾음 / 종이가 화면 끝까지 바닥으로 번짐 / 종이가 물건보다 큼(= 종이가 바닥으로 샘; 진짜 종이는 물건의 일부라 물건보다 작거나 같음)
+  let pick = "paper";
+  if (oOK && (!pOK || (mode !== "book" && (nT(S1) >= 2 || O.qa < K.leakR * S1.qa)))) pick = "obj";   /* (책 모드는 밝은 쪽 종이가 먼저 - 물건 쪽은 종이를 못 찾을 때만) */
+  out.vals.pick = pick === "obj" ? "물건" : "종이"; if (self.CTDBG) out.vals.o = { pOK, oOK, pA: S1.qa ? +(S1.qa / N).toFixed(2) : 0, pT: nT(S1), oA: O.qa ? +(O.qa / N).toFixed(2) : 0, oF: O.fill ? +O.fill.toFixed(2) : 0, oT: nT(O) };
+  const S = pick === "obj" ? O : S1; if (!S.q) { out.why = S1.why || "종이를 못 찾음"; return out; }
+  const { lab, c, q, qa, fill } = S; out.vals.fill = +fill.toFixed(2);
+  if (qa < 0.05 * N || fill < 0.72) { out.why = fill < 0.72 ? "종이 모양이 네모가 아님" : "종이가 너무 작음"; out.quad = q; out.bad = true; return out; }
   out.quad = q;
   // 테두리가 배경과 헷갈림: 더 깐깐하게(밝기 변화를 더 작게만 허용) 찾은 종이와 변이 크게 다르면 그 변은 배경과 경계가 약함(306쪽 회색 책상)
-  const S2 = seg(K.gstep * K.weakK, lab, c.id), weakS = [];
+  const S2 = pick === "paper" ? seg(K.gstep * K.weakK, lab, c.id) : {}, weakS = [];
   if (S2.q) { const diag = Math.hypot(w, h); for (let s = 0; s < 4; s++) { const mv = Math.max(Math.hypot(q[s][0] - S2.q[s][0], q[s][1] - S2.q[s][1]), Math.hypot(q[(s + 1) % 4][0] - S2.q[(s + 1) % 4][0], q[(s + 1) % 4][1] - S2.q[(s + 1) % 4][1])) / diag; weakS.push(mv); } }
   out.vals.weak = weakS.map((v) => Math.round(100 * v)).join("/"); if (self.CTDBG) out.q2 = S2.q || null;
   const sideLen = [0, 1, 2, 3].map((s) => Math.hypot(q[(s + 1) % 4][0] - q[s][0], q[(s + 1) % 4][1] - q[s][1]));
   const qc = [q.reduce((s, p) => s + p[0], 0) / 4, q.reduce((s, p) => s + p[1], 0) / 4], qs = Math.sqrt(qa);
   // ① 종이 끝이 화면 밖: 덩어리가 화면 가장자리에 길게 닿음
-  const touch = [0, 0, 0, 0]; for (let x = 0; x < w; x++) { if (lab[x] === c.id) touch[0]++; if (lab[(h - 1) * w + x] === c.id) touch[2]++; } for (let y = 0; y < h; y++) { if (lab[y * w] === c.id) touch[3]++; if (lab[y * w + w - 1] === c.id) touch[1]++; }
+  const touch = S.touch;
   const lr = mode === "book" ? K.outBook : K.outDoc, tb = mode === "book" ? K.outTB : K.outDoc;   /* (책은 옆면 책장 더미가 화면 끝에 닿는 일이 많아 왼·오른쪽은 길게 닿을 때만) */
   const outSide = [touch[0] > tb * w, touch[1] > lr * h, touch[2] > tb * w, touch[3] > lr * h]; out.vals.touch = touch.map((v, k) => Math.round(100 * v / (k % 2 ? h : w))).join("/");
   // 화면 가장자리 쪽 → 종이 변 쪽(종이가 기울어 있어도 가까운 변)
@@ -222,28 +245,42 @@ function analyse(img, w, h, mode) {
   if (mode === "book") { const prof = []; for (let t = 0.3; t <= 0.701; t += 0.01) { const a = lerp(q[0], q[1], t), b = lerp(q[3], q[2], t); let s = 0, n = 0; for (let u = 0.1; u <= 0.9; u += 0.04) { const p = lerp(a, b, u), x = Math.round(p[0]), y = Math.round(p[1]); if (x >= 0 && y >= 0 && x < w && y < h) { s += P[y * w + x]; n++; } } prof.push([t, n ? s / n : 255]); }
     const vs = prof.map((p) => p[1]).sort((a, b) => a - b), med = vs[vs.length >> 1], mn = prof.reduce((a, b) => b[1] < a[1] ? b : a);
     out.vals.gut = +((med - mn[1]) / Math.max(1, med)).toFixed(2);
-    if ((med - mn[1]) / Math.max(1, med) > 0.04) { gut = mn[0]; out.gutter = [lerp(q[0], q[1], gut), lerp(q[3], q[2], gut)]; } }
-  // ③ 그림자: 종이 밝기(글자 지운 것)의 아래 10 % / 위 10 % (책은 접힌 곳 띠 빼고)
+    out.vals.gt = +mn[0].toFixed(2);
+    if ((med - mn[1]) / Math.max(1, med) > 0.04) gut = mn[0];   /* (그림자·가림 판단에서 빼는 띠는 약해도 씀) */
+    if ((med - mn[1]) / Math.max(1, med) >= K.gutC && Math.abs(mn[0] - 0.5) <= K.gutT) out.gutter = [lerp(q[0], q[1], mn[0]), lerp(q[3], q[2], mn[0])]; }   /* (선은 뚜렷하고 가운데 가까울 때만 그림 - 자주 틀리면 안 그리는 것이 나음) */
+  // ③ 그림자·어두움: 밝은 종이일 때만 (검은 표지·색 있는 종이는 원래 어둡거나 고르지 않음)
+  let hiP = 0;
   { const v = []; for (let a = 0.08; a <= 0.921; a += 0.04) { if (gut != null && Math.abs(a - gut) < 0.08) continue; for (let b = 0.08; b <= 0.921; b += 0.04) { const p = lerp(lerp(q[0], q[1], a), lerp(q[3], q[2], a), b), x = Math.round(p[0]), y = Math.round(p[1]); if (x >= 0 && y >= 0 && x < w && y < h) v.push(P[y * w + x]); } }
-    v.sort((a, b) => a - b); const lo = v[Math.floor(0.1 * v.length)], hi = v[Math.floor(0.9 * v.length)], r = lo / Math.max(1, hi);
+    v.sort((a, b) => a - b); const lo = v[Math.floor(0.1 * v.length)], hi = v[Math.floor(0.9 * v.length)], r = lo / Math.max(1, hi); hiP = hi;
     out.vals.shade = +r.toFixed(2); out.vals.bright = Math.round(hi);
-    if (hi < 105) out.warns.push({ k: "dark", t: "어두움 · 불을 켜거나 밝은 곳으로", v: String(Math.round(hi)) });
-    else if (r < 0.66) out.warns.push({ k: "shade", t: "그림자가 짙음", v: r.toFixed(2) }); }
+    if (pick === "paper") { if (hi < 105) out.warns.push({ k: "dark", t: "어두움 · 불을 켜거나 밝은 곳으로", v: String(Math.round(hi)) });
+      else if (r < 0.66) out.warns.push({ k: "shade", t: "그림자가 짙음", v: r.toFixed(2) }); } }
   // ④ 테두리가 배경과 헷갈림 (위 S2와 비교)
   { const lowS = []; weakS.forEach((v, s) => { if (v > K.weakD && !outSide[s]) lowS.push(SIDE[s]); });
     if (lowS.length) out.warns.push({ k: "desk", t: `테두리가 바닥·책상과 헷갈림 (${lowS.join("·")})`, v: lowS.map((n) => Math.round(100 * weakS[SIDE.indexOf(n)]) + "%").join("/") }); }
-  // ⑤ 손가락: 살색 덩어리가 종이 변에 걸쳐 안으로 들어옴
-  { const band = Math.max(3, 0.05 * qs), seen = new Uint8Array(N); let best = null;
+  // ⑤ 종이를 가리는 것(손가락·물건): 종이 안의 '종이 아닌 곳'이 바깥의 '바탕도 종이도 아닌 것'과 이어져 안으로 깊이 들어옴 = 밖에서 들어와 종이를 가림.
+  //    살색이 많으면 손가락, 아니면 물건. 종이 안에 따로 놓인 그림·사진은 변에 안 닿아 빠짐, 책은 가운데 접힌 곳 띠도 뺌
+  { const inQ = new Uint8Array(N), FG = new Uint8Array(N), mine = (i) => S.keep.has(lab[i]);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (inQuad(q, x, y)) { inQ[i] = 1; if (!mine(i)) FG[i] = 1; } else if (!BG[i] && !mine(i)) FG[i] = 2; }
+    if (gut != null) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (FG[i] !== 1) continue; const a = lerp(q[0], q[1], gut), b = lerp(q[3], q[2], gut), L2 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dd = Math.abs((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / L2; if (dd < 0.07 * qs) FG[i] = 0; }
     const dEdge = (x, y) => { let m = 1e9, sd = -1; for (let s = 0; s < 4; s++) { const a = q[s], b = q[(s + 1) % 4], L2 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / L2 / L2)), dd = Math.hypot(x - a[0] - t * (b[0] - a[0]), y - a[1] - t * (b[1] - a[1])); if (dd < m) { m = dd; sd = s; } } return [m, sd]; };
-    for (let s0 = 0; s0 < N; s0++) { if (!skin[s0] || seen[s0]) continue; let sp = 0, n = 0, inside = 0, outside = 0, edge = 0, deep = 0, sideHit = [0, 0, 0, 0]; const ins = []; st[sp++] = s0; seen[s0] = 1;
-      while (sp) { const p = st[--sp], x = p % w, y = (p / w) | 0; n++; const iq = inQuad(q, x, y); if (iq) inside++; else outside++; const [de, sd] = dEdge(x, y); if (iq) { if (de > 0.02 * qs) ins.push([x, y]); if (de > deep) deep = de; } if (de < band) { edge++; sideHit[sd]++; }
-        for (const nb of [p - 1, p + 1, p - w, p + w]) { if (nb < 0 || nb >= N || seen[nb] || !skin[nb]) continue; if ((nb === p - 1 && x === 0) || (nb === p + 1 && x === w - 1)) continue; seen[nb] = 1; st[sp++] = nb; } }
-      if (n < 12 || !edge || inside < 6 || outside < 6) continue; if (!ins.length) continue; const sd = sideHit.indexOf(Math.max(...sideHit)), a = q[sd], b = q[(sd + 1) % 4], Ls = sideLen[sd] || 1, pr = ins.map(([x, y]) => ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / Ls), along = (Math.max(...pr) - Math.min(...pr)) / Ls;
-      if (self.CTDBG) (out.vals.sk = out.vals.sk || []).push([inside, outside, +along.toFixed(2), +(deep / Math.max(1, Math.min(...sideLen))).toFixed(3), SIDE[sd]]);
-      if (along > K.fBand) continue;   /* (변을 따라 길게 = 그늘 띠, 손가락 아님) */
-      const f = inside / qa, dp = deep / Math.max(1, Math.min(...sideLen)); if (!best || dp > best.dp) best = { f, dp, side: sd, along }; }
-    out.vals.skin = best ? +(100 * best.f).toFixed(2) : 0; out.vals.depth = best ? +(100 * best.dp).toFixed(1) : 0; out.vals.along = best ? +best.along.toFixed(2) : 0;
-    if (best && best.f > K.fArea && best.dp > K.fDepth) out.warns.push({ k: "finger", t: `손가락이 종이 안쪽까지 (${SIDE[best.side]})`, v: (100 * best.dp).toFixed(0) + "%" }); }   /* (가장자리를 잡은 손가락은 괜찮음 - 안으로 깊이 들어올 때만) */
+    const seen = new Uint8Array(N), minS = Math.max(1, Math.min(...sideLen)); let best = null;
+    for (let s0 = 0; s0 < N; s0++) { if (!FG[s0] || seen[s0]) continue; let sp = 0, inside = 0, outside = 0, deep = 0, sk = 0, nd = 0; const sideHit = [0, 0, 0, 0], ins = []; st[sp++] = s0; seen[s0] = 1;
+      while (sp) { const p = st[--sp], x = p % w, y = (p / w) | 0;
+        if (FG[p] === 1) { inside++; const [de, sd] = dEdge(x, y); sideHit[sd]++; if (de > 0.02 * qs) { ins.push([x, y]); nd++; if (skin[p]) sk++; } if (de > deep) deep = de; } else outside++;
+        for (const nb of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]) if (nb >= 0 && FG[nb] && !seen[nb]) { seen[nb] = 1; st[sp++] = nb; } }
+      if (inside < 6 || outside < 6 || !ins.length) continue;
+      const sd = sideHit.indexOf(Math.max(...sideHit)), a = q[sd], b = q[(sd + 1) % 4], Ls = sideLen[sd] || 1, pr = ins.map(([x, y]) => ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / Ls), along = (Math.max(...pr) - Math.min(...pr)) / Ls;
+      const f = inside / qa, dp = deep / minS, skF = sk / Math.max(1, nd);
+      if (self.CTDBG) (out.vals.sk = out.vals.sk || []).push([inside, outside, +along.toFixed(2), +dp.toFixed(3), +skF.toFixed(2), SIDE[sd]]);
+      if (along > K.fBand) continue;   /* (변을 따라 길게 = 그늘 띠·책 옆면, 가리는 것 아님) */
+      const sc = dp / (skF > K.skinF ? K.fDepthSkin : K.fDepth); if (!best || sc > best.sc) best = { f, dp, side: sd, skF, sc }; }
+    out.vals.skin = best ? +(100 * best.f).toFixed(2) : 0; out.vals.depth = best ? +(100 * best.dp).toFixed(1) : 0;
+    if (best && best.f > K.fArea && best.dp > (best.skF > K.skinF ? K.fDepthSkin : K.fDepth)) out.warns.push(best.skF > K.skinF ? { k: "finger", t: `손가락이 종이 안쪽까지 (${SIDE[best.side]})`, v: (100 * best.dp).toFixed(0) + "%" } : { k: "thing", t: `물건이 종이를 가림 (${SIDE[best.side]})`, v: (100 * best.dp).toFixed(0) + "%" }); }
+  // ⑥ 빛 반사: 종이(표지) 안에 하얗게 날아간 덩어리 - 밝은 종이 자체가 아주 밝을 때는 안 봄
+  { let n = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (Math.max(R[i], G[i], B[i]) >= 250 && C[i] < 40) { if (inQuad(q, x, y)) n++; } }
+    const g = n / qa; out.vals.glare = +(100 * g).toFixed(2);
+    if (g > K.glare && (pick === "obj" || hiP < 236)) out.warns.push({ k: "glare", t: "빛 반사 · 하얗게 날아간 곳", v: (100 * g).toFixed(1) + "%" }); }
   return out;
 }
 
@@ -270,33 +307,43 @@ function chips(res, extra) {
   if (extra) add("n", extra);
   if (res.quad && !res.bad && !res.warns.length && !extra) add("g", "좋음 · 찍어도 됩니다");
 }
-function loop() {
-  if (!ST.run) return;
-  if (vid.readyState >= 2 && vid.videoWidth) {
-    const vw = vid.videoWidth, vh = vid.videoHeight, s = L / Math.max(vw, vh), w = Math.round(vw * s), h = Math.round(vh * s);
-    if (sm.width !== w || sm.height !== h) { sm.width = w; sm.height = h; }
-    const t0 = performance.now(); sctx.drawImage(vid, 0, 0, w, h); const img = sctx.getImageData(0, 0, w, h), t1 = performance.now();
-    const res = analyse(img, w, h, ST.mode), t2 = performance.now(); ST.last = res;
-    ST.t.push([t1 - t0, t2 - t1, t2]); while (ST.t.length && t2 - ST.t[0][2] > 1000) ST.t.shift();
-    // 테두리 흔들림 줄이기 + 멈춤 판단
-    const now = t2; let moving = null;
-    if (res.quad) { if (ST.shown) { const mv = Math.max(...res.quad.map((p, i) => Math.hypot(p[0] - ST.shown[i][0], p[1] - ST.shown[i][1]))) / Math.hypot(w, h);
-        ST.shown = mv < 0.03 ? ST.shown.map((p, i) => lerp(p, res.quad[i], 0.45)) : res.quad.map((p) => p.slice()); } else ST.shown = res.quad.map((p) => p.slice());
-      ST.hist.push([now, res.quad]); while (ST.hist.length && now - ST.hist[0][0] > 1000) ST.hist.shift();
-      const ref = ST.hist[0][1], mvH = Math.max(...res.quad.map((p, i) => Math.hypot(p[0] - ref[i][0], p[1] - ref[i][1]))) / Math.hypot(w, h);
-      moving = mvH; if (mvH > 0.02) { ST.stableSince = 0; ST.armed = true; } else if (!ST.stableSince) ST.stableSince = now; }
-    else { ST.shown = null; ST.hist = []; ST.stableSince = 0; }
-    const stable = ST.stableSince && now - ST.stableSince > 1000 && ST.hist.length > 3;
-    const extra = res.quad && !res.bad && !stable && moving != null && moving > 0.02 ? "움직이는 중" : null;
-    draw(res); chips(res, extra);
-    const ok = res.quad && !res.bad && !res.warns.length && stable;
-    $("shot").classList.toggle("armed", !!ok);
-    if (ST.auto && ok && ST.armed) { ST.armed = false; shoot(); }
-    const fps = ST.t.length, mdet = ST.t.reduce((a, b) => a + b[1], 0) / Math.max(1, fps), mgrab = ST.t.reduce((a, b) => a + b[0], 0) / Math.max(1, fps);
-    $("info").textContent = `테두리 ${mdet.toFixed(0)}ms · ${fps}회/초 · 미리보기 ${vw}×${vh}`;
-    const v = res.vals; $("dbg").textContent = `가져오기 ${mgrab.toFixed(0)}ms · 작게 ${w}×${h} · 밝기 기준 ${res.T}` + (res.quad ? ` · 채움 ${v.fill} · 기울기 ${v.tilt ?? "-"} · 그림자 ${v.shade ?? "-"} · 약한 변 ${v.weak ?? "-"} · 살색 ${v.skin ?? 0}% 깊이 ${v.depth ?? 0}%` + (v.gut != null ? ` · 접힘 ${v.gut}` : "") : "");
-  }
-  requestAnimationFrame(loop);
+// 테두리 찾기는 따로 도는 일꾼(Worker)에서: 화면·누름은 막히지 않음. 일꾼이 쉬고 있을 때만 새 장면을 넘김
+function mkWorker() {
+  const src = `"use strict"; const K = ${JSON.stringify(K)}; const SIDE = ${JSON.stringify(SIDE)}; const area = ${area.toString()}; const lerp = ${lerp.toString()};
+${[boxBlur, maxFilt, morph, otsu, hull, quadOf, orderQuad, inQuad, analyse].map((f) => f.toString()).join("\n")}
+onmessage = (e) => { const { w, h, mode, buf } = e.data, t0 = performance.now(); const r = analyse({ data: new Uint8ClampedArray(buf) }, w, h, mode); postMessage({ r, ms: performance.now() - t0 }); };`;
+  try { const wk = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); wk.onmessage = (e) => onResult(e.data.r, e.data.ms); wk.onerror = (e) => { console.warn("worker", e); ST.wk = null; ST.busy = false; }; return wk; } catch (e) { console.warn(e); return null; }
+}
+function tick() {
+  if (!ST.run) return; requestAnimationFrame(tick);
+  if (ST.busy || !(vid.readyState >= 2 && vid.videoWidth)) return;
+  const vw = vid.videoWidth, vh = vid.videoHeight, s = L / Math.max(vw, vh), w = Math.round(vw * s), h = Math.round(vh * s);
+  if (sm.width !== w || sm.height !== h) { sm.width = w; sm.height = h; }
+  const t0 = performance.now(); sctx.drawImage(vid, 0, 0, w, h); const img = sctx.getImageData(0, 0, w, h); ST.grab = performance.now() - t0; ST.gw = w; ST.gh = h; ST.busy = true;
+  if (ST.wk) ST.wk.postMessage({ w, h, mode: ST.mode, buf: img.data.buffer }, [img.data.buffer]);
+  else { const t1 = performance.now(), r = analyse(img, w, h, ST.mode); onResult(r, performance.now() - t1); }
+}
+function onResult(res, ms) {
+  ST.busy = false; if (!ST.run) return; ST.last = res;
+  { const g = res.gutter ? res.vals.gt : null; if (g != null && !(ST.prevGt != null && Math.abs(g - ST.prevGt) < 0.03)) res.gutter = null; ST.prevGt = g; }   /* (접힌 선은 두 번 잇달아 같은 자리일 때만 - 깜빡이며 틀린 선은 안 그림) */
+  const w = ST.gw, h = ST.gh, vw = vid.videoWidth, vh = vid.videoHeight, now = performance.now(), diag = Math.hypot(w, h);
+  ST.t.push([ST.grab, ms, now]); while (ST.t.length && now - ST.t[0][2] > 1000) ST.t.shift();
+  // 선 흔들림 줄이기 + 멈춤 판단(그린 횟수와 상관없이: 0.9초 넘게 선이 2 % 안에 있으면 멈춤)
+  let moving = false;
+  if (res.quad && !res.bad) {
+    if (ST.shown) { const mv = Math.max(...res.quad.map((p, i) => Math.hypot(p[0] - ST.shown[i][0], p[1] - ST.shown[i][1]))) / diag; ST.shown = mv < 0.03 ? ST.shown.map((p, i) => lerp(p, res.quad[i], 0.5)) : res.quad.map((p) => p.slice()); } else ST.shown = res.quad.map((p) => p.slice());
+    const far = ST.hist.some(([, q]) => Math.max(...res.quad.map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]))) / diag > 0.02);
+    if (far) { ST.hist = []; moving = true; ST.armed = true; }
+    ST.hist.push([now, res.quad]);
+  } else { ST.shown = res.quad ? res.quad.map((p) => p.slice()) : null; ST.hist = []; }
+  const stable = ST.hist.length >= 2 && now - ST.hist[0][0] >= 900;
+  draw(res); chips(res, res.quad && !res.bad && (moving || !stable) && ST.hist.length < 2 ? "움직이는 중" : null);
+  const ok = res.quad && !res.bad && !res.warns.length && stable;
+  $("shot").classList.toggle("armed", !!ok);
+  if (ST.auto && ok && ST.armed) { ST.armed = false; shoot(); }
+  const n = ST.t.length, mdet = ST.t.reduce((a, b) => a + b[1], 0) / Math.max(1, n), mgrab = ST.t.reduce((a, b) => a + b[0], 0) / Math.max(1, n);
+  $("info").textContent = `테두리 ${mdet.toFixed(0)}ms · ${n}회/초 · 미리보기 ${vw}×${vh}`;
+  const v = res.vals; $("dbg").textContent = `찾기 ${v.pick || "-"} · 가져오기 ${mgrab.toFixed(0)}ms · ${ST.wk ? "일꾼" : "한 줄"} · 작게 ${w}×${h}` + (res.quad ? ` · 채움 ${v.fill} · 기울기 ${v.tilt ?? "-"} · 그림자 ${v.shade ?? "-"} · 약한 변 ${v.weak ?? "-"} · 가림 깊이 ${v.depth ?? 0}% · 반사 ${v.glare ?? 0}%` + (v.gut != null ? ` · 접힘 ${v.gut}` : "") : "");
 }
 
 // ---------------------------------------------------------------- 사진 재기
@@ -334,11 +381,19 @@ function showResult(m) {
   row(["찍는 방법", f(A, (x) => x.how || ""), f(S, () => "폰 카메라 앱")]);
   $("res").classList.add("on");
 }
+function pending(kind, blob) {             // 찍자마자 사진부터 보여 주고, 숫자는 뒤에
+  $("resTitle").textContent = (kind === "app" ? "앱 안 카메라로 찍은 사진" : "폰 카메라로 찍은 사진") + " · 재는 중…";
+  if (ST.pendURL) URL.revokeObjectURL(ST.pendURL); ST.pendURL = URL.createObjectURL(blob); $("resImg").src = ST.pendURL;
+  $("resWarn").textContent = ""; $("cmp").textContent = ""; $("res").classList.add("on");
+}
 async function shoot() {
-  if (!ST.track) return; let blob = null, how = "";
+  if (!ST.track || ST.shooting) return; ST.shooting = true; ST.run = false;
+  $("flash").classList.remove("go"); void $("flash").offsetWidth; $("flash").classList.add("go"); chips({ warns: [], quad: [1], vals: {} }, "찍는 중…");
+  let blob = null, how = "";
   try { if ("ImageCapture" in window) { const ic = new ImageCapture(ST.track); let opt = {}; try { const pc = await ic.getPhotoCapabilities(); if (pc && pc.imageWidth && pc.imageWidth.max) opt = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max }; } catch (e) {} blob = await ic.takePhoto(opt); how = "사진 찍기(최대 해상도)"; } } catch (e) { console.warn(e); blob = null; }
   if (!blob) { const c = document.createElement("canvas"); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext("2d").drawImage(vid, 0, 0); blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92)); how = "영상 한 장면"; }
-  const m = await measure(blob, "app"); m.how = how; ST.shots.app = m; ST.lastBlob = blob; ST.lastName = "앱카메라_" + stamp() + ".jpg"; ST.run = false; showResult(m);
+  ST.lastBlob = blob; ST.lastName = "앱카메라_" + stamp() + ".jpg"; pending("app", blob);
+  try { const m = await measure(blob, "app"); m.how = how; ST.shots.app = m; showResult(m); } finally { ST.shooting = false; }
 }
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
@@ -346,21 +401,22 @@ $("auto").onclick = () => { ST.auto = !ST.auto; $("auto").classList.toggle("on",
 $("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.mode = b.dataset.m; for (const x of $("mode").children) x.classList.toggle("on", x === b); };
 $("sysCam").onclick = () => $("file").click();
 $("go2").onclick = () => { $("start").style.display = "none"; $("file").click(); };
-$("file").onchange = async () => { const f = $("file").files[0]; $("file").value = ""; if (!f) return; ST.run = false; const m = await measure(f, "sys"); ST.shots.sys = m; ST.lastBlob = f; ST.lastName = "폰카메라_" + stamp() + ".jpg"; showResult(m); };
-$("back").onclick = () => { $("res").classList.remove("on"); if (ST.track && ST.track.readyState === "live") { ST.run = true; ST.armed = false; ST.stableSince = 0; requestAnimationFrame(loop); } };
+$("file").onchange = async () => { const f = $("file").files[0]; $("file").value = ""; if (!f) return; ST.run = false; pending("sys", f); const m = await measure(f, "sys"); ST.shots.sys = m; ST.lastBlob = f; ST.lastName = "폰카메라_" + stamp() + ".jpg"; showResult(m); };
+$("back").onclick = () => { $("res").classList.remove("on"); if (ST.track && ST.track.readyState === "live") { ST.run = true; ST.armed = false; ST.hist = []; ST.busy = false; requestAnimationFrame(tick); } };
 $("save").onclick = () => { if (!ST.lastBlob) return; const a = document.createElement("a"); a.href = URL.createObjectURL(ST.lastBlob); a.download = ST.lastName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 $("go").onclick = async () => {
   $("err").textContent = "";
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $("err").textContent = "이 브라우저는 앱 안 카메라를 쓸 수 없습니다"; return; }
   try {
-    ST.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 4032 }, height: { ideal: 3024 } } });
+    const lite = "ImageCapture" in window && !self.CT_BIG;   /* (안드로이드 크롬: 미리보기는 1280×960으로 가볍게, [찍기]는 따로 최대 해상도. 아이폰은 찍기가 영상 한 장면이라 1920×1440) */
+    ST.lite = lite; ST.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: lite ? 1280 : 1920 }, height: { ideal: lite ? 960 : 1440 } } });
     ST.track = ST.stream.getVideoTracks()[0];
     try { const cap = ST.track.getCapabilities ? ST.track.getCapabilities() : {}; if (cap.focusMode && cap.focusMode.includes("continuous")) await ST.track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
     vid.srcObject = ST.stream; await vid.play().catch(() => {});
-    $("start").style.display = "none"; fit(); ST.run = true; requestAnimationFrame(loop);
+    $("start").style.display = "none"; fit(); if (!ST.wk) ST.wk = mkWorker(); ST.run = true; ST.busy = false; requestAnimationFrame(tick);
   } catch (e) { $("err").textContent = "카메라를 열지 못했습니다: " + (e && e.name ? e.name : e); }
 };
-self.CAMTEST = { analyse, measure };           // (시험기에서 재기용)
+self.CAMTEST = { analyse, measure, mkWorker };           // (시험기에서 재기용)
 </script>
 </body>
 </html>
