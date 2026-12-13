@@ -41,6 +41,7 @@
   .tg.on { background: #fff; color: #111; }
   #hold { position: absolute; right: 10px; top: 10px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
   #hold.on { background: #fff; color: #111; }
+  #dm { position: absolute; right: 10px; top: 52px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
   .link { font-size: 12px; color: var(--dim); text-decoration: underline; }
   #start { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; justify-content: center; padding: 28px; gap: 14px; }
   #start h1 { font-size: 21px; margin: 0; }
@@ -70,6 +71,7 @@
     <canvas id="ov"></canvas>
     <div id="chips"></div>
     <button class="tg on" id="hold">선 고정 켬</button>
+    <button class="tg" id="dm">문서 모델: 둘 다</button>
     <div id="eng"></div>
     <div id="dbg"></div>
     <div id="flash"></div>
@@ -398,7 +400,7 @@ const TS = {};
 onmessage = (e) => { const { w, h, mode, buf, hint, lock, lid, rot, lite } = e.data, t0 = performance.now(), d = new Uint8ClampedArray(buf); const t1 = performance.now(), trk = trackStep(TS, d, w, h, lock, rot), tms = performance.now() - t1; const r = lite ? { quad: null, warns: [], vals: {}, lite: true } : analyse({ data: d }, w, h, mode, hint); r.trk = trk; r.lid = lid; r.tms = tms; postMessage({ r, ms: performance.now() - t0 }); };`;
   try { const wk = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); wk.onmessage = (e) => onResult(e.data.r, e.data.ms); wk.onerror = (e) => { console.warn("worker", e); ST.wk = null; ST.busy = false; }; return wk; } catch (e) { console.warn(e); return null; }
 }
-const PV = "1214g";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214i";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV); } catch (e) { EG.err = String(e); return; }
@@ -495,31 +497,44 @@ function lkTick() {                            // 놓치기: 2.5초 넘게 확�
 }
 function lkReset() { LK.q = null; LK.cand = []; LK.gutter = null; LK.miss = 0; LK.nc = null; ST.hist = []; WN.clear(); }
 // ---------------------------------------------------------------- 모서리 모델(12-14 공개 모델 DocCornerNet LEAN, 한 번에 약 20ms): 임시 선과 첫 잡기를 빠르게. 엔진이 뒤에서 확인·다듬기, 모델이 못 찾는 그림·표지는 엔진이 맡음
-const MLW = { w: null, ready: false, busy: false, last: null, run: [], t: [], err: null, lowSince: 0, sentAt: 0 };
+const MLW = { w: null, ready: false, busy: false, last: null, run: [], t: [], err: null, lowSince: 0, sentAt: 0, da: null, daReady: false, daErr: null, td: [], daHit: 0 };
+function daStart() {                             // 두 번째 모델 DocAligner(문서 모드에서 처음 쓸 때 불러옴: 실행 프로그램 15 MB + 모델 13 MB, 한 번 받으면 브라우저에 남음)
+  if (MLW.da || self.NO_DA) return; try { MLW.da = new Worker("camtest_da.js?v=" + PV, { type: "module" }); } catch (e) { MLW.daErr = String(e); return; }
+  MLW.da.onmessage = (e) => { const d = e.data; if (d.type === "ready") { MLW.daReady = true; return; } if (d.type === "fail") { MLW.daErr = d.err; return; } mlRes(d, "da"); };
+  MLW.da.onerror = (e) => { MLW.daErr = "DocAligner 일꾼 오류: " + (e.message || ""); MLW.busy = false; };
+}
 function mlStart() {
   if (MLW.w || self.NO_ML) return; try { MLW.w = new Worker("camtest_ml.js?v=" + PV, { type: "module" }); } catch (e) { MLW.err = String(e); return; }
-  MLW.w.onmessage = (e) => { const d = e.data, now = performance.now(); if (d.type === "ready") { MLW.ready = true; return; } if (d.type === "fail") { MLW.err = d.err; return; }
-    if (d.type !== "res") return; MLW.busy = false; MLW.t.push([d.ms, now]); while (MLW.t.length && now - MLW.t[0][1] > 2000) MLW.t.shift(); if (d.err) { MLW.err = d.err; return; }
-    if (MLW.sentEp !== EG.epoch) return; const sh = [ST.cum[0] - MLW.sentCum[0], ST.cum[1] - MLW.sentCum[1]];
-    const cr = MLW.sentCrop, un = (p) => cr ? [cr[0] + p[0] * (cr[2] - cr[0]), cr[1] + p[1] * (cr[3] - cr[1])] : p;
-    mlResult(d.q ? orderQuad(d.q.map((p) => { const u = un(p); return [u[0] + sh[0], u[1] + sh[1]]; })) : null, d.score, now, !!cr); };
+  MLW.w.onmessage = (e) => { const d = e.data; if (d.type === "ready") { MLW.ready = true; return; } if (d.type === "fail") { MLW.err = d.err; return; } mlRes(d, "now"); };
   MLW.w.onerror = (e) => { MLW.err = "모델 일꾼 오류: " + (e.message || ""); MLW.busy = false; };
 }
-const mlCv = document.createElement("canvas");
+function mlRes(d, src) {                         // 모델 답 하나(지금 모델 또는 DocAligner): 보낸 뒤 폰이 움직인 만큼 옮기고, 잘라 보낸 것이면 화면 자리로
+  const now = performance.now(); if (d.type !== "res") return; MLW.busy = false; const T = src === "da" ? MLW.td : MLW.t; T.push([d.ms, now]); while (T.length && now - T[0][1] > 2000) T.shift();
+  if (d.err) { if (src === "da") MLW.daErr = d.err; else MLW.err = d.err; return; }
+  if (MLW.sentEp !== EG.epoch) return; const sh = [ST.cum[0] - MLW.sentCum[0], ST.cum[1] - MLW.sentCum[1]];
+  const cr = MLW.sentCrop, un = (p) => cr ? [cr[0] + p[0] * (cr[2] - cr[0]), cr[1] + p[1] * (cr[3] - cr[1])] : p;
+  if (src === "da") MLW.daHit = d.q && d.score >= 0.3 ? now : MLW.daHit;
+  mlResult(d.q ? orderQuad(d.q.map((p) => { const u = un(p); return [u[0] + sh[0], u[1] + sh[1]]; })) : null, d.score, now, !!cr, src); }
+const mlCv = document.createElement("canvas"), daCv = document.createElement("canvas");
 function mlTick(img, w, h) {                    // 모델에 한 장면(쉬고 있을 때, 많아야 초당 16번). 멀리 있어 작은 종이(12-14): 번갈아 그 둘레(없으면 가운데 55 %)를 원래 영상에서 잘라 크게 보여 줌
-  const now = performance.now(); if (!MLW.w || !MLW.ready || MLW.busy || now - MLW.sentAt < 60) return;
+  const now = performance.now(), dm = ST.mode === "doc" ? (ST.dm || "both") : "now"; if (dm !== "now") daStart();
+  let use = "now"; if (dm !== "now" && MLW.daReady) { use = "da"; if (dm === "both" && now - MLW.daHit > 1000) { MLW.alt = !MLW.alt; if (MLW.alt) use = "now"; } }   /* (둘 다: DocAligner가 1초 안에 찾았으면 그것만, 아니면 지금 모델과 번갈아) */
+  if (dm === "da" && !MLW.daReady) return;
+  if (MLW.busy || now - MLW.sentAt < 60 || (use === "now" && (!MLW.w || !MLW.ready))) return;
   const g = MLW.good && now - MLW.good.at < 1500 ? MLW.good.q : null, small = g && area(g) < 0.12, none = !g && !LK.q;
   let cr = null; MLW.flip = !MLW.flip;
   if (MLW.flip && !self.NO_MLCROP && (small || none)) { if (small) { const xs = g.map((p) => p[0]), ys = g.map((p) => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys), m = Math.max(bw, bh) * 0.5;
       cr = [Math.max(0, Math.min(...xs) - m), Math.max(0, Math.min(...ys) - m), Math.min(1, Math.max(...xs) + m), Math.min(1, Math.max(...ys) + m)]; } else cr = [0.225, 0.225, 0.775, 0.775]; }
   let buf, cw = w, ch = h;
-  if (cr) { const vw = vid.videoWidth, vh = vid.videoHeight, sw = (cr[2] - cr[0]) * vw, sh = (cr[3] - cr[1]) * vh, k = 256 / Math.max(sw, sh); cw = Math.max(8, Math.round(sw * k)); ch = Math.max(8, Math.round(sh * k));
+  if (use === "da") { const vw = vid.videoWidth, vh = vid.videoHeight, c0 = cr || [0, 0, 1, 1], sw = (c0[2] - c0[0]) * vw, sh = (c0[3] - c0[1]) * vh, k = Math.min(1, 1440 / Math.max(sw, sh)); cw = Math.max(8, Math.round(sw * k)); ch = Math.max(8, Math.round(sh * k));   /* (DocAligner: 영상을 원래 크기(긴 변 1440까지)로 보내고 일꾼이 OpenCV처럼 256으로 줄임 - 미리 부드럽게 줄이면 못 찾음) */
+    if (daCv.width !== cw || daCv.height !== ch) { daCv.width = cw; daCv.height = ch; } const x = daCv.getContext("2d", { willReadFrequently: true }); x.drawImage(vid, c0[0] * vw, c0[1] * vh, sw, sh, 0, 0, cw, ch); buf = x.getImageData(0, 0, cw, ch).data.buffer; }
+  else if (cr) { const vw = vid.videoWidth, vh = vid.videoHeight, sw = (cr[2] - cr[0]) * vw, sh = (cr[3] - cr[1]) * vh, k = 256 / Math.max(sw, sh); cw = Math.max(8, Math.round(sw * k)); ch = Math.max(8, Math.round(sh * k));
     if (mlCv.width !== cw || mlCv.height !== ch) { mlCv.width = cw; mlCv.height = ch; } const x = mlCv.getContext("2d", { willReadFrequently: true }); x.drawImage(vid, cr[0] * vw, cr[1] * vh, sw, sh, 0, 0, cw, ch); buf = x.getImageData(0, 0, cw, ch).data.buffer; }
   else buf = img.data.slice().buffer;
-  MLW.busy = true; MLW.sentAt = now; MLW.sentCum = ST.cum.slice(); MLW.sentEp = EG.epoch; MLW.sentCrop = cr; MLW.w.postMessage({ type: "frame", w: cw, h: ch, buf, id: 1 }, [buf]);
+  MLW.busy = true; MLW.sentAt = now; MLW.sentCum = ST.cum.slice(); MLW.sentEp = EG.epoch; MLW.sentCrop = cr; MLW.sentSrc = use; (use === "da" ? MLW.da : MLW.w).postMessage({ type: "frame", w: cw, h: ch, buf, id: 1 }, [buf]);
 }
-function mlResult(q, score, now, crop) {
-  const good = !!q && score >= 0.6 && area(q) > (crop ? 0.004 : 0.03) && q.every((p) => p[0] > -0.1 && p[1] > -0.1 && p[0] < 1.1 && p[1] < 1.1); MLW.last = { q: good ? q : null, score, at: now };
+function mlResult(q, score, now, crop, src) {
+  const good = !!q && score >= (src === "da" ? 0.3 : 0.6) && area(q) > (crop ? 0.004 : 0.03) && q.every((p) => p[0] > -0.1 && p[1] > -0.1 && p[0] < 1.1 && p[1] < 1.1); MLW.last = { q: good ? q : null, score, at: now, src };
   if (!good) { if (crop) return; MLW.run = []; MLW.sm = null; if (!MLW.lowSince) MLW.lowSince = now; if (!LK.q) ST.tent = null; return; } MLW.lowSince = 0; MLW.good = { q, at: now };   /* (잘라 본 장면에서 못 찾은 것은 '문서 없음'으로 치지 않음) */
   if (self.ML_SMOOTH) {   /* (12-14 재 보니 거르개가 오히려 늦어져서 기본은 끔: 시험 영상 4 % 안 55 → 60 %, 두 번씩 잰 평균) */ if (MLW.sm && qd(MLW.sm, q) < 0.03) { const dd = qd(MLW.sm, q), a = dd < 0.01 ? 0.35 : 0.6; MLW.sm = MLW.sm.map((p, i) => lerp(p, q[i], a)); q = MLW.sm; } else MLW.sm = q; MLW.last.q = q; }   /* (모델 거르개: 같은 자리 근처면 앞 값과 섞어 장면마다 1~2 % 떨림을 줄임, 크게 옮기면 바로 따라감) */
   MLW.run = MLW.run.filter((x) => now - x.t < 600 && qd(x.q, q) < 0.04); MLW.run.push({ q, t: now });
@@ -563,7 +578,7 @@ function onResult(res, ms) {
   $("shot").classList.toggle("armed", !!ok);
   if (ST.auto && ok && ST.armed) { ST.armed = false; shoot(); }
   const n = ST.t.length, mdet = ST.t.reduce((a, b) => a + b[1], 0) / Math.max(1, n), mgrab = ST.t.reduce((a, b) => a + b[0], 0) / Math.max(1, n), mtr = ST.t.reduce((a, b) => a + (b[3] || 0), 0) / Math.max(1, n);
-  const nm = MLW.t.length, mm = MLW.t.reduce((a, b) => a + b[0], 0) / Math.max(1, nm); $("info").textContent = `판 ${PV}/${EG.ver || "-"} · 모델 ${MLW.err ? "오류" : !MLW.ready ? "불러오는 중" : mm.toFixed(0) + "ms " + (nm / 2).toFixed(0) + "회/초 점수 " + (MLW.last ? MLW.last.score.toFixed(2) : "-")} · 가벼운 찾기 ${mdet.toFixed(0)}ms ${n}회/초`;
+  const nm = MLW.t.length, mm = MLW.t.reduce((a, b) => a + b[0], 0) / Math.max(1, nm); $("info").textContent = `판 ${PV}/${EG.ver || "-"} · 모델 ${MLW.err ? "오류" : !MLW.ready ? "불러오는 중" : mm.toFixed(0) + "ms " + (nm / 2).toFixed(0) + "회/초 점수 " + (MLW.last ? MLW.last.score.toFixed(2) : "-")}${MLW.da ? " · DocAligner " + (MLW.daErr ? "오류" : !MLW.daReady ? "불러오는 중" : (MLW.td.reduce((a, b) => a + b[0], 0) / Math.max(1, MLW.td.length)).toFixed(0) + "ms " + (MLW.td.length / 2).toFixed(1) + "회/초" + (MLW.last && MLW.last.src === "da" ? " 점수 " + MLW.last.score.toFixed(2) : "")) : ""} · 가벼운 찾기 ${mdet.toFixed(0)}ms ${n}회/초`;
   const ne = EG.t.length, me = EG.t.reduce((a, b) => a + b[0], 0) / Math.max(1, ne), nn = EG.tn.length, mn = EG.tn.reduce((a, b) => a + b[0], 0) / Math.max(1, nn), Lr = EG.last;
   $("eng").textContent = EG.err ? "엔진 오류: " + EG.err.slice(0, 60) : !EG.ready ? "엔진 불러오는 중…" : `전체 찾기 ${me.toFixed(0)}ms ${(ne / 4).toFixed(1)}회/초 · 근처 다듬기 ${mn.toFixed(0)}ms ${(nn / 2).toFixed(1)}회/초 · ${Lr ? ({ cover: "표지", contour: "윤곽", paper: "종이" })[Lr.kind] || "못 찾음" : "-"} · 밝은 바탕 ${Lr ? Lr.ls.toFixed(2) : "-"}`;
   const v = res.vals || {}; $("dbg").textContent = `${LK.q ? "잡음(" + (LK.kind === "ml" ? (LK.conf ? "모델·확인" : "모델") : "엔진") + ") " + ((now - LK.since) / 1000).toFixed(1) + "초" : ST.tent ? "임시 선" : "없음"} · 바꿈 ${LK.n}번${LK.why ? "(" + ({ new: "새로", soft: "더 좋은 값", move: "옮김", jump: "튐 확인" })[LK.why] + ")" : ""} · 화면 선 옮김 ${DS.moves}번 · 또렷함 ${LK.q ? LK.sup.map((x) => x.toFixed(2)).join("/") : "-"} · 가져오기 ${mgrab.toFixed(0)}ms · 따라가기 ${mtr.toFixed(0)}ms(조각 ${ST.trk ? (ST.trk.ni || 0) + "+" + ((ST.trk.np || 0) - (ST.trk.ni || 0)) : "-"} 돌기 ${ST.trk && ST.trk.rot != null ? ST.trk.rot.toFixed(1) + "°" : "-"} 크기 ${ST.trk && ST.trk.sc ? ST.trk.sc.toFixed(3) : "-"}) · 자이로 ${GY.on ? (GY.sign ? (GY.sign > 0 ? "+" : "−") + "맞춤" : "맞추는 중 " + GY.votes.length) : "없음"}` + (LK.q ? ` · 기울기 ${v.tilt ?? "-"} · 그림자 ${v.shade ?? "-"} · 가림 ${v.depth ?? 0}% · 반사 ${v.glare ?? 0}%${ST.hidW ? " · 숨긴 알림 " + ST.hidW : ""}` : "");
@@ -620,9 +635,10 @@ async function shoot() {
 }
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
+$("dm").onclick = () => { const o = ["both", "da", "now"], i = (o.indexOf(ST.dm || "both") + 1) % 3; ST.dm = o[i]; $("dm").textContent = "문서 모델: " + ({ both: "둘 다", da: "DocAligner", now: "지금 모델" })[ST.dm]; MLW.run = []; MLW.sm = null; };   // 문서 모드에서 쓸 모서리 모델 (12-14 1214i): 둘 다 = DocAligner 먼저, 못 찾으면 지금 모델과 번갈아
 $("hold").onclick = () => { ST.raw = !ST.raw; $("hold").classList.toggle("on", !ST.raw); $("hold").textContent = ST.raw ? "선 고정 끔 · 실시간" : "선 고정 켬"; };
 $("auto").onclick = () => { ST.auto = !ST.auto; $("auto").classList.toggle("on", ST.auto); ST.armed = true; };
-$("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.mode = b.dataset.m; lkReset(); ST.tent = null; EG.lastFull = 0; for (const x of $("mode").children) x.classList.toggle("on", x === b); };
+$("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.mode = b.dataset.m; lkReset(); ST.tent = null; EG.lastFull = 0; for (const x of $("mode").children) x.classList.toggle("on", x === b); $("dm").style.display = ST.mode === "book" ? "none" : ""; };
 $("sysCam").onclick = () => $("file").click();
 $("go2").onclick = () => { $("start").style.display = "none"; $("file").click(); };
 $("file").onchange = async () => { const f = $("file").files[0]; $("file").value = ""; if (!f) return; ST.run = false; pending("sys", f); const m = await measure(f, "sys"); ST.shots.sys = m; ST.lastBlob = f; ST.lastName = "폰카메라_" + stamp() + ".jpg"; showResult(m); };
