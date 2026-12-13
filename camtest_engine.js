@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1214-0048"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1214-0134"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6748,7 +6748,7 @@ onmessage = async (e) => { const d = e.data; if (!d) return; await ready;
     postMessage({ type: "near", id: d.id, ...(out || {}), err, ms: performance.now() - t0 }); return; }
   if (d.type !== "frame") return;
   Object.assign(self, DEF, d.cfg || {});   /* (시험: 크기·후보 수 바꿔 보기 - 매번 기본값에서 시작. 12-14 전에는 앞 시험의 설정이 남아 섞였음) */
-  const { w, h, mode, buf, id } = d, data = new Uint8ClampedArray(buf), t0 = performance.now(); let q = null, gutter = null, kind = "none", ls = 0, err = null, sup = null; const tm = {}; let tt = performance.now(); const lap = (k) => { const n = performance.now(); tm[k] = Math.round(n - tt); tt = n; };
+  const { w, h, mode, buf, id } = d, data = new Uint8ClampedArray(buf), t0 = performance.now(); let q = null, gutter = null, kind = "none", ls = 0, err = null, sup = null, hsup = null; const tm = {}; let tt = performance.now(); const lap = (k) => { const n = performance.now(); tm[k] = Math.round(n - tt); tt = n; };
   try {
     ls = lightShare(null, null, { data, W: w, H: h });
     const img = new ImageData(data, w, h);
@@ -6766,7 +6766,10 @@ onmessage = async (e) => { const d = e.data; if (!d) return; await ready;
           gutter = self.SPREAD_LOG && self.SPREAD_LOG.used ? self.SPREAD_LOG.gutter : (self.NO_GUT ? null : findGutter(rgb, orderQuad(q))); lap("gut"); }
       } finally { rgb.delete(); }
     }
-    if (q && !sup) { const LB = labBlur(img, 512), k = LB.s; try { const qq = orderQuad(q).map((p) => [p[0] * k, p[1] * k]), off = Math.max(3, Math.round(0.012 * Math.max(LB.W, LB.H))), sp = sideSupport(LB.L7, LB.W, LB.H, qq, off, 14); sup = [Math.min(...sp), sp.reduce((a, v) => a + v, 0) / 4]; } finally { LB.lab.delete(); } lap("sup"); }   /* (네 변 또렷함: 화면에서 잡은 선 고정·바꾸기 판단에 씀) */
+    if (q && kind === "paper") { const Q = orderQuad(q), L = Q.map((p, i) => Math.hypot(Q[(i + 1) % 4][0] - p[0], Q[(i + 1) % 4][1] - p[1])); let sg = 0, cv = true; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], c = Q[(i + 2) % 4], cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), s1 = Math.sign(cr); if (sg && s1 !== sg) cv = false; sg = s1 || sg; }
+      if (!cv || Math.min(...L) < 0.12 * Math.max(...L)) { q = null; gutter = null; kind = "none"; } }   /* (12-14 찌그러진 네모(두 꼭짓점이 붙은 세모 등)는 버림: 손 올린 책에서 나왔음) */
+    if ((q && !sup) || d.hq) { const LB = labBlur(img, 512), k = LB.s, off = Math.max(3, Math.round(0.012 * Math.max(LB.W, LB.H))), SP = (Q) => { const sp = sideSupport(LB.L7, LB.W, LB.H, orderQuad(Q).map((p) => [p[0] * k, p[1] * k]), off, 14); return [Math.min(...sp), sp.reduce((a, v) => a + v, 0) / 4]; };
+      try { if (q && !sup) sup = SP(q); if (d.hq) hsup = SP(d.hq.map((p) => [p[0] * w, p[1] * h])); } finally { LB.lab.delete(); } lap("sup"); }   /* (네 변 또렷함: 화면에서 잡은 선 고정·바꾸기 판단에 씀. hq = 화면이 지금 잡고 있는 네모(모델이 준 것) - 엔진 답과 견줄 수 있게 같은 잣대로) */
   } catch (er) { err = String(er && er.message || er).slice(0, 200); }
-  postMessage({ type: "res", id, sup, tm, q: q ? orderQuad(q).map((p) => [p[0] / w, p[1] / h]) : null, gutter: gutter ? gutter.map((p) => [p[0] / w, p[1] / h]) : null, kind, ls, cq: self.CQLOG || null, ms: performance.now() - t0, err });
+  postMessage({ type: "res", id, sup, hsup, tm, q: q ? orderQuad(q).map((p) => [p[0] / w, p[1] / h]) : null, gutter: gutter ? gutter.map((p) => [p[0] / w, p[1] / h]) : null, kind, ls, cq: self.CQLOG || null, ms: performance.now() - t0, err });
 };
