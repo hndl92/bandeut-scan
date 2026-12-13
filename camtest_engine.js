@@ -6673,19 +6673,76 @@ function drawHandles() {}
 function scheduleSnap() {}
 
 // ---------------------------------------------------------------- 시험 화면: 실시간용 처음 테두리 (엔진의 단계를 작게)
-Object.assign(self, { PAPER_ROUGH: 1, NO_EXTEND: 1, PAPER_TOPN: 8, DPL: 320, FPL: 450, NO_TIPS: 1, NO_PUMP: true });
+Object.assign(self, { PAPER_ROUGH: 1, NO_EXTEND: 1, PAPER_TOPN: 12, DPL: 480, FPL: 900, NO_TIPS: 1, NO_PUMP: true });   /* (12-13 사용자: 속도는 충분 - 320px·8개에서 480px·12개로) */
 const ready = new Promise((res) => { const chk = () => { const c = self.cv; if (c && c.Mat && c.getStructuringElement && c.connectedComponentsWithStats) { CV = c; res(); } else setTimeout(chk, 30); }; chk(); });
 ready.then(() => postMessage({ type: "ready" }));
+
+// 윤곽 찾기(흔한 문서 스캐너 방식): 색 경계(Lab 세 축 Canny) → 닫힌 윤곽 → 볼록 껍질 → 네 점. 표지 찾기가 놓치는 갈색 책상 위 색 안내지 등
+function labBlur(img, L) { const s = L / Math.max(img.width, img.height), W = Math.round(img.width * s), H = Math.round(img.height * s);
+  const src = CV.matFromImageData(img), sm = new CV.Mat(); CV.resize(src, sm, new CV.Size(W, H), 0, 0, CV.INTER_AREA); src.delete(); const rgb = new CV.Mat(); CV.cvtColor(sm, rgb, CV.COLOR_RGBA2RGB); sm.delete();
+  const b5 = new CV.Mat(); CV.GaussianBlur(rgb, b5, new CV.Size(5, 5), 0); const lab = new CV.Mat(); CV.cvtColor(b5, lab, CV.COLOR_RGB2Lab); b5.delete();
+  const b7 = new CV.Mat(); CV.GaussianBlur(rgb, b7, new CV.Size(7, 7), 0); rgb.delete(); const lab7 = new CV.Mat(); CV.cvtColor(b7, lab7, CV.COLOR_RGB2Lab); b7.delete(); const L7 = lab7.data.slice(); lab7.delete();
+  return { lab, L7, W, H, s }; }
+function sideSupport(L7, W, H, q, off, thr) {          // 네 변마다: 변 안팎(off 칸)의 색 차이가 thr 넘는 곳의 비율
+  const c = [q.reduce((a, p) => a + p[0], 0) / 4, q.reduce((a, p) => a + p[1], 0) / 4], out = [];
+  for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], Ln = Math.hypot(dx, dy) || 1; let nx = dy / Ln, ny = -dx / Ln; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    let k = 0, t = 0; for (let j = 0; j < 16; j++) { const u = 0.1 + 0.8 * j / 15, px = a[0] + dx * u, py = a[1] + dy * u, xi = Math.round(px - nx * off), yi = Math.round(py - ny * off), xo = Math.round(px + nx * off), yo = Math.round(py + ny * off);
+      if (xi < 0 || yi < 0 || xo < 0 || yo < 0 || xi >= W || xo >= W || yi >= H || yo >= H) continue; t++; const I = 3 * (yi * W + xi), O = 3 * (yo * W + xo); if (Math.hypot(L7[I] - L7[O], L7[I + 1] - L7[O + 1], L7[I + 2] - L7[O + 2]) > thr) k++; }
+    out.push(t >= 6 ? k / t : 0); }
+  return out; }
+function refineQuad(L7, W, H, q, R, gap) {             // 변 다듬기: 변마다 20곳에서 수직으로 ±R 칸 안의 가장 센 색 경계로 옮긴 뒤 직선 맞추기 → 이웃 직선 만나는 곳이 새 꼭짓점 (그림자가 끌어당긴 꼭짓점 바로잡기)
+  const c = [q.reduce((a, p) => a + p[0], 0) / 4, q.reduce((a, p) => a + p[1], 0) / 4], lines = [];
+  const col = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return null; const I = 3 * (y * W + x); return [L7[I], L7[I + 1], L7[I + 2]]; };
+  for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], Ln = Math.hypot(dx, dy) || 1, tx = dx / Ln, ty = dy / Ln; let nx = ty, ny = -tx; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    const pts = []; for (let j = 0; j < 20; j++) { const u = 0.08 + 0.84 * j / 19, px = a[0] + dx * u, py = a[1] + dy * u; let bt = null, bd = 14;
+      for (let t = -R; t <= R; t++) { const A = col(px + nx * (t - gap), py + ny * (t - gap)), B = col(px + nx * (t + gap), py + ny * (t + gap)); if (!A || !B) continue; const d = Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); if (d > bd) { bd = d; bt = t; } }
+      if (bt !== null) pts.push([px + nx * bt, py + ny * bt]); }
+    if (pts.length < 6) return q;
+    let use = pts; for (let it = 0; it < 2; it++) { const mx = use.reduce((s, p) => s + p[0], 0) / use.length, my = use.reduce((s, p) => s + p[1], 0) / use.length; let sxx = 0, sxy = 0, syy = 0; use.forEach((p) => { const X = p[0] - mx, Y = p[1] - my; sxx += X * X; sxy += X * Y; syy += Y * Y; });
+      const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(ang), uy = Math.sin(ang), L = { mx, my, ux, uy };
+      if (it === 1) { lines.push(L); break; } const res = use.map((p) => Math.abs(-(p[0] - mx) * uy + (p[1] - my) * ux)); const keep = use.filter((p, k) => res[k] <= 2.5); if (keep.length < 6) { lines.push(L); break; } use = keep; } }
+  const out = []; for (let i = 0; i < 4; i++) { const A = lines[(i + 3) % 4], B = lines[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) return q; const t = ((B.mx - A.mx) * B.uy - (B.my - A.my) * B.ux) / den; out.push([A.mx + A.ux * t, A.my + A.uy * t]); }
+  const mv = Math.max(...out.map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]))); return mv > 3 * R ? q : out; }
+function contourQuad(LB) {
+  const { lab, W, H } = LB, ch = new CV.MatVector(); CV.split(lab, ch); const e = new CV.Mat(), t = new CV.Mat();
+  [[30, 70], [8, 20], [8, 20]].forEach(([a, b], i) => { const m = ch.get(i); CV.Canny(m, i ? t : e, a, b); if (i) CV.bitwise_or(e, t, e); m.delete(); }); ch.delete(); t.delete();
+  const k3 = CV.Mat.ones(3, 3, CV.CV_8U), k5 = CV.Mat.ones(5, 5, CV.CV_8U); CV.dilate(e, e, k3); CV.morphologyEx(e, e, CV.MORPH_CLOSE, k5); k3.delete(); k5.delete();
+  const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(e, cs, hi, CV.RETR_LIST, CV.CHAIN_APPROX_SIMPLE); e.delete(); hi.delete();
+  const A = W * H, off = Math.max(3, Math.round(0.012 * Math.max(W, H))), out = [];
+  for (let i = 0; i < cs.size(); i++) { const c = cs.get(i); if (CV.contourArea(c) < 0.02 * A) { c.delete(); continue; }
+    let q = null; try { q = quadFromContour(c); } catch (er) { q = null; } c.delete(); if (!q) continue; q = orderQuad(q);
+    const qa = Math.abs(polyArea(q)); if (qa < 0.03 * A || qa > 0.9 * A || q.some((p) => p[0] < -2 || p[1] < -2 || p[0] > W + 1 || p[1] > H + 1)) continue;
+    out.push(q); }
+  cs.delete(); return out; }
+function quadShapeOk(q) {                            // 네모 모양 확인: 볼록, 네 모서리 각 50~130°, 가장 짧은 변이 가장 긴 변의 15 % 넘게 (세모로 찌그러진 것 버림)
+  let sg = 0; const L = [];
+  for (let i = 0; i < 4; i++) { const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4], ux = a[0] - b[0], uy = a[1] - b[1], vx = c[0] - b[0], vy = c[1] - b[1], cr = ux * vy - uy * vx, lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+    if (!lu || !lv) return false; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; const ang = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / lu / lv))) * 180 / Math.PI; if (ang < 50 || ang > 130) return false; L.push(lv); }
+  return Math.min(...L) > 0.15 * Math.max(...L); }
+function pickBest(LB, cands) { self.CQLOG = []; const all = [];                         // 후보들 가운데: 네 변 모두 안팎 색이 달라야(가장 약한 변 0.6 넘게), 그중 넓이 × 평균 또렷함 × 가운데 가까움이 큰 것
+  const { L7, W, H } = LB, off = Math.max(3, Math.round(0.012 * Math.max(W, H))); let best = null;
+  for (const c of cands) { if (!c || !c.q) continue; const q = self.NO_REFQ ? orderQuad(c.q) : orderQuad(refineQuad(L7, W, H, orderQuad(c.q), 10, 2)); if (!quadShapeOk(q)) continue; const sp = sideSupport(L7, W, H, q, off, 14), mn = Math.min(...sp), av = sp.reduce((a, v) => a + v, 0) / 4; all.push({ q, mn, av, kind: c.kind, a: Math.abs(polyArea(q)) }); self.CQLOG.push(c.kind.slice(0, 2) + ':' + (Math.abs(polyArea(q)) / W / H).toFixed(2) + '/' + sp.map((v) => v.toFixed(2)).join(',') + (self.CQ_Q ? '|' + q.map((p) => p.map(Math.round).join(' ')).join(';') : '')); if (mn < (self.CQ_MN ?? 0.5)) continue;
+    const cx = q.reduce((a, p) => a + p[0], 0) / 4 / W, cy = q.reduce((a, p) => a + p[1], 0) / 4 / H, sc = Math.abs(polyArea(q)) * (sp.reduce((a, v) => a + v, 0) / 4) * (1 - 0.6 * Math.hypot(cx - 0.5, cy - 0.5));
+    if (!best || sc > best.sc) best = { q, sc, kind: c.kind, mn, a: Math.abs(polyArea(q)) }; }
+  if (best) {                                          // 바깥 테두리 우선: 고른 것을 품은 더 큰 네모가 거의 또렷하면(가장 약한 변 0.45, 평균 0.8) 그것으로 - 안내지 속 사진 둘레를 잡는 잘못 막기
+    const inside = (Q, p) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], cr = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); if (Math.abs(cr) < 1e-9) continue; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; } return true; };
+    const shr = (Q, k) => { const cx = Q.reduce((a, p) => a + p[0], 0) / 4, cy = Q.reduce((a, p) => a + p[1], 0) / 4; return Q.map((p) => [cx + (p[0] - cx) * k, cy + (p[1] - cy) * k]); };
+    let o = null; for (const c of all) if (c.mn >= 0.45 && c.av >= 0.8 && c.a > 1.2 * best.a && shr(best.q, 0.97).every((p) => inside(c.q, p)) && (!o || c.a > o.a)) o = c;
+    if (o) best = { q: o.q, sc: 0, kind: o.kind, mn: o.mn, a: o.a, outer: 1 }; }
+  return best; }
 onmessage = async (e) => { const d = e.data; if (!d || d.type !== "frame") return; await ready;
+  if (d.cfg) Object.assign(self, d.cfg);   /* (시험: 크기·후보 수 바꿔 보기) */
   const { w, h, mode, buf, id } = d, data = new Uint8ClampedArray(buf), t0 = performance.now(); let q = null, gutter = null, kind = "none", ls = 0, err = null;
   try {
     ls = lightShare(null, null, { data, W: w, H: h });
     const img = new ImageData(data, w, h);
-    if (mode !== "book" && ls < (d.autoTh || 0.55)) {                 // 그림(표지·색 있는 종이): 표지 찾기 (자동 모드의 그림 기준: 밝은 바탕 넓이 0.55)
-      const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); const r = coverQuadSafe(c); if (r) { q = r; kind = "cover"; }
+    if (mode !== "book" && ls < (d.autoTh || 0.55)) {                 // 그림(표지·색 있는 종이): 표지 찾기 + 윤곽 찾기 → 네 변이 또렷한 것 중 가장 좋은 것 (자동 모드의 그림 기준: 밝은 바탕 넓이 0.55)
+      const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; const r = coverQuadSafe(c); self.COVER_CFG = null;
+      const LB = labBlur(img, 512), k = LB.s; try { const cands = [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(contourQuad(LB).map((q) => ({ q, kind: "contour" }))), b = pickBest(LB, cands);
+        if (b) { q = b.q.map((p) => [p[0] / k, p[1] / k]); kind = b.kind; } } finally { LB.lab.delete(); }
     }
     const pic = mode !== "book" && ls < (d.autoTh || 0.55);
-    if (!q && !pic) {                                                   // 문서·책: 처음 테두리 찾기(작게) - 그림인데 표지를 못 찾으면 종이 찾기는 안 함(틀린 선보다 없는 게 나음)
+    if (!q && (!pic || ls >= (self.PIC_PAPER ?? 0.4))) {   /* (그림 쪽이어도 밝은 바탕이 0.4 넘으면(흰 봉투 0.54 등) 표지를 못 찾았을 때 종이 찾기도) */                                                   // 문서·책: 처음 테두리 찾기(작게) - 그림인데 표지를 못 찾으면 종이 찾기는 안 함(틀린 선보다 없는 게 나음)
       ST.mode = mode === "book" ? "3d" : "doc";
       const rgba = CV.matFromImageData(img), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); rgba.delete();
       try { const r = detectPaper(rgb); q = r.corners; if (q) kind = "paper";
@@ -6694,5 +6751,5 @@ onmessage = async (e) => { const d = e.data; if (!d || d.type !== "frame") retur
       } finally { rgb.delete(); }
     }
   } catch (er) { err = String(er && er.message || er).slice(0, 200); }
-  postMessage({ type: "res", id, q: q ? orderQuad(q).map((p) => [p[0] / w, p[1] / h]) : null, gutter: gutter ? gutter.map((p) => [p[0] / w, p[1] / h]) : null, kind, ls, ms: performance.now() - t0, err });
+  postMessage({ type: "res", id, q: q ? orderQuad(q).map((p) => [p[0] / w, p[1] / h]) : null, gutter: gutter ? gutter.map((p) => [p[0] / w, p[1] / h]) : null, kind, ls, cq: self.CQLOG || null, ms: performance.now() - t0, err });
 };

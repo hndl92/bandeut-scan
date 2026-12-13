@@ -265,7 +265,7 @@ function analyse(img, w, h, mode, hint) {   // hint: 엔진 일꾼이 찾은 테
     if (pick === "paper") { if (hi < 105) out.warns.push({ k: "dark", t: "어두움 · 불을 켜거나 밝은 곳으로", v: String(Math.round(hi)) });
       else if (r < 0.66) out.warns.push({ k: "shade", t: "그림자가 짙음", v: r.toFixed(2) }); } }
   // ④ 테두리가 배경과 헷갈림 (위 S2와 비교)
-  { const lowS = []; weakS.forEach((v, s) => { if (v > K.weakD && !outSide[s]) lowS.push(SIDE[s]); });
+  { const lowS = []; if (!hint) weakS.forEach((v, s) => { if (v > K.weakD && !outSide[s]) lowS.push(SIDE[s]); });   /* (엔진 선을 쓸 때는 안 봄 - 표지에서 틀린 경고가 났음) */
     if (lowS.length) out.warns.push({ k: "desk", t: `테두리가 바닥·책상과 헷갈림 (${lowS.join("·")})`, v: lowS.map((n) => Math.round(100 * weakS[SIDE.indexOf(n)]) + "%").join("/") }); }
   // ⑤ 종이를 가리는 것(손가락·물건): 종이 안의 '종이 아닌 곳'이 바깥의 '바탕도 종이도 아닌 것'과 이어져 안으로 깊이 들어옴 = 밖에서 들어와 종이를 가림.
   //    살색이 많으면 손가락, 아니면 물건. 종이 안에 따로 놓인 그림·사진은 변에 안 닿아 빠짐, 책은 가운데 접힌 곳 띠도 뺌
@@ -323,11 +323,15 @@ ${[boxBlur, maxFilt, morph, otsu, hull, quadOf, orderQuad, inQuad, analyse].map(
 onmessage = (e) => { const { w, h, mode, buf, hint } = e.data, t0 = performance.now(); const r = analyse({ data: new Uint8ClampedArray(buf) }, w, h, mode, hint); postMessage({ r, ms: performance.now() - t0 }); };`;
   try { const wk = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); wk.onmessage = (e) => onResult(e.data.r, e.data.ms); wk.onerror = (e) => { console.warn("worker", e); ST.wk = null; ST.busy = false; }; return wk; } catch (e) { console.warn(e); return null; }
 }
-const EG = { w: null, ready: false, busy: false, last: null, t: [], cv: document.createElement("canvas"), err: null };
+const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], cv: document.createElement("canvas"), err: null };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js"); } catch (e) { EG.err = String(e); return; }
   EG.w.onmessage = (e) => { const d = e.data; if (d.type === "ready") { EG.ready = true; return; } if (d.type === "fail") { EG.err = d.err; return; }
-    if (d.type === "res") { EG.busy = false; const now = performance.now(); EG.t.push([d.ms, now]); while (EG.t.length && now - EG.t[0][1] > 2000) EG.t.shift(); EG.last = { ...d, at: now, ref: EG.sentRef }; if (d.err) EG.err = d.err; } };
+    if (d.type === "res") { EG.busy = false; const now = performance.now(); EG.t.push([d.ms, now]); while (EG.t.length && now - EG.t[0][1] > 2000) EG.t.shift(); const r = { ...d, at: now, ref: EG.sentRef }; if (d.err) EG.err = d.err; EG.log.push([d.kind, d.q && d.q.map((p) => p.map((v) => +v.toFixed(2))), d.cq]); if (EG.log.length > 12) EG.log.shift();
+      /* (안정: 새 선이 지금 선과 5 % 안이면 바로 씀. 아니면 두 번 잇달아 같은 자리(또는 두 번 잇달아 못 찾음)일 때만 바꿈 - 한 번 튀는 틀린 선은 안 그림) */
+      const near = (a, b) => a && b && Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]))) < 0.05;
+      const keep = EG.last && performance.now() - EG.last.at < 1200;
+      if (!keep || near(r.q, EG.last.q) || (!r.q && !EG.last.q) || (EG.cand && (near(r.q, EG.cand.q) || (!r.q && !EG.cand.q)))) { EG.last = r; EG.cand = null; } else { EG.cand = r; EG.last.at = now; EG.last.ref = EG.sentRef; } } };
   EG.w.onerror = (e) => { EG.err = "일꾼 오류: " + (e.message || ""); EG.busy = false; };
 }
 function engTick(vw, vh) {
@@ -337,6 +341,7 @@ function engTick(vw, vh) {
 }
 function engFresh() {                         // 엔진 결과를 지금 써도 되나: 1.2초 안이고, 그 뒤로 화면(가벼운 선)이 크게 안 움직였을 때
   const L = EG.last; if (!L || performance.now() - L.at > 1200) return null;
+  if (L.ls < 0.55 && ST.mode !== "book") return L;   /* (그림·표지: 가벼운 찾기가 자주 틀려서 그 선의 움직임으로 엔진 결과를 버리지 않음 - 엔진 선만 씀) */
   if (L.ref && ST.shown && ST.gw) { const cur = ST.shown.map((p) => [p[0] / ST.gw, p[1] / ST.gh]), mv = Math.max(...cur.map((p, i) => Math.hypot(p[0] - L.ref[i][0], p[1] - L.ref[i][1]))); if (mv > 0.04) return null; }
   return L;
 }
