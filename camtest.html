@@ -39,6 +39,8 @@
   #right { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
   .tg { border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; font-size: 14px; font-weight: 600; color: var(--dim); }
   .tg.on { background: #fff; color: #111; }
+  #hold { position: absolute; right: 10px; top: 10px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
+  #hold.on { background: #fff; color: #111; }
   .link { font-size: 12px; color: var(--dim); text-decoration: underline; }
   #start { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; justify-content: center; padding: 28px; gap: 14px; }
   #start h1 { font-size: 21px; margin: 0; }
@@ -67,6 +69,7 @@
     <video id="vid" playsinline muted autoplay></video>
     <canvas id="ov"></canvas>
     <div id="chips"></div>
+    <button class="tg on" id="hold">선 고정 켬</button>
     <div id="eng"></div>
     <div id="dbg"></div>
     <div id="flash"></div>
@@ -306,18 +309,22 @@ const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900,
 function dsStep() {
   const now = performance.now(), dt = Math.min(100, now - (DS.t || now)); DS.t = now; const T = LK.q || ST.tent, kind = LK.q ? "lock" : "tent";
   if (!T) { DS.a = Math.max(0, DS.a - dt / 300); if (DS.a <= 0) { DS.q = null; DS.moving = false; } return; }
-  if (!DS.q || DS.a <= 0) { DS.q = T.map((p) => p.slice()); DS.moving = false; }
+  if (!DS.q || DS.a <= 0 || ST.raw) { DS.q = T.map((p) => p.slice()); DS.moving = false; }   /* (ST.raw = [선 고정 끔]: 고정·미끄러짐 없이 속 자리를 그대로 그림 - 개발 중 비교용) */
   DS.kind = kind; DS.a = Math.min(1, DS.a + dt / 150);
   if (!DS.moving && qd(DS.q, T) > (kind === "lock" ? K2.hold : K2.holdTent)) { DS.moving = true; DS.moves++; }
   if (DS.moving) { const k = 1 - Math.exp(-dt / K2.tau); DS.q = DS.q.map((p, i) => [p[0] + (T[i][0] - p[0]) * k, p[1] + (T[i][1] - p[1]) * k]); if (qd(DS.q, T) < 0.004) DS.moving = false; }
 }
-function draw() {                               // 가는 선 하나(점·채움 없음, 색 고정). 잡은 선 = 청록 실선, 아직 엔진 확인 전(가벼운 찾기) = 흰 점선
-  const W = ov.width, H = ov.height, dpr = window.devicePixelRatio || 1; octx.clearRect(0, 0, W, H); if (!ST.gw || !DS.q || DS.a <= 0.01) return;
-  const m = vmap(), P = (p) => m([p[0] * ST.gw, p[1] * ST.gh]), q = DS.q.map(P), lock = DS.kind === "lock";
-  octx.globalAlpha = DS.a * (lock ? 1 : 0.65); octx.lineJoin = "round"; octx.lineWidth = (lock ? 2 : 1.5) * dpr; octx.strokeStyle = lock ? "#35e0a1" : "#ffffff"; if (!lock) octx.setLineDash([6 * dpr, 6 * dpr]);
-  octx.beginPath(); q.forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath(); octx.stroke(); octx.setLineDash([]);
-  if (lock && LK.q && LK.gutter && ST.mode === "book") { const ox = DS.q.reduce((a, p, i) => a + p[0] - LK.q[i][0], 0) / 4, oy = DS.q.reduce((a, p, i) => a + p[1] - LK.q[i][1], 0) / 4, a = P([LK.gutter[0][0] + ox, LK.gutter[0][1] + oy]), b = P([LK.gutter[1][0] + ox, LK.gutter[1][1] + oy]);
-    octx.setLineDash([8 * dpr, 6 * dpr]); octx.lineWidth = 1.5 * dpr; octx.beginPath(); octx.moveTo(a[0], a[1]); octx.lineTo(b[0], b[1]); octx.stroke(); octx.setLineDash([]); }
+function draw() {                               // 가는 선 하나(점·채움 없음, 색 고정). 잡은 선 = 청록 실선, 아직 확인 전 임시 선 = 흰 점선. [선 고정 끔]일 때는 노란 점선(모델)·분홍 점선(엔진 전체 찾기)도
+  const W = ov.width, H = ov.height, dpr = window.devicePixelRatio || 1; octx.clearRect(0, 0, W, H); if (!ST.gw) return;
+  const m = vmap(), P = (p) => m([p[0] * ST.gw, p[1] * ST.gh]), lock = DS.kind === "lock", path = (Q) => { octx.beginPath(); Q.map(P).forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath(); octx.stroke(); };
+  octx.lineJoin = "round";
+  if (ST.raw) { const now = performance.now(), dot = (Q, col) => { octx.globalAlpha = 0.9; octx.lineWidth = 1.3 * dpr; octx.strokeStyle = col; octx.setLineDash([3 * dpr, 4 * dpr]); path(Q); octx.setLineDash([]); };
+    if (MLW.last && MLW.last.q && now - MLW.last.at < 500) dot(MLW.last.q, "#ffd23f");            // 노란 점선 = 모델이 방금 낸 네모(그대로)
+    if (EG.last && EG.last.q && now - EG.last.at < 700) dot(EG.last.q, "#ff6ad5"); }               // 분홍 점선 = 엔진 전체 찾기가 방금 낸 네모(0.7초 동안)
+  if (DS.q && DS.a > 0.01) {
+    octx.globalAlpha = DS.a * (lock ? 1 : 0.65); octx.lineWidth = (lock ? 2 : 1.5) * dpr; octx.strokeStyle = lock ? "#35e0a1" : "#ffffff"; if (!lock) octx.setLineDash([6 * dpr, 6 * dpr]); path(DS.q); octx.setLineDash([]);
+    if (lock && LK.q && LK.gutter && ST.mode === "book") { const ox = DS.q.reduce((a, p, i) => a + p[0] - LK.q[i][0], 0) / 4, oy = DS.q.reduce((a, p, i) => a + p[1] - LK.q[i][1], 0) / 4, a = P([LK.gutter[0][0] + ox, LK.gutter[0][1] + oy]), b = P([LK.gutter[1][0] + ox, LK.gutter[1][1] + oy]);
+      octx.setLineDash([8 * dpr, 6 * dpr]); octx.lineWidth = 1.5 * dpr; octx.beginPath(); octx.moveTo(a[0], a[1]); octx.lineTo(b[0], b[1]); octx.stroke(); octx.setLineDash([]); } }
   octx.globalAlpha = 1;
 }
 const WN = new Map();                           // 알림은 0.7초 넘게 이어질 때만 보이고, 0.5초 안 보이면 지움 (깜빡임 없이)
@@ -361,7 +368,7 @@ const TS = {};
 onmessage = (e) => { const { w, h, mode, buf, hint, lock, lid } = e.data, t0 = performance.now(), d = new Uint8ClampedArray(buf); const t1 = performance.now(), trk = trackStep(TS, d, w, h, lock), tms = performance.now() - t1; const r = analyse({ data: d }, w, h, mode, hint); r.trk = trk; r.lid = lid; r.tms = tms; postMessage({ r, ms: performance.now() - t0 }); };`;
   try { const wk = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); wk.onmessage = (e) => onResult(e.data.r, e.data.ms); wk.onerror = (e) => { console.warn("worker", e); ST.wk = null; ST.busy = false; }; return wk; } catch (e) { console.warn(e); return null; }
 }
-const PV = "1214c";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214d";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, epoch: 0 };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV); } catch (e) { EG.err = String(e); return; }
@@ -554,6 +561,7 @@ async function shoot() {
 }
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
+$("hold").onclick = () => { ST.raw = !ST.raw; $("hold").classList.toggle("on", !ST.raw); $("hold").textContent = ST.raw ? "선 고정 끔 · 실시간" : "선 고정 켬"; };
 $("auto").onclick = () => { ST.auto = !ST.auto; $("auto").classList.toggle("on", ST.auto); ST.armed = true; };
 $("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.mode = b.dataset.m; lkReset(); ST.tent = null; EG.lastFull = 0; for (const x of $("mode").children) x.classList.toggle("on", x === b); };
 $("sysCam").onclick = () => $("file").click();
