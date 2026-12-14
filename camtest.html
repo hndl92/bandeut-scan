@@ -35,7 +35,8 @@
   #mode { display: flex; width: 100%; background: #2a2d2c; border: 0; border-radius: 10px; padding: 4px; height: 50px; }
   #mode button { flex: 1; border-radius: 8px; font-size: 15px; color: #c9cfcc; font-weight: 600; padding: 0; }
   #mode button.on { background: #fff; color: #0f6b56; }
-  #row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: 16px; }
+  #row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  #modeRow { padding: 4px 16px 10px; }   /* (12-14 1214v 사용자: [문서·그림 | 책]을 앱 첫 화면처럼 제목 줄 바로 아래로 - 화면끼리 같은 자리·같은 모양) */
   .seg2 { display: inline-flex; background: #2a2d2c; border-radius: 10px; padding: 3px; height: 44px; justify-self: start; }
   .seg2 button { width: 46px; border-radius: 8px; font-size: 14px; font-weight: 600; color: #c9cfcc; }
   .seg2 button.on { background: #2fd69a; color: #062b20; }
@@ -81,6 +82,7 @@
 <body>
 <div id="app">
   <div id="top"><b id="ttl">실시간 테두리 시험</b><span id="info">카메라 꺼짐</span></div>
+  <div id="modeRow"><div class="seg" id="mode"><button data-m="doc" class="on">문서·그림</button><button data-m="book">책</button></div></div>
   <div id="stage">
     <video id="vid" playsinline muted autoplay></video>
     <canvas id="gl"></canvas>
@@ -92,7 +94,6 @@
     <div id="flash"></div>
   </div>
   <div id="bar">
-    <div class="seg" id="mode"><button data-m="doc" class="on">문서·그림</button><button data-m="book">책</button></div>
     <div id="row"><div class="seg2" id="auto"><button data-a="1" class="on">자동</button><button data-a="0">수동</button></div>
     <button id="shot" class="auto" aria-label="찍기"></button>
     <button id="right" aria-label="찍은 사진 보기"><span id="cnt"></span><i id="thumb"></i></button></div>
@@ -324,7 +325,7 @@ function vmap() {                               // 작게 줄인 좌표 → 덧�
 }
 // 화면에 그리는 선(12-14 캠스캐너처럼): 선은 화면에 고정. 속으로 따라간 자리(LK.q)와 2.2 % 넘게 벌어졌을 때만 약 0.25초에 걸쳐 미끄러지듯 옮김 → 잔떨림 없음
 const DS = { q: null, kind: "", a: 0, moving: false, t: 0, moves: 0, A: null, v: null, ghost: null, vel: [0, 0], tTrk: 0 };
-const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 800, glass: 0.2, magS: 5, magC: 0.002, magD0: 0.004, idleAfter: 3000, idleMv: 0.002, idleDf: 4, idleGy: 2, wakeGy: 4, idleLight: 200, idleMl: 2000, idleMlLock: 700, saveMl: 250, saveEng: 700, saveFull: 6000 }, self.CTK2 || {});
+const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 800, glass: 0.2, magS: 5, magC: 0.002, magD0: 0.004, idleAfter: 3000, idleMv: 0.002, idleDf: 4, idleGy: 2, wakeGy: 4, idleLight: 200, idleMl: 2000, idleMlLock: 700, saveMl: 500, saveEng: 1500, capMl: 250, capEng: 300, saveFull: 6000 }, self.CTK2 || {});
 // (12-14 1214k 부드럽게) sprW = 화면 선 용수철 세기(클수록 빨리 따라감, 1초에 라디안), fixSlow/fixFast = 엔진·모델이 고친 자리로 옮겨 가는 시간(작은 고침은 천천히, hold 넘는 고침은 빨리), fade = 이만큼 넘게 다른 자리면 미끄러지지 않고 사라졌다 나타남, extMax = 다음 따라가기 전까지 앞질러 그리는 최대 시간(ms)
 // 알림: 1.2초 넘게 이어질 때만, 기울기는 마주 보는 변 1.6배 넘을 때, 화면 밖은 2 % 넘게 잘릴 때만 (처리할 수 없을 만큼일 때만 알리기)
 function qAlign(T, R) {                          // T의 꼭짓점 번호를 R에 맞춤(돌아가며 4가지 중 가장 가까운 것) - 종이가 45°쯤 돌면 '왼쪽 위'가 바뀌어 엉뚱한 꼭짓점끼리 이어지는 것(선 꼬임) 막기 (12-14 1214l)
@@ -490,7 +491,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214u";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214v";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV); } catch (e) { EG.err = String(e); return; }
@@ -510,7 +511,7 @@ function settled(now) {                           // 12-14 1214q 줄이기: 엔�
 function engTick(vw, vh) {                      // 엔진 일꾼이 쉴 때 한 장면 (12-14 기준: 모델 = 어디에 있나, 엔진 = 변이 정확히 어디냐)
   // 씨앗(모델이 지금 말하는 네모, 없으면 엔진이 확인한 잡은 선)이 있으면 그 둘레만 잘라 '근처 찾기'. 문서는 그 사이사이 '근처 다듬기'(수십 ms). 씨앗이 없거나 2.5초마다 '전체 찾기'(모델이 못 보는 그림·표지)
   if (!EG.w || !EG.ready || EG.busy || !ST.run || ST.fast || ST.idle) return; const now = performance.now();   /* (쉬는 중에는 엔진 멈춤) */
-  if (settled(now) && now - (EG.sentAt || 0) < K2.saveEng) return;   /* (줄이기: 잡고 잘 따라가는 동안 엔진은 0.7초에 한 번) */   /* (폰이 크게 움직이는 동안은 흐려서 쉼) */
+  if (settled(now) && now - (EG.sentAt || 0) < K2.saveEng) return; if (LK.q && !self.NO_CAP && now - (EG.sentAt || 0) < K2.capEng) return;   /* (1214v: 선을 잡은 뒤에는 엔진 사이 0.3초 쉼) */   /* (줄이기: 잡고 잘 따라가는 동안 엔진은 1.5초에 한 번(1214v, 그 전 0.7초)) */   /* (폰이 크게 움직이는 동안은 흐려서 쉼) */
   const seed = self.NO_SEED ? null : (mlAlt() || (LK.q && LK.conf ? LK.q : null)), fullDue = !seed || now - EG.lastFull > (settled(now) ? K2.saveFull : 2500);   /* (줄이기 때 화면 전체 찾기는 6초에 한 번 - 모델이 못 보는 다른 종이 대비) */
   const near = !fullDue && !!LK.q && LK.conf && ST.mode !== "book" && !self.NO_NEAR && EG.nearRun < 2 && EG.nearBad < 2 && (!mlAlt() || qd(mlAlt(), LK.q) < 0.05);
   let x0 = 0, y0 = 0, x1 = 1, y1 = 1, sd = null;
@@ -616,7 +617,7 @@ function mlRes(d) {                              // 모델 답 하나: 보낸 �
   mlResult(d.q ? orderQuad(d.q.map((p) => { const u = un(p); return [u[0] + sh[0], u[1] + sh[1]]; })) : null, d.score, now, !!cr); }
 const mlCv = document.createElement("canvas");
 function mlTick(img, w, h) {                    // 모델에 한 장면(쉬고 있을 때, 많아야 초당 16번). 멀리 있어 작은 종이(12-14): 번갈아 그 둘레(없으면 가운데 55 %)를 원래 영상에서 잘라 크게 보여 줌
-  const now = performance.now(); if (!MLW.w || !MLW.ready || MLW.busy || now - MLW.sentAt < (ST.idle ? (ST.idle === "lock" ? K2.idleMlLock : K2.idleMl) : settled(now) ? K2.saveMl : 60)) return;   /* (줄이기: 모델 1초 4번) */
+  const now = performance.now(); if (!MLW.w || !MLW.ready || MLW.busy || now - MLW.sentAt < (ST.idle ? (ST.idle === "lock" ? K2.idleMlLock : K2.idleMl) : settled(now) ? K2.saveMl : (LK.q && !self.NO_CAP ? K2.capMl : 60))) return;   /* (12-14 1214v: 선을 잡은 뒤에는 움직이는 동안에도 모델 1초 4번까지. 처음 잡을 때까지는 그대로 빠르게) */   /* (줄이기: 모델 1초 2번(1214v, 그 전 4번)) */
   const g = MLW.good && now - MLW.good.at < 1500 ? MLW.good.q : null, small = g && area(g) < 0.12, none = !g && !LK.q;
   let cr = null; MLW.flip = !MLW.flip;
   if (MLW.flip && !self.NO_MLCROP && (small || none)) { if (small) { const xs = g.map((p) => p[0]), ys = g.map((p) => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys), m = Math.max(bw, bh) * 0.5;
