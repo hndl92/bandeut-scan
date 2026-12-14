@@ -92,3 +92,8 @@ goal. Alternatives were measured and rejected:
 The winner: compile ORT-Web with only the operators this model needs
 (`build/required_operators.config`), SIMD on, RTTI/exceptions/ML-ops stripped.
 Same MLAS kernels → **same speed and bit-identical output**, ~88% smaller.
+
+## 반듯 스캔 추가 학습판 `doccornernet_new.ort` (12-15, 시험 화면 [새 모델])
+- 위 LEAN 모델에 이어서 학습(구조 그대로, 숫자만): 개인정보 없는 정답 사진 45장(책 표지·사용자 샘플·책 펼침) + 각도·크기·빛 반사·그림자·어둡기·흐림 변형 + 가짜 문서, 1200번 × 16장, 원래 숫자에서 멀어지지 않게 묶음.
+- 학습에 안 쓴 사진 11장 × 변형 16 = 176장면, 정답 4 % 안: 39 → 85 % (사용자 샘플 19 → 72 %). 학습과 무관한 문서 28장 86 → 79 %(영수증 3장 나빠짐), 녹화 장면 25장 56 → 72 %.
+- 입출력·실행기는 위와 같음(같은 그래프, onnxruntime 1.29 convert_onnx_models_to_ort의 with_runtime_opt).
