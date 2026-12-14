@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1214-0219"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1214-1332"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6742,7 +6742,20 @@ function nearFit(LB, q0) {
   if (!q || !quadShapeOk(orderQuad(q))) q = q0; const r = refineQuad(L7, W, H, orderQuad(q), 4, 2); q = quadShapeOk(orderQuad(r)) ? orderQuad(r) : orderQuad(q);
   const sp = sideSupport(L7, W, H, q, off, 14); return { q, sup: [Math.min(...sp), sp.reduce((a, v) => a + v, 0) / 4], sh: L.map((l) => l.t) };
 }
+// 책 바깥 걷기(12-14): 모델·근처 맞추기는 책 속지(종이 면)에 붙기 쉬움 → 변마다 바깥쪽으로 0~R칸 걸어가며 경계 세기를 재고,
+// 가장 센 경계의 OUT_K(0.6)배 넘는 경계 가운데 가장 바깥 것으로 옮김(속지 → 표지 → 책상 순이라 가장 바깥이 책 테두리). 옮긴 네 변이 만나는 곳으로 네모 다시
+function outWalk(LB, q0, R) {
+  const { L7, W, H } = LB, c = [q0.reduce((a, p) => a + p[0], 0) / 4, q0.reduce((a, p) => a + p[1], 0) / 4], L = [], K = self.OUT_K ?? 0.6;
+  for (let i = 0; i < 4; i++) { const a = q0[i], b = q0[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], Ln = Math.hypot(dx, dy) || 1; let nx = dy / Ln, ny = -dx / Ln; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    const v = []; for (let t = -2; t <= R; t++) { let s = 0, n = 0; for (let j = 0; j < 14; j++) { const u = 0.15 + 0.7 * j / 13, px = a[0] + dx * u + nx * t, py = a[1] + dy * u + ny * t, xi = Math.round(px - nx * 2), yi = Math.round(py - ny * 2), xo = Math.round(px + nx * 2), yo = Math.round(py + ny * 2);
+        if (xi < 0 || yi < 0 || xo < 0 || yo < 0 || xi >= W || xo >= W || yi >= H || yo >= H) continue; const I = 3 * (yi * W + xi), O = 3 * (yo * W + xo); s += Math.min(40, Math.hypot(L7[I] - L7[O], L7[I + 1] - L7[O + 1], L7[I + 2] - L7[O + 2])); n++; }
+      v.push(n >= 7 ? s / n : 0); }
+    const mx = Math.max(...v); let bt = 0; if (mx >= 10) for (let k = v.length - 1; k >= 0; k--) { if (v[k] >= K * mx && (k === 0 || v[k] >= v[k - 1]) && (k === v.length - 1 || v[k] >= v[k + 1])) { bt = k - 2; break; } }
+    L.push({ x: a[0] + nx * bt, y: a[1] + ny * bt, ux: dx / Ln, uy: dy / Ln, t: bt }); }
+  const q = []; for (let i = 0; i < 4; i++) { const A = L[(i + 3) % 4], B = L[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) return null; const t = ((B.x - A.x) * B.uy - (B.y - A.y) * B.ux) / den; q.push([A.x + A.ux * t, A.y + A.uy * t]); }
+  const r = refineQuad(L7, W, H, orderQuad(q), 3, 2), Q = quadShapeOk(orderQuad(r)) ? orderQuad(r) : orderQuad(q); return quadShapeOk(Q) ? { q: Q, sh: L.map((l) => l.t) } : null; }
 onmessage = async (e) => { const d = e.data; if (!d) return; await ready;
+  if (d.bmp) { const oc = new OffscreenCanvas(d.w, d.h), ox = oc.getContext("2d", { willReadFrequently: true }); ox.drawImage(d.bmp, 0, 0); d.bmp.close(); d.buf = ox.getImageData(0, 0, d.w, d.h).data.buffer; d.bmp = null; }   /* (12-14 1214k: 그림으로 받으면 여기서 칸 값으로) */
   if (d.type === "near") { const t0 = performance.now(), img = new ImageData(new Uint8ClampedArray(d.buf), d.w, d.h); let out = null, err = null;
     try { const LB = labBlur(img, 512), k = LB.s, F = (Q) => { const r = nearFit(LB, orderQuad(Q.map((p) => [p[0] * d.w * k, p[1] * d.h * k]))); return { q: r.q.map((p) => [p[0] / k / d.w, p[1] / k / d.h]), sup: r.sup, sh: r.sh }; };
       try { out = F(d.q); if (d.alt) { try { out.alt = F(d.alt); } catch (e2) { out.alt = null; } } } finally { LB.lab.delete(); } }   /* (alt = 모델이 지금 말하는 다른 네모: 같은 장면에서 같은 잣대로 둘 다 다듬어 또렷함을 견줌) */ catch (er) { err = String(er && er.message || er).slice(0, 200); }
@@ -6790,9 +6803,11 @@ function findNear(data, w, h, mode, d) {
     if (fq && quadShapeOk(orderQuad(fq)) && rel(fq) < lim) C.push({ q: fq, sup: F.sup || SP(fq), kind: F.kind, gutter: F.gutter, src: "full" });
     self.NEAR_R = Math.round(0.06 * dg * k); const r = nearFit(LB, orderQuad(seed.map((p) => [p[0] * k, p[1] * k]))); self.NEAR_R = 0; const nq = r.q.map((p) => [p[0] / k, p[1] / k]);
     if (quadShapeOk(orderQuad(nq)) && rel(nq) < lim) C.push({ q: nq, sup: r.sup, kind: "near", src: "near" });
+    if (mode === "book" && self.OUT_ON) { const base = quadShapeOk(orderQuad(nq)) && rel(nq) < lim ? nq : seed, o = outWalk(LB, orderQuad(base.map((p) => [p[0] * k, p[1] * k])), Math.round((self.OUT_R ?? 0.08) * dg * k));   /* (책: 바깥 걷기 후보 - 12-14 시험에서 책상 무늬까지 걸어 나가 나빠짐(정지 사진 39→36~38/48) → 기본 끔, OUT_ON으로 켬) */
+      if (o) { const oq = o.q.map((p) => [p[0] / k, p[1] / k]); if (rel(oq) < lim) C.push({ q: oq, sup: SP(oq), kind: "out", src: "out", sh: o.sh }); } }
     C.push({ q: seed, sup: SP(seed), kind: "seed", src: "seed" });
   } finally { LB.lab.delete(); }
-  const sc = (c) => c.sup[1] + 0.5 * c.sup[0] + (mode === "book" && c.src === "full" ? 0.15 : 0) - (c.src === "seed" ? 0.05 : 0);   // 또렷함(평균 + 가장 약한 변 절반). 책은 전체 찾기(책 바깥·접힘까지) 쪽에 덤, 씨앗 그대로는 조금 감점
+  const sc = (c) => c.sup[1] + 0.5 * c.sup[0] + (mode === "book" && (c.src === "full" || c.src === "out") ? 0.15 : 0) - (c.src === "seed" ? 0.05 : 0);   // 또렷함(평균 + 가장 약한 변 절반). 책은 전체 찾기(책 바깥·접힘까지) 쪽에 덤, 씨앗 그대로는 조금 감점
   C.sort((a, b) => sc(b) - sc(a)); const b = C[0];
-  return { q: orderQuad(b.q).map((p) => [p[0] / w, p[1] / h]), sup: b.sup, kind: b.src === "full" ? b.kind : b.kind, src: b.src, gutter: b.src === "full" && b.gutter ? b.gutter : null, ls: F.ls, alts: C.map((c) => [c.src, +c.sup[0].toFixed(2), +c.sup[1].toFixed(2), +rel(c.q).toFixed(3)]), tm: { all: Math.round(performance.now() - t0) } };
+  return { q: orderQuad(b.q).map((p) => [p[0] / w, p[1] / h]), sup: b.sup, kind: b.src === "full" ? b.kind : b.kind, src: b.src, gutter: b.src === "full" && b.gutter ? b.gutter : null, ls: F.ls, alts: C.map((c) => [c.src, +c.sup[0].toFixed(2), +c.sup[1].toFixed(2), +rel(c.q).toFixed(3)]), altq: self.ALTQ ? C.map((c) => [c.src, orderQuad(c.q).map((p) => [p[0] / w, p[1] / h]), c.sh || null]) : undefined, tm: { all: Math.round(performance.now() - t0) } };
 }

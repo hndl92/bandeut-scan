@@ -4,6 +4,7 @@ const OPT = { assetBaseUrl: new URL("./ml/", self.location.href).href };
 let ok = false;
 (async () => { try { if (initializeMl) await initializeMl(OPT); ok = true; postMessage({ type: "ready" }); } catch (e) { postMessage({ type: "fail", err: String(e && e.message || e).slice(0, 200) }); } })();
 onmessage = async (e) => { const d = e.data; if (!d || d.type !== "frame") return; const t0 = performance.now(); let q = null, score = 0, err = null;
+  if (d.bmp) { const oc = new OffscreenCanvas(d.w, d.h), ox = oc.getContext("2d", { willReadFrequently: true }); ox.drawImage(d.bmp, 0, 0); d.bmp.close(); d.buf = ox.getImageData(0, 0, d.w, d.h).data.buffer; d.bmp = null; }   /* (12-14 1214k: 화면이 영상을 그림(ImageBitmap)으로 넘기면 여기서 칸 값으로 바꿈 - 화면 쪽 멈춤 없앰) */
   try { const r = await detectDocumentMl(new ImageData(new Uint8ClampedArray(d.buf), d.w, d.h), OPT); score = r.score || 0; const c = r.corners;
     if (c) q = [c.topLeft, c.topRight, c.bottomRight, c.bottomLeft].map((p) => [p.x / d.w, p.y / d.h]); } catch (er) { err = String(er && er.message || er).slice(0, 200); }
   postMessage({ type: "res", id: d.id, q, score, err, ms: performance.now() - t0 }); };
