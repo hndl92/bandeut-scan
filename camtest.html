@@ -42,6 +42,9 @@
   .tg.on { background: #fff; color: #111; }
   #hold { position: absolute; right: 10px; top: 10px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
   #sty { position: absolute; right: 10px; top: 52px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
+  #mag { position: absolute; right: 10px; top: 94px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
+  #sigs { position: absolute; right: 10px; top: 136px; z-index: 3; display: flex; gap: 4px; }   /* 찍기 신호 고르기: 넷 중 하나 */
+  #sigs .tg { position: static; background: rgba(0,0,0,.6); color: #fff; padding: 6px 8px; font-size: 12px; } #sigs .tg.on { background: #fff; color: #111; }
   #hold.on { background: #fff; color: #111; }
   .link { font-size: 12px; color: var(--dim); text-decoration: underline; }
   #start { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; justify-content: center; padding: 28px; gap: 14px; }
@@ -73,6 +76,8 @@
     <div id="chips"></div>
     <button class="tg on" id="hold">선 고정 켬</button>
     <button class="tg" id="sty">선: 가는 선</button>
+    <button class="tg" id="mag">움직임: 자석</button>
+    <div id="sigs"><button class="tg" data-s="1">1 스캔선</button><button class="tg on" data-s="2">2 테두리</button><button class="tg" data-s="3">3 차오름</button><button class="tg" data-s="4">4 모서리</button></div>
     <div id="bot"><div id="eng"></div><div id="dbg"></div></div>
     <div id="flash"></div>
   </div>
@@ -307,7 +312,7 @@ function vmap() {                               // 작게 줄인 좌표 → 덧�
 }
 // 화면에 그리는 선(12-14 캠스캐너처럼): 선은 화면에 고정. 속으로 따라간 자리(LK.q)와 2.2 % 넘게 벌어졌을 때만 약 0.25초에 걸쳐 미끄러지듯 옮김 → 잔떨림 없음
 const DS = { q: null, kind: "", a: 0, moving: false, t: 0, moves: 0, A: null, v: null, ghost: null, vel: [0, 0], tTrk: 0 };
-const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, warnOn: 1200, warnOff: 600, tiltWarn: 1.6, outWarn: 0.02, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 700 }, self.CTK2 || {});
+const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, warnOn: 1200, warnOff: 600, tiltWarn: 1.6, outWarn: 0.02, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 800, glass: 0.08, magC: 0.002, magD0: 0.004, idleAfter: 3000, idleMv: 0.002, idleDf: 4, idleGy: 2, wakeGy: 4, idleLight: 200, idleMl: 2000, idleMlLock: 700 }, self.CTK2 || {});
 // (12-14 1214k 부드럽게) sprW = 화면 선 용수철 세기(클수록 빨리 따라감, 1초에 라디안), fixSlow/fixFast = 엔진·모델이 고친 자리로 옮겨 가는 시간(작은 고침은 천천히, hold 넘는 고침은 빨리), fade = 이만큼 넘게 다른 자리면 미끄러지지 않고 사라졌다 나타남, extMax = 다음 따라가기 전까지 앞질러 그리는 최대 시간(ms)
 // 알림: 1.2초 넘게 이어질 때만, 기울기는 마주 보는 변 1.6배 넘을 때, 화면 밖은 2 % 넘게 잘릴 때만 (처리할 수 없을 만큼일 때만 알리기)
 function qAlign(T, R) {                          // T의 꼭짓점 번호를 R에 맞춤(돌아가며 4가지 중 가장 가까운 것) - 종이가 45°쯤 돌면 '왼쪽 위'가 바뀌어 엉뚱한 꼭짓점끼리 이어지는 것(선 꼬임) 막기 (12-14 1214l)
@@ -331,7 +336,11 @@ function dsStep() {
   DS.kind = kind; DS.a = Math.min(1, DS.a + dt / 140); if (!DS.v) DS.v = T.map(() => [0, 0]);
   const e = qd(DS.A, T), tf = e > K2.hold ? K2.fixFast : K2.fixSlow, kf = e < K2.fixDead && !DS.fixing ? 0 : 1 - Math.exp(-dt / tf);   /* (12-14 1214l '울렁울렁' 줄이기: 0.6 % 안의 작은 차이는 무시하고 선을 세워 둠, 넘으면 0.15초(큰 고침 0.1초)에 딱 맞춤 - 예전엔 작은 고침도 0.45초에 걸쳐 늘 흘러다녔음) */
   if (e > K2.hold && !DS.fixing) { DS.fixing = true; DS.moves++; } if (e < 0.003) DS.fixing = false;
-  DS.A = DS.A.map((p, i) => [p[0] + (T[i][0] - p[0]) * kf, p[1] + (T[i][1] - p[1]) * kf]);
+  if (ST.mag !== false) {   /* (12-14 1214o 자석: 고칠 자리에 가까워질수록 빨라지다가 딱 붙음 - 예전(부드럽게)은 처음에 빠르고 끝에서 스르르 느려짐. 먼 거리는 0.1초 시간 상수로 다가가고, 1.2 % 안에서는 빠르기 = magC / (거리 + magD0)로 빨려 듦. 이 움직임은 용수철을 거치지 않고 화면 선에 바로 더함) */
+    if (!DS.pull && e >= K2.fixDead) DS.pull = true;
+    if (DS.pull) { const v = Math.max(e / 0.1, K2.magC / (e + K2.magD0)), st = v * dt / 1000, f = st >= e || e < 1e-5 ? 1 : st / e; if (f >= 1) DS.pull = false;
+      const D = DS.A.map((p, i) => [(T[i][0] - p[0]) * f, (T[i][1] - p[1]) * f]); DS.A = DS.A.map((p, i) => [p[0] + D[i][0], p[1] + D[i][1]]); if (DS.q) DS.q = DS.q.map((p, i) => [p[0] + D[i][0], p[1] + D[i][1]]); } }
+  else DS.A = DS.A.map((p, i) => [p[0] + (T[i][0] - p[0]) * kf, p[1] + (T[i][1] - p[1]) * kf]);
   const ex = Math.min(K2.extMax, now - DS.tTrk) * (self.NO_EXT ? 0 : 1), c = DS.A.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);   /* (앞질러 그리기: 밀림 속도 × 지난 시간, 자이로 돌기(맞춰진 뒤)) */
   const rd = GY.sign && !self.NO_GYRO ? Math.max(-0.35, Math.min(0.35, GY.sign * (GY.tot - (DS.gyBase ?? GY.tot)) * Math.PI / 180)) : 0,   /* (따라가기와 같은 방향 약속: trk.rot = 자이로 × GY.sign) */ cs = Math.cos(rd), sn = Math.sin(rd), asp = (ST.gw || 1) / (ST.gh || 1);
   if (!qConvex(DS.A)) DS.A = qAlign(orderQuad(DS.A), DS.q || DS.A);
@@ -354,23 +363,33 @@ function dsStepOld() {
   if (!DS.moving && qd(DS.q, T) > (kind === "lock" ? K2.hold : K2.holdTent)) { DS.moving = true; DS.moves++; }
   if (DS.moving) { const k = 1 - Math.exp(-dt / K2.tau); DS.q = DS.q.map((p, i) => [p[0] + (T[i][0] - p[0]) * k, p[1] + (T[i][1] - p[1]) * k]); if (qd(DS.q, T) < 0.004) DS.moving = false; }
 }
+const TH = Object.assign({ main: "#2fd69a", hi: "#eafff6", tint: "rgb(110,215,195)", glow: "47,190,120", warn: "#ffc83d", warnTint: "rgb(255,222,120)" }, self.CT_TH || {});   // 12-14 1214o 테마 색(지금은 초록): 선·밝은 선·유리 색·번짐 색. 나중에 파랑·분홍 테마는 이 네 값만 바꿈
 const SW = { on: false, t0: 0, done: false, lid: -1 };   // 훑기(스캐너 빛) 상태
 function swState(ok, now) {                       // 찍을 조건(ok)이 이어지는 동안 훑기 진행 → 끝나면 자동 찍기. 조건이 깨지면 처음부터
   if (!ok) { SW.on = false; SW.done = false; return; }
   if (SW.lid !== LK.id && SW.on) { SW.on = false; SW.done = false; }   /* (선을 새로 잡으면 다시) */
   if (!SW.on && !SW.done) { SW.on = true; SW.t0 = now; SW.lid = LK.id; }
   if (SW.on && now - SW.t0 >= K2.sweep) { SW.on = false; SW.done = true; if (ST.auto && ST.armed) { ST.armed = false; shoot(); } } }
-function drawSweep(Q, dpr) {                      // 앱 처리 중 화면과 같은 빛: 흰 빛줄 4 px + 초록 번짐, 뒤로 옅은 흰 꼬리. 종이 원근을 따라 위 → 아래, 종이 밖으로는 안 나감
-  if (!SW.on) return; const p = Math.min(1, (performance.now() - SW.t0) / K2.sweep), t = p, S = Q;
+function drawSweep(Q, dpr) {                      // 찍기 직전 신호(12-14 1214o, [찍기 신호] 단추): 1 가는 스캔선 / 2 테두리 따라 빛이 한 바퀴 / 3 유리가 차오름 / 4 모서리 조이기. 다 되면(자동 찍기 켬) 찰칵, 조건이 이어지는 동안 '다 된 모습' 유지(1번 빼고)
+  if (!SW.on && !SW.done) return; const p = SW.on ? Math.min(1, (performance.now() - SW.t0) / K2.sweep) : 1, S = Q, k = ST.sig || 2;
   const L = (u) => [S[0][0] + (S[3][0] - S[0][0]) * u, S[0][1] + (S[3][1] - S[0][1]) * u], R = (u) => [S[1][0] + (S[2][0] - S[1][0]) * u, S[1][1] + (S[2][1] - S[1][1]) * u];
-  octx.save(); octx.globalAlpha = 1; octx.beginPath(); S.forEach((q, i) => i ? octx.lineTo(q[0], q[1]) : octx.moveTo(q[0], q[1])); octx.closePath(); octx.clip();
-  const hgt = Math.hypot((S[3][0] + S[2][0] - S[0][0] - S[1][0]) / 2, (S[3][1] + S[2][1] - S[0][1] - S[1][1]) / 2) || 1, tl = Math.min(0.6, 90 * dpr / hgt);   /* (꼬리 = 결과 화면과 같은 90 px) */
-  const a0 = L(Math.max(0, t - tl)), b0 = R(Math.max(0, t - tl)), a1 = L(t), b1 = R(t), g = octx.createLinearGradient((a0[0] + b0[0]) / 2, (a0[1] + b0[1]) / 2, (a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2);
-  g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255,0.36)"); octx.fillStyle = g; octx.beginPath(); octx.moveTo(a0[0], a0[1]); octx.lineTo(b0[0], b0[1]); octx.lineTo(b1[0], b1[1]); octx.lineTo(a1[0], a1[1]); octx.closePath(); octx.fill(); octx.restore();
-  const dx = b1[0] - a1[0], dy = b1[1] - a1[1], ln = Math.hypot(dx, dy) || 1, ex = 6 * dpr / ln, A = [a1[0] - dx * ex, a1[1] - dy * ex], B = [b1[0] + dx * ex, b1[1] + dy * ex];
-  const seg = (w) => { octx.lineCap = "round"; octx.lineWidth = w * dpr; octx.beginPath(); octx.moveTo(A[0], A[1]); octx.lineTo(B[0], B[1]); octx.stroke(); };
-  const fOk = "filter" in octx; for (const [bl, sp, al] of [[40, 12, 0.35], [14, 5, 0.75]]) { octx.save(); octx.strokeStyle = `rgba(47,190,120,${al})`; if (fOk) { octx.filter = `blur(${bl / 2 * dpr}px)`; seg(4 + 2 * sp); } else { octx.shadowColor = octx.strokeStyle; octx.shadowBlur = bl * dpr; seg(4 + sp); } octx.restore(); }   /* (그림판 흐림(filter)이 없는 브라우저는 그림자 번짐으로) */   /* (결과 화면 box-shadow 0 0 14px 5px / 0 0 40px 12px 흉내: 퍼짐만큼 굵은 선을 번짐(css blur = 반지름의 절반)으로 흐림) */
-  octx.save(); octx.strokeStyle = "#f4fff9"; seg(4); octx.restore(); }
+  const clip = () => { octx.beginPath(); S.forEach((q, i) => i ? octx.lineTo(q[0], q[1]) : octx.moveTo(q[0], q[1])); octx.closePath(); octx.clip(); };
+  octx.save(); octx.setLineDash([]); octx.lineCap = "round"; octx.lineJoin = "round";
+  if (k === 1) { if (SW.on) { const a = Math.min(1, p / 0.12, (1 - p) / 0.12), a1 = L(p), b1 = R(p), hgt = Math.hypot((S[3][0] + S[2][0] - S[0][0] - S[1][0]) / 2, (S[3][1] + S[2][1] - S[0][1] - S[1][1]) / 2) || 1, tl = Math.min(0.4, 36 * dpr / hgt), a0 = L(Math.max(0, p - tl)), b0 = R(Math.max(0, p - tl));   /* (가는 스캔선: 1.5 px 밝은 선 + 옅은 번짐 + 36 px 옅은 꼬리, 처음·끝 0.1초는 서서히) */
+      octx.save(); clip(); const g = octx.createLinearGradient((a0[0] + b0[0]) / 2, (a0[1] + b0[1]) / 2, (a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2); g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255,0.14)"); octx.globalAlpha = a; octx.fillStyle = g;
+      octx.beginPath(); octx.moveTo(a0[0], a0[1]); octx.lineTo(b0[0], b0[1]); octx.lineTo(b1[0], b1[1]); octx.lineTo(a1[0], a1[1]); octx.closePath(); octx.fill(); octx.restore();
+      octx.globalAlpha = a * 0.95; octx.shadowColor = `rgba(${TH.glow},0.7)`; octx.shadowBlur = 6 * dpr; octx.strokeStyle = TH.hi; octx.lineWidth = 1.5 * dpr; octx.beginPath(); octx.moveTo(a1[0], a1[1]); octx.lineTo(b1[0], b1[1]); octx.stroke(); } }
+  else if (k === 2) { const E = [0, 1, 2, 3].map((i) => Math.hypot(S[(i + 1) % 4][0] - S[i][0], S[(i + 1) % 4][1] - S[i][1])), tot = E[0] + E[1] + E[2] + E[3]; let left = p * tot, head = S[0];   /* (테두리 따라 한 바퀴: 왼쪽 위에서 시계 방향, 지나간 자리는 밝고 조금 굵게, 맨 앞에 밝은 점) */
+    octx.globalAlpha = 1; octx.shadowColor = `rgba(${TH.glow},0.8)`; octx.shadowBlur = 5 * dpr; octx.strokeStyle = TH.hi; octx.lineWidth = 3 * dpr; octx.beginPath(); octx.moveTo(S[0][0], S[0][1]);
+    for (let i = 0; i < 4 && left > 0; i++) { const a = S[i], b = S[(i + 1) % 4], f = Math.min(1, left / (E[i] || 1)); head = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; octx.lineTo(head[0], head[1]); left -= E[i]; } octx.stroke();
+    if (SW.on) { octx.shadowBlur = 9 * dpr; octx.fillStyle = "#ffffff"; octx.beginPath(); octx.arc(head[0], head[1], 3.2 * dpr, 0, 6.3); octx.fill(); } }
+  else if (k === 3) { const a1 = L(p), b1 = R(p); octx.save(); clip(); octx.globalCompositeOperation = "multiply"; octx.globalAlpha = 0.2; octx.fillStyle = TH.tint; octx.beginPath(); octx.moveTo(S[0][0], S[0][1]); octx.lineTo(S[1][0], S[1][1]); octx.lineTo(b1[0], b1[1]); octx.lineTo(a1[0], a1[1]); octx.closePath(); octx.fill(); octx.restore();   /* (유리가 차오름: 위에서 아래로 옅은 색이 채워지고 맨 앞에 가는 밝은 줄) */
+    if (SW.on) { octx.save(); clip(); octx.globalAlpha = 0.8; octx.strokeStyle = TH.hi; octx.lineWidth = 1.2 * dpr; octx.beginPath(); octx.moveTo(a1[0], a1[1]); octx.lineTo(b1[0], b1[1]); octx.stroke(); octx.restore(); } }
+  else { const c = S.reduce((a, q) => [a[0] + q[0] / 4, a[1] + q[1] / 4], [0, 0]), ez = p * p * p, off = 0.12 * (1 - ez);   /* (모서리 조이기: 꺾쇠 넷이 12 % 바깥에서 점점 빨리 조여 들어와 모서리에 딱 물림) */
+    octx.globalAlpha = 0.35 + 0.65 * p; octx.shadowColor = `rgba(${TH.glow},0.8)`; octx.shadowBlur = 5 * dpr; octx.strokeStyle = TH.hi; octx.lineWidth = 3 * dpr;
+    for (let i = 0; i < 4; i++) { const q = S[i], n = S[(i + 1) % 4], v = S[(i + 3) % 4], o = [(q[0] - c[0]) * off, (q[1] - c[1]) * off], arm = (t) => { const d = Math.hypot(t[0] - q[0], t[1] - q[1]) || 1, l = Math.max(10 * dpr, Math.min(d * 0.16, 26 * dpr)); return [q[0] + o[0] + (t[0] - q[0]) / d * l, q[1] + o[1] + (t[1] - q[1]) / d * l]; }, A = arm(v), B = arm(n);
+      octx.beginPath(); octx.moveTo(A[0], A[1]); octx.lineTo(q[0] + o[0], q[1] + o[1]); octx.lineTo(B[0], B[1]); octx.stroke(); } }
+  octx.restore(); }
 function draw() {                               // 가는 선 하나(점·채움 없음, 색 고정). 잡은 선 = 청록 실선, 아직 확인 전 임시 선 = 흰 점선. [선 고정 끔]일 때는 노란 점선(모델)·분홍 점선(엔진 전체 찾기)도
   const W = ov.width, H = ov.height, dpr = window.devicePixelRatio || 1; octx.clearRect(0, 0, W, H); if (!ST.gw) return;
   const m = vmap(), P = (p) => m([p[0] * ST.gw, p[1] * ST.gh]), lock = DS.kind === "lock", path = (Q) => { octx.beginPath(); Q.map(P).forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath(); octx.stroke(); };
@@ -379,16 +398,16 @@ function draw() {                               // 가는 선 하나(점·채움
     if (MLW.last && MLW.last.q && now - MLW.last.at < 500) dot(MLW.last.q, "#ffd23f");            // 노란 점선 = 모델이 방금 낸 네모(그대로)
     if (EG.last && EG.last.q && now - EG.last.at < 700) dot(EG.last.q, "#ff6ad5"); }               // 분홍 점선 = 엔진 전체 찾기가 방금 낸 네모(0.7초 동안)
   const inner = ST.sty === "inner", grow = (Q) => { const c = Q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]), g = 1 + (self.GROW ?? 0.006); return Q.map((p) => [c[0] + (p[0] - c[0]) * g, c[1] + (p[1] - c[1]) * g]); };   /* (선을 종이 바깥쪽에 살짝(0.6 %) 걸쳐 그려 꽉 잡은 느낌) */
-  const body = (Q, a, lk) => { if (lk) {   /* (12-14 1214l 잡은 선: 유리 채움(곱하기로 옅은 민트 - 흰 종이는 옅게 물들고 글자는 진한 그대로, 뿌옇지 않음) + 위쪽 아주 옅은 빛 + 가는 선 2px. [안쪽 빛]이면 선 안쪽으로만 옅은 빛번짐) */
+  const body = (Q, a, lk) => { if (lk) { const colM = ST.warnOn ? TH.warn : TH.main, colT = ST.warnOn ? TH.warnTint : TH.tint;   /* (1214o: 알림(화면 밖·많이 기울어짐)이 떠 있는 동안은 선과 유리를 노란색으로) */   /* (12-14 1214l 잡은 선: 유리 채움(곱하기로 옅은 민트 - 흰 종이는 옅게 물들고 글자는 진한 그대로, 뿌옇지 않음) + 위쪽 아주 옅은 빛 + 가는 선 2px. [안쪽 빛]이면 선 안쪽으로만 옅은 빛번짐) */
       const S = Q.map(P), ys = S.map((p) => p[1]), sp = () => { octx.beginPath(); S.forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath(); };
-      octx.save(); octx.globalCompositeOperation = "multiply"; octx.globalAlpha = a * 0.2; octx.fillStyle = "rgb(110,215,195)"; sp(); octx.fill(); octx.restore();
-      octx.save(); const gr = octx.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys)); gr.addColorStop(0, "rgba(255,255,255,0.10)"); gr.addColorStop(0.55, "rgba(255,255,255,0)"); octx.globalAlpha = a; octx.fillStyle = gr; sp(); octx.fill(); octx.restore();
-      if (inner) { octx.save(); sp(); octx.clip(); octx.strokeStyle = "#2fd69a"; for (const [lw, al] of [[11, 0.07], [7, 0.09], [4, 0.12]]) { octx.globalAlpha = a * al; octx.lineWidth = lw * dpr; sp(); octx.stroke(); } octx.restore(); }   /* (안으로 5 px쯤, 바깥은 안 번짐) */
-      octx.globalAlpha = a; octx.lineWidth = 2 * dpr; octx.strokeStyle = "#2fd69a"; sp(); octx.stroke(); return; }
+      octx.save(); octx.globalCompositeOperation = "multiply"; octx.globalAlpha = a * K2.glass; octx.fillStyle = colT; sp(); octx.fill(); octx.restore();   /* (1214o: 색은 8 %만, 흰 빛 덮기는 뺌 - 뿌옇던 원인) */
+      octx.save(); sp(); octx.clip(); octx.globalAlpha = a * 0.22; octx.strokeStyle = "#ffffff"; octx.lineWidth = 5 * dpr; sp(); octx.stroke(); octx.restore();   /* (유리 가장자리: 선 바로 안쪽에 가는 밝은 줄) */
+      if (inner) { octx.save(); sp(); octx.clip(); octx.strokeStyle = colM; for (const [lw, al] of [[11, 0.07], [7, 0.09], [4, 0.12]]) { octx.globalAlpha = a * al; octx.lineWidth = lw * dpr; sp(); octx.stroke(); } octx.restore(); }   /* (안으로 5 px쯤, 바깥은 안 번짐) */
+      octx.globalAlpha = a; octx.lineWidth = 2 * dpr; octx.strokeStyle = colM; sp(); octx.stroke(); return; }
     octx.globalAlpha = a * 0.65; octx.lineWidth = 1.5 * dpr; octx.strokeStyle = "#ffffff"; octx.setLineDash([6 * dpr, 6 * dpr]); path(Q); octx.setLineDash([]); };
   if (DS.ghost && DS.ghost.a > 0.01) body(grow(DS.ghost.q), DS.ghost.a, DS.ghost.kind === "lock");
   if (DS.q && DS.a > 0.01) {
-    body(grow(DS.q), DS.a, lock); if (lock) drawSweep(grow(DS.q).map(P), dpr); octx.strokeStyle = "#2fd69a";
+    body(grow(DS.q), DS.a, lock); if (lock) drawSweep(grow(DS.q).map(P), dpr); octx.strokeStyle = TH.main;
     if (lock && LK.q && LK.gutter && ST.mode === "book") { const ox = DS.q.reduce((a, p, i) => a + p[0] - LK.q[i][0], 0) / 4, oy = DS.q.reduce((a, p, i) => a + p[1] - LK.q[i][1], 0) / 4, a = P([LK.gutter[0][0] + ox, LK.gutter[0][1] + oy]), b = P([LK.gutter[1][0] + ox, LK.gutter[1][1] + oy]);
       octx.setLineDash([8 * dpr, 6 * dpr]); octx.lineWidth = 1.5 * dpr; octx.beginPath(); octx.moveTo(a[0], a[1]); octx.lineTo(b[0], b[1]); octx.stroke(); octx.setLineDash([]); } }
   octx.globalAlpha = 1;
@@ -429,6 +448,7 @@ function trackStep(st, d, w, h, lock, rot) {   // st: 일꾼 안에 둔 앞 장�
   // (12-14) 조각 따라가기: 잡은 네모 안쪽(종이 글자·무늬) 5×5 조각, 모자라면 화면 전체 6×6 조각을 앞 장면에서 떼어 지금 장면에서 찾고 → 닮음 변환으로 맞춤. 폰을 돌리거나 다가가도 따라감, 손이 꼭짓점을 가려도 따라감
   const A = grayOf(d, w, h), B = st.prev && st.w === w && st.h === h ? st.prev : null; st.prev = A; st.w = w; st.h = h; if (!B) return null;
   const [gx, gy, e] = shiftEst(A, B, w, h); const out = { g: [gx, gy], e: +e.toFixed(1) };
+  { let mx = 0; const bs = 16; for (let by = 0; by + bs <= h; by += bs) for (let bx = 0; bx + bs <= w; bx += bs) { let sm = 0; for (let y = by; y < by + bs; y += 2) { const o = y * w + bx; for (let x = 0; x < bs; x += 2) sm += A[o + x] - B[o + x]; } sm = Math.abs(sm) / 64; if (sm > mx) mx = sm; } out.df = +mx.toFixed(1); }   /* (12-14 1214o 쉬기용: 16칸 묶음 평균 밝기가 앞 장면과 가장 많이 달라진 값 - 잡음은 묶음 평균에서 사라지고, 물건이 들어오거나 폰이 움직이면 커짐) */
   const r = 5, S = 7, cx = w / 2, cy = h / 2, ra = (rot || 0) * Math.PI / 180, T0 = { c: Math.cos(ra), s: Math.sin(ra) }; T0.tx = cx + gx - (T0.c * cx - T0.s * cy); T0.ty = cy + gy - (T0.s * cx + T0.c * cy);
   const match = (p) => { const px = Math.round(p[0]), py = Math.round(p[1]); if (px - r < 1 || py - r < 1 || px + r >= w - 1 || py + r >= h - 1) return null;
     let m = 0, v = 0, n = 0; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const t = B[(py + y) * w + px + x]; m += t; v += t * t; n++; } m /= n; if (v / n - m * m < 80) return null;   // 밋밋한 곳은 못 믿음
@@ -453,7 +473,7 @@ function trackStep(st, d, w, h, lock, rot) {   // st: 일꾼 안에 둔 앞 장�
 // 테두리 찾기는 따로 도는 일꾼(Worker)에서: 화면·누름은 막히지 않음. 일꾼이 쉬고 있을 때만 새 장면을 넘김
 // 폰 움직임 센서(자이로, 12-14): 장면 사이 폰이 화면 방향으로 돈 각도. 방향(+/−)은 처음 몇 번 화면 조각 따라가기가 잰 돌기와 견줘 스스로 맞춤 → 맞춰진 뒤에만 조각 찾기의 출발점으로 씀. 세게 움직이면 엔진 쉼
 const GY = { on: false, acc: 0, tot: 0, last: 0, rate: 0, sign: 0, votes: [], sent: 0 };
-addEventListener("devicemotion", (e) => { const r = e.rotationRate, now = performance.now(); if (!r || r.alpha == null) return; if (GY.last && now - GY.last < 200) { const da = r.alpha * (now - GY.last) / 1000; GY.acc += da; GY.tot += da; } GY.last = now; GY.on = true; GY.rate = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0); });
+addEventListener("devicemotion", (e) => { const r = e.rotationRate, now = performance.now(); if (!r || r.alpha == null) return; if (GY.last && now - GY.last < 200) { const da = r.alpha * (now - GY.last) / 1000; GY.acc += da; GY.tot += da; } GY.last = now; GY.on = true; GY.rate = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0); if (ST.idle && GY.rate > K2.wakeGy) wake("자이로"); });
 function gyCal(raw, meas) { if (Math.abs(raw) < 0.8 || meas == null || Math.abs(meas) < 0.5) return; GY.votes.push(Math.sign(raw * meas)); if (GY.votes.length > 12) GY.votes.shift();
   const p = GY.votes.filter((v) => v > 0).length, n = GY.votes.length - p; GY.sign = GY.votes.length >= 5 && p >= 0.8 * GY.votes.length ? 1 : GY.votes.length >= 5 && n >= 0.8 * GY.votes.length ? -1 : 0; }
 function mkWorker() {
@@ -467,7 +487,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214n";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214o";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV); } catch (e) { EG.err = String(e); return; }
@@ -484,7 +504,7 @@ function engStart() {
 function mlAlt() { const m = MLW.last; return m && m.q && performance.now() - m.at < 400 && MLW.run.length >= 2 ? m.q : null; }   // 모델이 지금 (두 번 넘게 잇달아) 말하는 네모
 function engTick(vw, vh) {                      // 엔진 일꾼이 쉴 때 한 장면 (12-14 기준: 모델 = 어디에 있나, 엔진 = 변이 정확히 어디냐)
   // 씨앗(모델이 지금 말하는 네모, 없으면 엔진이 확인한 잡은 선)이 있으면 그 둘레만 잘라 '근처 찾기'. 문서는 그 사이사이 '근처 다듬기'(수십 ms). 씨앗이 없거나 2.5초마다 '전체 찾기'(모델이 못 보는 그림·표지)
-  if (!EG.w || !EG.ready || EG.busy || !ST.run || ST.fast) return; const now = performance.now();   /* (폰이 크게 움직이는 동안은 흐려서 쉼) */
+  if (!EG.w || !EG.ready || EG.busy || !ST.run || ST.fast || ST.idle) return; const now = performance.now();   /* (쉬는 중에는 엔진 멈춤) */   /* (폰이 크게 움직이는 동안은 흐려서 쉼) */
   const seed = self.NO_SEED ? null : (mlAlt() || (LK.q && LK.conf ? LK.q : null)), fullDue = !seed || now - EG.lastFull > 2500;
   const near = !fullDue && !!LK.q && LK.conf && ST.mode !== "book" && !self.NO_NEAR && EG.nearRun < 2 && EG.nearBad < 2 && (!mlAlt() || qd(mlAlt(), LK.q) < 0.05);
   let x0 = 0, y0 = 0, x1 = 1, y1 = 1, sd = null;
@@ -562,6 +582,13 @@ function lkTrack(trk, lid) {                   // 가벼운 일꾼이 잰 움직
   if (!qConvex(LK.q)) LK.q = orderQuad(LK.q);   /* (따라가기로 옮긴 네모가 꼬였으면 꼭짓점 순서를 다시 정함) */
   if (LK.nc) LK.nc = LK.nc.map(mvN); if (LK.gutter) LK.gutter = LK.gutter.map(mvN);
 }
+function wake(why) { if (!ST.idle) return; ST.idle = null; ST.quietAt = performance.now(); ST.wakeWhy = why; ST.wakeN = (ST.wakeN || 0) + 1; }   // 쉬다가 깨어남
+function idleStep(trk, now) {                    // 12-14 1214o 쉬기: 폰이 조용하고(자이로 초당 2° 아래) 화면이 그대로(밀림 0.2 % 아래, 묶음 밝기 변화 4 아래)인 채 3초 → 엔진 멈춤, 모델 2초에 한 번(잡은 채면 0.7초), 따라가기 1초 5번. 하나라도 깨지면 바로 깨어남
+  if (self.NO_IDLE) return; const mag = ST.mv.length ? ST.mv[ST.mv.length - 1][1] : 0;
+  const quiet = !!trk && mag < K2.idleMv && (trk.df ?? 0) < K2.idleDf && (!GY.on || GY.rate < K2.idleGy);
+  if (!quiet) { ST.quietAt = now; wake("움직임"); return; } if (!ST.quietAt) ST.quietAt = now;
+  if (!ST.idle) { if (now - ST.quietAt > K2.idleAfter && !SW.on) { ST.idle = LK.q ? "lock" : "empty"; ST.idleN = (ST.idleN || 0) + 1; } }
+  else if (ST.idle === "lock" && !LK.q) wake("놓침"); else if (ST.idle === "empty" && LK.q) ST.idle = "lock"; }
 function lkTick() {                            // 놓치기: 2.5초 넘게 확인이 없고 네 번 넘게 못 찾음 / 6초 넘게 확인 없음 / 가운데가 화면 밖
   if (!LK.q) return; const now = performance.now(), c = [LK.q.reduce((a, p) => a + p[0], 0) / 4, LK.q.reduce((a, p) => a + p[1], 0) / 4];
   if ((now - LK.at > 2500 && LK.miss >= 4) || now - LK.at > 6000 || c[0] < 0 || c[1] < 0 || c[0] > 1 || c[1] > 1 || (!LK.conf && MLW.lowSince && now - MLW.lowSince > 800)) lkReset();   /* (모델이 잡은 선인데 모델이 0.8초째 '문서 없음' → 버림) */
@@ -583,7 +610,7 @@ function mlRes(d) {                              // 모델 답 하나: 보낸 �
   mlResult(d.q ? orderQuad(d.q.map((p) => { const u = un(p); return [u[0] + sh[0], u[1] + sh[1]]; })) : null, d.score, now, !!cr); }
 const mlCv = document.createElement("canvas");
 function mlTick(img, w, h) {                    // 모델에 한 장면(쉬고 있을 때, 많아야 초당 16번). 멀리 있어 작은 종이(12-14): 번갈아 그 둘레(없으면 가운데 55 %)를 원래 영상에서 잘라 크게 보여 줌
-  const now = performance.now(); if (!MLW.w || !MLW.ready || MLW.busy || now - MLW.sentAt < 60) return;
+  const now = performance.now(); if (!MLW.w || !MLW.ready || MLW.busy || now - MLW.sentAt < (ST.idle ? (ST.idle === "lock" ? K2.idleMlLock : K2.idleMl) : 60)) return;
   const g = MLW.good && now - MLW.good.at < 1500 ? MLW.good.q : null, small = g && area(g) < 0.12, none = !g && !LK.q;
   let cr = null; MLW.flip = !MLW.flip;
   if (MLW.flip && !self.NO_MLCROP && (small || none)) { if (small) { const xs = g.map((p) => p[0]), ys = g.map((p) => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys), m = Math.max(bw, bh) * 0.5;
@@ -602,6 +629,7 @@ function mlResult(q, score, now, crop) {
   if (!good) { if (crop) return; MLW.run = []; MLW.sm = null; if (!MLW.lowSince) MLW.lowSince = now; if (!LK.q) ST.tent = null; return; } MLW.lowSince = 0; MLW.good = { q, at: now };   /* (잘라 본 장면에서 못 찾은 것은 '문서 없음'으로 치지 않음) */
   if (self.ML_SMOOTH) {   /* (12-14 재 보니 거르개가 오히려 늦어져서 기본은 끔: 시험 영상 4 % 안 55 → 60 %, 두 번씩 잰 평균) */ if (MLW.sm && qd(MLW.sm, q) < 0.03) { const dd = qd(MLW.sm, q), a = dd < 0.01 ? 0.35 : 0.6; MLW.sm = MLW.sm.map((p, i) => lerp(p, q[i], a)); q = MLW.sm; } else MLW.sm = q; MLW.last.q = q; }   /* (모델 거르개: 같은 자리 근처면 앞 값과 섞어 장면마다 1~2 % 떨림을 줄임, 크게 옮기면 바로 따라감) */
   MLW.run = MLW.run.filter((x) => now - x.t < 600 && qd(x.q, q) < 0.04); MLW.run.push({ q, t: now });
+  if (ST.idle && (!LK.q || qd(q, LK.q) > (ST.mode === "book" ? 0.09 : 0.06))) wake("모델");   /* (쉬는 중에 모델이 새 종이를 봄 / 잡은 선과 다른 자리를 봄 → 깨어남) */
   if (LK.q) { const dq = qd(q, LK.q), tol = ST.mode === "book" ? 0.09 : 0.06;   // (책: 모델은 종이 면, 엔진은 책 바깥까지라 4~7 % 다른 것이 보통)
     if (dq < tol) { LK.at = now; LK.miss = 0; }                                // 잡은 선과 같은 자리 → 확인(놓치지 않게)
     else if (MLW.run.length >= 2 && !ST.fast && (!LK.conf || now - LK.at > 350 || (tiltR(LK.q) > 1.3 && tiltR(q) < 1.15))) lkSet({ q, kind: "ml", sup: [0.5, 0.7] }, "move");   /* (잡은 선만 찌그러지고(마주 보는 변 1.3배 넘게) 모델 네모는 반듯하면 잡은 선이 틀린 것) */   // 잡은 선이 0.35초 넘게 확인이 안 됐고(폰을 돌리거나 옮긴 뒤) 모델이 두 번 잇달아 다른 자리 → 모델 쪽으로 먼저, 엔진·근처 다듬기가 뒤에서 확인
@@ -619,6 +647,7 @@ function tick() {
     if (MLW.busy && now - (MLW.sentAt || now) > 1500) { MLW.busy = false; ST.stuck = (ST.stuck || 0) + 1; }
     if (EG.busy && now - (EG.sentAt || now) > 3000) { EG.busy = false; ST.stuck = (ST.stuck || 0) + 1; } }
   if (ST.busy || !(vid.readyState >= 2 && vid.videoWidth)) return;
+  if (ST.idle && performance.now() - (ST.busyAt || 0) < K2.idleLight) return;   /* (쉬는 중: 따라가기는 1초 5번만 - 바뀌었나 보기) */
   ST.busyAt = performance.now();
   const vw = vid.videoWidth, vh = vid.videoHeight, s = L / Math.max(vw, vh), w = Math.round(vw * s), h = Math.round(vh * s);
   if (sm.width !== w || sm.height !== h) { sm.width = w; sm.height = h; }
@@ -633,7 +662,7 @@ function tick() {
   else { const t1 = performance.now(), r = analyse(img, w, h, ST.mode, hint); onResult(r, performance.now() - t1); }
 }
 function onResult(res, ms) {
-  ST.busy = false; if (!ST.run) return; lkTrack(res.trk, res.lid); lkTick(); ST.last = res;
+  ST.busy = false; if (!ST.run) return; lkTrack(res.trk, res.lid); lkTick(); idleStep(res.trk, performance.now()); ST.last = res;
   const w = ST.gw, h = ST.gh, vw = vid.videoWidth, vh = vid.videoHeight, now = performance.now(), E = engFresh(), picNone = !!(E && !E.q && E.ls < 0.55 && ST.mode !== "book");
   ST.t.push([ST.grab, ms, now, res.tms || 0]); while (ST.t.length && now - ST.t[0][2] > 1000) ST.t.shift(); while (ST.mv.length && now - ST.mv[0][0] > 900) ST.mv.shift();
   // 거칠게 먼저: 엔진이 아직 못 잡았을 때 가벼운 찾기의 네모를 흰 점선으로(두 번 잇달아 4 % 안일 때만; 그림·표지는 가벼운 찾기가 자주 틀려서 안 씀)
@@ -647,14 +676,15 @@ function onResult(res, ms) {
   // 멈춤: 잡은 선이 0.9초 넘게 그대로이고 그동안 화면이 2 % 안으로만 밀림, 화면의 선도 옮기는 중이 아님
   const still = ST.mv.reduce((a, v) => a + v[1], 0) < 0.02, stable = !!LK.q && now - LK.since >= 900 && still && !DS.moving && !DS.fixing && now - LK.at < 1200 && qConvex(LK.q) && tiltR(LK.q) < K2.tiltWarn;   /* (12-14 1214l: 찌그러진(마주 보는 변 1.6배 넘게) 선이나 꼬인 선으로는 '좋음' 안 냄) */   /* (최근 1.2초 안에 확인된 선일 때만 '좋음') */
   const list = shown.map((e) => ({ cls: "w", t: e.t, v: e.v }));
-  if (!LK.q) { if (picNone) { ST.noneSince = ST.noneSince || now; } else ST.noneSince = 0; list.push(ST.noneSince && now - ST.noneSince > 1500 ? { cls: "w", t: "테두리를 못 찾음 · 그림·표지" } : { cls: "n", t: "찾는 중…" }); }
+  if (!LK.q) { if (picNone) { ST.noneSince = ST.noneSince || now; } else ST.noneSince = 0; list.push(ST.noneSince && now - ST.noneSince > 1500 ? { cls: "w", t: "테두리를 못 찾음 · 그림·표지" } : { cls: "n", t: ST.idle ? "쉬는 중 · 움직이면 다시 찾음" : "찾는 중…" }); }
   else { ST.noneSince = 0; if (!shown.length) list.push(stable ? { cls: "g", t: "좋음 · 찍어도 됩니다" } : { cls: "n", t: ST.fast || !still ? "움직이는 중" : "맞추는 중" }); }
-  chipsSet(list);
+  ST.warnOn = !!LK.q && shown.length > 0; chipsSet(list);
   const ok = !!LK.q && !shown.length && stable;
   $("shot").classList.toggle("armed", !!ok);
   swState(!!ok, now);   /* (12-14 1214m: 찍을 조건이 되면 스캐너 빛이 한 번 훑고, 다 지나가면(자동 찍기 켬) 찰칵. 흔들리면 처음부터) */
   const n = ST.t.length, mdet = ST.t.reduce((a, b) => a + b[1], 0) / Math.max(1, n), mgrab = ST.t.reduce((a, b) => a + b[0], 0) / Math.max(1, n), mtr = ST.t.reduce((a, b) => a + (b[3] || 0), 0) / Math.max(1, n);
-  const nm = MLW.t.length, mm = MLW.t.reduce((a, b) => a + b[0], 0) / Math.max(1, nm); $("info").textContent = `판 ${PV}/${EG.ver || "-"} · 모델 ${MLW.err ? "오류" : !MLW.ready ? "불러오는 중" : mm.toFixed(0) + "ms " + (nm / 2).toFixed(0) + "회/초 점수 " + (MLW.scN != null ? MLW.scN.toFixed(2) : "-")} · 가벼운 찾기 ${mdet.toFixed(0)}ms ${n}회/초`;
+  MLW.t = MLW.t.filter((x) => now - x[1] < 2000); EG.t = EG.t.filter((x) => now - x[1] < 4000); EG.tn = EG.tn.filter((x) => now - x[1] < 2000);   /* (1214o: 멈춘 일꾼의 옛 값이 계속 표시되던 것 고침) */
+  const nm = MLW.t.length, mm = MLW.t.reduce((a, b) => a + b[0], 0) / Math.max(1, nm); $("info").textContent = `판 ${PV}/${EG.ver || "-"} · 모델 ${MLW.err ? "오류" : !MLW.ready ? "불러오는 중" : mm.toFixed(0) + "ms " + (nm / 2).toFixed(0) + "회/초 점수 " + (MLW.scN != null ? MLW.scN.toFixed(2) : "-")}${ST.idle ? " · 쉬는 중(" + (ST.idle === "lock" ? "잡은 채" : "빈 화면") + ")" : ""} · 따라가기 ${mdet.toFixed(0)}ms ${n}회/초`;
   const ne = EG.t.length, me = EG.t.reduce((a, b) => a + b[0], 0) / Math.max(1, ne), nn = EG.tn.length, mn = EG.tn.reduce((a, b) => a + b[0], 0) / Math.max(1, nn), Lr = EG.last;
   $("eng").textContent = EG.err ? "엔진 오류: " + EG.err.slice(0, 60) : !EG.ready ? "엔진 불러오는 중…" : `전체 찾기 ${me.toFixed(0)}ms ${(ne / 4).toFixed(1)}회/초 · 근처 다듬기 ${mn.toFixed(0)}ms ${(nn / 2).toFixed(1)}회/초 · ${Lr ? ({ cover: "표지", contour: "윤곽", paper: "종이" })[Lr.kind] || "못 찾음" : "-"} · 밝은 바탕 ${Lr ? Lr.ls.toFixed(2) : "-"}`;
   const v = res.vals || {}; $("dbg").textContent = `${LK.q ? "잡음(" + (LK.kind === "ml" ? (LK.conf ? "모델·확인" : "모델") : "엔진") + ") " + ((now - LK.since) / 1000).toFixed(1) + "초" : ST.tent ? "임시 선" : "없음"} · 바꿈 ${LK.n}번${LK.why ? "(" + ({ new: "새로", soft: "더 좋은 값", move: "옮김", jump: "튐 확인" })[LK.why] + ")" : ""} · 화면 선 옮김 ${DS.moves}번 · 또렷함 ${LK.q ? LK.sup.map((x) => x.toFixed(2)).join("/") : "-"} · ${ST.errN || ST.stuck || ST.bad ? "오류 " + (ST.errN || 0) + "·풀림 " + (ST.stuck || 0) + "·깨진 좌표 " + (ST.bad || 0) + (ST.err ? "(" + ST.err + ")" : "") + " · " : ""}가져오기 ${mgrab.toFixed(0)}ms${GB.on ? "(그림)" : "(예전" + (GB.why ? ":" + GB.why : "") + ")"} · 따라가기 ${mtr.toFixed(0)}ms(조각 ${ST.trk ? (ST.trk.ni || 0) + "+" + ((ST.trk.np || 0) - (ST.trk.ni || 0)) : "-"} 돌기 ${ST.trk && ST.trk.rot != null ? ST.trk.rot.toFixed(1) + "°" : "-"} 크기 ${ST.trk && ST.trk.sc ? ST.trk.sc.toFixed(3) : "-"}) · 자이로 ${GY.on ? (GY.sign ? (GY.sign > 0 ? "+" : "−") + "맞춤" : "맞추는 중 " + GY.votes.length) : "없음"}` + (LK.q ? ` · 기울기 ${v.tilt ?? "-"} · 그림자 ${v.shade ?? "-"} · 가림 ${v.depth ?? 0}% · 반사 ${v.glare ?? 0}%${ST.hidW ? " · 숨긴 알림 " + ST.hidW : ""}` : "");
@@ -711,6 +741,9 @@ async function shoot() {
 }
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
+$("mag").onclick = () => { ST.mag = ST.mag === false; DS.pull = false; $("mag").textContent = "움직임: " + (ST.mag ? "자석" : "부드럽게"); };   // 자석(기본) / 부드럽게(1214n과 같음)
+$("sigs").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.sig = +b.dataset.s; SW.on = false; SW.done = false; for (const x of $("sigs").children) x.classList.toggle("on", x === b); };   // 찍기 신호 넷 중 하나 고르기(누르면 조건이 될 때 그 신호로 다시 보여 줌)
+addEventListener("pointerdown", () => wake("손"));
 $("sty").onclick = () => { ST.sty = ST.sty === "inner" ? "thin" : "inner"; $("sty").textContent = "선: " + (ST.sty === "inner" ? "안쪽 빛" : "가는 선"); };   // 선 모양 비교 (12-14 1214l: 가는 선 + 유리(기본) / 가는 선 + 안쪽 빛 + 유리)
 $("hold").onclick = () => { ST.raw = !ST.raw; $("hold").classList.toggle("on", !ST.raw); $("hold").textContent = ST.raw ? "선 고정 끔 · 실시간" : "선 고정 켬"; };
 $("auto").onclick = () => { ST.auto = !ST.auto; $("auto").classList.toggle("on", ST.auto); ST.armed = true; };
