@@ -42,7 +42,8 @@
   .tg.on { background: #fff; color: #111; }
   #hold { position: absolute; right: 10px; top: 10px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
   #sty { position: absolute; right: 10px; top: 52px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
-  #mag { position: absolute; right: 10px; top: 94px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
+  #mag { position: absolute; right: 10px; top: 94px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  #mag input { width: 110px; accent-color: #2fd69a; }
   #sigs { position: absolute; right: 10px; top: 136px; z-index: 3; display: flex; gap: 4px; }   /* 찍기 신호 고르기: 넷 중 하나 */
   #sigs .tg { position: static; background: rgba(0,0,0,.6); color: #fff; padding: 6px 8px; font-size: 12px; } #sigs .tg.on { background: #fff; color: #111; }
   #hold.on { background: #fff; color: #111; }
@@ -76,8 +77,8 @@
     <div id="chips"></div>
     <button class="tg on" id="hold">선 고정 켬</button>
     <button class="tg" id="sty">선: 가는 선</button>
-    <button class="tg" id="mag">움직임: 자석</button>
-    <div id="sigs"><button class="tg" data-s="1">1 스캔선</button><button class="tg on" data-s="2">2 테두리</button><button class="tg" data-s="3">3 차오름</button><button class="tg" data-s="4">4 모서리</button></div>
+    <label id="mag">자석 세기 <b id="magv">5</b><input id="magr" type="range" min="1" max="10" step="1" value="5"></label>
+    <div id="sigs"><button class="tg" data-s="1">1 스캔선</button><button class="tg" data-s="2">2 테두리</button><button class="tg" data-s="3">3 차오름</button><button class="tg on" data-s="4">4 모서리</button></div>
     <div id="bot"><div id="eng"></div><div id="dbg"></div></div>
     <div id="flash"></div>
   </div>
@@ -312,7 +313,7 @@ function vmap() {                               // 작게 줄인 좌표 → 덧�
 }
 // 화면에 그리는 선(12-14 캠스캐너처럼): 선은 화면에 고정. 속으로 따라간 자리(LK.q)와 2.2 % 넘게 벌어졌을 때만 약 0.25초에 걸쳐 미끄러지듯 옮김 → 잔떨림 없음
 const DS = { q: null, kind: "", a: 0, moving: false, t: 0, moves: 0, A: null, v: null, ghost: null, vel: [0, 0], tTrk: 0 };
-const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, warnOn: 1200, warnOff: 600, tiltWarn: 1.6, outWarn: 0.02, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 800, glass: 0.08, magC: 0.002, magD0: 0.004, idleAfter: 3000, idleMv: 0.002, idleDf: 4, idleGy: 2, wakeGy: 4, idleLight: 200, idleMl: 2000, idleMlLock: 700 }, self.CTK2 || {});
+const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, warnOn: 1200, warnOff: 600, tiltWarn: 1.6, outWarn: 0.02, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 800, glass: 0.2, magS: 5, magC: 0.002, magD0: 0.004, idleAfter: 3000, idleMv: 0.002, idleDf: 4, idleGy: 2, wakeGy: 4, idleLight: 200, idleMl: 2000, idleMlLock: 700 }, self.CTK2 || {});
 // (12-14 1214k 부드럽게) sprW = 화면 선 용수철 세기(클수록 빨리 따라감, 1초에 라디안), fixSlow/fixFast = 엔진·모델이 고친 자리로 옮겨 가는 시간(작은 고침은 천천히, hold 넘는 고침은 빨리), fade = 이만큼 넘게 다른 자리면 미끄러지지 않고 사라졌다 나타남, extMax = 다음 따라가기 전까지 앞질러 그리는 최대 시간(ms)
 // 알림: 1.2초 넘게 이어질 때만, 기울기는 마주 보는 변 1.6배 넘을 때, 화면 밖은 2 % 넘게 잘릴 때만 (처리할 수 없을 만큼일 때만 알리기)
 function qAlign(T, R) {                          // T의 꼭짓점 번호를 R에 맞춤(돌아가며 4가지 중 가장 가까운 것) - 종이가 45°쯤 돌면 '왼쪽 위'가 바뀌어 엉뚱한 꼭짓점끼리 이어지는 것(선 꼬임) 막기 (12-14 1214l)
@@ -336,11 +337,11 @@ function dsStep() {
   DS.kind = kind; DS.a = Math.min(1, DS.a + dt / 140); if (!DS.v) DS.v = T.map(() => [0, 0]);
   const e = qd(DS.A, T), tf = e > K2.hold ? K2.fixFast : K2.fixSlow, kf = e < K2.fixDead && !DS.fixing ? 0 : 1 - Math.exp(-dt / tf);   /* (12-14 1214l '울렁울렁' 줄이기: 0.6 % 안의 작은 차이는 무시하고 선을 세워 둠, 넘으면 0.15초(큰 고침 0.1초)에 딱 맞춤 - 예전엔 작은 고침도 0.45초에 걸쳐 늘 흘러다녔음) */
   if (e > K2.hold && !DS.fixing) { DS.fixing = true; DS.moves++; } if (e < 0.003) DS.fixing = false;
-  if (ST.mag !== false) {   /* (12-14 1214o 자석: 고칠 자리에 가까워질수록 빨라지다가 딱 붙음 - 예전(부드럽게)은 처음에 빠르고 끝에서 스르르 느려짐. 먼 거리는 0.1초 시간 상수로 다가가고, 1.2 % 안에서는 빠르기 = magC / (거리 + magD0)로 빨려 듦. 이 움직임은 용수철을 거치지 않고 화면 선에 바로 더함) */
+  {   /* (12-14 1214o 자석: 고칠 자리에 가까워질수록 빨라지다가 딱 붙음 - 예전(부드럽게)은 처음에 빠르고 끝에서 스르르 느려짐. 먼 거리는 0.1초 시간 상수로 다가가고, 1.2 % 안에서는 빠르기 = magC / (거리 + magD0)로 빨려 듦. 이 움직임은 용수철을 거치지 않고 화면 선에 바로 더함) */
     if (!DS.pull && e >= K2.fixDead) DS.pull = true;
-    if (DS.pull) { const v = Math.max(e / 0.1, K2.magC / (e + K2.magD0)), st = v * dt / 1000, f = st >= e || e < 1e-5 ? 1 : st / e; if (f >= 1) DS.pull = false;
+    if (DS.pull) { const ms = K2.magS / 5, v = Math.max(e / (0.1 / ms), K2.magC * ms / (e + K2.magD0)),   /* (세기 5 = 1214o와 같음. 1이면 5배 느리게 끌려가고, 10이면 2배 빠르게 붙음) */ st = v * dt / 1000, f = st >= e || e < 1e-5 ? 1 : st / e; if (f >= 1) DS.pull = false;
       const D = DS.A.map((p, i) => [(T[i][0] - p[0]) * f, (T[i][1] - p[1]) * f]); DS.A = DS.A.map((p, i) => [p[0] + D[i][0], p[1] + D[i][1]]); if (DS.q) DS.q = DS.q.map((p, i) => [p[0] + D[i][0], p[1] + D[i][1]]); } }
-  else DS.A = DS.A.map((p, i) => [p[0] + (T[i][0] - p[0]) * kf, p[1] + (T[i][1] - p[1]) * kf]);
+  void kf;
   const ex = Math.min(K2.extMax, now - DS.tTrk) * (self.NO_EXT ? 0 : 1), c = DS.A.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);   /* (앞질러 그리기: 밀림 속도 × 지난 시간, 자이로 돌기(맞춰진 뒤)) */
   const rd = GY.sign && !self.NO_GYRO ? Math.max(-0.35, Math.min(0.35, GY.sign * (GY.tot - (DS.gyBase ?? GY.tot)) * Math.PI / 180)) : 0,   /* (따라가기와 같은 방향 약속: trk.rot = 자이로 × GY.sign) */ cs = Math.cos(rd), sn = Math.sin(rd), asp = (ST.gw || 1) / (ST.gh || 1);
   if (!qConvex(DS.A)) DS.A = qAlign(orderQuad(DS.A), DS.q || DS.A);
@@ -371,7 +372,7 @@ function swState(ok, now) {                       // 찍을 조건(ok)이 이어
   if (!SW.on && !SW.done) { SW.on = true; SW.t0 = now; SW.lid = LK.id; }
   if (SW.on && now - SW.t0 >= K2.sweep) { SW.on = false; SW.done = true; if (ST.auto && ST.armed) { ST.armed = false; shoot(); } } }
 function drawSweep(Q, dpr) {                      // 찍기 직전 신호(12-14 1214o, [찍기 신호] 단추): 1 가는 스캔선 / 2 테두리 따라 빛이 한 바퀴 / 3 유리가 차오름 / 4 모서리 조이기. 다 되면(자동 찍기 켬) 찰칵, 조건이 이어지는 동안 '다 된 모습' 유지(1번 빼고)
-  if (!SW.on && !SW.done) return; const p = SW.on ? Math.min(1, (performance.now() - SW.t0) / K2.sweep) : 1, S = Q, k = ST.sig || 2;
+  if (!SW.on && !SW.done) return; const p = SW.on ? Math.min(1, (performance.now() - SW.t0) / K2.sweep) : 1, S = Q, k = ST.sig || 4;
   const L = (u) => [S[0][0] + (S[3][0] - S[0][0]) * u, S[0][1] + (S[3][1] - S[0][1]) * u], R = (u) => [S[1][0] + (S[2][0] - S[1][0]) * u, S[1][1] + (S[2][1] - S[1][1]) * u];
   const clip = () => { octx.beginPath(); S.forEach((q, i) => i ? octx.lineTo(q[0], q[1]) : octx.moveTo(q[0], q[1])); octx.closePath(); octx.clip(); };
   octx.save(); octx.setLineDash([]); octx.lineCap = "round"; octx.lineJoin = "round";
@@ -400,8 +401,7 @@ function draw() {                               // 가는 선 하나(점·채움
   const inner = ST.sty === "inner", grow = (Q) => { const c = Q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]), g = 1 + (self.GROW ?? 0.006); return Q.map((p) => [c[0] + (p[0] - c[0]) * g, c[1] + (p[1] - c[1]) * g]); };   /* (선을 종이 바깥쪽에 살짝(0.6 %) 걸쳐 그려 꽉 잡은 느낌) */
   const body = (Q, a, lk) => { if (lk) { const colM = ST.warnOn ? TH.warn : TH.main, colT = ST.warnOn ? TH.warnTint : TH.tint;   /* (1214o: 알림(화면 밖·많이 기울어짐)이 떠 있는 동안은 선과 유리를 노란색으로) */   /* (12-14 1214l 잡은 선: 유리 채움(곱하기로 옅은 민트 - 흰 종이는 옅게 물들고 글자는 진한 그대로, 뿌옇지 않음) + 위쪽 아주 옅은 빛 + 가는 선 2px. [안쪽 빛]이면 선 안쪽으로만 옅은 빛번짐) */
       const S = Q.map(P), ys = S.map((p) => p[1]), sp = () => { octx.beginPath(); S.forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath(); };
-      octx.save(); octx.globalCompositeOperation = "multiply"; octx.globalAlpha = a * K2.glass; octx.fillStyle = colT; sp(); octx.fill(); octx.restore();   /* (1214o: 색은 8 %만, 흰 빛 덮기는 뺌 - 뿌옇던 원인) */
-      octx.save(); sp(); octx.clip(); octx.globalAlpha = a * 0.22; octx.strokeStyle = "#ffffff"; octx.lineWidth = 5 * dpr; sp(); octx.stroke(); octx.restore();   /* (유리 가장자리: 선 바로 안쪽에 가는 밝은 줄) */
+      octx.save(); octx.globalCompositeOperation = "multiply"; octx.globalAlpha = a * K2.glass; octx.fillStyle = colT; sp(); octx.fill(); octx.restore();   /* (1214p: 색 20 % - 캠스캐너·구글처럼 안팎이 구분되게. 흰 빛 덮기·안쪽 밝은 줄은 없음(뿌옇고, 가는 선/안쪽 빛 구분을 흐렸음)) */
       if (inner) { octx.save(); sp(); octx.clip(); octx.strokeStyle = colM; for (const [lw, al] of [[11, 0.07], [7, 0.09], [4, 0.12]]) { octx.globalAlpha = a * al; octx.lineWidth = lw * dpr; sp(); octx.stroke(); } octx.restore(); }   /* (안으로 5 px쯤, 바깥은 안 번짐) */
       octx.globalAlpha = a; octx.lineWidth = 2 * dpr; octx.strokeStyle = colM; sp(); octx.stroke(); return; }
     octx.globalAlpha = a * 0.65; octx.lineWidth = 1.5 * dpr; octx.strokeStyle = "#ffffff"; octx.setLineDash([6 * dpr, 6 * dpr]); path(Q); octx.setLineDash([]); };
@@ -487,7 +487,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214o";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214p";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV); } catch (e) { EG.err = String(e); return; }
@@ -741,7 +741,7 @@ async function shoot() {
 }
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
-$("mag").onclick = () => { ST.mag = ST.mag === false; DS.pull = false; $("mag").textContent = "움직임: " + (ST.mag ? "자석" : "부드럽게"); };   // 자석(기본) / 부드럽게(1214n과 같음)
+$("magr").oninput = () => { K2.magS = +$("magr").value; $("magv").textContent = K2.magS; };   // 자석 세기 1~10 (12-14 1214p: '부드럽게'는 뺌)
 $("sigs").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.sig = +b.dataset.s; SW.on = false; SW.done = false; for (const x of $("sigs").children) x.classList.toggle("on", x === b); };   // 찍기 신호 넷 중 하나 고르기(누르면 조건이 될 때 그 신호로 다시 보여 줌)
 addEventListener("pointerdown", () => wake("손"));
 $("sty").onclick = () => { ST.sty = ST.sty === "inner" ? "thin" : "inner"; $("sty").textContent = "선: " + (ST.sty === "inner" ? "안쪽 빛" : "가는 선"); };   // 선 모양 비교 (12-14 1214l: 가는 선 + 유리(기본) / 가는 선 + 안쪽 빛 + 유리)
