@@ -96,7 +96,7 @@
     <canvas id="gl"></canvas>
     <canvas id="ov"></canvas>
     <label id="mag">자석 세기 <b id="magv">5</b><input id="magr" type="range" min="1" max="10" step="1" value="5"></label>
-    <div id="sigs"><button class="tg on" data-s="4">모서리</button><button class="tg" data-s="6">네 변</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button></div>
+    <div id="sigs"><button class="tg on" data-s="6">네 변</button><button class="tg" data-s="4">모서리</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button></div>
     <div id="bot"><div id="cpu"></div><div id="eng"></div><div id="dbg"></div></div>
     <div id="flash"></div>
   </div>
@@ -336,7 +336,7 @@ function vmap() {                               // 작게 줄인 좌표 → 덧�
 }
 // 화면에 그리는 선(12-14 캠스캐너처럼): 선은 화면에 고정. 속으로 따라간 자리(LK.q)와 2.2 % 넘게 벌어졌을 때만 약 0.25초에 걸쳐 미끄러지듯 옮김 → 잔떨림 없음
 const DS = { q: null, kind: "", a: 0, moving: false, t: 0, moves: 0, A: null, v: null, ghost: null, vel: [0, 0], tTrk: 0 };
-const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 800, glass: 0.2, magS: 5, magC: 0.002, magD0: 0.004, idleAfter: 3000, idleMv: 0.002, idleDf: 4, idleGy: 2, wakeGy: 4, idleLight: 200, idleMl: 2000, idleMlLock: 700, saveMl: 500, saveEng: 1500, capMl: 250, capEng: 300, agree: 0.05, kickMv: 0.06, kickRot: 2, kickSc: 0.025, kickGy: 15, kickHold: 900, saveFull: 6000 }, self.CTK2 || {});
+const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 800, glass: 0.2, magS: 5, magC: 0.002, magD0: 0.004, idleAfter: 3000, idleMv: 0.002, idleDf: 4, idleGy: 2, wakeGy: 4, idleLight: 200, idleMl: 2000, idleMlLock: 700, saveMl: 500, saveEng: 1500, capMl: 250, capEng: 300, fullFast: 1300, agree: 0.05, kickMv: 0.06, kickRot: 2, kickSc: 0.025, kickGy: 15, kickHold: 900, saveFull: 6000 }, self.CTK2 || {});
 // (12-14 1214k 부드럽게) sprW = 화면 선 용수철 세기(클수록 빨리 따라감, 1초에 라디안), fixSlow/fixFast = 엔진·모델이 고친 자리로 옮겨 가는 시간(작은 고침은 천천히, hold 넘는 고침은 빨리), fade = 이만큼 넘게 다른 자리면 미끄러지지 않고 사라졌다 나타남, extMax = 다음 따라가기 전까지 앞질러 그리는 최대 시간(ms)
 // 알림: 1.2초 넘게 이어질 때만, 기울기는 마주 보는 변 1.6배 넘을 때, 화면 밖은 2 % 넘게 잘릴 때만 (처리할 수 없을 만큼일 때만 알리기)
 function qAlign(T, R) {                          // T의 꼭짓점 번호를 R에 맞춤(돌아가며 4가지 중 가장 가까운 것) - 종이가 45°쯤 돌면 '왼쪽 위'가 바뀌어 엉뚱한 꼭짓점끼리 이어지는 것(선 꼬임) 막기 (12-14 1214l)
@@ -392,7 +392,7 @@ function swState(ok, now) {                       // 찍을 조건(ok)이 이어
   if (!SW.on && !SW.done) { SW.on = true; SW.t0 = now; SW.lid = LK.id; }
   if (SW.on && now - SW.t0 >= K2.sweep) { SW.on = false; SW.done = true; if (ST.auto && ST.armed) { ST.armed = false; shoot(); } } }
 function drawSweep(Q, dpr) {                      // 찍기 직전 신호(12-14 1214t 사용자 확정 다섯: 4 모서리 · 6 네 변 · 7 자라기 · 5 올가미 · 3 차오름 순. 스캔선·테두리·유리판은 뺌). 다 되면(자동 찍기 켬) 찰칵, 조건이 이어지는 동안 '다 된 모습' 유지(1번 빼고)
-  if (!SW.on && !SW.done) return; const p = SW.on ? Math.min(1, (performance.now() - SW.t0) / K2.sweep) : 1, S = Q, k = ST.sig || 4;
+  if (!SW.on && !SW.done) return; const p = SW.on ? Math.min(1, (performance.now() - SW.t0) / K2.sweep) : 1, S = Q, k = ST.sig || 6   /* (12-14 21:40 사용자: 네 변이 기본, 단추도 맨 앞) */;
   const L = (u) => [S[0][0] + (S[3][0] - S[0][0]) * u, S[0][1] + (S[3][1] - S[0][1]) * u], R = (u) => [S[1][0] + (S[2][0] - S[1][0]) * u, S[1][1] + (S[2][1] - S[1][1]) * u];
   const clip = () => { octx.beginPath(); S.forEach((q, i) => i ? octx.lineTo(q[0], q[1]) : octx.moveTo(q[0], q[1])); octx.closePath(); octx.clip(); };
   octx.save(); octx.setLineDash([]); octx.lineCap = "round"; octx.lineJoin = "round";
@@ -502,7 +502,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214x";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214y";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
@@ -521,13 +521,13 @@ function mlAlt() { const m = MLW.last; return m && m.q && performance.now() - m.
 function settled(now) {                           // 12-14 1214q 줄이기: 엔진이 확인한 선을 잡고 있고, 크게 움직이지 않고, 따라가기가 잘 되는 동안(조각 8개 넘게 맞음) - 모델·엔진 횟수를 줄여도 되는 때
   return !self.NO_SAVE && !!LK.q && LK.conf && !ST.fast && now - LK.since > 600 && !!ST.trk && (ST.trk.np || 0) >= 8 && now > (ST.kickUntil || 0) && (mlAgree(now) || egAgree()); }   /* (12-14 1214w: 틀린 선을 '확인'한 채 줄여서 4초씩 늦게 고쳐 잡던 것 - 이제 모델이 잡은 선과 같은 자리를 말하거나(5 % 안) 엔진 전체 찾기가 두 번 잇달아 같은 자리일 때만 줄이고, 폰을 비틀거나 기울이면(kick) 0.9초 동안 예전 속도) */
 function mlAgree(now) { const m = MLW.run[MLW.run.length - 1]; return !!m && !!LK.q && now - m.t < 1600 && qd(m.q, LK.q) < K2.agree; }   // 모델의 최근 네모가 잡은 선과 같은 자리
-function egAgree() { return !!EG.ag && EG.ag.id === LK.id && EG.ag.n >= 2; }   // 엔진 전체 찾기가 두 번 잇달아 잡은 선과 같은 자리(3 % 안)
+function egAgree() { return !!EG.ag && EG.ag.id === LK.id && EG.ag.n >= 2; }   // 엔진 전체 찾기가 두 번 잇달아 잡은 선과 같은 자리(5 % 안)
 function capOk(now) { return !!LK.q && !self.NO_CAP && now > (ST.kickUntil || 0) && (mlAgree(now) || egAgree()); }   // 횟수 상한을 걸어도 되는 때
 function engTick(vw, vh) {                      // 엔진 일꾼이 쉴 때 한 장면 (12-14 기준: 모델 = 어디에 있나, 엔진 = 변이 정확히 어디냐)
   // 씨앗(모델이 지금 말하는 네모, 없으면 엔진이 확인한 잡은 선)이 있으면 그 둘레만 잘라 '근처 찾기'. 문서는 그 사이사이 '근처 다듬기'(수십 ms). 씨앗이 없거나 2.5초마다 '전체 찾기'(모델이 못 보는 그림·표지)
   if (!EG.w || !EG.ready || EG.busy || !ST.run || ST.fast || ST.idle) return; const now = performance.now();   /* (쉬는 중에는 엔진 멈춤) */
   if (settled(now) && now - (EG.sentAt || 0) < K2.saveEng) return; if (capOk(now) && now - (EG.sentAt || 0) < K2.capEng) return;   /* (1214v: 선을 잡은 뒤에는 엔진 사이 0.3초 쉼) */   /* (줄이기: 잡고 잘 따라가는 동안 엔진은 1.5초에 한 번(1214v, 그 전 0.7초)) */   /* (폰이 크게 움직이는 동안은 흐려서 쉼) */
-  const seed = self.NO_SEED ? null : (mlAlt() || (LK.q && LK.conf ? LK.q : null)), fullDue = !seed || now - EG.lastFull > (settled(now) && mlAgree(now) ? K2.saveFull : 2500);   /* (1214w: 화면 전체 찾기를 6초로 늦추는 것은 모델도 같은 자리를 말할 때만 - 모델이 못 보는 표지·그림은 2.5초마다 그대로) */   /* (줄이기 때 화면 전체 찾기는 6초에 한 번 - 모델이 못 보는 다른 종이 대비) */
+  const seed = self.NO_SEED ? null : (mlAlt() || (LK.q && LK.conf ? LK.q : null)), fullOk = !!EG.ag && EG.ag.id === LK.id, fullDue = !seed || now - EG.lastFull > (self.NO_L2 ? (settled(now) && mlAgree(now) ? K2.saveFull : 2500) : settled(now) && mlAgree(now) && fullOk ? K2.saveFull : fullOk ? 2500 : K2.fullFast);   /* (12-14 1214y: 화면 전체 찾기가 지금 잡은 선을 아직 확인해 주지 않았으면 1.3초마다(모델·근처 다듬기만 믿고 틀린 선을 오래 붙들던 것), 확인했으면 2.5초, 모델까지 같은 자리면 6초) */   /* (1214w: 화면 전체 찾기를 6초로 늦추는 것은 모델도 같은 자리를 말할 때만 - 모델이 못 보는 표지·그림은 2.5초마다 그대로) */   /* (줄이기 때 화면 전체 찾기는 6초에 한 번 - 모델이 못 보는 다른 종이 대비) */
   const near = !fullDue && !!LK.q && LK.conf && ST.mode !== "book" && !self.NO_NEAR && EG.nearRun < 2 && EG.nearBad < 2 && (!mlAlt() || qd(mlAlt(), LK.q) < 0.05);
   let x0 = 0, y0 = 0, x1 = 1, y1 = 1, sd = null;
   if (seed && !fullDue && !near) { const pad = ST.mode === "book" ? 0.35 : 0.25, xs = seed.map((p) => p[0]), ys = seed.map((p) => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
@@ -535,7 +535,7 @@ function engTick(vw, vh) {                      // 엔진 일꾼이 쉴 때 한 
   const sw = (x1 - x0) * vw, sh = (y1 - y0) * vh, k = Math.min(1, 640 / Math.max(sw, sh)), w = Math.max(16, Math.round(sw * k)), h = Math.max(16, Math.round(sh * k));   /* (멀리 있는 종이도 원래 영상에서 잘라 오니 크게 보임) */
   EG.busy = true; EG.sentAt = now; EG.sentCum = ST.cum.slice(); EG.sentEp = EG.epoch; EG.sentLid = LK.id; EG.sentCrop = [x0, y0, x1, y1];
   if (near) EG.nearRun++; else { EG.nearRun = 0; if (!sd) { EG.lastFull = now; EG.nearBad = 0; } }
-  const msg = near ? { type: "near", w, h, q: LK.q, id: 1 } : { type: "frame", w, h, mode: ST.mode, id: 1, seed: sd };
+  const msg = near ? { type: "near", w, h, q: LK.q, id: 1 } : { type: "frame", w, h, mode: ST.mode, id: 1, seed: sd, cfg: self.ECFG };
   if (GB.on) { grabBmp(x0 * vw, y0 * vh, sw, sh, w, h).then((bmp) => { if (!bmp) { EG.busy = false; return; } msg.bmp = bmp; EG.w.postMessage(msg, [bmp]); }); return; }   /* (엔진에 보낼 장면도 그림으로 비동기) */
   if (EG.cv.width !== w || EG.cv.height !== h) { EG.cv.width = w; EG.cv.height = h; } const x = EG.cv.getContext("2d", { willReadFrequently: true }); x.drawImage(vid, x0 * vw, y0 * vh, sw, sh, 0, 0, w, h); const id = x.getImageData(0, 0, w, h);
   msg.buf = id.data.buffer; EG.w.postMessage(msg, [id.data.buffer]);
@@ -554,7 +554,7 @@ function engHint(w, h) { return LK.q ? LK.q.map((p) => [p[0] * w, p[1] * h]) : n
 const LK = { q: null, sup: [0, 0], a: 0, at: 0, since: 0, id: 0, cand: [], miss: 0, gutter: null, kind: "", n: 0, why: "", nc: null };
 const qd = (a, b) => { let m = 1e9; for (let k = 0; k < 4; k++) { let x = 0; for (let i = 0; i < 4; i++) { const p = a[i], q = b[(i + k) % 4]; x = Math.max(x, Math.hypot(p[0] - q[0], p[1] - q[1])); } m = Math.min(m, x); } return m; };   // 두 네모 꼭짓점 사이 가장 먼 거리(화면 비율). 12-14 1214l: 꼭짓점 번호가 돌아가 있어도 같은 네모면 같다고 봄(45°쯤에서 '왼쪽 위'가 바뀌어 같은 종이를 다른 자리로 보던 것)
 function lkSet(r, why) { if (!qOk(r.q)) return; const now = performance.now(), fresh = !LK.q || why === "jump";
-  LK.q = r.q.map((p) => p.slice()); LK.sup = r.sup || [0.5, 0.7]; LK.a = area(r.q); LK.at = now; if (why !== "soft") LK.since = now; LK.id++; LK.cand = []; LK.miss = 0; LK.gutter = r.gutter || null; LK.kind = r.kind; LK.conf = r.kind !== "ml"; LK.n++; LK.why = why; LK.nc = null; LK.weak = 0; LK.altQ = null;
+  LK.q = r.q.map((p) => p.slice()); LK.sup = r.sup || [0.5, 0.7]; LK.a = area(r.q); LK.at = now; if (why !== "soft") { LK.since = now; LK.fullAt = 0; } LK.id++; LK.cand = []; LK.miss = 0; LK.gutter = r.gutter || null; LK.kind = r.kind; LK.conf = r.kind !== "ml"; LK.n++; LK.why = why; LK.nc = null; LK.weak = 0; LK.altQ = null;
   if (fresh) { ST.armed = true; } }
 function lkEngine(r) {                         // 전체 찾기 결과 하나(지금 화면 자리로 옮긴 것): 잡기 / 확인 / 바꾸기
   const now = performance.now();
@@ -567,17 +567,17 @@ function lkEngine(r) {                         // 전체 찾기 결과 하나(�
     else if (hs && hs[0] >= 0.5) { LK.conf = true; LK.at = now; LK.miss = 0; return; }        // 모델 것이 더 또렷함(손 올린 책 등) → 모델 것 유지
   }
   if (!r.q) { LK.miss++; EG.ag = null; return; }
-  if (LK.q) { const same = qd(r.q, LK.q) < 0.03; EG.ag = same ? { id: LK.id, n: EG.ag && EG.ag.id === LK.id ? EG.ag.n + 1 : 1 } : null; }
+  if (LK.q) { const same = qd(r.q, LK.q) < 0.05;   /* (1214y: 아래 '같은 자리(5 % 안) 확인'과 같은 잣대 - 3 %면 가만히 있어도 확인이 안 돼 전체 찾기가 1.3초마다 계속 돌았음) */ EG.ag = same ? { id: LK.id, n: EG.ag && EG.ag.id === LK.id ? EG.ag.n + 1 : 1 } : null; }
   const sup = r.sup || [0.5, 0.7], a = area(r.q);
   if (!LK.q) { const c = LK.cand.filter((x) => now - x.t < 1500 && qd(x.q, r.q) < 0.05);
     if (sup[0] >= 0.3 && sup[1] >= 0.6 && ((sup[0] >= 0.7 && sup[1] >= 0.85) || c.length)) lkSet(r, "new"); else LK.cand = [{ ...r, t: now }]; return; }   /* (12-14: 네 변이 흐린 전체 찾기 결과는 두 번 같아도 안 잡음 - 멀리 있는 책에서 책상을 잡았음) */   // 네 변이 아주 또렷하면 첫 결과로 바로, 아니면 두 번 잇달아 같을 때
   const d = qd(r.q, LK.q);
-  if (d < 0.05) { LK.at = now; LK.miss = 0; LK.cand = [];                    // 같은 자리(5 % 안): 확인
+  if (d < 0.05) { LK.at = now; LK.fullAt = now; LK.miss = 0; LK.cand = [];                    // 같은 자리(5 % 안): 확인
     if (sup[1] >= LK.sup[1] + 0.05 || (sup[1] >= LK.sup[1] - 0.05 && a > LK.a * 1.03)) lkSet(r, "soft");   // 더 좋은 값 → 그걸로
     else { if (d >= 0.02) { const rq = qAlign(r.q, LK.q); LK.q = LK.q.map((p, i) => lerp(p, rq[i], 0.35)); } if (r.gutter) LK.gutter = r.gutter; }
     return; }
   LK.cand = LK.cand.filter((x) => now - x.t < 2000 && qd(x.q, r.q) < 0.04); LK.cand.push({ ...r, t: now });
-  const ma = mlAlt(), mlSays = !!(ma && qd(ma, r.q) < 0.07), stale = (LK.weak || 0) >= 2 || now - LK.at > 800, need = mlSays || (stale && sup[0] >= 0.6 && sup[1] >= 0.85) ? 1 : 2;   /* (잡은 선이 한동안 확인이 안 됐고 엔진의 새 자리가 아주 또렷하면 한 번에) */   // 엔진의 새 자리: 두 번 잇달아 같으면 바꿈. 모델도 그 자리라고 하면 바로 (12-14 폰: 돌리거나 다가가면 몇 초씩 어긋난 채였음)
+  const ma = mlAlt(), mlSays = !!(ma && qd(ma, r.q) < 0.07), stale = (LK.weak || 0) >= 2 || now - LK.at > 800 || (!self.NO_L2 && now - (LK.fullAt || LK.since || now) > 3000),   /* (1214y: 전체 찾기가 3초 넘게 이 선을 확인해 주지 않았으면 - 근처 다듬기는 틀린 선도 '확인'해 줌 - 또렷한 새 자리로 한 번에) */ need = mlSays || (stale && sup[0] >= 0.6 && sup[1] >= 0.85) ? 1 : 2;   /* (잡은 선이 한동안 확인이 안 됐고 엔진의 새 자리가 아주 또렷하면 한 번에) */   // 엔진의 새 자리: 두 번 잇달아 같으면 바꿈. 모델도 그 자리라고 하면 바로 (12-14 폰: 돌리거나 다가가면 몇 초씩 어긋난 채였음)
   if (LK.cand.length >= need && sup[0] >= 0.3 && sup[1] >= 0.6) lkSet(r, d < 0.12 ? "move" : "jump");   /* (12-14 1214l: 한 변이라도 아주 흐리면(폰에서 0.00/0.67로 엉뚱한 큰 네모를 잡았음) 옮기지 않음 - 새로 잡을 때와 같은 잣대) */
 }
 function lkNear(r, alt) {                      // 근처 다듬기 결과(지금 장면에서 다시 잰 것). alt = 모델이 말하는 다른 네모를 같은 장면에서 다듬은 것

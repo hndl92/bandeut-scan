@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1214-1332"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1214-2156"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6683,11 +6683,22 @@ function labBlur(img, L) { const s = L / Math.max(img.width, img.height), W = Ma
   const b5 = new CV.Mat(); CV.GaussianBlur(rgb, b5, new CV.Size(5, 5), 0); const lab = new CV.Mat(); CV.cvtColor(b5, lab, CV.COLOR_RGB2Lab); b5.delete();
   const b7 = new CV.Mat(); CV.GaussianBlur(rgb, b7, new CV.Size(7, 7), 0); rgb.delete(); const lab7 = new CV.Mat(); CV.cvtColor(b7, lab7, CV.COLOR_RGB2Lab); b7.delete(); const L7 = lab7.data.slice(); lab7.delete();
   return { lab, L7, W, H, s }; }
+// (12-14 그림자·어두운 곳) 변 한 곳의 '안팎이 다른가': ① 어두운 곳은 기준을 낮춤(어두운 표지 ↔ 그림자 진 책상은 숫자 차이가 작음: 밝기 110/255 아래로 갈수록 0.55배까지)
+// ② 그림자 경계는 변으로 안 침: 밝기만 바뀌고 빛깔은 그대로(Lab에서 (L*+16, a, b)가 같은 방향으로 줄기만 함)이면서 경계가 흐릿할 때(±2칸 차이가 ±off칸 차이의 절반도 안 됨). 날카로운 경계는 밝기만 달라도 그대로 인정(흰 종이 ↔ 밝은 책상)
+function edgeHit(L7, W, H, px, py, nx, ny, off, thr) {   // 1 = 다름, 0 = 같음(또는 그림자 경계), -1 = 화면 밖
+  const xi = Math.round(px - nx * off), yi = Math.round(py - ny * off), xo = Math.round(px + nx * off), yo = Math.round(py + ny * off);
+  if (xi < 0 || yi < 0 || xo < 0 || yo < 0 || xi >= W || xo >= W || yi >= H || yo >= H) return -1; const I = 3 * (yi * W + xi), O = 3 * (yo * W + xo);
+  const d = Math.hypot(L7[I] - L7[O], L7[I + 1] - L7[O + 1], L7[I + 2] - L7[O + 2]); if (self.SH_OFF) return d > thr ? 1 : 0;
+  const te = thr * Math.max(self.SH_DK ?? 0.55, Math.min(1, 0.45 + 0.55 * (L7[I] + L7[O]) / 2 / 110)); if (d <= te) return 0;
+  const a = [L7[I] * 0.392 + 16, L7[I + 1] - 128, L7[I + 2] - 128], b = [L7[O] * 0.392 + 16, L7[O + 1] - 128, L7[O + 2] - 128], na = Math.hypot(a[0], a[1], a[2]), nb = Math.hypot(b[0], b[1], b[2]);
+  const hi = na >= nb ? a : b, lo = na >= nb ? b : a, sc = Math.min(na, nb) / (Math.max(na, nb) || 1), r = Math.hypot(lo[0] - hi[0] * sc, lo[1] - hi[1] * sc, lo[2] - hi[2] * sc);   // 밝기 배율로 설명 안 되는 나머지 = 재질(빛깔) 차이
+  if (r < (self.SH_R ?? 0)) {   /* (그림자 경계 빼기는 기본 끔: 시험에서 틀린 것 2개를 "못 찾음"으로 바꾸지만 맞던 것도 2개 잃음 - 켜려면 SH_R 6) */ const g = 2, x1 = Math.round(px - nx * g), y1 = Math.round(py - ny * g), x2 = Math.round(px + nx * g), y2 = Math.round(py + ny * g), I2 = 3 * (y1 * W + x1), O2 = 3 * (y2 * W + x2);
+    const dn = Math.hypot(L7[I2] - L7[O2], L7[I2 + 1] - L7[O2 + 1], L7[I2 + 2] - L7[O2 + 2]); if (dn < (self.SH_SOFT ?? 0.5) * d) return 0; }   // 밝기만 다르고 흐릿함 = 그림자 경계
+  return 1; }
 function sideSupport(L7, W, H, q, off, thr) {          // 네 변마다: 변 안팎(off 칸)의 색 차이가 thr 넘는 곳의 비율
   const c = [q.reduce((a, p) => a + p[0], 0) / 4, q.reduce((a, p) => a + p[1], 0) / 4], out = [];
   for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], Ln = Math.hypot(dx, dy) || 1; let nx = dy / Ln, ny = -dx / Ln; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
-    let k = 0, t = 0; for (let j = 0; j < 16; j++) { const u = 0.1 + 0.8 * j / 15, px = a[0] + dx * u, py = a[1] + dy * u, xi = Math.round(px - nx * off), yi = Math.round(py - ny * off), xo = Math.round(px + nx * off), yo = Math.round(py + ny * off);
-      if (xi < 0 || yi < 0 || xo < 0 || yo < 0 || xi >= W || xo >= W || yi >= H || yo >= H) continue; t++; const I = 3 * (yi * W + xi), O = 3 * (yo * W + xo); if (Math.hypot(L7[I] - L7[O], L7[I + 1] - L7[O + 1], L7[I + 2] - L7[O + 2]) > thr) k++; }
+    let k = 0, t = 0; for (let j = 0; j < 16; j++) { const u = 0.1 + 0.8 * j / 15, e = edgeHit(L7, W, H, a[0] + dx * u, a[1] + dy * u, nx, ny, off, thr); if (e < 0) continue; t++; k += e; }
     out.push(t >= 6 ? k / t : 0); }
   return out; }
 function refineQuad(L7, W, H, q, R, gap) {             // 변 다듬기: 변마다 20곳에서 수직으로 ±R 칸 안의 가장 센 색 경계로 옮긴 뒤 직선 맞추기 → 이웃 직선 만나는 곳이 새 꼭짓점 (그림자가 끌어당긴 꼭짓점 바로잡기)
@@ -6703,6 +6714,15 @@ function refineQuad(L7, W, H, q, R, gap) {             // 변 다듬기: 변마�
       if (it === 1) { lines.push(L); break; } const res = use.map((p) => Math.abs(-(p[0] - mx) * uy + (p[1] - my) * ux)); const keep = use.filter((p, k) => res[k] <= 2.5); if (keep.length < 6) { lines.push(L); break; } use = keep; } }
   const out = []; for (let i = 0; i < 4; i++) { const A = lines[(i + 3) % 4], B = lines[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) return q; const t = ((B.mx - A.mx) * B.uy - (B.my - A.my) * B.ux) / den; out.push([A.mx + A.ux * t, A.my + A.uy * t]); }
   const mv = Math.max(...out.map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]))); return mv > 3 * R ? q : out; }
+function outerOf(LB, P, cands) {                     // 종이 네모 P를 한 조각으로 품은 바깥 네모(위 설명) - 없으면 null
+  const { L7, W, H } = LB, off = Math.max(3, Math.round(0.012 * Math.max(W, H))), pa = Math.abs(polyArea(P)), pc = [P.reduce((a, p) => a + p[0], 0) / 4, P.reduce((a, p) => a + p[1], 0) / 4], Pin = P.map((p) => [pc[0] + (p[0] - pc[0]) * 0.94, pc[1] + (p[1] - pc[1]) * 0.94]);
+  const inside = (Q, p) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], cr = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); if (Math.abs(cr) < 1e-9) continue; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; } return true; };
+  const dl = (p, a, b) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1); let best = null;
+  for (const c of cands) { const Q = orderQuad(refineQuad(L7, W, H, orderQuad(c.q), 10, 2)); if (!quadShapeOk(Q)) continue; const a = Math.abs(polyArea(Q)); if (a < 1.12 * pa || a > 0.9 * W * H) continue; if (!Pin.every((p) => inside(Q, p))) continue;
+    const tol = 0.02 * Math.hypot(Q[2][0] - Q[0][0], Q[2][1] - Q[0][1]); let sh = 0; for (let i = 0; i < 4; i++) { const pa0 = P[i], pb0 = P[(i + 1) % 4]; for (let j = 0; j < 4; j++) if (dl(pa0, Q[j], Q[(j + 1) % 4]) < tol && dl(pb0, Q[j], Q[(j + 1) % 4]) < tol) { sh++; break; } }
+    if (sh < 3) continue; const sp = sideSupport(L7, W, H, Q, off, 14), mn = Math.min(...sp), av = sp.reduce((x, v) => x + v, 0) / 4; if (mn < 0.5 || av < 0.8) continue;
+    if (!best || a > best.a) best = { q: Q, a, mn, av, kind: c.kind }; }
+  return best; }
 function contourQuad(LB) {
   const { lab, W, H } = LB, ch = new CV.MatVector(); CV.split(lab, ch); const e = new CV.Mat(), t = new CV.Mat();
   [[30, 70], [8, 20], [8, 20]].forEach(([a, b], i) => { const m = ch.get(i); CV.Canny(m, i ? t : e, a, b); if (i) CV.bitwise_or(e, t, e); m.delete(); }); ch.delete(); t.delete();
@@ -6787,6 +6807,10 @@ function findIn(data, w, h, mode, d) {
     }
     if (q && kind === "paper") { const Q = orderQuad(q), L = Q.map((p, i) => Math.hypot(Q[(i + 1) % 4][0] - p[0], Q[(i + 1) % 4][1] - p[1])); let sg = 0, cv = true; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], c = Q[(i + 2) % 4], cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), s1 = Math.sign(cr); if (sg && s1 !== sg) cv = false; sg = s1 || sg; }
       if (!cv || Math.min(...L) < 0.12 * Math.max(...L)) { q = null; gutter = null; kind = "none"; } }   /* (12-14 찌그러진 네모(두 꼭짓점이 붙은 세모 등)는 버림: 손 올린 책에서 나왔음) */
+    if (q && kind === "paper" && mode !== "book" && !self.NO_OUTER && !d.seed) {   /* (씨앗 둘레만 보는 근처 찾기에서는 안 함: 바깥 네모는 씨앗과 15 % 넘게 달라 어차피 버려짐 - 처리기만 씀) */   /* (12-14 흰 표지 + 색 띠 책: 종이 찾기는 흰 부분만 잡음 → 표지·윤곽 찾기의 네모 가운데 그 종이 네모를 품고(넓이 1.12배 넘게), 종이 네모의 세 변이 그 네모의 변 위에 있고(같은 물건의 한 조각), 네 변이 또렷한(가장 약한 변 0.5, 평균 0.8) 것이 있으면 그 바깥 네모로. 책상 깔판 위 종이는 변을 같이 쓰지 않아 안 걸림) */
+      const LB = labBlur(img, 512), k = LB.s; try { const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; let r = null; try { r = coverQuadSafe(c); } finally { self.COVER_CFG = null; }
+        const cands = [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(contourQuad(LB).map((q) => ({ q, kind: "contour" }))).filter(Boolean), o = outerOf(LB, orderQuad(q).map((p) => [p[0] * k, p[1] * k]), cands);
+        if (o) { q = o.q.map((p) => [p[0] / k, p[1] / k]); kind = o.kind; sup = [o.mn, o.av]; gutter = null; } } finally { LB.lab.delete(); } lap("outer"); }
     if ((q && !sup) || d.hq) { const LB = labBlur(img, 512), k = LB.s, off = Math.max(3, Math.round(0.012 * Math.max(LB.W, LB.H))), SP = (Q) => { const sp = sideSupport(LB.L7, LB.W, LB.H, orderQuad(Q).map((p) => [p[0] * k, p[1] * k]), off, 14); return [Math.min(...sp), sp.reduce((a, v) => a + v, 0) / 4]; };
       try { if (q && !sup) sup = SP(q); if (d.hq) hsup = SP(d.hq.map((p) => [p[0] * w, p[1] * h])); } finally { LB.lab.delete(); } lap("sup"); }
   return { sup, hsup, tm, q: q ? orderQuad(q).map((p) => [p[0] / w, p[1] / h]) : null, gutter: gutter ? gutter.map((p) => [p[0] / w, p[1] / h]) : null, kind, ls };
