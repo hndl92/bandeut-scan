@@ -30,15 +30,24 @@
   #cpu { color: #ffe08a; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #000; }
   #eng { color: #cfe3ff; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 3px #000; }
   #dbg { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 3px #000; }
-  #bar { padding: 10px 14px calc(env(safe-area-inset-bottom) + 12px); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+  #bar { padding: 14px 16px calc(env(safe-area-inset-bottom) + 12px); }   /* 12-14 1214s 아래 배치(안 1): 앱 첫 화면과 같은 큰 [문서·그림 | 책], 아랫줄 [자동|수동] · 찍기 · 찍은 장수와 마지막 사진 */
+  #mode { display: flex; width: 100%; background: #2a2d2c; border: 0; border-radius: 10px; padding: 4px; height: 50px; }
+  #mode button { flex: 1; border-radius: 8px; font-size: 15px; color: #c9cfcc; font-weight: 600; padding: 0; }
+  #mode button.on { background: #fff; color: #0f6b56; }
+  #row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: 16px; }
+  .seg2 { display: inline-flex; background: #2a2d2c; border-radius: 10px; padding: 3px; height: 44px; justify-self: start; }
+  .seg2 button { width: 46px; border-radius: 8px; font-size: 14px; font-weight: 600; color: #c9cfcc; }
+  .seg2 button.on { background: #2fd69a; color: #062b20; }
+  #right { justify-self: end; display: flex; align-items: center; gap: 8px; height: 56px; }
+  #cnt { font-size: 13px; color: #c9cfcc; } #cnt b { color: #fff; font-size: 15px; }
+  #thumb { width: 42px; height: 54px; border-radius: 6px; border: 2px solid #fff; background: #333 center/cover; display: none; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; justify-self: start; }
   .seg button { padding: 7px 12px; color: var(--dim); font-size: 14px; font-weight: 600; }
   .seg button.on { background: #fff; color: #111; }
   #shot { width: 68px; height: 68px; border-radius: 50%; border: 4px solid #fff; display: flex; align-items: center; justify-content: center; }
   #shot::after { content: ""; width: 52px; height: 52px; border-radius: 50%; background: #fff; transition: transform .12s; }
   #shot:active::after { transform: scale(.88); }
-  #shot.armed { border-color: var(--ok); }
-  #right { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  #shot.auto { border-color: #2fd69a; } #shot { width: 76px; height: 76px; } #shot::after { width: 60px; height: 60px; }
   .tg { border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; font-size: 14px; font-weight: 600; color: var(--dim); }
   .tg.on { background: #fff; color: #111; }
   #hold { position: absolute; right: 10px; top: 10px; z-index: 3; background: rgba(0,0,0,.6); color: #fff; }
@@ -86,9 +95,11 @@
     <div id="flash"></div>
   </div>
   <div id="bar">
-    <div class="seg" id="mode"><button data-m="doc" class="on">문서</button><button data-m="book">책</button></div>
-    <button id="shot" aria-label="찍기"></button>
-    <div id="right"><button class="tg" id="auto">자동 찍기</button><button class="link" id="sysCam">폰 카메라로 찍기</button></div>
+    <div class="seg" id="mode"><button data-m="doc" class="on">문서·그림</button><button data-m="book">책</button></div>
+    <div id="row"><div class="seg2" id="auto"><button data-a="1" class="on">자동</button><button data-a="0">수동</button></div>
+    <button id="shot" class="auto" aria-label="찍기"></button>
+    <button id="right" aria-label="찍은 사진 보기"><span id="cnt"></span><i id="thumb"></i></button></div>
+    <button class="link" id="sysCam" hidden>폰 카메라로 찍기</button>
   </div>
 </div>
 
@@ -119,7 +130,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const vid = $("vid"), ov = $("ov"), octx = ov.getContext("2d");
-const ST = { mode: "doc", auto: false, stream: null, track: null, run: false, quad: null, shown: null, hist: [], stableSince: 0, armed: true,
+const ST = { mode: "doc", auto: true, stream: null, track: null, run: false, quad: null, shown: null, hist: [], stableSince: 0, armed: true,
   t: [], last: null, shots: { app: null, sys: null }, lastBlob: null, lastName: "", cum: [0, 0], mv: [] };
 const L = 256;                                 // 미리보기를 이 긴 변으로 줄여서 봄
 const K = Object.assign({ gstep: 4, outBook: 0.85, outTB: 0.25, outDoc: 0.2, fDepth: 0.12, fDepthSkin: 0.05, fArea: 0.002, fBand: 0.35, weakK: 0.55, weakD: 0.07, objD: 38, bgStep: 5, leakR: 0.85, skinF: 0.35, glare: 0.004, gutC: 0.12, gutT: 0.12 }, self.CTK || {});   // 판단 기준(시험하며 맞춤)
@@ -505,7 +516,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214r";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214s";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV); } catch (e) { EG.err = String(e); return; }
@@ -705,8 +716,8 @@ function onResult2(res, ms) {
   if (!LK.q) { if (picNone) { ST.noneSince = ST.noneSince || now; } else ST.noneSince = 0; list.push(ST.noneSince && now - ST.noneSince > 1500 ? { cls: "w", t: "테두리를 못 찾음 · 그림·표지" } : { cls: "n", t: ST.idle ? "쉬는 중 · 움직이면 다시 찾음" : "찾는 중…" }); }
   else { ST.noneSince = 0; if (!shown.length) list.push(stable ? { cls: "g", t: "좋음 · 찍어도 됩니다" } : { cls: "n", t: ST.fast || !still ? "움직이는 중" : "맞추는 중" }); }
   ST.warnOn = !!LK.q && shown.length > 0; chipsSet(list);
-  const ok = !!LK.q && stable;   /* (12-14 사용자: 노란색이어도 가만히 있으면 찍음 - 이상 있는 채 찍었다는 것만 색으로 알게) */
-  $("shot").classList.toggle("armed", !!ok);
+  const ok = !!LK.q && stable; $("shot").classList.toggle("ready", !!ok);   /* (12-14 사용자: 노란색이어도 가만히 있으면 찍음 - 이상 있는 채 찍었다는 것만 색으로 알게) */
+  
   swState(!!ok, now);   /* (12-14 1214m: 찍을 조건이 되면 스캐너 빛이 한 번 훑고, 다 지나가면(자동 찍기 켬) 찰칵. 흔들리면 처음부터) */
   const n = ST.t.length, mdet = ST.t.reduce((a, b) => a + b[1], 0) / Math.max(1, n), mgrab = ST.t.reduce((a, b) => a + b[0], 0) / Math.max(1, n), mtr = ST.t.reduce((a, b) => a + (b[3] || 0), 0) / Math.max(1, n);
   MLW.t = MLW.t.filter((x) => now - x[1] < 3000); EG.t = EG.t.filter((x) => now - x[1] < 4000); EG.tn = EG.tn.filter((x) => now - x[1] < 3000);   /* (처리기 재기용으로 3초 둠, 횟수 표시는 아래에서 2초만) */   /* (1214o: 멈춘 일꾼의 옛 값이 계속 표시되던 것 고침) */
@@ -767,6 +778,7 @@ async function shoot() {
   try { if ("ImageCapture" in window) { const ic = new ImageCapture(ST.track); let opt = {}; try { const pc = await ic.getPhotoCapabilities(); if (pc && pc.imageWidth && pc.imageWidth.max) opt = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max }; } catch (e) {} blob = await ic.takePhoto(opt); how = "사진 찍기(최대 해상도)"; } } catch (e) { console.warn(e); blob = null; }
   if (!blob) { const c = document.createElement("canvas"); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext("2d").drawImage(vid, 0, 0); blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92)); how = "영상 한 장면"; }
   ST.lastBlob = blob; ST.lastName = "앱카메라_" + stamp() + ".jpg"; pending("app", blob);
+  ST.nShot = (ST.nShot || 0) + 1; $("cnt").innerHTML = "<b>" + ST.nShot + "</b>장"; try { if (ST.thumbUrl) URL.revokeObjectURL(ST.thumbUrl); ST.thumbUrl = URL.createObjectURL(blob); const t = $("thumb"); t.style.backgroundImage = `url(${ST.thumbUrl})`; t.style.display = "block"; } catch (e) {}   /* (찍은 장수와 마지막 사진) */
   try { const m = await measure(blob, "app"); m.how = how; ST.shots.app = m; showResult(m); } finally { ST.shooting = false; }
 }
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
@@ -775,9 +787,11 @@ $("magr").oninput = () => { K2.magS = +$("magr").value; $("magv").textContent = 
 $("yel").onclick = () => { ST.yel = ST.yel === false; $("yel").classList.toggle("on", ST.yel); $("yel").textContent = "노란 상자 " + (ST.yel ? "켬" : "끔"); WN.clear(); };   // 노란 상자(알림) 켜기/끄기 - 끄면 알림 판단을 안 하고 늘 초록
 $("sigs").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.sig = +b.dataset.s; SW.on = false; SW.done = false; for (const x of $("sigs").children) x.classList.toggle("on", x === b); };   // 찍기 신호 넷 중 하나 고르기(누르면 조건이 될 때 그 신호로 다시 보여 줌)
 addEventListener("pointerdown", () => wake("손"));
+{ const m = new URLSearchParams(location.search).get("mode"); if (m === "book") { ST.mode = "book"; for (const x of $("mode").children) x.classList.toggle("on", x.dataset.m === "book"); } }   // 첫 화면에서 고른 문서·그림/책을 이어받기(?mode=book) - APK에서는 첫 화면 선택을 그대로 넘김
 $("sty").onclick = () => { ST.sty = ST.sty === "inner" ? "thin" : "inner"; $("sty").textContent = "선: " + (ST.sty === "inner" ? "안쪽 빛" : "가는 선"); };   // 선 모양 비교 (12-14 1214l: 가는 선 + 유리(기본) / 가는 선 + 안쪽 빛 + 유리)
 $("hold").onclick = () => { ST.raw = !ST.raw; $("hold").classList.toggle("on", !ST.raw); $("hold").textContent = ST.raw ? "선 고정 끔 · 실시간" : "선 고정 켬"; };
-$("auto").onclick = () => { ST.auto = !ST.auto; $("auto").classList.toggle("on", ST.auto); ST.armed = true; };
+$("auto").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.auto = b.dataset.a === "1"; for (const x of $("auto").children) x.classList.toggle("on", x === b); $("shot").classList.toggle("auto", ST.auto); ST.armed = true; };   // 자동(기본)/수동 하나로. 자동이면 찍기 단추 테가 초록
+$("right").onclick = () => { if (ST.shots.app) showResult(ST.shots.app); };   // 찍은 사진 보기(마지막 장)
 $("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.mode = b.dataset.m; lkReset(); ST.tent = null; EG.lastFull = 0; for (const x of $("mode").children) x.classList.toggle("on", x === b); };
 $("sysCam").onclick = () => $("file").click();
 $("go2").onclick = () => { $("start").style.display = "none"; $("file").click(); };
