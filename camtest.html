@@ -36,6 +36,7 @@
   #flash.go { animation: fl .35s ease-out; }
   @keyframes fl { from { opacity: .85; } to { opacity: 0; } }
   #bot { position: absolute; left: 10px; right: 10px; bottom: 8px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }   /* (12-14: 두 줄을 한 묶음으로 쌓아 아래 줄이 길어져도 겹치지 않게) */
+  #peekLeg { color: #fff; font-size: 11px; font-weight: 600; text-shadow: 0 0 3px #000; }
   #cpu { color: #ffe08a; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #000; }
   #eng { color: #cfe3ff; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 3px #000; }
   #dbg { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 3px #000; }
@@ -96,8 +97,8 @@
     <canvas id="gl"></canvas>
     <canvas id="ov"></canvas>
     <label id="mag">자석 세기 <b id="magv">5</b><input id="magr" type="range" min="1" max="10" step="1" value="5"></label>
-    <div id="sigs"><button class="tg on" data-s="6">네 변</button><button class="tg" data-s="4">모서리</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button></div>
-    <div id="bot"><div id="cpu"></div><div id="eng"></div><div id="dbg"></div></div>
+    <div id="sigs"><button class="tg on" data-s="6">네 변</button><button class="tg" data-s="4">모서리</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button><button class="tg" id="peek">속 보기</button></div>
+    <div id="bot"><div id="peekLeg" hidden>노랑 = 모델 · 분홍 = 전체 찾기 · 하늘 = 근처 찾기 · 연두 = 근처 다듬기 · 흰 긴 점선 = 속 자리 · 초록 실선 = 화면 선</div><div id="cpu"></div><div id="eng"></div><div id="dbg"></div></div>
     <div id="flash"></div>
   </div>
   <div id="chips"></div>
@@ -422,6 +423,11 @@ function draw() {                               // 가는 선 하나(점·채움
       gctx.save(); gctx.globalAlpha = a * K2.glass; gctx.fillStyle = colT; gctx.beginPath(); S.forEach((p, i) => i ? gctx.lineTo(p[0], p[1]) : gctx.moveTo(p[0], p[1])); gctx.closePath(); gctx.fill(); gctx.restore();   /* (1214t: 유리 그림판(gl)에 - 곱하기는 화면에서) */   /* (1214p: 색 20 % - 캠스캐너·구글처럼 안팎이 구분되게. 흰 빛 덮기·안쪽 밝은 줄은 없음(뿌옇고, 가는 선/안쪽 빛 구분을 흐렸음)) */
       octx.globalAlpha = a; octx.lineWidth = 2 * dpr; octx.strokeStyle = colM; sp(); octx.stroke(); return; }
     octx.globalAlpha = a * 0.65; octx.lineWidth = 1.5 * dpr; octx.strokeStyle = "#ffffff"; octx.setLineDash([6 * dpr, 6 * dpr]); path(Q); octx.setLineDash([]); };
+  if (ST.peek) { const now = performance.now(), dot = (Q, col, dash, lw) => { if (!Q) return; octx.save(); octx.globalAlpha = 0.95; octx.lineWidth = (lw || 1.6) * dpr; octx.strokeStyle = col; octx.setLineDash(dash.map((v) => v * dpr)); path(Q); octx.restore(); };   /* (12-15 1214z4 사용자: '실시간 표시를 다시 켜서' 선이 왜 빗나가는지 보기 - 톱니로 시험 도구를 보일 때 [속 보기]) */
+    if (MLW.last && MLW.last.q && now - MLW.last.at < 500) dot(MLW.last.q, "#ffd23f", [5, 4]);                               // 노랑 = 모델이 방금 낸 네모
+    if (EG.last && EG.last.q && now - EG.last.at < 800) dot(EG.last.q, EG.last.seeded ? "#4fc3ff" : "#ff6ad5", [3, 4], 2);   // 분홍 = 화면 전체 찾기, 하늘 = 근처 찾기(씨앗 둘레)
+    if (EG.lastNear && now - EG.lastNear.at < 500) dot(EG.lastNear.q, "#a6ff4d", [1, 4], 2);                                  // 연두 = 근처 다듬기
+    if (LK.q) dot(LK.q, "#ffffff", [10, 6], 1.2); }                                                                            // 흰 긴 점선 = 속 자리(화면 선이 따라가는 목표)
   if (DS.ghost && DS.ghost.a > 0.01) body(grow(DS.ghost.q), DS.ghost.a, DS.ghost.kind === "lock");
   if (DS.q && DS.a > 0.01) {
     body(grow(DS.q), DS.a, lock); if (lock) drawSweep(grow(DS.q).map(P), dpr); octx.strokeStyle = TH.main;
@@ -502,7 +508,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214z3";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214z4";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
@@ -513,7 +519,7 @@ function engStart() {
       const cr = d.seeded ? EG.sentCrop : null, un = (q) => q && (cr ? q.map((p) => [cr[0] + p[0] * (cr[2] - cr[0]), cr[1] + p[1] * (cr[3] - cr[1])]) : q);   /* (근처 찾기: 잘린 그림 좌표 → 화면 좌표) */
       EG.last = { ...d, q: mv(un(d.q)), gutter: mv(un(d.gutter)), at: now }; EG.log.push([d.seeded ? "near:" + d.src : d.kind, d.q && d.q.map((p) => p.map((v) => +v.toFixed(2))), d.sup, d.alts || d.tm]); if (EG.log.length > 12) EG.log.shift();
       if (same) (d.seeded ? lkSeeded : lkEngine)(EG.last); return; }
-    if (d.type === "near") { EG.busy = false; if (!d.err && d.q) EG.nearRun = EG.nearRun || 0; EG.tn.push([d.ms, now]); while (EG.tn.length && now - EG.tn[0][1] > 3000) EG.tn.shift();
+    if (d.type === "near") { EG.busy = false; if (d.q) EG.lastNear = { q: mv(d.q), sup: d.sup, at: now }; if (!d.err && d.q) EG.nearRun = EG.nearRun || 0; EG.tn.push([d.ms, now]); while (EG.tn.length && now - EG.tn[0][1] > 3000) EG.tn.shift();
       if (d.err || !d.q) { EG.nearBad++; return; } if (same && EG.sentLid === LK.id && LK.q) lkNear({ q: mv(d.q), sup: d.sup }, d.alt && d.alt.q ? { q: mv(d.alt.q), sup: d.alt.sup } : null); } };
   EG.w.onerror = (e) => { EG.err = "일꾼 오류: " + (e.message || ""); EG.busy = false; };
 }
@@ -776,7 +782,8 @@ async function shoot() {
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
 $("magr").oninput = () => { K2.magS = +$("magr").value; $("magv").textContent = K2.magS; };   // 자석 세기 1~10 (12-14 1214p: '부드럽게'는 뺌)
-$("sigs").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.sig = +b.dataset.s; SW.on = false; SW.done = false; for (const x of $("sigs").children) x.classList.toggle("on", x === b); };   // 찍기 신호 넷 중 하나 고르기(누르면 조건이 될 때 그 신호로 다시 보여 줌)
+$("peek").onclick = (e) => { e.stopPropagation(); ST.peek = !ST.peek; $("peek").classList.toggle("on", ST.peek); $("peek").textContent = ST.peek ? "속 보기 켬" : "속 보기"; $("peekLeg").hidden = !ST.peek; };
+$("sigs").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.sig = +b.dataset.s; SW.on = false; SW.done = false; for (const x of $("sigs").children) if (x.id !== "peek") x.classList.toggle("on", x === b); };   // 찍기 신호 넷 중 하나 고르기(누르면 조건이 될 때 그 신호로 다시 보여 줌)
 addEventListener("pointerdown", () => wake("손"));
 { const m = new URLSearchParams(location.search).get("mode"); if (m === "book") { ST.mode = "book"; for (const x of $("mode").children) x.classList.toggle("on", x.dataset.m === "book"); } }   // 첫 화면에서 고른 문서·그림/책을 이어받기(?mode=book) - APK에서는 첫 화면 선택을 그대로 넘김
 $("auto").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.auto = b.dataset.a === "1"; for (const x of $("auto").children) x.classList.toggle("on", x === b); $("shot").classList.toggle("auto", ST.auto); ST.armed = true; };   // 자동(기본)/수동 하나로. 자동이면 찍기 단추 테가 초록
