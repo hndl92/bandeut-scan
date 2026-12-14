@@ -36,6 +36,7 @@
   #flash.go { animation: fl .35s ease-out; }
   @keyframes fl { from { opacity: .85; } to { opacity: 0; } }
   #bot { position: absolute; left: 10px; right: 10px; bottom: 8px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }   /* (12-14: 두 줄을 한 묶음으로 쌓아 아래 줄이 길어져도 겹치지 않게) */
+  #heat { color: #ffb3a1; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #000; }
   #peekLeg { color: #fff; font-size: 11px; font-weight: 600; text-shadow: 0 0 3px #000; }
   #cpu { color: #ffe08a; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #000; }
   #eng { color: #cfe3ff; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 3px #000; }
@@ -98,7 +99,7 @@
     <canvas id="ov"></canvas>
     <label id="mag">자석 세기 <b id="magv">5</b><input id="magr" type="range" min="1" max="10" step="1" value="5"></label>
     <div id="sigs"><button class="tg on" data-s="6">네 변</button><button class="tg" data-s="4">모서리</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button><button class="tg" id="peek">속 보기</button></div>
-    <div id="bot"><div id="peekLeg" hidden>노랑 = 모델 · 분홍 = 전체 찾기 · 하늘 = 근처 찾기 · 연두 = 근처 다듬기 · 흰 긴 점선 = 속 자리 · 초록 실선 = 화면 선</div><div id="cpu"></div><div id="eng"></div><div id="dbg"></div></div>
+    <div id="bot"><div id="peekLeg" hidden>노랑 = 모델 · 분홍 = 전체 찾기 · 하늘 = 근처 찾기 · 연두 = 근처 다듬기 · 흰 긴 점선 = 속 자리 · 초록 실선 = 화면 선</div><div id="cpu"></div><div id="heat"></div><div id="eng"></div><div id="dbg"></div></div>
     <div id="flash"></div>
   </div>
   <div id="chips"></div>
@@ -508,7 +509,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214z4";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214z5";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
@@ -638,7 +639,7 @@ function mlStart() {
   MLW.w.onerror = (e) => { MLW.err = "모델 일꾼 오류: " + (e.message || ""); MLW.busy = false; };
 }
 function mlRes(d) {                              // 모델 답 하나: 보낸 뒤 폰이 움직인 만큼 옮기고, 잘라 보낸 것이면 화면 자리로
-  const now = performance.now(); if (d.type !== "res") return; MLW.busy = false; MLW.t.push([d.ms, now]); while (MLW.t.length && now - MLW.t[0][1] > 3000) MLW.t.shift();
+  const now = performance.now(); if (d.type !== "res") return; MLW.busy = false; MLW.t.push([d.ms, now]); { const H = CPU.heat || (CPU.heat = { t0: now, base: [], rec: [] }); if (now - H.t0 < 60000) H.base.push(d.ms); H.rec.push([d.ms, now]); while (H.rec.length && now - H.rec[0][1] > 30000) H.rec.shift(); }   /* (12-15 1214z5 열 지표: 웹에서는 폰 온도를 못 읽음 → 폰이 뜨거워지면 처리기가 느려지는 것을 봄. 모델은 늘 같은 크기(256)를 보므로 처리 시간이 늘면 그만큼 느려진 것) */ while (MLW.t.length && now - MLW.t[0][1] > 3000) MLW.t.shift();
   if (d.err) { MLW.err = d.err; return; }
   if (MLW.sentEp !== EG.epoch) return; const sh = [ST.cum[0] - MLW.sentCum[0], ST.cum[1] - MLW.sentCum[1]];
   const cr = MLW.sentCrop, un = (p) => cr ? [cr[0] + p[0] * (cr[2] - cr[0]), cr[1] + p[1] * (cr[3] - cr[1])] : p;
@@ -725,6 +726,9 @@ function onResult2(res, ms) {
   { const W = 3000, fq = (a, k) => a.filter((x) => now - x[k] < W); CPU.main = fq(CPU.main, 1);   /* (3초 동안 일한 시간 합 ÷ 3초 = 처리기 하나 대비 %) */
     const pm = MLW.t.filter((x) => now - x[1] < W).reduce((a, x) => a + x[0], 0), pe = EG.t.filter((x) => now - x[1] < W).reduce((a, x) => a + x[0], 0) + EG.tn.filter((x) => now - x[1] < W).reduce((a, x) => a + x[0], 0),
       pt = (ST.tl || []).filter((x) => now - x[1] < W).reduce((a, x) => a + x[0], 0), pmn = CPU.main.reduce((a, x) => a + x[0], 0), P = (v) => Math.round(v / W * 100), sum = P(pm) + P(pe) + P(pt) + P(pmn);
+    { const dt = Math.min(200, now - (CPU.accAt || now)); CPU.accAt = now; CPU.acc = (CPU.acc || 0) + sum * dt; CPU.accT = (CPU.accT || 0) + dt; }
+    const H = CPU.heat, med = (a) => { const v = a.slice().sort((x, y) => x - y); return v.length ? v[v.length >> 1] : 0; }, hb = H && H.base.length >= 5 ? med(H.base) : 0, hr = H && H.rec.length >= 5 ? med(H.rec.map((x) => x[0])) : 0;
+    $("heat").textContent = H ? `열 지표 · 켠 지 ${((now - H.t0) / 60000).toFixed(1)}분 · 평균 처리기 ${CPU.accT ? Math.round(CPU.acc / CPU.accT) : 0}% · 모델 시간 처음 1분 ${Math.round(hb)}ms → 최근 30초 ${Math.round(hr)}ms${hb && hr ? " (" + (hr / hb).toFixed(2) + "배)" : ""}` : "";
     $("cpu").textContent = `처리기 ${sum}% = 모델 ${P(pm)} · 엔진 ${P(pe)} · 따라가기 ${P(pt)} · 화면 ${P(pmn)}${settled(now) ? " · 줄이는 중" : now < (ST.kickUntil || 0) ? " · 빠르게(움직임)" : LK.q && !capOk(now) ? " · 빠르게(확인 중)" : ""}${CPU.pr ? " · 압박 " + ({ nominal: "편함", fair: "보통", serious: "높음", critical: "심각" })[CPU.pr] || CPU.pr : ""}`; }
   const v = res.vals || {}; $("dbg").textContent = `${LK.q ? "잡음(" + (LK.kind === "ml" ? (LK.conf ? "모델·확인" : "모델") : "엔진") + ") " + ((now - LK.since) / 1000).toFixed(1) + "초" : ST.tent ? "임시 선" : "없음"} · 바꿈 ${LK.n}번${LK.why ? "(" + ({ new: "새로", soft: "더 좋은 값", move: "옮김", jump: "튐 확인" })[LK.why] + ")" : ""} · 화면 선 옮김 ${DS.moves}번 · 또렷함 ${LK.q ? LK.sup.map((x) => x.toFixed(2)).join("/") : "-"} · ${ST.errN || ST.stuck || ST.bad ? "오류 " + (ST.errN || 0) + "·풀림 " + (ST.stuck || 0) + "·깨진 좌표 " + (ST.bad || 0) + (ST.err ? "(" + ST.err + ")" : "") + " · " : ""}가져오기 ${mgrab.toFixed(0)}ms${GB.on ? "(그림)" : "(예전" + (GB.why ? ":" + GB.why : "") + ")"} · 따라가기 ${mtr.toFixed(0)}ms(조각 ${ST.trk ? (ST.trk.ni || 0) + "+" + ((ST.trk.np || 0) - (ST.trk.ni || 0)) : "-"} 돌기 ${ST.trk && ST.trk.rot != null ? ST.trk.rot.toFixed(1) + "°" : "-"} 크기 ${ST.trk && ST.trk.sc ? ST.trk.sc.toFixed(3) : "-"}) · 폰 기울기 ${GY.tilt != null ? Math.round(GY.tilt) + "°" : "-"} · 자이로 ${GY.on ? (GY.sign ? (GY.sign > 0 ? "+" : "−") + "맞춤" : "맞추는 중 " + GY.votes.length) : "없음"}${GY.rs && GY.rs.length > 5 ? (() => { const v = GY.rs.map((x) => x[1]).sort((x, y) => x - y); return " · 자이로 초당 가운데 " + Math.round(v[v.length >> 1]) + "° · 90 % " + Math.round(v[Math.floor(v.length * 0.9)]) + "°"; })() : ""} · 빠르게 바뀜 ${ST.kickN || 0}번` + (LK.q ? `` : "");
 }
