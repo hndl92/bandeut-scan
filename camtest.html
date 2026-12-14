@@ -502,7 +502,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214z2";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214z3";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
@@ -662,7 +662,7 @@ function mlResult(q, score, now, crop) {
   if (ST.idle && (!LK.q || qd(q, LK.q) > (ST.mode === "book" ? 0.09 : 0.06))) wake("모델");   /* (쉬는 중에 모델이 새 종이를 봄 / 잡은 선과 다른 자리를 봄 → 깨어남) */
   if (LK.q) { const dq = qd(q, LK.q), tol = ST.mode === "book" ? 0.09 : 0.06;   // (책: 모델은 종이 면, 엔진은 책 바깥까지라 4~7 % 다른 것이 보통)
     if (dq < tol) { LK.at = now; LK.miss = 0; }                                // 잡은 선과 같은 자리 → 확인(놓치지 않게)
-    else if (!self.NO_MLIN && LK.conf && LK.kind !== "ml" && now - (LK.fullAt || 0) < 5000 && area(q) < 0.9 * area(LK.q) && qIn(LK.q, q, 0.02)) { }   /* (12-14 1214z2: 화면 전체 찾기가 5초 안에 확인한 선 안쪽의 작은 네모(흰 표지 + 파란 띠 책의 흰 부분만 등)를 모델이 말하면 옮기지 않음 - 22:47 녹화에서 모델이 흰 부분으로 끌고 가던 것) */
+    else if (self.MLIN && LK.conf && LK.kind !== "ml" && now - (LK.fullAt || 0) < 5000 && area(q) < 0.9 * area(LK.q) && qIn(LK.q, q, 0.02)) { }   /* (12-14 1214z2: 화면 전체 찾기가 5초 안에 확인한 선 안쪽의 작은 네모(흰 표지 + 파란 띠 책의 흰 부분만 등)를 모델이 말하면 옮기지 않음 - 22:47 녹화에서 모델이 흰 부분으로 끌고 가던 것) */
     else if (MLW.run.length >= 2 && !ST.fast && (!LK.conf || now - LK.at > 350 || (tiltR(LK.q) > 1.3 && tiltR(q) < 1.15))) lkSet({ q, kind: "ml", sup: [0.5, 0.7] }, "move");   /* (잡은 선만 찌그러지고(마주 보는 변 1.3배 넘게) 모델 네모는 반듯하면 잡은 선이 틀린 것) */   // 잡은 선이 0.35초 넘게 확인이 안 됐고(폰을 돌리거나 옮긴 뒤) 모델이 두 번 잇달아 다른 자리 → 모델 쪽으로 먼저, 엔진·근처 다듬기가 뒤에서 확인
     return; }
   if (MLW.run.length >= 2 && !ST.fast) lkSet({ q, kind: "ml", sup: [0.5, 0.7] }, "new");   // 두 번 잇달아 같은 자리(4 % 안) → 잡음

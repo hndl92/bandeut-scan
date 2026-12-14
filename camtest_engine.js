@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1214-2156"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1214-2325"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6720,7 +6720,7 @@ function outerOf(LB, P, cands) {                     // 종이 네모 P를 한 �
   const dl = (p, a, b) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1); let best = null;
   for (const c of cands) { const Q = orderQuad(refineQuad(L7, W, H, orderQuad(c.q), 10, 2)); if (!quadShapeOk(Q)) continue; const a = Math.abs(polyArea(Q)); if (a < 1.12 * pa || a > 0.9 * W * H) continue; if (!Pin.every((p) => inside(Q, p))) continue;
     const tol = 0.02 * Math.hypot(Q[2][0] - Q[0][0], Q[2][1] - Q[0][1]); let sh = 0; for (let i = 0; i < 4; i++) { const pa0 = P[i], pb0 = P[(i + 1) % 4]; for (let j = 0; j < 4; j++) if (dl(pa0, Q[j], Q[(j + 1) % 4]) < tol && dl(pb0, Q[j], Q[(j + 1) % 4]) < tol) { sh++; break; } }
-    if (sh < 3) continue; const sp = sideSupport(L7, W, H, Q, off, 14), mn = Math.min(...sp), av = sp.reduce((x, v) => x + v, 0) / 4; if (mn < 0.5 || av < 0.8) continue;
+    if (sh < 3 && c.kind !== "blob") continue; if (c.kind === "blob" && !self.NO_STRIP && stripShadow(L7, W, H, Q, P)) continue;   /* (덩어리 후보는 '바탕 없이 붙어 있음'이 이미 한 물건의 근거라 변을 같이 쓰지 않아도 됨) */ const sp = sideSupport(L7, W, H, Q, off, 14), mn = Math.min(...sp), av = sp.reduce((x, v) => x + v, 0) / 4; if (mn < 0.5 || av < 0.8) continue;
     if (!best || a > best.a) best = { q: Q, a, mn, av, kind: c.kind }; }
   return best; }
 function contourQuad(LB) {
@@ -6734,6 +6734,35 @@ function contourQuad(LB) {
     const qa = Math.abs(polyArea(q)); if (qa < 0.03 * A || qa > 0.9 * A || q.some((p) => p[0] < -2 || p[1] < -2 || p[0] > W + 1 || p[1] > H + 1)) continue;
     out.push(q); }
   cs.delete(); return out; }
+// (12-14 1214z3 사용자 생각: '덩어리 기준') 바탕(책상)과 맞닿지 않고 붙어 있는 영역은 한 물건. 색 경계(contourQuad와 같은 선)를 벽으로 두고 화면 가장자리에서 바탕을 채워 나감 → 바탕이 못 들어간 곳 = 물건(안쪽의 흰↔파랑 경계는 상관없음).
+// 그 덩어리를 감싼 네모가 덩어리로 꽉 차 있을 때(넓이 비 BLOB_FILL 0.88 넘게)만 후보로 - 책 + 키보드처럼 붙은 것은 ㄱ자 모양이라 걸러짐
+function stripShadow(L7, W, H, O, I) {              // 덩어리(O)가 안쪽 네모(I)보다 넓은 띠가 책상의 그림자인가: 띠의 색이 바로 바깥 책상 색을 어둡게만 한 것(빛깔 같음)이면 그림자
+  const inQ = (Q, x, y) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], cr = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); if (Math.abs(cr) < 1e-9) continue; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; } return true; };
+  const c = [O.reduce((a, p) => a + p[0], 0) / 4, O.reduce((a, p) => a + p[1], 0) / 4], O2 = O.map((p) => [c[0] + (p[0] - c[0]) * 1.08, c[1] + (p[1] - c[1]) * 1.08]), O0 = O.map((p) => [c[0] + (p[0] - c[0]) * 0.98, c[1] + (p[1] - c[1]) * 0.98]);
+  const ci = [I.reduce((a, p) => a + p[0], 0) / 4, I.reduce((a, p) => a + p[1], 0) / 4], I2 = I.map((p) => [ci[0] + (p[0] - ci[0]) * 1.03, ci[1] + (p[1] - ci[1]) * 1.03]);
+  const xs = O2.map((p) => p[0]), ys = O2.map((p) => p[1]), x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(W - 1, Math.ceil(Math.max(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(H - 1, Math.ceil(Math.max(...ys)));
+  const st = Math.max(1, Math.round(Math.max(x1 - x0, y1 - y0) / 120)), S = [0, 0, 0, 0], D = [0, 0, 0, 0];
+  for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st) { const k = 3 * (y * W + x); if (inQ(O0, x, y)) { if (!inQ(I2, x, y)) { S[0] += L7[k]; S[1] += L7[k + 1]; S[2] += L7[k + 2]; S[3]++; } } else if (!inQ(O, x, y) && inQ(O2, x, y)) { D[0] += L7[k]; D[1] += L7[k + 1]; D[2] += L7[k + 2]; D[3]++; } }
+  if (S[3] < 20 || D[3] < 20) return false; const a = [S[0] / S[3] * 0.392 + 16, S[1] / S[3] - 128, S[2] / S[3] - 128], b = [D[0] / D[3] * 0.392 + 16, D[1] / D[3] - 128, D[2] / D[3] - 128];
+  if (a[0] >= b[0]) return false; const na = Math.hypot(...a), nb = Math.hypot(...b), sc = na / (nb || 1), r = Math.hypot(a[0] - b[0] * sc, a[1] - b[1] * sc, a[2] - b[2] * sc);
+  self.SHLOG = (self.SHLOG || []).concat([[+r.toFixed(1), +(a[0] - b[0]).toFixed(1)]]); return r < (self.STRIP_R ?? 8); }
+function blobQuads(LB) {
+  const { lab, W, H } = LB, ch = new CV.MatVector(); CV.split(lab, ch); const e = new CV.Mat(), t = new CV.Mat();
+  [[30, 70], [8, 20], [8, 20]].forEach(([a, b], i) => { const m = ch.get(i); CV.Canny(m, i ? t : e, a, b); if (i) CV.bitwise_or(e, t, e); m.delete(); }); ch.delete(); t.delete();
+  const k5 = CV.Mat.ones(5, 5, CV.CV_8U); CV.morphologyEx(e, e, CV.MORPH_CLOSE, k5); k5.delete();
+  const E = e.data, N = W * H, bg = new Uint8Array(N), st = new Int32Array(N); let sp = 0;
+  const push = (i) => { if (!bg[i] && !E[i]) { bg[i] = 1; st[sp++] = i; } };
+  for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); } for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+  while (sp) { const i = st[--sp], x = i % W; if (x > 0) push(i - 1); if (x < W - 1) push(i + 1); if (i >= W) push(i - W); if (i < N - W) push(i + W); }
+  const m = new CV.Mat(H, W, CV.CV_8U); const M = m.data; for (let i = 0; i < N; i++) M[i] = bg[i] ? 0 : 255; e.delete();
+  const ko = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(11, 11)); CV.morphologyEx(m, m, CV.MORPH_OPEN, ko); ko.delete();   // 벽(선)과 가는 다리를 걷어내 붙어 있던 다른 물건(키보드 등)과 떼어 놓음 - 5칸 깎고 다시 붙임
+  const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(m, cs, hi, CV.RETR_EXTERNAL, CV.CHAIN_APPROX_SIMPLE); m.delete(); hi.delete(); const out = [];
+  for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), ca = CV.contourArea(c); if (ca < 0.03 * N || ca > 0.9 * N) { c.delete(); continue; }
+    let q = null; try { q = quadFromContour(c); } catch (er) { q = null; } c.delete(); if (!q) continue; q = orderQuad(q); const qa = Math.abs(polyArea(q));
+    if (!qa || ca / qa < (self.BLOB_FILL ?? 0.88) || !quadShapeOk(q) || q.some((p) => p[0] < -2 || p[1] < -2 || p[0] > W + 1 || p[1] > H + 1)) continue;
+    { const r0 = self.SH_R; self.SH_R = self.BLOB_SH ?? 6; const sp = sideSupport(LB.L7, W, H, q, Math.max(3, Math.round(0.012 * Math.max(W, H))), 14); self.SH_R = r0; if (Math.min(...sp) < (self.BLOB_MN ?? 0.5)) continue; }   /* (덩어리의 네 변은 그림자 경계(밝기만 바뀌고 흐릿함)가 아니어야 - 책 + 옆 그림자가 한 덩어리로 묶이던 것) */
+    out.push({ q, fill: ca / qa }); }
+  cs.delete(); return out; }
 function quadShapeOk(q) {                            // 네모 모양 확인: 볼록, 네 모서리 각 50~130°, 가장 짧은 변이 가장 긴 변의 15 % 넘게 (세모로 찌그러진 것 버림)
   let sg = 0; const L = [];
   for (let i = 0; i < 4; i++) { const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4], ux = a[0] - b[0], uy = a[1] - b[1], vx = c[0] - b[0], vy = c[1] - b[1], cr = ux * vy - uy * vx, lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
@@ -6744,10 +6773,14 @@ function pickBest(LB, cands) { self.CQLOG = []; const all = [];                 
   for (const c of cands) { if (!c || !c.q) continue; const q = self.NO_REFQ ? orderQuad(c.q) : orderQuad(refineQuad(L7, W, H, orderQuad(c.q), 10, 2)); if (!quadShapeOk(q)) continue; const sp = sideSupport(L7, W, H, q, off, 14), mn = Math.min(...sp), av = sp.reduce((a, v) => a + v, 0) / 4; all.push({ q, mn, av, kind: c.kind, a: Math.abs(polyArea(q)) }); self.CQLOG.push(c.kind.slice(0, 2) + ':' + (Math.abs(polyArea(q)) / W / H).toFixed(2) + '/' + sp.map((v) => v.toFixed(2)).join(',') + (self.CQ_Q ? '|' + q.map((p) => p.map(Math.round).join(' ')).join(';') : '')); if (mn < (self.CQ_MN ?? 0.5)) continue;
     const cx = q.reduce((a, p) => a + p[0], 0) / 4 / W, cy = q.reduce((a, p) => a + p[1], 0) / 4 / H, sc = Math.abs(polyArea(q)) * (sp.reduce((a, v) => a + v, 0) / 4) * (1 - 0.6 * Math.hypot(cx - 0.5, cy - 0.5));
     if (!best || sc > best.sc) best = { q, sc, kind: c.kind, mn, av, a: Math.abs(polyArea(q)) }; }
+  if (best && !self.NO_STRIP) {                        // (1214z3) 덩어리 후보는 안쪽의 또렷한 다른 후보보다 넓은 띠가 책상 그림자면 버림 - 넓이로 이기던 것 막음
+    const insideQ = (Q, p) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], cr = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); if (Math.abs(cr) < 1e-9) continue; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; } return true; };
+    const bad = new Set(all.filter((b) => b.kind === "blob" && all.some((c) => c !== b && c.kind !== "blob" && c.mn >= 0.6 && c.a < 0.95 * b.a && c.q.every((p) => insideQ(b.q.map((x) => x), p)) && stripShadow(L7, W, H, b.q, c.q))));
+    if (bad.size) { all.splice(0, all.length, ...all.filter((c) => !bad.has(c))); best = null; for (const c of all) { const cx = c.q.reduce((a, p) => a + p[0], 0) / 4 / W, cy = c.q.reduce((a, p) => a + p[1], 0) / 4 / H, sc = c.a * c.av * (1 - 0.6 * Math.hypot(cx - 0.5, cy - 0.5)); if (!best || sc > best.sc) best = { q: c.q, sc, kind: c.kind, mn: c.mn, av: c.av, a: c.a }; } } }
   if (best) {                                          // 바깥 테두리 우선: 고른 것을 품은 더 큰 네모가 거의 또렷하면(가장 약한 변 0.45, 평균 0.8) 그것으로 - 안내지 속 사진 둘레를 잡는 잘못 막기
     const inside = (Q, p) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], cr = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); if (Math.abs(cr) < 1e-9) continue; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; } return true; };
     const shr = (Q, k) => { const cx = Q.reduce((a, p) => a + p[0], 0) / 4, cy = Q.reduce((a, p) => a + p[1], 0) / 4; return Q.map((p) => [cx + (p[0] - cx) * k, cy + (p[1] - cy) * k]); };
-    let o = null; for (const c of all) if (c.mn >= 0.45 && c.av >= 0.8 && c.a > 1.2 * best.a && shr(best.q, 0.97).every((p) => inside(c.q, p)) && (!o || c.a > o.a)) o = c;
+    let o = null; for (const c of all) if (c.mn >= 0.45 && c.av >= 0.8 && c.a > 1.2 * best.a && shr(best.q, 0.97).every((p) => inside(c.q, p)) && !(c.kind === "blob" && !self.NO_STRIP && stripShadow(L7, W, H, c.q, best.q)) && (!o || c.a > o.a)) o = c;
     if (o) best = { q: o.q, sc: 0, kind: o.kind, mn: o.mn, av: o.av, a: o.a, outer: 1 }; }
   return best; }
 // 근처 다듬기(12-14): 잡은 네모 가까이에서만 경계에 다시 맞춤. ① 변마다 따로, 변을 나란히 ±12칸 옮겨 보며 안팎 색 차이가 가장 큰 자리(멀수록 감점: 가까운 경계 먼저) ② 옮긴 네 변이 만나는 곳으로 네모 다시 ③ 변마다 ±4칸 안 가장 센 경계로 직선 맞춤. 전체 찾기(수백 ms)와 달리 수 ms
@@ -6793,7 +6826,7 @@ function findIn(data, w, h, mode, d) {
     const img = new ImageData(data, w, h);
     if (mode !== "book" && ls < (d.autoTh || 0.55)) {                 // 그림(표지·색 있는 종이): 표지 찾기 + 윤곽 찾기 → 네 변이 또렷한 것 중 가장 좋은 것 (자동 모드의 그림 기준: 밝은 바탕 넓이 0.55)
       const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; const r = coverQuadSafe(c); self.COVER_CFG = null;
-      const LB = labBlur(img, 512), k = LB.s; try { const cands = [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(contourQuad(LB).map((q) => ({ q, kind: "contour" }))), b = pickBest(LB, cands);
+      const LB = labBlur(img, 512), k = LB.s; try { const cands = [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(contourQuad(LB).map((q) => ({ q, kind: "contour" }))).concat(self.NO_BLOB ? [] : blobQuads(LB).map((b) => ({ q: b.q, kind: "blob" }))), b = pickBest(LB, cands);
         if (b) { q = b.q.map((p) => [p[0] / k, p[1] / k]); kind = b.kind; sup = [b.mn, b.av]; } } finally { LB.lab.delete(); } lap("pic");
     }
     const pic = mode !== "book" && ls < (d.autoTh || 0.55);
@@ -6809,7 +6842,7 @@ function findIn(data, w, h, mode, d) {
       if (!cv || Math.min(...L) < 0.12 * Math.max(...L)) { q = null; gutter = null; kind = "none"; } }   /* (12-14 찌그러진 네모(두 꼭짓점이 붙은 세모 등)는 버림: 손 올린 책에서 나왔음) */
     if (q && kind === "paper" && mode !== "book" && !self.NO_OUTER && !d.seed) {   /* (씨앗 둘레만 보는 근처 찾기에서는 안 함: 바깥 네모는 씨앗과 15 % 넘게 달라 어차피 버려짐 - 처리기만 씀) */   /* (12-14 흰 표지 + 색 띠 책: 종이 찾기는 흰 부분만 잡음 → 표지·윤곽 찾기의 네모 가운데 그 종이 네모를 품고(넓이 1.12배 넘게), 종이 네모의 세 변이 그 네모의 변 위에 있고(같은 물건의 한 조각), 네 변이 또렷한(가장 약한 변 0.5, 평균 0.8) 것이 있으면 그 바깥 네모로. 책상 깔판 위 종이는 변을 같이 쓰지 않아 안 걸림) */
       const LB = labBlur(img, 512), k = LB.s; try { const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; let r = null; try { r = coverQuadSafe(c); } finally { self.COVER_CFG = null; }
-        const cands = [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(contourQuad(LB).map((q) => ({ q, kind: "contour" }))).filter(Boolean), o = outerOf(LB, orderQuad(q).map((p) => [p[0] * k, p[1] * k]), cands);
+        const cands = [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(contourQuad(LB).map((q) => ({ q, kind: "contour" }))).concat(self.NO_BLOB ? [] : blobQuads(LB).map((b) => ({ q: b.q, kind: "blob" }))).filter(Boolean), o = outerOf(LB, orderQuad(q).map((p) => [p[0] * k, p[1] * k]), cands);
         if (o) { q = o.q.map((p) => [p[0] / k, p[1] / k]); kind = o.kind; sup = [o.mn, o.av]; gutter = null; } } finally { LB.lab.delete(); } lap("outer"); }
     if ((q && !sup) || d.hq) { const LB = labBlur(img, 512), k = LB.s, off = Math.max(3, Math.round(0.012 * Math.max(LB.W, LB.H))), SP = (Q) => { const sp = sideSupport(LB.L7, LB.W, LB.H, orderQuad(Q).map((p) => [p[0] * k, p[1] * k]), off, 14); return [Math.min(...sp), sp.reduce((a, v) => a + v, 0) / 4]; };
       try { if (q && !sup) sup = SP(q); if (d.hq) hsup = SP(d.hq.map((p) => [p[0] * w, p[1] * h])); } finally { LB.lab.delete(); } lap("sup"); }
