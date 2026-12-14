@@ -98,7 +98,7 @@
     <canvas id="gl"></canvas>
     <canvas id="ov"></canvas>
     <label id="mag">자석 세기 <b id="magv">5</b><input id="magr" type="range" min="1" max="10" step="1" value="5"></label>
-    <div id="sigs"><button class="tg on" data-s="6">네 변</button><button class="tg" data-s="4">모서리</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button><button class="tg on" id="peek">속 보기 켬</button><button class="tg on" id="stick">방식 고정 켬</button><button class="tg on" id="newml">새 모델 켬</button><button class="tg" id="snap">빨리 붙기 끔</button><button class="tg on" id="lite">가벼운 찾기 켬</button></div>
+    <div id="sigs"><button class="tg on" data-s="6">네 변</button><button class="tg" data-s="4">모서리</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button><button class="tg on" id="peek">속 보기 켬</button><button class="tg on" id="stick">방식 고정 켬</button><button class="tg on" id="newml">새 모델 켬</button><button class="tg" id="snap">빨리 붙기 끔</button></div>
     <div id="bot"><div id="peekLeg">노랑 = 모델 · 분홍 = 전체 찾기 · 하늘 = 근처 찾기 · 연두 = 근처 다듬기 · 흰 긴 점선 = 속 자리 · 초록 실선 = 화면 선</div><div id="cpu"></div><div id="heat"></div><div id="eng"></div><div id="dbg"></div></div>
     <div id="flash"></div>
   </div>
@@ -139,7 +139,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const vid = $("vid"), ov = $("ov"), octx = ov.getContext("2d"), gl = $("gl"), gctx = gl.getContext("2d");
-const ST = { newMl: !self.OLD_ML, peek: true, stick: !self.NO_STICK, snap: !!self.SNAP, lite: !self.NO_LITE, mode: "doc", auto: true, stream: null, track: null, run: false, quad: null, shown: null, hist: [], stableSince: 0, armed: true,
+const ST = { newMl: !self.OLD_ML, peek: true, stick: !self.NO_STICK, snap: !!self.SNAP, mode: "doc", auto: true, stream: null, track: null, run: false, quad: null, shown: null, hist: [], stableSince: 0, armed: true,
   t: [], last: null, shots: { app: null, sys: null }, lastBlob: null, lastName: "", cum: [0, 0], mv: [] };
 const L = 256;                                 // 미리보기를 이 긴 변으로 줄여서 봄
 const K = Object.assign({ gstep: 4, outBook: 0.85, outTB: 0.25, outDoc: 0.2, fDepth: 0.12, fDepthSkin: 0.05, fArea: 0.002, fBand: 0.35, weakK: 0.55, weakD: 0.07, objD: 38, bgStep: 5, leakR: 0.85, skinF: 0.35, glare: 0.004, gutC: 0.12, gutT: 0.12 }, self.CTK || {});   // 판단 기준(시험하며 맞춤)
@@ -509,7 +509,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214z9";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214z10";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
@@ -548,7 +548,6 @@ function engTick(vw, vh) {                      // 엔진 일꾼이 쉴 때 한 
   EG.busy = true; EG.sentAt = now; EG.sentCum = ST.cum.slice(); EG.sentEp = EG.epoch; EG.sentLid = LK.id; EG.sentCrop = [x0, y0, x1, y1];
   if (near) { EG.nearRun++; EG.snapPend = false; } else { EG.nearRun = 0; if (!sd) { EG.lastFull = now; EG.nearBad = 0; } }
   const msg = near ? { type: "near", w, h, q: LK.q, id: 1 } : { type: "frame", w, h, mode: ST.mode, id: 1, seed: sd, cfg: self.ECFG };
-  if (!near && !sd && ST.lite && LK.q && LK.conf && ST.mode !== "book" && (EG.outN = (EG.outN || 0) + 1) % 3) msg.lockq = LK.q;   /* (1214z8 가벼운 찾기: 확인된 선이 있으면 엔진이 종이 찾기 결과가 그 자리와 같을 때 바깥 네모 보기를 건너뜀 - 세 번에 한 번은 다시 봄) */
   if (!near && ST.mode !== "book") { const k = sd ? "s" : "f"; EG.sentK = k; if (ST.stick && EG.path[k]) msg.autoTh = EG.path[k] === "pic" ? 0.65 : 0.45; }   /* (12-15 1214z7 방식 고정: 밝은 바탕 비율이 0.45~0.65 사이일 때는 바로 전에 쓴 방식(종이 찾기/표지 찾기)을 그대로 - 흰 표지 + 파란 띠 책이 0.34~0.70을 오가 화면마다 방식이 바뀌던 것. 전체 찾기와 근처 찾기는 잘린 범위가 달라 따로 기억) */
   EG.sentTh = msg.autoTh || 0.55;
   if (self.FLIP && ST.mode !== "book" && !near) { const stuck = LK.q ? now - (LK.fullAt || LK.since || now) > 1500 : now - (ST.noLockSince || (ST.noLockSince = now)) > 1500;   /* (12-15 1214z6 사용자 생각: 잘 안 잡히면 대상을 종이↔표지로 바꿔 봄. 엔진은 밝은 바탕 비율 0.55로 종이 찾기/표지 찾기를 고르는데, 흰 표지 + 파란 띠 책은 0.34~0.70을 오가 화면마다 방식이 바뀌었음(00:07 녹화). 막혔을 때만 번갈아 강제 - 찾기 횟수는 그대로라 부담 거의 없음) */
@@ -796,7 +795,7 @@ async function shoot() {
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
 $("magr").oninput = () => { K2.magS = +$("magr").value; $("magv").textContent = K2.magS; };   // 자석 세기 1~10 (12-14 1214p: '부드럽게'는 뺌)
-const tgl = (id, k, nm) => { $(id).onclick = (e) => { e.stopPropagation(); ST[k] = !ST[k]; $(id).classList.toggle("on", ST[k]); $(id).textContent = nm + (ST[k] ? " 켬" : " 끔"); }; }; tgl("snap", "snap", "빨리 붙기"); tgl("lite", "lite", "가벼운 찾기");   // (1214z8 사용자: 켜고 끄며 직접 비교)
+const tgl = (id, k, nm) => { $(id).onclick = (e) => { e.stopPropagation(); ST[k] = !ST[k]; $(id).classList.toggle("on", ST[k]); $(id).textContent = nm + (ST[k] ? " 켬" : " 끔"); }; }; tgl("snap", "snap", "빨리 붙기");   // (1214z8 사용자: 켜고 끄며 직접 비교)
 $("newml").onclick = (e) => { e.stopPropagation(); ST.newMl = !ST.newMl; $("newml").classList.toggle("on", ST.newMl); $("newml").textContent = ST.newMl ? "새 모델 켬" : "새 모델 끔"; if (MLW.w) { MLW.w.terminate(); } Object.assign(MLW, { w: null, ready: false, busy: false, last: null, run: [], err: null }); if (ST.run) mlStart(); };   // (1214z9: 더 학습한 모델 ↔ 원래 모델, 일꾼을 새로 띄움)
 $("stick").onclick = (e) => { e.stopPropagation(); ST.stick = !ST.stick; EG.swN = 0; EG.path = { f: null, s: null }; $("stick").classList.toggle("on", ST.stick); $("stick").textContent = ST.stick ? "방식 고정 켬" : "방식 고정 끔"; };   // (1214z7 사용자: 켜고 끄며 직접 비교)
 $("peek").onclick = (e) => { e.stopPropagation(); ST.peek = !ST.peek; $("peek").classList.toggle("on", ST.peek); $("peek").textContent = ST.peek ? "속 보기 켬" : "속 보기"; $("peekLeg").hidden = !ST.peek; };

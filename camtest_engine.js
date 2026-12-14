@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1215-0159"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1215-0850"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6714,15 +6714,6 @@ function refineQuad(L7, W, H, q, R, gap) {             // 변 다듬기: 변마�
       if (it === 1) { lines.push(L); break; } const res = use.map((p) => Math.abs(-(p[0] - mx) * uy + (p[1] - my) * ux)); const keep = use.filter((p, k) => res[k] <= 2.5); if (keep.length < 6) { lines.push(L); break; } use = keep; } }
   const out = []; for (let i = 0; i < 4; i++) { const A = lines[(i + 3) % 4], B = lines[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) return q; const t = ((B.mx - A.mx) * B.uy - (B.my - A.my) * B.ux) / den; out.push([A.mx + A.ux * t, A.my + A.uy * t]); }
   const mv = Math.max(...out.map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]))); return mv > 3 * R ? q : out; }
-function outerOf(LB, P, cands) {                     // 종이 네모 P를 한 조각으로 품은 바깥 네모(위 설명) - 없으면 null
-  const { L7, W, H } = LB, off = Math.max(3, Math.round(0.012 * Math.max(W, H))), pa = Math.abs(polyArea(P)), pc = [P.reduce((a, p) => a + p[0], 0) / 4, P.reduce((a, p) => a + p[1], 0) / 4], Pin = P.map((p) => [pc[0] + (p[0] - pc[0]) * 0.94, pc[1] + (p[1] - pc[1]) * 0.94]);
-  const inside = (Q, p) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], cr = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); if (Math.abs(cr) < 1e-9) continue; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; } return true; };
-  const dl = (p, a, b) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1); let best = null;
-  for (const c of cands) { const Q = orderQuad(refineQuad(L7, W, H, orderQuad(c.q), 10, 2)); if (!quadShapeOk(Q)) continue; const a = Math.abs(polyArea(Q)); if (a < 1.12 * pa || a > 0.9 * W * H) continue; if (!Pin.every((p) => inside(Q, p))) continue;
-    const tol = 0.02 * Math.hypot(Q[2][0] - Q[0][0], Q[2][1] - Q[0][1]); let sh = 0; for (let i = 0; i < 4; i++) { const pa0 = P[i], pb0 = P[(i + 1) % 4]; for (let j = 0; j < 4; j++) if (dl(pa0, Q[j], Q[(j + 1) % 4]) < tol && dl(pb0, Q[j], Q[(j + 1) % 4]) < tol) { sh++; break; } }
-    if (sh < 3 && c.kind !== "blob") continue; if (c.kind === "blob" && !self.NO_STRIP && stripShadow(L7, W, H, Q, P)) continue;   /* (덩어리 후보는 '바탕 없이 붙어 있음'이 이미 한 물건의 근거라 변을 같이 쓰지 않아도 됨) */ const sp = sideSupport(L7, W, H, Q, off, 14), mn = Math.min(...sp), av = sp.reduce((x, v) => x + v, 0) / 4; if (mn < 0.5 || av < 0.8) continue;
-    if (!best || a > best.a) best = { q: Q, a, mn, av, kind: c.kind }; }
-  return best; }
 function contourQuad(LB) {
   const { lab, W, H } = LB, ch = new CV.MatVector(); CV.split(lab, ch); const e = new CV.Mat(), t = new CV.Mat();
   [[30, 70], [8, 20], [8, 20]].forEach(([a, b], i) => { const m = ch.get(i); CV.Canny(m, i ? t : e, a, b); if (i) CV.bitwise_or(e, t, e); m.delete(); }); ch.delete(); t.delete();
@@ -6840,12 +6831,7 @@ function findIn(data, w, h, mode, d) {
     }
     if (q && kind === "paper") { const Q = orderQuad(q), L = Q.map((p, i) => Math.hypot(Q[(i + 1) % 4][0] - p[0], Q[(i + 1) % 4][1] - p[1])); let sg = 0, cv = true; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], c = Q[(i + 2) % 4], cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), s1 = Math.sign(cr); if (sg && s1 !== sg) cv = false; sg = s1 || sg; }
       if (!cv || Math.min(...L) < 0.12 * Math.max(...L)) { q = null; gutter = null; kind = "none"; } }   /* (12-14 찌그러진 네모(두 꼭짓점이 붙은 세모 등)는 버림: 손 올린 책에서 나왔음) */
-    const sameLock = !!(q && d.lockq && (() => { const Q = orderQuad(q.map((p) => p.slice())).map((p) => [p[0] / w, p[1] / h]); let m = 1e9; for (let k = 0; k < 4; k++) { let x = 0; for (let i = 0; i < 4; i++) x = Math.max(x, Math.hypot(Q[i][0] - d.lockq[(i + k) % 4][0], Q[i][1] - d.lockq[(i + k) % 4][1])); m = Math.min(m, x); } return m < 0.05; })());   /* (12-15 1214z8: 종이 찾기 결과가 이미 확인된 선과 같은 자리면 바깥 네모 보기를 건너뜀 - 흰 문서마다 0.17~0.21초(전체의 약 40 %)를 더 써서 폰에서 영수증 전체 찾기가 1초 넘게 걸렸음. 화면이 세 번에 한 번은 lockq를 안 보내 다시 봄) */
-    if (sameLock) tm.outskip = 1;
-    if (q && kind === "paper" && mode !== "book" && !self.NO_OUTER && !d.seed && !sameLock) {   /* (씨앗 둘레만 보는 근처 찾기에서는 안 함: 바깥 네모는 씨앗과 15 % 넘게 달라 어차피 버려짐 - 처리기만 씀) */   /* (12-14 흰 표지 + 색 띠 책: 종이 찾기는 흰 부분만 잡음 → 표지·윤곽 찾기의 네모 가운데 그 종이 네모를 품고(넓이 1.12배 넘게), 종이 네모의 세 변이 그 네모의 변 위에 있고(같은 물건의 한 조각), 네 변이 또렷한(가장 약한 변 0.5, 평균 0.8) 것이 있으면 그 바깥 네모로. 책상 깔판 위 종이는 변을 같이 쓰지 않아 안 걸림) */
-      const LB = labBlur(img, 512), k = LB.s; try { const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; let r = null; try { r = coverQuadSafe(c); } finally { self.COVER_CFG = null; }
-        const cands = [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(contourQuad(LB).map((q) => ({ q, kind: "contour" }))).concat(self.NO_BLOB ? [] : blobQuads(LB).map((b) => ({ q: b.q, kind: "blob" }))).filter(Boolean), o = outerOf(LB, orderQuad(q).map((p) => [p[0] * k, p[1] * k]), cands);
-        if (o) { q = o.q.map((p) => [p[0] / k, p[1] / k]); kind = o.kind; sup = [o.mn, o.av]; gutter = null; } } finally { LB.lab.delete(); } lap("outer"); }
+    /* (12-15 1214z10: 종이 찾기 뒤 "바깥 네모 보기"(1214y, z3부터 덩어리 후보 포함)를 뺌 - 흰 문서마다 0.16~0.25초를 더 써서 폰에서 영수증 전체 찾기가 1초 넘게 걸렸고, 영수증 손 영상 4 % 안 53·45 % → 뺀 뒤 61·56 %. 샘플 영상(흰 표지 + 파란 띠 책 포함) 77·78 → 75·76 %로 거의 같음 - 새 모델이 책 전체를 잡아 줌) */
     if ((q && !sup) || d.hq) { const LB = labBlur(img, 512), k = LB.s, off = Math.max(3, Math.round(0.012 * Math.max(LB.W, LB.H))), SP = (Q) => { const sp = sideSupport(LB.L7, LB.W, LB.H, orderQuad(Q).map((p) => [p[0] * k, p[1] * k]), off, 14); return [Math.min(...sp), sp.reduce((a, v) => a + v, 0) / 4]; };
       try { if (q && !sup) sup = SP(q); if (d.hq) hsup = SP(d.hq.map((p) => [p[0] * w, p[1] * h])); } finally { LB.lab.delete(); } lap("sup"); }
   return { sup, hsup, tm, q: q ? orderQuad(q).map((p) => [p[0] / w, p[1] / h]) : null, gutter: gutter ? gutter.map((p) => [p[0] / w, p[1] / h]) : null, kind, ls };
