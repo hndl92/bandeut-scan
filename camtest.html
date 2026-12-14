@@ -364,10 +364,13 @@ function drawSweep(Q, dpr) {                      // 앱 처리 중 화면과 �
   if (!SW.on) return; const p = Math.min(1, (performance.now() - SW.t0) / K2.sweep), t = p, S = Q;
   const L = (u) => [S[0][0] + (S[3][0] - S[0][0]) * u, S[0][1] + (S[3][1] - S[0][1]) * u], R = (u) => [S[1][0] + (S[2][0] - S[1][0]) * u, S[1][1] + (S[2][1] - S[1][1]) * u];
   octx.save(); octx.globalAlpha = 1; octx.beginPath(); S.forEach((q, i) => i ? octx.lineTo(q[0], q[1]) : octx.moveTo(q[0], q[1])); octx.closePath(); octx.clip();
-  const a0 = L(Math.max(0, t - 0.2)), b0 = R(Math.max(0, t - 0.2)), a1 = L(t), b1 = R(t), g = octx.createLinearGradient((a0[0] + b0[0]) / 2, (a0[1] + b0[1]) / 2, (a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2);
+  const hgt = Math.hypot((S[3][0] + S[2][0] - S[0][0] - S[1][0]) / 2, (S[3][1] + S[2][1] - S[0][1] - S[1][1]) / 2) || 1, tl = Math.min(0.6, 90 * dpr / hgt);   /* (꼬리 = 결과 화면과 같은 90 px) */
+  const a0 = L(Math.max(0, t - tl)), b0 = R(Math.max(0, t - tl)), a1 = L(t), b1 = R(t), g = octx.createLinearGradient((a0[0] + b0[0]) / 2, (a0[1] + b0[1]) / 2, (a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2);
   g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255,0.36)"); octx.fillStyle = g; octx.beginPath(); octx.moveTo(a0[0], a0[1]); octx.lineTo(b0[0], b0[1]); octx.lineTo(b1[0], b1[1]); octx.lineTo(a1[0], a1[1]); octx.closePath(); octx.fill(); octx.restore();
   const dx = b1[0] - a1[0], dy = b1[1] - a1[1], ln = Math.hypot(dx, dy) || 1, ex = 6 * dpr / ln, A = [a1[0] - dx * ex, a1[1] - dy * ex], B = [b1[0] + dx * ex, b1[1] + dy * ex];
-  for (const [bl, al] of [[40, 0.35], [14, 0.75]]) { octx.save(); octx.shadowColor = `rgba(47,190,120,${al})`; octx.shadowBlur = bl * dpr; octx.strokeStyle = "#f4fff9"; octx.lineCap = "round"; octx.lineWidth = 4 * dpr; octx.beginPath(); octx.moveTo(A[0], A[1]); octx.lineTo(B[0], B[1]); octx.stroke(); octx.restore(); } }
+  const seg = (w) => { octx.lineCap = "round"; octx.lineWidth = w * dpr; octx.beginPath(); octx.moveTo(A[0], A[1]); octx.lineTo(B[0], B[1]); octx.stroke(); };
+  const fOk = "filter" in octx; for (const [bl, sp, al] of [[40, 12, 0.35], [14, 5, 0.75]]) { octx.save(); octx.strokeStyle = `rgba(47,190,120,${al})`; if (fOk) { octx.filter = `blur(${bl / 2 * dpr}px)`; seg(4 + 2 * sp); } else { octx.shadowColor = octx.strokeStyle; octx.shadowBlur = bl * dpr; seg(4 + sp); } octx.restore(); }   /* (그림판 흐림(filter)이 없는 브라우저는 그림자 번짐으로) */   /* (결과 화면 box-shadow 0 0 14px 5px / 0 0 40px 12px 흉내: 퍼짐만큼 굵은 선을 번짐(css blur = 반지름의 절반)으로 흐림) */
+  octx.save(); octx.strokeStyle = "#f4fff9"; seg(4); octx.restore(); }
 function draw() {                               // 가는 선 하나(점·채움 없음, 색 고정). 잡은 선 = 청록 실선, 아직 확인 전 임시 선 = 흰 점선. [선 고정 끔]일 때는 노란 점선(모델)·분홍 점선(엔진 전체 찾기)도
   const W = ov.width, H = ov.height, dpr = window.devicePixelRatio || 1; octx.clearRect(0, 0, W, H); if (!ST.gw) return;
   const m = vmap(), P = (p) => m([p[0] * ST.gw, p[1] * ST.gh]), lock = DS.kind === "lock", path = (Q) => { octx.beginPath(); Q.map(P).forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath(); octx.stroke(); };
@@ -464,7 +467,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214m";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214n";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0 };
 function engStart() {
   if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV); } catch (e) { EG.err = String(e); return; }
