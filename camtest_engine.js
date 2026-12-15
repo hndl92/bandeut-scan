@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1215-1034"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1215-1116"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -384,10 +384,13 @@ function coverQuad(src) {
   // 색 경계 → 직선 (밝기와 색 두 축 모두: 같은 밝기의 파란 표지와 갈색 탁자도)
   const ch = new CV.MatVector(); CV.split(lab, ch); const cL = ch.get(0), cA = ch.get(1), cB = ch.get(2), e = new CV.Mat(), ea = new CV.Mat(), eb = new CV.Mat();
   CV.Canny(cL, e, CF.c1 || 25, CF.c2 || 60); CV.Canny(cA, ea, 6, 14); CV.Canny(cB, eb, 6, 14); CV.bitwise_or(e, ea, e); CV.bitwise_or(e, eb, e);
-  const hl = new CV.Mat(); { const HS = self.HOUGH_SUB ?? 1, HT = self.HOUGH_TH ?? 360, HH = self.HOUGH_HALF ?? 0, HC = self.HOUGH_CC ?? 0, E = e.data, N = W * H;
+  let hl = new CV.Mat(); { const HS = self.HOUGH_SUB ?? 1, HT = self.HOUGH_TH ?? 360, HH = self.HOUGH_HALF ?? 0, HC = self.HOUGH_CC ?? 0, E = e.data, N = W * H;
     if (HC > 0) { const seen = new Uint8Array(N), st = new Int32Array(N); for (let s0 = 0; s0 < N; s0++) { if (!E[s0] || seen[s0]) continue; let sp = 0, n = 0; st[sp++] = s0; seen[s0] = 1; const beg = n; const comp = []; while (sp) { const i = st[--sp]; comp.push(i); const x = i % W, y = (i - x) / W; for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const k = yy * W + xx; if (E[k] && !seen[k]) { seen[k] = 1; st[sp++] = k; } } } } if (comp.length < HC) for (const i of comp) E[i] = 0; } }   /* 짧은 경계 조각(글자·무늬) 지우기 */
     if (HS > 1) { if (!self._hr || self._hr.length !== N) { const R = new Uint8Array(N); let v = 12345; for (let i = 0; i < N; i++) { v = (Math.imul(v, 1103515245) + 12345) >>> 0; R[i] = (v >>> 16) & 255; } self._hr = R; } const R = self._hr, T = Math.round(256 / HS); for (let i = 0; i < N; i++) if (E[i] && R[i] >= T) E[i] = 0; }
-    if (HH) { const w2 = W >> 1, h2 = H >> 1, m2 = new CV.Mat(h2, w2, CV.CV_8U), M2 = m2.data; for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = 2 * y * W + 2 * x; M2[y * w2 + x] = (E[i] | E[i + 1] | E[i + W] | E[i + W + 1]) ? 255 : 0; }
+    const HDW = self.HOUGH_DIR ?? 8;
+    if (HDW > 0) {   /* (12-15 1214z13 사용자 생각 '점의 특징으로 볼 범위를 먼저 좁히기') 경계 점은 제 경계의 방향(색이 바뀌는 쪽)을 알고 있으니, 360방향 전부가 아니라 제 방향 ±HDW도에만 투표. 표 모으기·봉우리 고르기·차례는 OpenCV HoughLines와 같게 */
+      const F = dirHough(E, cL.data, cA.data, cB.data, W, H, HT, HDW, Math.round((CF.hv || 0.12) * Math.min(W, H) / HS)); if (F.length) { hl.delete(); hl = CV.matFromArray(F.length / 2, 1, CV.CV_32FC2, F); } }
+    else if (HH) { const w2 = W >> 1, h2 = H >> 1, m2 = new CV.Mat(h2, w2, CV.CV_8U), M2 = m2.data; for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = 2 * y * W + 2 * x; M2[y * w2 + x] = (E[i] | E[i + 1] | E[i + W] | E[i + W + 1]) ? 255 : 0; }
       CV.HoughLines(m2, hl, 1, Math.PI / HT, Math.round((CF.hv || 0.12) * Math.min(W, H) / 2 / HS)); m2.delete(); const F = hl.data32F; for (let i = 0; i < hl.rows; i++) { const th = F[2 * i + 1]; F[2 * i] = 2 * F[2 * i] + 0.5 * (Math.cos(th) + Math.sin(th)); } }   /* 절반 크기에서 선을 뽑고 자리를 두 배로 */
     else CV.HoughLines(e, hl, 1, Math.PI / HT, Math.round((CF.hv || 0.12) * Math.min(W, H) / HS)); }
   const nh = Math.min(hl.rows, 400), HD = hl.data32F.slice(0, 2 * nh); del(lab, ch, cL, cA, cB, e, ea, eb, hl);
@@ -6719,6 +6722,22 @@ function refineQuad(L7, W, H, q, R, gap) {             // 변 다듬기: 변마�
       if (it === 1) { lines.push(L); break; } const res = use.map((p) => Math.abs(-(p[0] - mx) * uy + (p[1] - my) * ux)); const keep = use.filter((p, k) => res[k] <= 2.5); if (keep.length < 6) { lines.push(L); break; } use = keep; } }
   const out = []; for (let i = 0; i < 4; i++) { const A = lines[(i + 3) % 4], B = lines[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) return q; const t = ((B.mx - A.mx) * B.uy - (B.my - A.my) * B.ux) / den; out.push([A.mx + A.ux * t, A.my + A.uy * t]); }
   const mv = Math.max(...out.map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]))); return mv > 3 * R ? q : out; }
+// (12-15 1214z13) 제 방향에만 투표하는 곧은 선 뽑기 - 표지 찾기(coverQuad)가 너무 큰 함수라 그 안의 반복은 브라우저가 빠른 코드로 못 바꿈(같은 계산이 59ms) → 따로 떼어 둠
+function dirHough(E, dL, dA, dB, W, H, NA, HDW, TH) {
+      const NR = 2 * (W + H) + 1, RW = NR + 2, acc = new Int32Array((NA + 2) * RW), off = (NR - 1) / 2, wb = Math.max(1, Math.round(HDW / (180 / NA)));
+      if (!self._hc || self._hc.length !== NA) { self._hc = new Float32Array(NA); self._hs = new Float32Array(NA); for (let t = 0; t < NA; t++) { self._hc[t] = Math.cos(t * Math.PI / NA); self._hs[t] = Math.sin(t * Math.PI / NA); } }
+      const C = self._hc, S = self._hs, AB = 4;
+      for (let y = 1; y < H - 1; y++) for (let x = 1, i = y * W + 1; x < W - 1; x++, i++) { if (!E[i]) continue;
+        const u = i - W, d = i + W;
+        let gx = (dL[u + 1] + 2 * dL[i + 1] + dL[d + 1]) - (dL[u - 1] + 2 * dL[i - 1] + dL[d - 1]), gy = (dL[d - 1] + 2 * dL[d] + dL[d + 1]) - (dL[u - 1] + 2 * dL[u] + dL[u + 1]), m = gx * gx + gy * gy;
+        const ax = (dA[u + 1] + 2 * dA[i + 1] + dA[d + 1]) - (dA[u - 1] + 2 * dA[i - 1] + dA[d - 1]), ay = (dA[d - 1] + 2 * dA[d] + dA[d + 1]) - (dA[u - 1] + 2 * dA[u] + dA[u + 1]), ma = AB * AB * (ax * ax + ay * ay); if (ma > m) { m = ma; gx = ax; gy = ay; }
+        const bx = (dB[u + 1] + 2 * dB[i + 1] + dB[d + 1]) - (dB[u - 1] + 2 * dB[i - 1] + dB[d - 1]), by = (dB[d - 1] + 2 * dB[d] + dB[d + 1]) - (dB[u - 1] + 2 * dB[u] + dB[u + 1]), mb = AB * AB * (bx * bx + by * by); if (mb > m) { m = mb; gx = bx; gy = by; }
+        let lo = 0, hi = NA - 1; if (m) { let ph = Math.atan2(gy, gx); if (ph < 0) ph += Math.PI; const t0 = Math.round(ph / Math.PI * NA) % NA; lo = t0 - wb; hi = t0 + wb; }
+        for (let k = lo; k <= hi; k++) { const t = k < 0 ? k + NA : k >= NA ? k - NA : k; acc[(t + 1) * RW + ((x * C[t] + y * S[t] + off + 0.5) | 0) + 1]++; } }
+      const pk = [];
+      for (let t = 0; t < NA; t++) for (let r = 0, b = (t + 1) * RW + 1; r < NR; r++, b++) { const v = acc[b]; if (v > TH && v > acc[b - 1] && v >= acc[b + 1] && v > acc[b - RW] && v >= acc[b + RW]) pk.push(b); }
+      pk.sort((p, q) => acc[q] - acc[p] || p - q); const n = Math.min(pk.length, 2000);
+      const F = new Float32Array(2 * n); for (let k = 0; k < n; k++) { const b = pk[k], t = Math.floor(b / RW) - 1, r = b - (t + 1) * RW - 1; F[2 * k] = r - off; F[2 * k + 1] = t * Math.PI / NA; } return F; }
 function labEdges(LB) {                                // (12-15 1214z11) 색 경계선(밝기·색 두 축의 Canny 합)은 윤곽 찾기와 덩어리 찾기가 똑같이 써서 한 번만 만들어 나눠 씀 - 쓰는 쪽은 clone, 끝나면 LB.E.delete()
   if (LB.E) return LB.E; const ch = new CV.MatVector(); CV.split(LB.lab, ch); const e = new CV.Mat(), t = new CV.Mat();
   [[30, 70], [8, 20], [8, 20]].forEach(([a, b], i) => { const m = ch.get(i); CV.Canny(m, i ? t : e, a, b); if (i) CV.bitwise_or(e, t, e); m.delete(); }); ch.delete(); t.delete(); LB.E = e; return e; }
