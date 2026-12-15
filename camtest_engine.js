@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1215-0850"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1215-0938"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6714,9 +6714,18 @@ function refineQuad(L7, W, H, q, R, gap) {             // 변 다듬기: 변마�
       if (it === 1) { lines.push(L); break; } const res = use.map((p) => Math.abs(-(p[0] - mx) * uy + (p[1] - my) * ux)); const keep = use.filter((p, k) => res[k] <= 2.5); if (keep.length < 6) { lines.push(L); break; } use = keep; } }
   const out = []; for (let i = 0; i < 4; i++) { const A = lines[(i + 3) % 4], B = lines[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) return q; const t = ((B.mx - A.mx) * B.uy - (B.my - A.my) * B.ux) / den; out.push([A.mx + A.ux * t, A.my + A.uy * t]); }
   const mv = Math.max(...out.map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]))); return mv > 3 * R ? q : out; }
+function labEdges(LB) {                                // (12-15 1214z11) 색 경계선(밝기·색 두 축의 Canny 합)은 윤곽 찾기와 덩어리 찾기가 똑같이 써서 한 번만 만들어 나눠 씀 - 쓰는 쪽은 clone, 끝나면 LB.E.delete()
+  if (LB.E) return LB.E; const ch = new CV.MatVector(); CV.split(LB.lab, ch); const e = new CV.Mat(), t = new CV.Mat();
+  [[30, 70], [8, 20], [8, 20]].forEach(([a, b], i) => { const m = ch.get(i); CV.Canny(m, i ? t : e, a, b); if (i) CV.bitwise_or(e, t, e); m.delete(); }); ch.delete(); t.delete(); LB.E = e; return e; }
+function openDisk(M, W, H, r) {                      // (1214z11) 둥근 붓(반지름 r칸)으로 깎고 다시 붙이기 - OpenCV의 11×11 둥근 붓(느림: 덩어리 찾기 시간의 56 %) 대신 거리 두 번 훑기(3-4 어림 거리)로 같은 일을
+  const N = W * H, D = new Uint16Array(N), T = 3 * r, pass = (D) => {
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { let d = D[i]; if (!d) continue; if (x > 0 && D[i - 1] + 3 < d) d = D[i - 1] + 3; if (y > 0) { if (D[i - W] + 3 < d) d = D[i - W] + 3; if (x > 0 && D[i - W - 1] + 4 < d) d = D[i - W - 1] + 4; if (x < W - 1 && D[i - W + 1] + 4 < d) d = D[i - W + 1] + 4; } D[i] = d; }
+    for (let y = H - 1, i = N - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--, i--) { let d = D[i]; if (!d) continue; if (x < W - 1 && D[i + 1] + 3 < d) d = D[i + 1] + 3; if (y < H - 1) { if (D[i + W] + 3 < d) d = D[i + W] + 3; if (x < W - 1 && D[i + W + 1] + 4 < d) d = D[i + W + 1] + 4; if (x > 0 && D[i + W - 1] + 4 < d) d = D[i + W - 1] + 4; } D[i] = d; } };
+  for (let i = 0; i < N; i++) D[i] = M[i] ? 60000 : 0; pass(D);                       // 바탕(0)까지 거리 → r칸 넘게 떨어진 곳만 남김(깎기)
+  for (let i = 0; i < N; i++) D[i] = D[i] > T ? 0 : 60000; pass(D);                   // 남은 곳까지 거리 → r칸 안이면 다시 붙임
+  for (let i = 0; i < N; i++) M[i] = D[i] <= T ? 255 : 0; }
 function contourQuad(LB) {
-  const { lab, W, H } = LB, ch = new CV.MatVector(); CV.split(lab, ch); const e = new CV.Mat(), t = new CV.Mat();
-  [[30, 70], [8, 20], [8, 20]].forEach(([a, b], i) => { const m = ch.get(i); CV.Canny(m, i ? t : e, a, b); if (i) CV.bitwise_or(e, t, e); m.delete(); }); ch.delete(); t.delete();
+  const { W, H } = LB, e = labEdges(LB).clone();
   const k3 = CV.Mat.ones(3, 3, CV.CV_8U), k5 = CV.Mat.ones(5, 5, CV.CV_8U); CV.dilate(e, e, k3); CV.morphologyEx(e, e, CV.MORPH_CLOSE, k5); k3.delete(); k5.delete();
   const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(e, cs, hi, CV.RETR_LIST, CV.CHAIN_APPROX_SIMPLE); e.delete(); hi.delete();
   const A = W * H, off = Math.max(3, Math.round(0.012 * Math.max(W, H))), out = [];
@@ -6738,15 +6747,14 @@ function stripShadow(L7, W, H, O, I) {              // 덩어리(O)가 안쪽 �
   if (a[0] >= b[0]) return false; const na = Math.hypot(...a), nb = Math.hypot(...b), sc = na / (nb || 1), r = Math.hypot(a[0] - b[0] * sc, a[1] - b[1] * sc, a[2] - b[2] * sc);
   self.SHLOG = (self.SHLOG || []).concat([[+r.toFixed(1), +(a[0] - b[0]).toFixed(1)]]); return r < (self.STRIP_R ?? 8); }
 function blobQuads(LB) {
-  const { lab, W, H } = LB, ch = new CV.MatVector(); CV.split(lab, ch); const e = new CV.Mat(), t = new CV.Mat();
-  [[30, 70], [8, 20], [8, 20]].forEach(([a, b], i) => { const m = ch.get(i); CV.Canny(m, i ? t : e, a, b); if (i) CV.bitwise_or(e, t, e); m.delete(); }); ch.delete(); t.delete();
+  const { W, H } = LB, e = labEdges(LB).clone();
   const k5 = CV.Mat.ones(5, 5, CV.CV_8U); CV.morphologyEx(e, e, CV.MORPH_CLOSE, k5); k5.delete();
   const E = e.data, N = W * H, bg = new Uint8Array(N), st = new Int32Array(N); let sp = 0;
   const push = (i) => { if (!bg[i] && !E[i]) { bg[i] = 1; st[sp++] = i; } };
   for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); } for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
   while (sp) { const i = st[--sp], x = i % W; if (x > 0) push(i - 1); if (x < W - 1) push(i + 1); if (i >= W) push(i - W); if (i < N - W) push(i + W); }
   const m = new CV.Mat(H, W, CV.CV_8U); const M = m.data; for (let i = 0; i < N; i++) M[i] = bg[i] ? 0 : 255; e.delete();
-  const ko = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(11, 11)); CV.morphologyEx(m, m, CV.MORPH_OPEN, ko); ko.delete();   // 벽(선)과 가는 다리를 걷어내 붙어 있던 다른 물건(키보드 등)과 떼어 놓음 - 5칸 깎고 다시 붙임
+  if (self.BLOB_SLOW) { const ko = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(11, 11)); CV.morphologyEx(m, m, CV.MORPH_OPEN, ko); ko.delete(); } else openDisk(M, W, H, 5);   // 벽(선)과 가는 다리를 걷어내 붙어 있던 다른 물건(키보드 등)과 떼어 놓음 - 5칸 깎고 다시 붙임
   const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(m, cs, hi, CV.RETR_EXTERNAL, CV.CHAIN_APPROX_SIMPLE); m.delete(); hi.delete(); const out = [];
   for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), ca = CV.contourArea(c); if (ca < 0.03 * N || ca > 0.9 * N) { c.delete(); continue; }
     let q = null; try { q = quadFromContour(c); } catch (er) { q = null; } c.delete(); if (!q) continue; q = orderQuad(q); const qa = Math.abs(polyArea(q));
@@ -6816,9 +6824,9 @@ function findIn(data, w, h, mode, d) {
     ls = lightShare(null, null, { data, W: w, H: h });
     const img = new ImageData(data, w, h);
     if (mode !== "book" && ls < (d.autoTh || 0.55)) {                 // 그림(표지·색 있는 종이): 표지 찾기 + 윤곽 찾기 → 네 변이 또렷한 것 중 가장 좋은 것 (자동 모드의 그림 기준: 밝은 바탕 넓이 0.55)
-      const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; const r = coverQuadSafe(c); self.COVER_CFG = null;
+      const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; const r = self.NO_COVER ? null : coverQuadSafe(c); self.COVER_CFG = null;
       const LB = labBlur(img, 512), k = LB.s; try { const cands = [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(contourQuad(LB).map((q) => ({ q, kind: "contour" }))).concat(self.NO_BLOB ? [] : blobQuads(LB).map((b) => ({ q: b.q, kind: "blob" }))), b = pickBest(LB, cands);
-        if (b) { q = b.q.map((p) => [p[0] / k, p[1] / k]); kind = b.kind; sup = [b.mn, b.av]; } } finally { LB.lab.delete(); } lap("pic");
+        if (b) { q = b.q.map((p) => [p[0] / k, p[1] / k]); kind = b.kind; sup = [b.mn, b.av]; } } finally { LB.lab.delete(); if (LB.E) LB.E.delete(); } lap("pic");
     }
     const pic = mode !== "book" && ls < (d.autoTh || 0.55);
     if (!q && (!pic || ls >= (self.PIC_PAPER ?? 0.4))) {   /* (그림 쪽이어도 밝은 바탕이 0.4 넘으면(흰 봉투 0.54 등) 표지를 못 찾았을 때 종이 찾기도) */
