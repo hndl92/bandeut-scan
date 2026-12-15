@@ -32,6 +32,10 @@
   .chip.w::before { content: "!"; border: 1.6px solid currentColor; border-radius: 50%; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 10px; flex: none; }
   .chip.g::before { content: "✓"; border: 1.6px solid currentColor; border-radius: 50%; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 9px; flex: none; }
   .chip.n { background: rgba(244,246,245,.88); border-color: var(--line); color: var(--dim); }
+  body.emb #top, body.emb #modeRow, body.emb #sysCam, body.emb #start h1, body.emb #start p, body.emb #start ol, body.emb #go, body.emb #go2 { display: none; }   /* (v2.8.0) 앱 안에 끼운 화면: 제목 줄은 앱 것, 시작 화면 없이 바로 카메라 */
+  body.emb #start { background: #eef0ee; color: #17201c; align-items: center; text-align: center; } body.emb #start::before { content: "카메라 여는 중…"; color: #5d6964; font-size: 15px; } body.emb #start.bad::before { content: none; }
+  body.emb #err { color: #9a3412; font-size: 15px; line-height: 1.5; } body.emb #embClose { max-width: 240px; }
+  body.emb.multi #cnt::after { content: " · 눌러서 완료"; color: var(--accent); font-weight: 600; } body.emb.multi #thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
   #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
   #flash.go { animation: fl .35s ease-out; }
   @keyframes fl { from { opacity: .85; } to { opacity: 0; } }
@@ -123,6 +127,7 @@
   <button class="big" id="go">카메라 켜기</button>
   <button class="big sub" id="go2">카메라 없이 폰 카메라 사진만 보기</button>
   <div id="err"></div>
+  <button class="big sub" id="embClose" hidden>닫기</button>
 </div>
 
 <div id="res">
@@ -509,12 +514,12 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214z14";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1215a";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
-  if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV); } catch (e) { EG.err = String(e); return; }
-  EG.w.onmessage = (e) => { const d = e.data, now = performance.now(); if (d.type === "ready") { EG.ready = true; EG.ver = d.ver || "?"; return; } if (d.type === "fail") { EG.err = d.err; return; }
+  if (EG.w || self.NO_ENGINE) return; try { EG.w = new Worker("camtest_engine.js?v=" + PV + (EMB ? "&app=1" : "")); } catch (e) { EG.err = String(e); return; }
+  EG.w.onmessage = (e) => { const d = e.data, now = performance.now(); if (d.id === 77 && d.type === "res") { const f = EG.refit; EG.refit = null; if (f) f(d); return; } if (d.type === "ready") { EG.ready = true; EG.ver = d.ver || "?"; return; } if (d.type === "fail") { EG.err = d.err; return; }
     const sh = EG.sentCum ? [ST.cum[0] - EG.sentCum[0], ST.cum[1] - EG.sentCum[1]] : [0, 0], mv = (q) => q && q.map((p) => [p[0] + sh[0], p[1] + sh[1]]), same = EG.sentEp === EG.epoch;   /* (엔진이 본 장면 뒤로 화면이 밀린 만큼 옮겨서 지금 자리로. 장면이 바뀌기 전에 넘긴 것은 버림) */
     if (d.type === "res") { EG.busy = false; EG.t.push([d.ms, now]); while (EG.t.length && now - EG.t[0][1] > 4000) EG.t.shift(); if (d.err) EG.err = d.err;
       const cr = d.seeded ? EG.sentCrop : null, un = (q) => q && (cr ? q.map((p) => [cr[0] + p[0] * (cr[2] - cr[0]), cr[1] + p[1] * (cr[3] - cr[1])]) : q);   /* (근처 찾기: 잘린 그림 좌표 → 화면 좌표) */
@@ -643,7 +648,7 @@ function lkReset() { LK.q = null; LK.cand = []; LK.gutter = null; LK.miss = 0; L
 // ---------------------------------------------------------------- 모서리 모델(12-14 공개 모델 DocCornerNet LEAN, 한 번에 약 20ms): 임시 선과 첫 잡기를 빠르게. 엔진이 뒤에서 확인·다듬기, 모델이 못 찾는 그림·표지는 엔진이 맡음
 const MLW = { w: null, ready: false, busy: false, last: null, run: [], t: [], err: null, lowSince: 0, sentAt: 0 };
 function mlStart() {
-  if (MLW.w || self.NO_ML) return; try { MLW.w = new Worker("camtest_ml.js?v=" + PV + "&m=" + (ST.newMl ? "new" : "old"), { type: "module" }); } catch (e) { MLW.err = String(e); return; }
+  if (MLW.w || self.NO_ML) return; try { MLW.w = new Worker("camtest_ml.js?v=" + PV + "&m=" + (ST.newMl ? "new" : "old") + (EMB ? "&app=1" : ""), { type: "module" }); } catch (e) { MLW.err = String(e); return; }
   MLW.w.onmessage = (e) => { const d = e.data; if (d.type === "ready") { MLW.ready = true; return; } if (d.type === "fail") { MLW.err = d.err; return; } mlRes(d); };
   MLW.w.onerror = (e) => { MLW.err = "모델 일꾼 오류: " + (e.message || ""); MLW.busy = false; };
 }
@@ -761,6 +766,38 @@ async function measure(blob, kind) {
     if (res.gutter) { x3.setLineDash([10, 8]); x3.beginPath(); x3.moveTo(res.gutter[0][0] * f, res.gutter[0][1] * f); x3.lineTo(res.gutter[1][0] * f, res.gutter[1][1] * f); x3.stroke(); x3.setLineDash([]); } }
   return { kind, W, H, mp: W * H / 1e6, size: blob.size, sharp: Math.round(sharp), res, url: show.toDataURL("image/jpeg", 0.85), at: new Date() };
 }
+/* ---- (v2.8.0) 앱 안에 끼운 화면: 앱(index.html)이 iframe으로 엶 - camtest.html?app=1&mode=doc|book&mag=5&sig=6&dbg=0. 찍은 사진과 네모는 postMessage로 앱에 넘김 */
+const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 5, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1" } : null; })();
+const embPost = (m) => { try { parent.postMessage(Object.assign({ src: "bdcam" }, m), location.origin); } catch (e) { console.warn(e); } };
+async function refit(blob) {                    // 찍은 큰 사진에서 실시간 네모 둘레만 다시 찾아 맞춤 → 사진 기준 네모(0~1) 또는 null(앱이 처음부터 찾음)
+  if (ST.mode === "book" || !LK.q || !EG.w || !EG.ready) return null; const q0 = LK.q.map((p) => p.slice());
+  const bmp = await createImageBitmap(blob); EMB.rf = { wh: [bmp.width, bmp.height] }; try {
+    const va = vid.videoWidth / vid.videoHeight, pa = bmp.width / bmp.height; if (!va || Math.abs(va / pa - 1) > 0.03) return null;   /* (사진과 화면의 비율이 다르면 범위가 달라 못 씀) */
+    const xs = q0.map((p) => p[0]), ys = q0.map((p) => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys), pad = 0.25;
+    const x0 = Math.max(0, Math.min(...xs) - pad * bw), x1 = Math.min(1, Math.max(...xs) + pad * bw), y0 = Math.max(0, Math.min(...ys) - pad * bh), y1 = Math.min(1, Math.max(...ys) + pad * bh);
+    const sw = (x1 - x0) * bmp.width, sh = (y1 - y0) * bmp.height, k = Math.min(1, 640 / Math.max(sw, sh)), w = Math.max(16, Math.round(sw * k)), h = Math.max(16, Math.round(sh * k));
+    const c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, x0 * bmp.width, y0 * bmp.height, sw, sh, 0, 0, w, h); const id = x.getImageData(0, 0, w, h);
+    for (let i = 0; i < 30 && EG.busy; i++) await new Promise((r) => setTimeout(r, 50));
+    const sd = q0.map((p) => [(p[0] - x0) / (x1 - x0), (p[1] - y0) / (y1 - y0)]);
+    const d = await new Promise((res) => { EG.refit = res; setTimeout(() => { if (EG.refit === res) { EG.refit = null; res(null); } }, 3000); EG.w.postMessage({ type: "frame", w, h, mode: ST.mode, id: 77, seed: sd, cfg: self.ECFG, buf: id.data.buffer }, [id.data.buffer]); });
+    if (d && d.sup) EMB.rf.sup = d.sup.map((v) => +v.toFixed(2)); if (!d || !d.q || !d.sup || d.sup[0] < 0.5 || d.sup[1] < 0.8) return null;   /* (둘레에 또렷한 변이 없음 = 빗나갔거나 흐림 → 앱이 처음부터) */
+    return d.q.map((p) => [x0 + p[0] * (x1 - x0), y0 + p[1] * (y1 - y0)]);
+  } finally { bmp.close(); } }
+function camMeta(blob, how, q0, quad, ms) {         // (12-15 사용자: 기울기뿐 아니라 받을 수 있는 카메라 정보를 같이 - 나중에 성능 개선에 참고) 폰·브라우저가 안 알려 주는 값은 빠짐
+  const r2 = (v) => (typeof v === "number" ? +v.toFixed(2) : v), m = { pv: PV, how, bytes: blob.size, mode: ST.mode, auto: !!ST.auto, sig: ST.sig, mag: K2.magS };
+  try { m.video = [vid.videoWidth, vid.videoHeight]; if (EMB.rf && EMB.rf.wh) m.photo = EMB.rf.wh; } catch (e) {}
+  try { const s = ST.track.getSettings(), c = {}; for (const k of ["width", "height", "frameRate", "facingMode", "zoom", "focusMode", "focusDistance", "exposureMode", "exposureTime", "exposureCompensation", "iso", "whiteBalanceMode", "colorTemperature", "torch", "resizeMode"]) if (s[k] != null) c[k] = r2(s[k]); c.label = ST.track.label || ""; m.cam = c; } catch (e) {}
+  try { if (GY.g) { const g = GY.g, n = Math.hypot(...g) || 1; m.pose = { tilt: r2(GY.tilt), pitch: r2(Math.atan2(g[1], g[2]) * 180 / Math.PI), roll: r2(Math.atan2(g[0], g[2]) * 180 / Math.PI), g: g.map((v) => r2(v / n)) }; } if (GY.on) m.gyro = r2(GY.rate); } catch (e) {}   /* (pose: 중력 방향으로 본 폰 자세(도), gyro: 찍는 순간 폰이 돌던 속도(도/초)) */
+  try { m.live = { q: q0 ? q0.map((p) => p.map((v) => +v.toFixed(4))) : null, kind: LK.kind || "", sup: (LK.sup || []).map(r2), ml: MLW.last ? r2(MLW.last.score) : null, ls: EG.last && EG.last.ls != null ? r2(EG.last.ls) : null }; } catch (e) {}   /* (실시간 화면이 알고 있던 것: 잡은 네모·누가 잡았나·네 변 또렷함·모델 점수·밝은 바탕 넓이) */
+  m.refit = { ok: !!quad, ms, sup: EMB.rf && EMB.rf.sup || null }; return m; }
+async function embShot(blob, how) {              // 앱 안: 결과 화면 없이 앱으로 넘김. 자동 = 한 장 찍히면 바로 처리로, 수동 = 여러 장(작은 사진을 누르면 완료)
+  try { embPost({ type: "snap" }); chipsSet([{ cls: "g", t: "찍었습니다" }]);
+    const t0 = performance.now(), q0 = LK.q ? LK.q.map((p) => p.slice()) : null; let quad = null; EMB.rf = null; try { quad = await refit(blob); } catch (e) { console.warn("refit", e); }
+    ST.nShot = (ST.nShot || 0) + 1; $("cnt").innerHTML = "<b>" + ST.nShot + "</b>장"; try { if (ST.thumbUrl) URL.revokeObjectURL(ST.thumbUrl); ST.thumbUrl = URL.createObjectURL(blob); const t = $("thumb"); t.style.backgroundImage = `url(${ST.thumbUrl})`; t.style.display = "block"; } catch (e) {}
+    embPost({ type: "shot", blob, name: "반듯스캔_" + stamp() + ".jpg", quad, mode: ST.mode, tilt: GY.tilt != null ? +GY.tilt.toFixed(1) : null, auto: !!ST.auto, meta: camMeta(blob, how, q0, quad, Math.round(performance.now() - t0)) });
+    if (ST.auto || EMB.one) { await new Promise((r) => setTimeout(r, Math.max(0, 400 - (performance.now() - t0)))); embPost({ type: "done" }); return; }   /* (자동, 또는 한 장만 받는 자리(다시 찍기·표지): 바로 처리로) */
+    document.body.classList.add("multi"); if (ST.track && ST.track.readyState === "live") { ST.run = true; ST.armed = false; ST.hist = []; ST.busy = false; EG.last = null; lkReset(); ST.tent = null; ST.chipSig = null; requestAnimationFrame(tick); }
+  } finally { ST.shooting = false; } }
 function showResult(m) {
   $("resTitle").textContent = m.kind === "app" ? "앱 안 카메라로 찍은 사진" : "폰 카메라로 찍은 사진";
   $("resImg").src = m.url;
@@ -788,6 +825,7 @@ async function shoot() {
   let blob = null, how = "";
   try { if ("ImageCapture" in window) { const ic = new ImageCapture(ST.track); let opt = {}; try { const pc = await ic.getPhotoCapabilities(); if (pc && pc.imageWidth && pc.imageWidth.max) opt = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max }; } catch (e) {} blob = await ic.takePhoto(opt); how = "사진 찍기(최대 해상도)"; } } catch (e) { console.warn(e); blob = null; }
   if (!blob) { const c = document.createElement("canvas"); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext("2d").drawImage(vid, 0, 0); blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92)); how = "영상 한 장면"; }
+  if (EMB) return embShot(blob, how);
   ST.lastBlob = blob; ST.lastName = "앱카메라_" + stamp() + ".jpg"; pending("app", blob);
   ST.nShot = (ST.nShot || 0) + 1; $("cnt").innerHTML = "<b>" + ST.nShot + "</b>장"; try { if (ST.thumbUrl) URL.revokeObjectURL(ST.thumbUrl); ST.thumbUrl = URL.createObjectURL(blob); const t = $("thumb"); t.style.backgroundImage = `url(${ST.thumbUrl})`; t.style.display = "block"; } catch (e) {}   /* (찍은 장수와 마지막 사진) */
   try { const m = await measure(blob, "app"); m.how = how; ST.shots.app = m; showResult(m); } finally { ST.shooting = false; }
@@ -804,7 +842,7 @@ addEventListener("pointerdown", () => wake("손"));
 { const m = new URLSearchParams(location.search).get("mode"); if (m === "book") { ST.mode = "book"; for (const x of $("mode").children) x.classList.toggle("on", x.dataset.m === "book"); } }   // 첫 화면에서 고른 문서·그림/책을 이어받기(?mode=book) - APK에서는 첫 화면 선택을 그대로 넘김
 $("auto").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.auto = b.dataset.a === "1"; for (const x of $("auto").children) x.classList.toggle("on", x === b); $("shot").classList.toggle("auto", ST.auto); ST.armed = true; };   // 자동(기본)/수동 하나로. 자동이면 찍기 단추 테가 초록
 $("ttl").onclick = () => { document.body.classList.toggle("app"); fit(); };   // 톱니: 시험용 글·단추 숨기기/보이기
-$("right").onclick = () => { if (ST.shots.app) showResult(ST.shots.app); };   // 찍은 사진 보기(마지막 장)
+$("right").onclick = () => { if (EMB) { if (ST.nShot) embPost({ type: "done" }); return; } if (ST.shots.app) showResult(ST.shots.app); };   // 찍은 사진 보기(마지막 장)
 $("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.mode = b.dataset.m; lkReset(); ST.tent = null; EG.lastFull = 0; for (const x of $("mode").children) x.classList.toggle("on", x === b); };
 $("sysCam").onclick = () => $("file").click();
 $("go2").onclick = () => { $("start").style.display = "none"; $("file").click(); };
@@ -824,6 +862,16 @@ $("go").onclick = async () => {
     $("start").style.display = "none"; fit(); if (!ST.wk) ST.wk = mkWorker(); engStart(); mlStart(); ST.run = true; ST.busy = false; requestAnimationFrame(tick);
   } catch (e) { $("err").textContent = "카메라를 열지 못했습니다: " + (e && e.name ? e.name : e); }
 };
+if (EMB) {
+  document.body.classList.add("emb"); document.body.classList.toggle("app", !EMB.dbg);
+  if (EMB.mode === "book") { const b = $("mode").querySelector('[data-m="book"]'); if (b) b.click(); }
+  $("magr").value = Math.max(1, Math.min(10, EMB.mag)); $("magr").oninput();
+  { const b = $("sigs").querySelector(`[data-s="${EMB.sig}"]`); if (b) b.click(); }
+  $("embClose").onclick = () => embPost({ type: "cancel" });
+  new MutationObserver(() => { const bad = !!$("err").textContent; $("start").classList.toggle("bad", bad); $("embClose").hidden = !bad; if (bad) embPost({ type: "error", msg: $("err").textContent }); }).observe($("err"), { childList: true, characterData: true, subtree: true });
+  addEventListener("message", (e) => { if (e.origin !== location.origin || !e.data || e.data.src !== "bdapp") return; if (e.data.type === "stop") { ST.run = false; try { ST.stream && ST.stream.getTracks().forEach((t) => t.stop()); } catch (er) {} } });
+  embPost({ type: "ready" }); $("go").click();
+}
 self.CAMTEST = { analyse, measure, mkWorker };           // (시험기에서 재기용)
 </script>
 </body>

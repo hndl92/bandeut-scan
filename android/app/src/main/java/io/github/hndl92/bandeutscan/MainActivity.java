@@ -28,6 +28,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.HapticFeedbackConstants;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -80,6 +81,8 @@ import java.io.OutputStream;
 public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int REQ_PICK = 1;
+    private static final int REQ_CAMERA = 8;   // (v2.8.0) 앱 안 카메라: 카메라 허락
+    private PermissionRequest camAsk;          // 웹 화면이 카메라를 달라고 한 요청(허락 창이 닫힐 때까지 들고 있음)
     private static final int REQ_STORAGE = 2;
     private static final int REQ_TREE = 3;
     private static final int REQ_PDFDEL = 6, REQ_STALE = 7;   // (v2.7.33) 고쳐 쓴 남의 사진: 예전 것 지우기 허락   // (v2.7.33) 가져온 PDF의 원래 파일 지우기 허락
@@ -146,6 +149,7 @@ public class MainActivity extends Activity {
                     h.put("Cross-Origin-Embedder-Policy", "require-corp");
                     h.put("Cross-Origin-Resource-Policy", "same-origin");
                     h.put("Document-Isolation-Policy", "isolate-and-require-corp");   // (v2.7.16) 허용 목록(coiAllow)과 함께 - 웹 화면 부품이 이 페이지를 격리된 것으로 봄
+                    if (path != null && (path.endsWith(".mjs") || path.endsWith(".js"))) r.setMimeType("text/javascript");   // (v2.8.0) 모델 실행기(.mjs): 종류를 못 맞히면 모듈로 불러오지 못함
                     if (path != null && path.endsWith(".wasm")) {   // 스캔 엔진 본체(v2.7.14): 종류를 바로 알려 줌 - 받으면서 번역(스트리밍)하고 번역 결과를 저장할 수 있게
                         r.setMimeType("application/wasm");
                         h.put("Cache-Control", "max-age=31536000");
@@ -171,6 +175,27 @@ public class MainActivity extends Activity {
         });
 
         web.setWebChromeClient(new WebChromeClient() {
+            // (v2.8.0) 앱 안 카메라(실시간 테두리 화면): 웹 화면이 카메라 영상을 달라고 하면, 이 앱의 화면(HOME과 같은 곳)일 때만
+            // 안드로이드 카메라 허락을 확인하고 넘겨줌. 영상(카메라)만 허락하고 마이크는 주지 않음
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    boolean video = false;
+                    for (String r : request.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) video = true;
+                    Uri o = request.getOrigin();
+                    boolean mine = o != null && "appassets.androidplatform.net".equals(o.getHost());
+                    if (!video || !mine) { request.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                    } else {
+                        if (camAsk != null) camAsk.deny();
+                        camAsk = request;
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+                    }
+                });
+            }
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) { if (camAsk == request) camAsk = null; }
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 // (v2.7.18) 갤러리가 두 번 열리던 것: 갤러리를 연 지 1.5초 안, 또는 고른 사진을 돌려준 지 1.5초 안에 다시 열라는
@@ -431,6 +456,11 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CAMERA && camAsk != null) {   // (v2.8.0) 카메라 허락 창의 답을 웹 화면에 그대로
+            PermissionRequest r = camAsk; camAsk = null;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            else r.deny();
+        }
         if (requestCode == REQ_STORAGE) {
             final boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             web.evaluateJavascript("window.onStoragePermission && window.onStoragePermission(" + ok + ")", null);
@@ -1479,6 +1509,16 @@ public class MainActivity extends Activity {
 
         /** PDF 만들기 (off the page's thread): the page hears window.onPdfProgress(title, k, n) and then
          *  window.onPdfMade(title, "ok:<size>" | "err:<message>"). */
+        /** (v2.8.0) 폰 소리 상태: "normal" | "vibrate" | "silent" - 무음·진동이면 앱 안 카메라가 찰칵 소리를 내지 않음 */
+        @JavascriptInterface
+        public String ringer() {
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                int m = am == null ? android.media.AudioManager.RINGER_MODE_NORMAL : am.getRingerMode();
+                return m == android.media.AudioManager.RINGER_MODE_SILENT ? "silent" : m == android.media.AudioManager.RINGER_MODE_VIBRATE ? "vibrate" : "normal";
+            } catch (Exception e) { return "normal"; }
+        }
+
         @JavascriptInterface
         public void pdfWrite(final String title, final String plan) { pdfWriteAs(title, plan, ""); }
 

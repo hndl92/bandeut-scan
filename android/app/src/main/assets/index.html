@@ -109,6 +109,10 @@ p { margin: 0; }
 .seg.modeseg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; box-sizing: border-box; }
 .seg.modeseg button { font-size: .98rem; min-height: 44px; }
 .seg.modeseg button[aria-pressed="true"] { color: var(--accent); }
+/* (v2.8.0) 첫 화면: [문서·그림 | 책]을 흰 상자 밖 바탕 위로 - 결과 화면 [문서 | 그림]과 같은 모양·자리(제목 줄 아래 8, 높이 58, 테두리 1), 내용 상자는 그 아래 9 */
+body.sfsplit #vStart { position: relative; margin-top: 55px; }
+body.sfsplit #vStart > .seg.modeseg:not(.adjmode) { position: absolute; left: -1px; right: -1px; top: -68px; width: auto; height: 58px; background: transparent; border: 1px solid var(--line); padding: 4px; }
+body.sfsplit #vStart > .seg.modeseg:not(.adjmode) button { min-height: 0; height: 100%; padding: 0; }
 .titlever { margin-left: 5px; font: 500 .62rem/1 var(--font-ui); color: rgba(255,255,255,.72); letter-spacing: 0; vertical-align: baseline; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -727,7 +731,7 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .lm-sheet .row2.hd2 { gap: 10px; margin-top: 2px; }
 body.vbtwo:not(.vbbox) #kindSeg { padding: 4px; gap: 2px; box-sizing: border-box; }   /* (v2.7.32 사용자 D) 왼쪽 [문서|그림]: 바탕 + 테두리 그대로, 고른 쪽은 오른쪽 [보통]처럼 흰색, 글자도 오른쪽과 같게 */
 body.vbtwo:not(.vbbox) #kindSeg button, body.vbtwo:not(.vbbox) #kindSeg button:not([aria-pressed="true"]) { height: 48px; min-height: 48px; border: 0; border-radius: 8px; font: 600 .88rem var(--font-ui); color: var(--muted); background: transparent; box-shadow: none; }
-body.vbtwo:not(.vbbox) #kindSeg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+body.vbtwo:not(.vbbox) #kindSeg button[aria-pressed="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }   /* (v2.8.0) 큰 틀의 선택(첫 화면 문서·그림/책, 결과 화면 문서/그림)은 초록 글자, 딸린 선택은 검정 */
 body.vbtwo:not(.vbbox) .bkdest { font: 600 .88rem var(--font-ui); }
 .msgbar.mhide { display: none !important; }   /* (v2.7.32 설정 '화면에 메시지 표시' 끔: 첫 화면 안내문만) */
 .fv.lt .dk .cnt { background: none; padding: 0; height: auto; display: flex; opacity: 1; }   /* (v2.7.31) 왼쪽 칸 = [다른 책으로 ▾] - [지우기]와 같은 단추 */
@@ -1611,7 +1615,135 @@ function coverQuad(src) {
   LOG.total = Math.round(performance.now() - T0);
   return orderQuad(out.map(([x, y]) => [clamp(x, 0, src.width - 1), clamp(y, 0, src.height - 1)]));
 }
-function coverQuadSafe(src) { try { return coverQuad(src); } catch (e) { console.warn("cover", e); return null; } }
+/* ---------------------------------------------------------------- (v2.8.0) 그림·표지 찾기 묶음
+   실시간 화면 엔진(판 1214z13)에서 시험을 거친 것을 처리 쪽에도: 표지 찾기(coverQuad, 전 그대로)에 더해 색 경계의 닫힌 윤곽(contourQuad)과
+   바탕이 못 들어간 덩어리(blobQuads)도 후보로 놓고 셋 가운데 고름(pickBest: 네 변 모두 안팎 색이 달라야, 넓이 × 또렷함 × 가운데 가까움).
+   표지 찾기의 답이 뽑히면 그 답을 손대지 않고 그대로 씀(= v2.7.33과 같은 결과). 아무것도 못 고르면 표지 찾기의 답 그대로(전과 같음). NO_PICQ = 전처럼 표지 찾기만.
+   실시간 화면과 다르게 둔 것 두 가지(사진 80장으로 잰 것, 12-15 /tmp/ct/app4) -
+   ① 윤곽·덩어리가 또렷해도 표지 찾기를 건너뛰지 않음(PICQ_SKIP = 1이면 건너뜀): 건너뛰면 표지 20장 중 2장·문서 1장이 틀림(안쪽 네모를 잡음), 아끼는 시간은 장당 약 60ms
+   ② 곧은 선 뽑기는 OpenCV 그대로: 실시간 화면의 제 방향 투표는 앱 설정에서 표지 1장을 잃음(1.4 → 22.7 %) */
+function labBlur(img, L) { const s = L / Math.max(img.width, img.height), W = Math.round(img.width * s), H = Math.round(img.height * s);
+  const src = CV.matFromImageData(img), sm = new CV.Mat(); CV.resize(src, sm, new CV.Size(W, H), 0, 0, CV.INTER_AREA); src.delete(); const rgb = new CV.Mat(); CV.cvtColor(sm, rgb, CV.COLOR_RGBA2RGB); sm.delete();
+  const b5 = new CV.Mat(); CV.GaussianBlur(rgb, b5, new CV.Size(5, 5), 0); const lab = new CV.Mat(); CV.cvtColor(b5, lab, CV.COLOR_RGB2Lab); b5.delete();
+  const b7 = new CV.Mat(); CV.GaussianBlur(rgb, b7, new CV.Size(7, 7), 0); rgb.delete(); const lab7 = new CV.Mat(); CV.cvtColor(b7, lab7, CV.COLOR_RGB2Lab); b7.delete(); const L7 = lab7.data.slice(); lab7.delete();
+  return { lab, L7, W, H, s }; }
+// (12-14 그림자·어두운 곳) 변 한 곳의 '안팎이 다른가': ① 어두운 곳은 기준을 낮춤(어두운 표지 ↔ 그림자 진 책상은 숫자 차이가 작음: 밝기 110/255 아래로 갈수록 0.55배까지)
+// ② 그림자 경계는 변으로 안 침: 밝기만 바뀌고 빛깔은 그대로(Lab에서 (L*+16, a, b)가 같은 방향으로 줄기만 함)이면서 경계가 흐릿할 때(±2칸 차이가 ±off칸 차이의 절반도 안 됨). 날카로운 경계는 밝기만 달라도 그대로 인정(흰 종이 ↔ 밝은 책상)
+function edgeHit(L7, W, H, px, py, nx, ny, off, thr) {   // 1 = 다름, 0 = 같음(또는 그림자 경계), -1 = 화면 밖
+  const xi = Math.round(px - nx * off), yi = Math.round(py - ny * off), xo = Math.round(px + nx * off), yo = Math.round(py + ny * off);
+  if (xi < 0 || yi < 0 || xo < 0 || yo < 0 || xi >= W || xo >= W || yi >= H || yo >= H) return -1; const I = 3 * (yi * W + xi), O = 3 * (yo * W + xo);
+  const d = Math.hypot(L7[I] - L7[O], L7[I + 1] - L7[O + 1], L7[I + 2] - L7[O + 2]); if (self.SH_OFF) return d > thr ? 1 : 0;
+  const te = thr * Math.max(self.SH_DK ?? 0.55, Math.min(1, 0.45 + 0.55 * (L7[I] + L7[O]) / 2 / 110)); if (d <= te) return 0;
+  const a = [L7[I] * 0.392 + 16, L7[I + 1] - 128, L7[I + 2] - 128], b = [L7[O] * 0.392 + 16, L7[O + 1] - 128, L7[O + 2] - 128], na = Math.hypot(a[0], a[1], a[2]), nb = Math.hypot(b[0], b[1], b[2]);
+  const hi = na >= nb ? a : b, lo = na >= nb ? b : a, sc = Math.min(na, nb) / (Math.max(na, nb) || 1), r = Math.hypot(lo[0] - hi[0] * sc, lo[1] - hi[1] * sc, lo[2] - hi[2] * sc);   // 밝기 배율로 설명 안 되는 나머지 = 재질(빛깔) 차이
+  if (r < (self.SH_R ?? 0)) {   /* (그림자 경계 빼기는 기본 끔: 시험에서 틀린 것 2개를 "못 찾음"으로 바꾸지만 맞던 것도 2개 잃음 - 켜려면 SH_R 6) */ const g = 2, x1 = Math.round(px - nx * g), y1 = Math.round(py - ny * g), x2 = Math.round(px + nx * g), y2 = Math.round(py + ny * g), I2 = 3 * (y1 * W + x1), O2 = 3 * (y2 * W + x2);
+    const dn = Math.hypot(L7[I2] - L7[O2], L7[I2 + 1] - L7[O2 + 1], L7[I2 + 2] - L7[O2 + 2]); if (dn < (self.SH_SOFT ?? 0.5) * d) return 0; }   // 밝기만 다르고 흐릿함 = 그림자 경계
+  return 1; }
+function sideSupport(L7, W, H, q, off, thr) {          // 네 변마다: 변 안팎(off 칸)의 색 차이가 thr 넘는 곳의 비율
+  const c = [q.reduce((a, p) => a + p[0], 0) / 4, q.reduce((a, p) => a + p[1], 0) / 4], out = [];
+  for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], Ln = Math.hypot(dx, dy) || 1; let nx = dy / Ln, ny = -dx / Ln; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    let k = 0, t = 0; for (let j = 0; j < 16; j++) { const u = 0.1 + 0.8 * j / 15, e = edgeHit(L7, W, H, a[0] + dx * u, a[1] + dy * u, nx, ny, off, thr); if (e < 0) continue; t++; k += e; }
+    out.push(t >= 6 ? k / t : 0); }
+  return out; }
+function refineQuad(L7, W, H, q, R, gap) {             // 변 다듬기: 변마다 20곳에서 수직으로 ±R 칸 안의 가장 센 색 경계로 옮긴 뒤 직선 맞추기 → 이웃 직선 만나는 곳이 새 꼭짓점 (그림자가 끌어당긴 꼭짓점 바로잡기)
+  const c = [q.reduce((a, p) => a + p[0], 0) / 4, q.reduce((a, p) => a + p[1], 0) / 4], lines = [];
+  const col = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return null; const I = 3 * (y * W + x); return [L7[I], L7[I + 1], L7[I + 2]]; };
+  for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], Ln = Math.hypot(dx, dy) || 1, tx = dx / Ln, ty = dy / Ln; let nx = ty, ny = -tx; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    const pts = []; for (let j = 0; j < 20; j++) { const u = 0.08 + 0.84 * j / 19, px = a[0] + dx * u, py = a[1] + dy * u; let bt = null, bd = 14;
+      for (let t = -R; t <= R; t++) { const A = col(px + nx * (t - gap), py + ny * (t - gap)), B = col(px + nx * (t + gap), py + ny * (t + gap)); if (!A || !B) continue; const d = Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); if (d > bd) { bd = d; bt = t; } }
+      if (bt !== null) pts.push([px + nx * bt, py + ny * bt]); }
+    if (pts.length < 6) return q;
+    let use = pts; for (let it = 0; it < 2; it++) { const mx = use.reduce((s, p) => s + p[0], 0) / use.length, my = use.reduce((s, p) => s + p[1], 0) / use.length; let sxx = 0, sxy = 0, syy = 0; use.forEach((p) => { const X = p[0] - mx, Y = p[1] - my; sxx += X * X; sxy += X * Y; syy += Y * Y; });
+      const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(ang), uy = Math.sin(ang), L = { mx, my, ux, uy };
+      if (it === 1) { lines.push(L); break; } const res = use.map((p) => Math.abs(-(p[0] - mx) * uy + (p[1] - my) * ux)); const keep = use.filter((p, k) => res[k] <= 2.5); if (keep.length < 6) { lines.push(L); break; } use = keep; } }
+  const out = []; for (let i = 0; i < 4; i++) { const A = lines[(i + 3) % 4], B = lines[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) return q; const t = ((B.mx - A.mx) * B.uy - (B.my - A.my) * B.ux) / den; out.push([A.mx + A.ux * t, A.my + A.uy * t]); }
+  const mv = Math.max(...out.map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]))); return mv > 3 * R ? q : out; }
+function labEdges(LB) {                                // (12-15 1214z11) 색 경계선(밝기·색 두 축의 Canny 합)은 윤곽 찾기와 덩어리 찾기가 똑같이 써서 한 번만 만들어 나눠 씀 - 쓰는 쪽은 clone, 끝나면 LB.E.delete()
+  if (LB.E) return LB.E; const ch = new CV.MatVector(); CV.split(LB.lab, ch); const e = new CV.Mat(), t = new CV.Mat();
+  [[30, 70], [8, 20], [8, 20]].forEach(([a, b], i) => { const m = ch.get(i); CV.Canny(m, i ? t : e, a, b); if (i) CV.bitwise_or(e, t, e); m.delete(); }); ch.delete(); t.delete(); LB.E = e; return e; }
+function openDisk(M, W, H, r) {                      // (1214z11) 둥근 붓(반지름 r칸)으로 깎고 다시 붙이기 - OpenCV의 11×11 둥근 붓(느림: 덩어리 찾기 시간의 56 %) 대신 거리 두 번 훑기(3-4 어림 거리)로 같은 일을
+  const N = W * H, D = new Uint16Array(N), T = 3 * r, pass = (D) => {
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { let d = D[i]; if (!d) continue; if (x > 0 && D[i - 1] + 3 < d) d = D[i - 1] + 3; if (y > 0) { if (D[i - W] + 3 < d) d = D[i - W] + 3; if (x > 0 && D[i - W - 1] + 4 < d) d = D[i - W - 1] + 4; if (x < W - 1 && D[i - W + 1] + 4 < d) d = D[i - W + 1] + 4; } D[i] = d; }
+    for (let y = H - 1, i = N - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--, i--) { let d = D[i]; if (!d) continue; if (x < W - 1 && D[i + 1] + 3 < d) d = D[i + 1] + 3; if (y < H - 1) { if (D[i + W] + 3 < d) d = D[i + W] + 3; if (x < W - 1 && D[i + W + 1] + 4 < d) d = D[i + W + 1] + 4; if (x > 0 && D[i + W - 1] + 4 < d) d = D[i + W - 1] + 4; } D[i] = d; } };
+  for (let i = 0; i < N; i++) D[i] = M[i] ? 60000 : 0; pass(D);                       // 바탕(0)까지 거리 → r칸 넘게 떨어진 곳만 남김(깎기)
+  for (let i = 0; i < N; i++) D[i] = D[i] > T ? 0 : 60000; pass(D);                   // 남은 곳까지 거리 → r칸 안이면 다시 붙임
+  for (let i = 0; i < N; i++) M[i] = D[i] <= T ? 255 : 0; }
+function contourQuad(LB) {
+  const { W, H } = LB, e = labEdges(LB).clone();
+  const k3 = CV.Mat.ones(3, 3, CV.CV_8U), k5 = CV.Mat.ones(5, 5, CV.CV_8U); CV.dilate(e, e, k3); CV.morphologyEx(e, e, CV.MORPH_CLOSE, k5); k3.delete(); k5.delete();
+  const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(e, cs, hi, CV.RETR_LIST, CV.CHAIN_APPROX_SIMPLE); e.delete(); hi.delete();
+  const A = W * H, off = Math.max(3, Math.round(0.012 * Math.max(W, H))), out = [];
+  for (let i = 0; i < cs.size(); i++) { const c = cs.get(i); if (CV.contourArea(c) < 0.02 * A) { c.delete(); continue; }
+    let q = null; try { q = quadFromContour(c); } catch (er) { q = null; } c.delete(); if (!q) continue; q = orderQuad(q);
+    const qa = Math.abs(polyArea(q)); if (qa < 0.03 * A || qa > 0.9 * A || q.some((p) => p[0] < -2 || p[1] < -2 || p[0] > W + 1 || p[1] > H + 1)) continue;
+    out.push(q); }
+  cs.delete(); return out; }
+// (12-14 1214z3 사용자 생각: '덩어리 기준') 바탕(책상)과 맞닿지 않고 붙어 있는 영역은 한 물건. 색 경계(contourQuad와 같은 선)를 벽으로 두고 화면 가장자리에서 바탕을 채워 나감 → 바탕이 못 들어간 곳 = 물건(안쪽의 흰↔파랑 경계는 상관없음).
+// 그 덩어리를 감싼 네모가 덩어리로 꽉 차 있을 때(넓이 비 BLOB_FILL 0.88 넘게)만 후보로 - 책 + 키보드처럼 붙은 것은 ㄱ자 모양이라 걸러짐
+function stripShadow(L7, W, H, O, I) {              // 덩어리(O)가 안쪽 네모(I)보다 넓은 띠가 책상의 그림자인가: 띠의 색이 바로 바깥 책상 색을 어둡게만 한 것(빛깔 같음)이면 그림자
+  const inQ = (Q, x, y) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], cr = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); if (Math.abs(cr) < 1e-9) continue; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; } return true; };
+  const c = [O.reduce((a, p) => a + p[0], 0) / 4, O.reduce((a, p) => a + p[1], 0) / 4], O2 = O.map((p) => [c[0] + (p[0] - c[0]) * 1.08, c[1] + (p[1] - c[1]) * 1.08]), O0 = O.map((p) => [c[0] + (p[0] - c[0]) * 0.98, c[1] + (p[1] - c[1]) * 0.98]);
+  const ci = [I.reduce((a, p) => a + p[0], 0) / 4, I.reduce((a, p) => a + p[1], 0) / 4], I2 = I.map((p) => [ci[0] + (p[0] - ci[0]) * 1.03, ci[1] + (p[1] - ci[1]) * 1.03]);
+  const xs = O2.map((p) => p[0]), ys = O2.map((p) => p[1]), x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(W - 1, Math.ceil(Math.max(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(H - 1, Math.ceil(Math.max(...ys)));
+  const st = Math.max(1, Math.round(Math.max(x1 - x0, y1 - y0) / 120)), S = [0, 0, 0, 0], D = [0, 0, 0, 0];
+  for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st) { const k = 3 * (y * W + x); if (inQ(O0, x, y)) { if (!inQ(I2, x, y)) { S[0] += L7[k]; S[1] += L7[k + 1]; S[2] += L7[k + 2]; S[3]++; } } else if (!inQ(O, x, y) && inQ(O2, x, y)) { D[0] += L7[k]; D[1] += L7[k + 1]; D[2] += L7[k + 2]; D[3]++; } }
+  if (S[3] < 20 || D[3] < 20) return false; const a = [S[0] / S[3] * 0.392 + 16, S[1] / S[3] - 128, S[2] / S[3] - 128], b = [D[0] / D[3] * 0.392 + 16, D[1] / D[3] - 128, D[2] / D[3] - 128];
+  if (a[0] >= b[0]) return false; const na = Math.hypot(...a), nb = Math.hypot(...b), sc = na / (nb || 1), r = Math.hypot(a[0] - b[0] * sc, a[1] - b[1] * sc, a[2] - b[2] * sc);
+  self.SHLOG = (self.SHLOG || []).concat([[+r.toFixed(1), +(a[0] - b[0]).toFixed(1)]]); return r < (self.STRIP_R ?? 8); }
+function blobQuads(LB) {
+  const { W, H } = LB, e = labEdges(LB).clone();
+  const k5 = CV.Mat.ones(5, 5, CV.CV_8U); CV.morphologyEx(e, e, CV.MORPH_CLOSE, k5); k5.delete();
+  const E = e.data, N = W * H, bg = new Uint8Array(N), st = new Int32Array(N); let sp = 0;
+  const push = (i) => { if (!bg[i] && !E[i]) { bg[i] = 1; st[sp++] = i; } };
+  for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); } for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+  while (sp) { const i = st[--sp], x = i % W; if (x > 0) push(i - 1); if (x < W - 1) push(i + 1); if (i >= W) push(i - W); if (i < N - W) push(i + W); }
+  const m = new CV.Mat(H, W, CV.CV_8U); const M = m.data; for (let i = 0; i < N; i++) M[i] = bg[i] ? 0 : 255; e.delete();
+  if (self.BLOB_SLOW) { const ko = CV.getStructuringElement(CV.MORPH_ELLIPSE, new CV.Size(11, 11)); CV.morphologyEx(m, m, CV.MORPH_OPEN, ko); ko.delete(); } else openDisk(M, W, H, 5);   // 벽(선)과 가는 다리를 걷어내 붙어 있던 다른 물건(키보드 등)과 떼어 놓음 - 5칸 깎고 다시 붙임
+  const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(m, cs, hi, CV.RETR_EXTERNAL, CV.CHAIN_APPROX_SIMPLE); m.delete(); hi.delete(); const out = [];
+  for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), ca = CV.contourArea(c); if (ca < 0.03 * N || ca > 0.9 * N) { c.delete(); continue; }
+    let q = null; try { q = quadFromContour(c); } catch (er) { q = null; } c.delete(); if (!q) continue; q = orderQuad(q); const qa = Math.abs(polyArea(q));
+    if (!qa || ca / qa < (self.BLOB_FILL ?? 0.88) || !quadShapeOk(q) || q.some((p) => p[0] < -2 || p[1] < -2 || p[0] > W + 1 || p[1] > H + 1)) continue;
+    { const r0 = self.SH_R; self.SH_R = self.BLOB_SH ?? 6; const sp = sideSupport(LB.L7, W, H, q, Math.max(3, Math.round(0.012 * Math.max(W, H))), 14); self.SH_R = r0; if (Math.min(...sp) < (self.BLOB_MN ?? 0.5)) continue; }   /* (덩어리의 네 변은 그림자 경계(밝기만 바뀌고 흐릿함)가 아니어야 - 책 + 옆 그림자가 한 덩어리로 묶이던 것) */
+    out.push({ q, fill: ca / qa }); }
+  cs.delete(); return out; }
+function quadShapeOk(q) {                            // 네모 모양 확인: 볼록, 네 모서리 각 50~130°, 가장 짧은 변이 가장 긴 변의 15 % 넘게 (세모로 찌그러진 것 버림)
+  let sg = 0; const L = [];
+  for (let i = 0; i < 4; i++) { const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4], ux = a[0] - b[0], uy = a[1] - b[1], vx = c[0] - b[0], vy = c[1] - b[1], cr = ux * vy - uy * vx, lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+    if (!lu || !lv) return false; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; const ang = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / lu / lv))) * 180 / Math.PI; if (ang < 50 || ang > 130) return false; L.push(lv); }
+  return Math.min(...L) > 0.15 * Math.max(...L); }
+function pickBest(LB, cands) { self.CQLOG = []; const all = [];                         // 후보들 가운데: 네 변 모두 안팎 색이 달라야(가장 약한 변 0.6 넘게), 그중 넓이 × 평균 또렷함 × 가운데 가까움이 큰 것
+  const { L7, W, H } = LB, off = Math.max(3, Math.round(0.012 * Math.max(W, H))); let best = null;
+  for (const c of cands) { if (!c || !c.q) continue; const q = self.NO_REFQ ? orderQuad(c.q) : orderQuad(refineQuad(L7, W, H, orderQuad(c.q), 10, 2)); if (!quadShapeOk(q)) continue; const sp = sideSupport(L7, W, H, q, off, 14), mn = Math.min(...sp), av = sp.reduce((a, v) => a + v, 0) / 4; all.push({ q, mn, av, kind: c.kind, a: Math.abs(polyArea(q)) }); self.CQLOG.push(c.kind.slice(0, 2) + ':' + (Math.abs(polyArea(q)) / W / H).toFixed(2) + '/' + sp.map((v) => v.toFixed(2)).join(',') + (self.CQ_Q ? '|' + q.map((p) => p.map(Math.round).join(' ')).join(';') : '')); if (mn < (self.CQ_MN ?? 0.5)) continue;
+    const cx = q.reduce((a, p) => a + p[0], 0) / 4 / W, cy = q.reduce((a, p) => a + p[1], 0) / 4 / H, sc = Math.abs(polyArea(q)) * (sp.reduce((a, v) => a + v, 0) / 4) * (1 - 0.6 * Math.hypot(cx - 0.5, cy - 0.5));
+    if (!best || sc > best.sc) best = { q, sc, kind: c.kind, mn, av, a: Math.abs(polyArea(q)) }; }
+  if (best && !self.NO_STRIP) {                        // (1214z3) 덩어리 후보는 안쪽의 또렷한 다른 후보보다 넓은 띠가 책상 그림자면 버림 - 넓이로 이기던 것 막음
+    const insideQ = (Q, p) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], cr = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); if (Math.abs(cr) < 1e-9) continue; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; } return true; };
+    const bad = new Set(all.filter((b) => b.kind === "blob" && all.some((c) => c !== b && c.kind !== "blob" && c.mn >= 0.6 && c.a < 0.95 * b.a && c.q.every((p) => insideQ(b.q.map((x) => x), p)) && stripShadow(L7, W, H, b.q, c.q))));
+    if (bad.size) { all.splice(0, all.length, ...all.filter((c) => !bad.has(c))); best = null; for (const c of all) { const cx = c.q.reduce((a, p) => a + p[0], 0) / 4 / W, cy = c.q.reduce((a, p) => a + p[1], 0) / 4 / H, sc = c.a * c.av * (1 - 0.6 * Math.hypot(cx - 0.5, cy - 0.5)); if (!best || sc > best.sc) best = { q: c.q, sc, kind: c.kind, mn: c.mn, av: c.av, a: c.a }; } } }
+  if (best) {                                          // 바깥 테두리 우선: 고른 것을 품은 더 큰 네모가 거의 또렷하면(가장 약한 변 0.45, 평균 0.8) 그것으로 - 안내지 속 사진 둘레를 잡는 잘못 막기
+    const inside = (Q, p) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4], cr = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); if (Math.abs(cr) < 1e-9) continue; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; } return true; };
+    const shr = (Q, k) => { const cx = Q.reduce((a, p) => a + p[0], 0) / 4, cy = Q.reduce((a, p) => a + p[1], 0) / 4; return Q.map((p) => [cx + (p[0] - cx) * k, cy + (p[1] - cy) * k]); };
+    let o = null; for (const c of all) if (c.mn >= 0.45 && c.av >= 0.8 && c.a > 1.2 * best.a && shr(best.q, 0.97).every((p) => inside(c.q, p)) && !(c.kind === "blob" && !self.NO_STRIP && stripShadow(L7, W, H, c.q, best.q)) && (!o || c.a > o.a)) o = c;
+    if (o) best = { q: o.q, sc: 0, kind: o.kind, mn: o.mn, av: o.av, a: o.a, outer: 1 }; }
+  return best; }
+function picQuad(src) {                                    // src 화소 기준 네 점(또는 null) - coverQuad와 같은 약속
+  if (self.NO_PICQ) return coverQuad(src);
+  const T0 = performance.now(), s0 = Math.min(1, 640 / Math.max(src.width, src.height)), w = Math.max(16, Math.round(src.width * s0)), h = Math.max(16, Math.round(src.height * s0));
+  const cvs = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const g = cvs.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, w, h);
+  const LB = labBlur(g.getImageData(0, 0, w, h), 512), k = LB.s * s0; let out = null, kind = "none", skip = 0, r = null;
+  try {
+    const c0 = contourQuad(LB).map((q) => ({ q, kind: "contour" })).concat(self.NO_BLOB ? [] : blobQuads(LB).map((b) => ({ q: b.q, kind: "blob" })));
+    let b = self.PICQ_SKIP ? pickBest(LB, c0) : null;
+    if (b && b.mn >= (self.CSKIP_MN ?? 0.9) && b.av >= (self.CSKIP_AV ?? 0.97)) skip = 1;
+    else { r = coverQuad(src); b = pickBest(LB, [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(c0)); }
+    if (b && b.kind === "cover" && r) { out = r; kind = "cover"; }                       // 표지 찾기가 뽑힘: 그 답 그대로(다듬은 것 말고) = 전과 같은 결과
+    else if (b) { out = b.q.map((p) => [p[0] / k, p[1] / k]); kind = b.kind; } else if (r) { out = r; kind = "cover0"; }
+  } finally { LB.lab.delete(); if (LB.E) LB.E.delete(); }
+  self.PICQ_LOG = { kind, skip, ms: Math.round(performance.now() - T0) };
+  return out;
+}
+function coverQuadSafe(src) { try { return picQuad(src); } catch (e) { console.warn("cover", e); try { return coverQuad(src); } catch (e2) { return null; } } }
 /* 그림 쪽(표지·포스터·안내문·지폐 - 종이 바탕이 아닌 쪽) 흐름 (12-07 시제품 walkproto·edgeproto2 → 작업본, 사용자: "지금 이 상태로 다음 빌드에 넣고")
    ① 네 변 검사: 변을 따라 안·밖 색이 바뀌는 자리가 매끈한 곡선 하나 위에 놓이는지 + 한 변만 바깥 색이 다른지
    ② 분명히 의심스러울 때만 테두리 따라가기: 가장 믿을 만한 변을 붙잡고 실제 가장자리를 따라가 모서리를 다시 찾음 → 새 사각형이 나을 때만 바꿈
@@ -4555,7 +4687,7 @@ function adjFit() {
   ADJAV.w = v.clientWidth - padL - padR; ADJAV.h = Math.max(120, bot - top - padT - padB - used); cardMsg(v, dk); return ADJAV;
 }
 function startMsgFit() {                                  // (v2.7.28) 첫 화면도 알림을 떠 있는 띠로: 단추 바로 위 8, 그림·책 목록은 그 위로 (startFit이 띠 자리를 빼고 잼)
-  const B = document.body; B.classList.toggle("cardsplit", !self.CARD_ONE); B.classList.toggle("msground", !self.MSG_FLAT); B.classList.toggle("pgslim", !self.PG_FAT); B.classList.toggle("pgin", !self.PG_OUT); B.classList.toggle("pgbot", !self.PG_TOP); B.classList.toggle("vbtwo", !self.VB_ONE); B.classList.toggle("dotshow", !!self.DOT_SHOW); B.classList.toggle("vbbox", !!self.VB_BOX); B.classList.toggle("setbackshow", !!self.SET_BACK_SHOW); B.classList.toggle("msgfix", !self.MSG_FLOAT && !($("vStart") && !$("vStart").hidden && !self.RES_OLD && setGet("msgShow") === false));   /* 첫 화면은 떠 있는 띠 */ B.classList.toggle("msgoff", setGet("msgShow") === false); B.classList.toggle("msgslim", !!self.MSG_SLIM && !self.MSG_FLOAT); B.classList.toggle("msgsep", !!self.MSG_SEP && !self.MSG_FLOAT);
+  const B = document.body; B.classList.toggle("sfsplit", !self.START_OLD); B.classList.toggle("cardsplit", !self.CARD_ONE); B.classList.toggle("msground", !self.MSG_FLAT); B.classList.toggle("pgslim", !self.PG_FAT); B.classList.toggle("pgin", !self.PG_OUT); B.classList.toggle("pgbot", !self.PG_TOP); B.classList.toggle("vbtwo", !self.VB_ONE); B.classList.toggle("dotshow", !!self.DOT_SHOW); B.classList.toggle("vbbox", !!self.VB_BOX); B.classList.toggle("setbackshow", !!self.SET_BACK_SHOW); B.classList.toggle("msgfix", !self.MSG_FLOAT && !($("vStart") && !$("vStart").hidden && !self.RES_OLD && setGet("msgShow") === false));   /* 첫 화면은 떠 있는 띠 */ B.classList.toggle("msgoff", setGet("msgShow") === false); B.classList.toggle("msgslim", !!self.MSG_SLIM && !self.MSG_FLOAT); B.classList.toggle("msgsep", !!self.MSG_SEP && !self.MSG_FLOAT);
   B.classList.toggle("msgline", !!(self.MSG_LINE ?? "inset") && !self.MSG_FLOAT);   /* 12-10 02:54 사용자: 글자만 + 가로선(단추 폭), 32 기본 */ B.classList.toggle("msglfull", self.MSG_LINE === "full"); B.classList.toggle("msgtint", self.MSG_BG === "tint"); B.classList.toggle("msgwhite", self.MSG_BG === "white"); document.documentElement.style.setProperty("--mbh", (self.MSG_H || 32) + "px"); /* 12-10 02:06 사용자: C안 기본(얇게, 그림 상자 안). 예전 self.PG_FAT·PG_OUT */
   const v = $("vStart"), on = v && !v.hidden && !self.RES_OLD; B.classList.toggle("sfit", !!on);
   if (on) { const dk = $("startDock"), top = v.getBoundingClientRect().top; v.style.minHeight = Math.max(0, Math.round(dk.getBoundingClientRect().top - (B.classList.contains("msgsep") ? 0 : 8) - top)) + "px"; cardMsg(v, dk); }
@@ -5701,7 +5833,7 @@ function scheduleSnap() {
 /* ------------------------------------------------------------ UI: events */
 /* ------------------------------------------------------------ pages: several photos in one go */
 const PG = { list: [], cur: 0, incoming: [] };
-const newPage = (file) => ({ file, rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
+const newPage = (file) => ({ file, hintN: camHint(file, "quad"), tilt: camHint(file, "tilt"), cam: camHint(file, "meta"), rot: 0, corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
 const curPage = () => PG.list[PG.cur];
 const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" ? pinsKey(P.pins) : 0, ST.mode === "3d" && P.gutter ? P.gutter.map((p) => p.map(Math.round)) : 0, ST.mode === "3d" && P.blocks ? P.blocks.filter((b, k) => !P.half || k === (P.half === "R" ? 1 : 0)).map((b) => [b.kind, b.q.map((p) => p.map(Math.round)), b.bow ? [b.bow.t, b.bow.b].map((v) => v ? v.map((x) => Math.round(x * 1e3)) : 0) : 0]) : 0]);   // a half page: only its own block
 function stash() { const P = curPage(); if (P && ST.img && ST.imgPage === P) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins, gutter: ST.gutter, an: ST.an, blocks: ST.blocks, bans: ST.bans, blocksEdited: ST.blocksEdited }); }   // (이 화면의 사본이 그 쪽 것일 때만: [수정]한 다른 쪽의 모서리·방향이 결과 화면 [돌리기]한 쪽에 덮이던 것 막음)
@@ -5742,7 +5874,7 @@ function renderPager() {
   const todo = PG.list.filter((P) => P.key !== keyOf(P) || !P.res).length;
   const redo = !self.ADJ_LABEL_OLD && todo > 0 && PG.list.every((P) => P.key === keyOf(P) && P.res || P.res && P.key !== keyOf(P));   /* (v2.7.29) 고친 장만 남음 */
   $("bScan").textContent = ST.working ? "이 장 다시 스캔" : redo ? (n < 2 ? "다시 스캔" : `다시 스캔 (${todo}장)`) : n < 2 ? (todo || self.ADJ_LABEL_OLD ? "스캔하기" : "결과 보기") : todo === n ? `모두 스캔 (${n}장)` : todo ? `스캔 (${todo}장)` : "결과 보기";
-  $("bDrop").hidden = n < 2 || ST.working; $("bBack1").textContent = ST.working ? "결과로" : "새 사진"; $("adjDock").classList.toggle("multi", n > 1); dockRoom();
+  $("bDrop").hidden = n < 2 || ST.working; newBtnUi(); $("adjDock").classList.toggle("multi", n > 1); dockRoom();
   $("bSaveAll").hidden = n < 2; $("bSaveAll").textContent = ST.mode === "3d" ? `책에 저장 (${done}쪽)` : `모두 저장 (${done}장)`;
   $("actGrid").classList.toggle("multi", n > 1); $("vResult").classList.toggle("many", n >= 3); retakeUi(); dockRoom();   // (결과 단추 배치는 첫 결과 전에도: 처리 중 화면에 옛 [새 사진]이 보이던 것)
   if (n > 1) $("bSave").textContent = ST.mode === "3d" && !COVMK ? "이 쪽 책에 저장" : ST.view === "orig" ? "이 원본 저장" : "이 스캔 저장";
@@ -5822,6 +5954,7 @@ for (const [t, ev] of [[document, "visibilitychange"], [window, "focus"]]) t.add
 for (const id of ["file", "cam"]) $(id).addEventListener("change", async (e) => {
   WK.picking = 0; clearTimeout(WK.pickGuard);
   const fs = Array.from(e.target.files || []); e.target.value = ""; if (!fs.length) return;
+  CAMV.last = id === "cam" ? "cam" : "gal"; newBtnUi();   /* (v2.8.0) [새 사진]은 온 곳으로: 카메라로 찍었으면 카메라, 갤러리에서 골랐으면 갤러리 */
   openPhotos(fs);
 });
 /* the second mode button keeps its place for the next version; it cannot be chosen yet */
@@ -5931,7 +6064,7 @@ $("m3D").onclick = () => { artRestart(); COVMK = null; COVT = false; AUTOT = fal
 $("aDoc").onclick = () => setMode("doc");
 $("a3D").onclick = () => { COVT = false; AUTOT = false; setMode("3d"); };
 setMode("doc");                                     // the app always opens on 문서; 책 only when pressed
-$("bBack1").onclick = () => { if (ST.working) { ready(curPage()) ? showResultPage(PG.cur) : (show("vResult"), pendingView()); return; } $("file").click(); };
+$("bBack1").onclick = () => { if (ST.working) { ready(curPage()) ? showResultPage(PG.cur) : (show("vResult"), pendingView()); return; } $(CAMV.last === "cam" ? "cam" : "file").click(); };
 $("bBack2").onclick = () => { if ($("bBack2").disabled) return; show("vAdjust"); enterAdjust(PG.cur, true); };
 // 표지 결과 화면의 [돌리기]: 사진을 시계 방향으로 90° 돌려 다시 폄 (책을 거꾸로·옆으로 놓고 찍은 표지)
 $("bTurn").onclick = () => { const P = curPage(); if (!P || !P.res || P.turning || ST.working || self.BOOK_SAVING || (ST.mode === "3d" && !COVMK)) return; haptic(); turnResult(P).catch((e) => { console.warn("turn", e); P.turning = false; }); };
@@ -6291,6 +6424,7 @@ function wkMain() {
     photo = { file, rot, bm, src: c }; ST.img = bm; ST.src = c; ST.rot = rot;
   };
   const corners = (rgba0, cover) => {                    // as autoCorners for 문서 (rgba0: the working copy read already; cover: 앞표지)
+    if (self.HINTN && ST.src) { const W = ST.src.width, H = ST.src.height, q = orderQuad(self.HINTN.map(([x, y]) => [clamp(x * W, 0, W - 1), clamp(y * H, 0, H - 1)])); return { corners: q, uncertain: false, found: true, hint: true }; }   /* (v2.8.0) 실시간 화면에서 사용자가 본 그 네모 */
     const cq = cover && !self.NO_COVERQ ? coverQuadSafe(ST.src) : null; if (cq) return { corners: picWalkSafe(ST.src, cq), uncertain: false, found: true, cover: true };   // (그림: 모서리 다듬기)
     const rgba = rgba0 || CV.imread(ST.src), rgb = new CV.Mat(); CV.cvtColor(rgba, rgb, CV.COLOR_RGBA2RGB); if (!rgba0) rgba.delete();
     const W = rgb.cols, H = rgb.rows; let q = null, uncertain = true;
@@ -6414,6 +6548,7 @@ function wkMain() {
   };
   const LOGS = ["ORIENT_LOG", "RS_T", "TC_T", "HYB_T3", "DOC_FULL", "DOC_NR", "LAST_W0", "CV_LOG", "FLAT_LOG", "FLAT_LOG_KS", "REFRAME_LOG", "UPRIGHT_LOG", "LAST_BG", "DET_T", "COVER_TONE"];
   const job = async (m) => {
+    self.HINTN = m.hintN && !m.corners && !m.rot ? m.hintN : null;   /* (v2.8.0) 앱 안 카메라가 찍은 사진에서 다시 맞춘 네모: 이 사진의 모서리 찾기 대신 씀 */
     const id = m.id, prog = (p, txt) => post({ type: "prog", id, p, txt });
     if (m.type === "warm") { post({ type: "warm", id, ms: m.only === "book" ? 0 : await warm(m.mode, m.long), bookMs: m.book && !queue.length ? await warmBook() : null }); return; }
     if (m.type === "tone") {                             // another engine's page: its 흑백 plane, and which pixels it whitened
@@ -6428,7 +6563,7 @@ function wkMain() {
       await open(m.file, m.rot); const t0 = performance.now(), TH = m.th || 0.55, rgba = CV.imread(ST.src), px = { data: rgba.data, W: rgba.cols, H: rgba.rows }, c0 = lightShare(null, null, px);
       let pic = false, cr = null, s1 = null, how = "paper";
       if (c0 < TH) {
-        const cq = !self.NO_COVERQ ? coverQuadSafe(ST.src) : null;
+        const cq = self.HINTN ? corners(rgba, false).corners : !self.NO_COVERQ ? coverQuadSafe(ST.src) : null;   /* (v2.8.0) 앱 안 카메라가 넘긴 네모가 있으면 그것부터 */
         if (cq) { s1 = lightShare(null, cq, px); how = "cover"; if (s1 < TH) { pic = true; cr = { corners: picWalkSafe(ST.src, cq), uncertain: false, found: true, cover: true }; } }
         else { how = "doc"; const dq = m.corners ? null : corners(rgba, false), qq = m.corners || dq.corners; s1 = lightShare(null, qq, px); if (s1 < TH) { pic = true; cr = dq && dq.found ? { ...dq, corners: picWalkSafe(ST.src, dq.corners) } : dq; } }
       }
@@ -6604,6 +6739,9 @@ const SET = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SET_K
 const gpuCan = () => typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
 const GPU_SEEN = { used: 0, failed: 0 };                   // the last batch, as the engines reported it
 const SETTINGS = [
+  { group: "테마", key: "theme", kind: "seg", label: "색", def: "green", options: [["green", "초록"]] },   /* (v2.8.0) 자리만: 지금은 초록 하나 */
+  { group: "카메라", key: "magS", kind: "range", label: "자석 세기", def: 5, min: 1, max: 10, step: 1, fmt: (v) => String(v) },   /* (v2.8.0) 앱 안 카메라: 선이 테두리에 끌려 붙는 세기 */
+  { group: "카메라", key: "capSig", kind: "seg", label: "찍기 신호", def: 6, options: [[6, "네 변"], [4, "모서리"], [7, "자라기"], [5, "올가미"], [3, "차오름"]] },
   { group: "화면", key: "msgOn", kind: "switch", label: "메시지 표시", def: true, apply: () => { MSG.key = ""; msgRender(true); dockRoom(); } },   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
   { group: "화면", key: "msgShow", kind: "switch", label: "메시지 고정", def: false, apply: () => { MSG.key = ""; dockRoom(); } },   /* (v2.7.28) 12-10 사용자 */
   { group: "처리", key: "wkN", kind: "seg", label: "동시 처리", def: 3, options: [[1, "1장"], [2, "2장"], [3, "3장"]],
@@ -6624,7 +6762,8 @@ const SETTINGS = [
   { group: "글자 인식", key: "ocrTitle", kind: "switch", label: "표지에서 제목 읽기", def: true, avail: () => ocrCan() },
   { group: "글자 인식", key: "ocrLangs", kind: "langs", label: "글자 인식 언어", def: [], avail: () => ocrCan(), note: () => ocrLangNote() },
   { group: "백업", key: "_setBackup", kind: "acts", label: "설정·책 목록", get desc() { return self.AndroidBridge ? "다운로드/반듯스캔/반듯스캔_백업_날짜.json" : "백업 파일로 내려받기 · 복구 때 그 파일을 고름"; }, acts: [["저장", () => settingsBackup()], ["복구", () => settingsRestore()]] },   /* (v2.7.33) */
-  { group: "시험", key: "timeBar", kind: "switch", label: "시험 데이터 표시", def: false },   // (시험용, v2.7.14) 화면 위 시간 표시 (이름 12-08 사용자: "시험 데이터 표시")   /* (v2.7.28 맨 아래로 - 정보 바로 위) */
+  { group: "시험", key: "timeBar", kind: "switch", label: "시험 데이터 표시", def: false },
+  { group: "시험", key: "liveDbg", kind: "switch", label: "실시간 시험", def: false, desc: "카메라 화면에 속 보기·처리 숫자·시험 단추를 보임" },   /* (v2.8.0) */   // (시험용, v2.7.14) 화면 위 시간 표시 (이름 12-08 사용자: "시험 데이터 표시")   /* (v2.7.28 맨 아래로 - 정보 바로 위) */
 ];
 function autoTh() { const v = self.AUTO_TH ?? setGet("autoTh"); return typeof v === "number" && v > 0 ? v : 0.55; }   // 자동 모드의 그림 기준 (시험 페이지는 self.AUTO_TH)
 function setGet(k) { const it = SETTINGS.find((x) => x.key === k); return Object.prototype.hasOwnProperty.call(SET, k) ? SET[k] : it ? (typeof it.def === "function" ? it.def() : it.def) : undefined; }
@@ -6770,6 +6909,7 @@ function tbarText() {
     a.push("처리 " + D.length + "/" + PG.list.length + "장 " + s(el) + " · 첫 결과 " + (D.length ? s(D[0].tDone - TB.t0) : "-") + th);
     a.push("장별(쪽 차례) " + PG.list.slice(0, 20).map((P) => (P.tDone > TB.t0 && P.sec != null ? P.sec.toFixed(1) : "·")).join(" ") + (PG.list.length > 20 ? " …" : ""));
   }
+  try { const P = typeof curPage === "function" ? curPage() : null, c = P && P.cam; if (c) a.push(camLine(c)); } catch (e) {}   // (v2.8.0) 앱 안 카메라로 찍은 쪽: 찍을 때의 카메라 정보
   return a.join("\n");
 }
 function tbarTick() {
@@ -6908,7 +7048,7 @@ async function wkPrescan() {
   for (const P of list) {
     if (P === PG.list[0] || P.corners || P.wkCorners || !PG.list.includes(P)) continue;
     const x = wkPick(P.file); if (!x) return; const rot = P.rot;
-    P.wkCorners = wkSend(x, { type: "corners", file: P.file, rot, cover: !!P.flat }, { end: (m) => {
+    P.wkCorners = wkSend(x, { type: "corners", file: P.file, rot, hintN: P.hintN || null, cover: !!P.flat }, { end: (m) => {
       P.wkCorners = null;
       if (m.type !== "corners" || P.corners || P.rot !== rot || !PG.list.includes(P) || ST.mode === "3d") return;
       Object.assign(P, { corners: m.corners, auto: m.corners.map((p) => p.slice()), uncertain: m.uncertain, pins: [], gutter: null, an: null, blocks: null, bans: null, blocksEdited: false, wkFound: m.found, wkDims: [m.W, m.H] });
@@ -6941,7 +7081,7 @@ function wkScan(P, k, n, show, mode) {
     P.warmEng = x.pages ? "used" : x.warmMs != null && x.warmMs >= 0 ? "done" : x.warmed ? "busy" : "none"; x.pages = (x.pages || 0) + 1;   // (시험용) the engine's warm-up when the page went to it
     let colorRes; const colorP = new Promise((r) => { colorRes = r; });
     const t0 = performance.now();
-    wkSend(x, { type: "scan", file: P.file, rot: P.rot, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone, keepFlat: !P.flat && !P.picTone && !self.NO_KEEPFLAT, orient: P.orient || 0,
+    wkSend(x, { type: "scan", file: P.file, rot: P.rot, hintN: P.hintN || null, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone, keepFlat: !P.flat && !P.picTone && !self.NO_KEEPFLAT, orient: P.orient || 0,
       flatBlob: P.picTone && P.flatBase && P.flatBase.key === keyOf(P) ? P.flatBase.blob : null, retry: !!P.wkRetried,
       sz: WK.sizeOK === undefined, split: !!setGet("split") && (() => { const a = WK.pool.filter((y) => y.alive).length, left = BATCH.pages ? BATCH.pages.length - BATCH.next : 0; return a > 1 && left < a; })() }, {
       kind: "scan",
@@ -7008,7 +7148,7 @@ function pageTurn(P, deg) {
 async function autoKind(P) {
   P.kindDone = true; if (P.flat) return;
   const x = wkPick(P.file); if (!x) return; const rot = P.rot;
-  const m = await new Promise((res) => wkSend(x, { type: "kind", file: P.file, rot, th: autoTh(), corners: P.corners ? orderQuad(P.corners) : null }, { kind: "kind", end: res }));
+  const m = await new Promise((res) => wkSend(x, { type: "kind", file: P.file, rot, th: autoTh(), hintN: P.hintN || null, corners: P.corners ? orderQuad(P.corners) : null }, { kind: "kind", end: res }));
   if (!m || m.type !== "kind" || P.rot !== rot) return;
   P.autoLog = { pic: m.pic, c0: +m.c0.toFixed(2), s1: m.s1 == null ? null : +m.s1.toFixed(2), how: m.how, ms: m.ms }; (self.AUTO_LOG = self.AUTO_LOG || []).push(P.autoLog);
   if (!m.pic) return;
@@ -8823,7 +8963,7 @@ function bookSheet(html, on) {
 /* (v2.7.28) 아래에서 올라오는 창: 맨 위 손잡이, 아래로 끌어내리면 닫힘(뒤로 가기·바깥 누르기도 그대로) */
 function iosWeb() { return !self.IOS_BACK_OFF && ((IOS && !APP) || !!self.FORCE_IOS); }   /* (v2.7.29) 아이폰 웹앱: 뒤로 가기 버튼이 없음 */
 function hdrBackUi() {                                    /* (v2.7.29) 제목줄 '‹' - 안드로이드 뒤로 가기가 하는 일이 있을 때만 */
-  const b = $("bHdrBack"); if (!b) return; const on = (!$("vSettings").hidden && (iosWeb() || !self.SET_ARROW_OFF)) || iosWeb() && (!$("vAdjust").hidden || !$("vResult").hidden || (!!COVMK && !$("vStart").hidden));
+  const b = $("bHdrBack"); if (!b) return; const on = (!!CAMV.el && iosWeb()) || (!$("vSettings").hidden && (iosWeb() || !self.SET_ARROW_OFF)) || iosWeb() && (!$("vAdjust").hidden || !$("vResult").hidden || (!!COVMK && !$("vStart").hidden));
   b.hidden = !on; document.body.classList.toggle("hdrbk", on);
 }
 function sheetGrab(d, close, sel) {
@@ -9791,6 +9931,7 @@ function holdZoom(w, img, all) {
 $("bHdrBack").onclick = () => { if (window.appBack) window.appBack(); hdrBackUi(); haptic(); };   /* (v2.7.29) 아이폰 웹앱 '‹' = 뒤로 가기 */
 const appBack0 = window.appBack;
 window.appBack = () => {
+  if (CAMV.el) { camClose(); return true; }               // (v2.8.0) 앱 안 카메라: 뒤로 가기 = 취소(찍은 것 버림)
   if (BK_DROP) { bkDropClose(); return true; }
   if (LOOK) { LOOK.close(); return true; }
   if (ZOOM) { ZOOM(); return true; }
@@ -9800,6 +9941,57 @@ window.appBack = () => {
   if (COVMK && !$("vStart").hidden && !SETS.open) { coverMakeEnd(); return true; }   // 표지 만들기 left: back to the book
   return appBack0 ? appBack0() : false;
 };
+/* ---------------------------------------------------------- (v2.8.0) 앱 안 카메라
+   [카메라]를 누르면 폰 카메라 앱 대신 실시간 테두리 화면(camtest.html?app=1)을 제목줄 아래에 끼워 엶. 찍은 사진은 그 화면이
+   postMessage로 넘기고, 여기서는 사진을 고른 것과 똑같이(같은 input의 change) 다룸 → 책 [다시 찍기]·표지·목차 찍기도 같은 길.
+   자동 = 한 장 찍히면 바로 처리, 수동 = 여러 장(작은 사진을 누르면 완료). 뒤로 가기 = 취소. 그 화면이 사진에서 다시 맞춘 네모는
+   파일 이름으로 기억했다가 쪽(newPage)에 붙여 모서리 찾기 대신 씀. */
+const CAMV = { el: null, fr: null, inp: null, shots: [], last: "gal", hints: new Map(), ac: null };
+function camLine(c) {                                      // 찍을 때 받아 둔 카메라 정보 한 줄(시험 데이터 표시) - 없는 값은 건너뜀
+  const o = [], p = c.pose, k = c.cam || {}, l = c.live || {}, r = c.refit || {}, has = (v) => v != null && v !== "";
+  if (p) o.push("기울기 " + p.tilt + "°(앞뒤 " + p.pitch + " · 좌우 " + p.roll + ")"); if (has(c.gyro)) o.push("돌던 속도 " + c.gyro + "°/s");
+  if (c.video) o.push("영상 " + c.video.join("×")); if (c.photo) o.push("사진 " + c.photo.join("×")); if (has(k.frameRate)) o.push(k.frameRate + "fps");
+  if (has(k.zoom)) o.push("확대 " + k.zoom); if (has(k.focusMode)) o.push("초점 " + k.focusMode + (has(k.focusDistance) ? " " + k.focusDistance + "m" : "")); if (has(k.exposureTime)) o.push("노출 " + k.exposureTime); if (has(k.iso)) o.push("ISO " + k.iso); if (has(k.colorTemperature)) o.push("색온도 " + k.colorTemperature);
+  o.push("잡음(" + (l.kind || "-") + ") 또렷함 " + (l.sup || []).join("/") + (has(l.ml) ? " · 모델 " + l.ml : "") + (has(l.ls) ? " · 밝은 바탕 " + l.ls : ""));
+  o.push("다시 맞춤 " + (r.ok ? "됨" : "안 씀") + (r.sup ? " " + r.sup.join("/") : "") + (has(r.ms) ? " " + r.ms + "ms" : "")); if (c.how) o.push(c.how);
+  return "카메라 " + o.join(" · ");
+}
+function camHint(f, k) { try { const h = f && f.name && CAMV.hints.get(f.name + "|" + f.size); return h ? h[k] ?? null : null; } catch (e) { return null; } }
+function camCan() { return !self.NO_LIVECAM && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+function camSnap() {                                       // 찰칵(파일 없이 만든 짧은 소리 둘) + 진동. 폰이 무음·진동이면 소리는 안 냄
+  haptic(); try { if (APP && APP.ringer && String(APP.ringer()) !== "normal") return; const ac = CAMV.ac; if (!ac) return; if (ac.state === "suspended") ac.resume();
+    const click = (t, f, d) => { const n = Math.floor(ac.sampleRate * d), b = ac.createBuffer(1, n, ac.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); const src = ac.createBufferSource(), flt = ac.createBiquadFilter(), g = ac.createGain(); flt.type = "bandpass"; flt.frequency.value = f; flt.Q.value = 1.2; g.gain.value = 0.5; src.buffer = b; src.connect(flt); flt.connect(g); g.connect(ac.destination); src.start(ac.currentTime + t); };
+    click(0, 2600, 0.035); click(0.07, 1700, 0.05); } catch (e) {} }
+function camOpen(inp) {
+  if (CAMV.el || ST.working) return; const one = inp.id !== "cam";
+  try { const AC = self.AudioContext || self.webkitAudioContext; if (AC && !CAMV.ac) CAMV.ac = new AC(); if (CAMV.ac && CAMV.ac.state === "suspended") CAMV.ac.resume(); } catch (e) {}   // (누른 순간에 소리 길을 열어 둠)
+  const bar = document.querySelector(".appbar"), top = bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0;
+  const d = document.createElement("div"); d.id = "camOv"; d.style.cssText = `position:fixed;left:0;right:0;top:${top}px;bottom:0;z-index:39;background:var(--bg,#eef0ee)`;
+  const f = document.createElement("iframe"); f.setAttribute("allow", "camera; gyroscope; accelerometer; autoplay"); f.title = "카메라"; f.style.cssText = "width:100%;height:100%;border:0;display:block";
+  const book = ST.mode === "3d" && !COVMK && inp.id !== "covMk" && inp.id !== "covCam";
+  f.src = "camtest.html?" + new URLSearchParams({ app: "1", v: ($("titleVer") && $("titleVer").textContent.trim()) || "", mode: book ? "book" : "doc", mag: String(setGet("magS")), sig: String(setGet("capSig")), dbg: setGet("liveDbg") ? "1" : "0", one: one ? "1" : "0" });
+  d.appendChild(f); document.body.appendChild(d); Object.assign(CAMV, { el: d, fr: f, inp, shots: [] }); document.body.classList.add("camon"); hdrBackUi();
+}
+function camClose() { if (!CAMV.el) return; try { CAMV.fr.contentWindow.postMessage({ src: "bdapp", type: "stop" }, location.origin); } catch (e) {} CAMV.el.remove(); CAMV.el = CAMV.fr = null; document.body.classList.remove("camon"); PICK1.at = 0; WK.picking = 0; clearTimeout(WK.pickGuard); hdrBackUi(); }
+addEventListener("message", (e) => {
+  if (e.origin !== location.origin || !e.data || e.data.src !== "bdcam" || !CAMV.fr || e.source !== CAMV.fr.contentWindow) return; const m = e.data;
+  if (m.type === "snap") camSnap();
+  else if (m.type === "shot") { const f = new File([m.blob], m.name, { type: m.blob.type || "image/jpeg", lastModified: Date.now() }); CAMV.hints.set(f.name + "|" + f.size, { quad: m.quad || null, tilt: m.tilt ?? null, meta: m.meta || null }); if (CAMV.hints.size > 80) CAMV.hints.delete(CAMV.hints.keys().next().value); CAMV.shots.push(f); }
+  else if (m.type === "cancel") camClose();
+  else if (m.type === "done") { const fs = CAMV.shots.slice(), inp = CAMV.inp; camClose(); if (!fs.length || !inp) return;
+    try { const dt = new DataTransfer(); for (const f of fs) dt.items.add(f); inp.files = dt.files; if (!inp.files || inp.files.length !== fs.length) throw new Error("files"); inp.dispatchEvent(new Event("change", { bubbles: true })); }
+    catch (er) { if (inp.id === "cam") { CAMV.last = "cam"; newBtnUi(); openPhotos(fs); } else console.warn("cam files", er); } }
+});
+document.addEventListener("click", (e) => {                // 폰 카메라 앱을 여는 입력(capture)은 모두 앱 안 카메라로
+  const t = e.target; if (!t || t.tagName !== "INPUT" || t.type !== "file" || !t.hasAttribute("capture") || !camCan()) return;
+  e.preventDefault(); e.stopImmediatePropagation(); camOpen(t);
+}, true);
+function newBtnUi() {                                      // [새 사진]: 글자는 그대로, 아이콘으로 어디로 가는지(카메라/갤러리)
+  const cam = CAMV.last === "cam", ic = cam ? '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>' : '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5 18l5-5 4 4 2-2 4 4"/>';
+  const html = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-3px;margin-right:6px">${ic}</svg>새 사진`;
+  const b = $("bBack1"); if (b) { if (ST.working) b.textContent = "결과로"; else b.innerHTML = html; } const n = $("bNew"); if (n) n.innerHTML = html;
+}
+$("bNew").addEventListener("click", (e) => { if (CAMV.last === "cam" && camCan()) { e.preventDefault(); $("cam").click(); } });
 async function pagePrev(jpeg) {                            // a page small enough to keep in the book's record (for the next 같은 쪽)
   try { const bm = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" })), k = 600 / Math.max(bm.width, bm.height), c = document.createElement("canvas");
     c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); if (bm.close) bm.close();
