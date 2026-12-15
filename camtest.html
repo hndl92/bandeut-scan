@@ -98,7 +98,7 @@
     <canvas id="gl"></canvas>
     <canvas id="ov"></canvas>
     <label id="mag">자석 세기 <b id="magv">5</b><input id="magr" type="range" min="1" max="10" step="1" value="5"></label>
-    <div id="sigs"><button class="tg on" data-s="6">네 변</button><button class="tg" data-s="4">모서리</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button><button class="tg on" id="peek">속 보기 켬</button><button class="tg on" id="stick">방식 고정 켬</button><button class="tg on" id="newml">새 모델 켬</button><button class="tg" id="snap">빨리 붙기 끔</button></div>
+    <div id="sigs"><button class="tg on" data-s="6">네 변</button><button class="tg" data-s="4">모서리</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button><button class="tg on" id="peek">속 보기 켬</button><button class="tg on" id="stick">방식 고정 켬</button><button class="tg on" id="newml">새 모델 켬</button></div>
     <div id="bot"><div id="peekLeg">노랑 = 모델 · 분홍 = 전체 찾기 · 하늘 = 근처 찾기 · 연두 = 근처 다듬기 · 흰 긴 점선 = 속 자리 · 초록 실선 = 화면 선</div><div id="cpu"></div><div id="heat"></div><div id="eng"></div><div id="dbg"></div></div>
     <div id="flash"></div>
   </div>
@@ -139,7 +139,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const vid = $("vid"), ov = $("ov"), octx = ov.getContext("2d"), gl = $("gl"), gctx = gl.getContext("2d");
-const ST = { newMl: !self.OLD_ML, peek: true, stick: !self.NO_STICK, snap: !!self.SNAP, mode: "doc", auto: true, stream: null, track: null, run: false, quad: null, shown: null, hist: [], stableSince: 0, armed: true,
+const ST = { newMl: !self.OLD_ML, peek: true, stick: !self.NO_STICK, mode: "doc", auto: true, stream: null, track: null, run: false, quad: null, shown: null, hist: [], stableSince: 0, armed: true,
   t: [], last: null, shots: { app: null, sys: null }, lastBlob: null, lastName: "", cum: [0, 0], mv: [] };
 const L = 256;                                 // 미리보기를 이 긴 변으로 줄여서 봄
 const K = Object.assign({ gstep: 4, outBook: 0.85, outTB: 0.25, outDoc: 0.2, fDepth: 0.12, fDepthSkin: 0.05, fArea: 0.002, fBand: 0.35, weakK: 0.55, weakD: 0.07, objD: 38, bgStep: 5, leakR: 0.85, skinF: 0.35, glare: 0.004, gutC: 0.12, gutT: 0.12 }, self.CTK || {});   // 판단 기준(시험하며 맞춤)
@@ -509,7 +509,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1214z11";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1214z12";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
@@ -537,16 +537,15 @@ function capOk(now) { return !!LK.q && !self.NO_CAP && now > (ST.kickUntil || 0)
 function engTick(vw, vh) {                      // 엔진 일꾼이 쉴 때 한 장면 (12-14 기준: 모델 = 어디에 있나, 엔진 = 변이 정확히 어디냐)
   // 씨앗(모델이 지금 말하는 네모, 없으면 엔진이 확인한 잡은 선)이 있으면 그 둘레만 잘라 '근처 찾기'. 문서는 그 사이사이 '근처 다듬기'(수십 ms). 씨앗이 없거나 2.5초마다 '전체 찾기'(모델이 못 보는 그림·표지)
   if (!EG.w || !EG.ready || EG.busy || !ST.run || ST.fast || ST.idle) return; const now = performance.now();   /* (쉬는 중에는 엔진 멈춤) */
-  if (!(ST.snap && EG.snapPend && LK.conf)) { if (settled(now) && now - (EG.sentAt || 0) < K2.saveEng) return; if (capOk(now) && now - (EG.sentAt || 0) < K2.capEng) return; }   /* (1214z8: 멈춘 직후 근처 다듬기는 쉬는 간격을 기다리지 않음) */   /* (1214v: 선을 잡은 뒤에는 엔진 사이 0.3초 쉼) */   /* (줄이기: 잡고 잘 따라가는 동안 엔진은 1.5초에 한 번(1214v, 그 전 0.7초)) */   /* (폰이 크게 움직이는 동안은 흐려서 쉼) */
+  if (settled(now) && now - (EG.sentAt || 0) < K2.saveEng) return; if (capOk(now) && now - (EG.sentAt || 0) < K2.capEng) return;   /* (1214v: 선을 잡은 뒤에는 엔진 사이 0.3초 쉼) */   /* (줄이기: 잡고 잘 따라가는 동안 엔진은 1.5초에 한 번(1214v, 그 전 0.7초)) */   /* (폰이 크게 움직이는 동안은 흐려서 쉼) */
   const seed = self.NO_SEED ? null : (mlAlt() || (LK.q && LK.conf ? LK.q : null)), fullOk = !!EG.ag && EG.ag.id === LK.id, fullDue = !seed || now - EG.lastFull > (self.NO_L2 ? (settled(now) && mlAgree(now) ? K2.saveFull : 2500) : settled(now) && mlAgree(now) && fullOk ? K2.saveFull : fullOk ? 2500 : K2.fullFast);   /* (12-14 1214y: 화면 전체 찾기가 지금 잡은 선을 아직 확인해 주지 않았으면 1.3초마다(모델·근처 다듬기만 믿고 틀린 선을 오래 붙들던 것), 확인했으면 2.5초, 모델까지 같은 자리면 6초) */   /* (1214w: 화면 전체 찾기를 6초로 늦추는 것은 모델도 같은 자리를 말할 때만 - 모델이 못 보는 표지·그림은 2.5초마다 그대로) */   /* (줄이기 때 화면 전체 찾기는 6초에 한 번 - 모델이 못 보는 다른 종이 대비) */
-  const snapNow = ST.snap && EG.snapPend && !!LK.q && LK.conf;   /* (12-15 1214z8 빨리 붙기: 크게 움직였다 멈추면 엔진의 첫 일을 전체 찾기(폰 0.3~1.2초)가 아니라 근처 다듬기(0.05~0.1초)로) */
-  const near = (!fullDue || snapNow) && !!LK.q && LK.conf && ST.mode !== "book" && !self.NO_NEAR && EG.nearRun < 2 && EG.nearBad < 2 && (!mlAlt() || qd(mlAlt(), LK.q) < 0.05);
+  const near = !fullDue && !!LK.q && LK.conf && ST.mode !== "book" && !self.NO_NEAR && EG.nearRun < 2 && EG.nearBad < 2 && (!mlAlt() || qd(mlAlt(), LK.q) < 0.05);
   let x0 = 0, y0 = 0, x1 = 1, y1 = 1, sd = null;
   if (seed && !fullDue && !near) { const pad = ST.mode === "book" ? 0.35 : 0.25, xs = seed.map((p) => p[0]), ys = seed.map((p) => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
     x0 = Math.max(0, Math.min(...xs) - pad * bw); x1 = Math.min(1, Math.max(...xs) + pad * bw); y0 = Math.max(0, Math.min(...ys) - pad * bh); y1 = Math.min(1, Math.max(...ys) + pad * bh); sd = seed.map((p) => [(p[0] - x0) / (x1 - x0), (p[1] - y0) / (y1 - y0)]); }
   const sw = (x1 - x0) * vw, sh = (y1 - y0) * vh, k = Math.min(1, 640 / Math.max(sw, sh)), w = Math.max(16, Math.round(sw * k)), h = Math.max(16, Math.round(sh * k));   /* (멀리 있는 종이도 원래 영상에서 잘라 오니 크게 보임) */
   EG.busy = true; EG.sentAt = now; EG.sentCum = ST.cum.slice(); EG.sentEp = EG.epoch; EG.sentLid = LK.id; EG.sentCrop = [x0, y0, x1, y1];
-  if (near) { EG.nearRun++; EG.snapPend = false; } else { EG.nearRun = 0; if (!sd) { EG.lastFull = now; EG.nearBad = 0; } }
+  if (near) EG.nearRun++; else { EG.nearRun = 0; if (!sd) { EG.lastFull = now; EG.nearBad = 0; } }
   const msg = near ? { type: "near", w, h, q: LK.q, id: 1 } : { type: "frame", w, h, mode: ST.mode, id: 1, seed: sd, cfg: self.ECFG };
   if (!near && ST.mode !== "book") { const k = sd ? "s" : "f"; EG.sentK = k; if (ST.stick && EG.path[k]) msg.autoTh = EG.path[k] === "pic" ? 0.65 : 0.45; }   /* (12-15 1214z7 방식 고정: 밝은 바탕 비율이 0.45~0.65 사이일 때는 바로 전에 쓴 방식(종이 찾기/표지 찾기)을 그대로 - 흰 표지 + 파란 띠 책이 0.34~0.70을 오가 화면마다 방식이 바뀌던 것. 전체 찾기와 근처 찾기는 잘린 범위가 달라 따로 기억) */
   EG.sentTh = msg.autoTh || 0.55;
@@ -606,7 +605,7 @@ function lkNear(r, alt) {                      // 근처 다듬기 결과(지금
   if (!curOK) { EG.nearBad++; LK.weak = (LK.weak || 0) + 1; if (r.sup) LK.sup = r.sup; if (LK.weak >= 4 && (!r.sup || r.sup[1] < 0.5)) lkReset(); return; }   // 지금 자리의 네 변이 흐림: 세 번이면 전체 찾기, 네 번째도 흐리면 놓음
   LK.weak = 0;
   if (self.NSTRICT && d >= 0.01 && LK.sup && (r.sup[1] < LK.sup[1] - 0.05 || r.sup[0] < LK.sup[0] - 0.12)) { LK.nc = null; return; }   /* (12-14 1214z2: 근처 다듬기가 지금 선보다 흐린 경계로 옮기려 하면 안 옮김 - 반사 얼룩·안쪽 무늬·책상 결 쪽으로 끌려가던 것(샘플 212249에서 근처 다듬기 선 0/67 맞음). 샘플 영상 두 번씩: 끔 66·57 %, 켬 65·60 % - 차이가 흔들림 안이라 기본 끔, NSTRICT로 켬) */
-  if (d < 0.03) { const rq = qAlign(r.q, LK.q), f = ST.snap && !ST.fast && r.sup[0] >= 0.5 && r.sup[1] >= 0.85 ? 1 : 0.6; LK.q = LK.q.map((p, i) => lerp(p, rq[i], f)); LK.nc = null; }   /* (1214z8 빨리 붙기: 폰이 빠르게 움직이지 않고 네 변이 또렷하면 한 번에 끝까지 - 60 %씩이면 2~3번(폰 1~2초) 걸렸음) */
+  if (d < 0.03) { const rq = qAlign(r.q, LK.q); LK.q = LK.q.map((p, i) => lerp(p, rq[i], 0.6)); LK.nc = null; }
   else if (LK.nc && qd(LK.nc, r.q) < 0.015) { LK.q = r.q.map((p) => p.slice()); LK.nc = null; }
   else { LK.nc = r.q; return; }
   EG.nearBad = 0; LK.at = now; LK.miss = 0; LK.conf = true; LK.sup = r.sup; LK.a = area(LK.q);
@@ -617,10 +616,10 @@ function lkTrack(trk, lid) {                   // 가벼운 일꾼이 잰 움직
   gyCal(ST.graw || 0, trk.rot);
   const W = ST.gw, H = ST.gh, T = trk.T, mvN = (p) => { if (T) { const q = simAp(T, [p[0] * W, p[1] * H]); return [q[0] / W, q[1] / H]; } const md = trk.md || trk.g; return [p[0] + md[0] / W, p[1] + md[1] / H]; };
   const gx = trk.g[0] / W, gy = trk.g[1] / H; ST.cum[0] += gx; ST.cum[1] += gy; const mag = Math.hypot(gx, gy) + (trk.rot ? Math.abs(trk.rot) * 0.004 : 0);
-  ST.mv.push([performance.now(), mag]); ST.fast = mag > K2.fast || (GY.on && GY.rate > 70); if (ST.fast) EG.snapPend = true;   /* (세게 움직임: 장면당 3 % 넘게 밀리거나 돌기, 또는 자이로 초당 70° 넘게) */
+  ST.mv.push([performance.now(), mag]); ST.fast = mag > K2.fast || (GY.on && GY.rate > 70);   /* (세게 움직임: 장면당 3 % 넘게 밀리거나 돌기, 또는 자이로 초당 70° 넘게) */
   { const now = performance.now(), kw = ST.kw || (ST.kw = []); kw.push([now, gx, gy, trk.rot || 0, Math.log(trk.sc || 1)]); while (kw.length && now - kw[0][0] > 350) kw.shift();   /* (1214w 폰을 옮기거나 비틀거나 기울임: 0.35초 동안 한쪽으로 6 % 넘게 밀리거나, 2° 넘게 돌거나, 크기가 2.5 % 넘게 바뀌거나, 자이로 초당 15° 넘게 - 손떨림(왔다 갔다)은 서로 지워져 안 걸림. 걸리면 줄이기·상한을 0.9초 풀고 전체 찾기를 0.8초 안에 다시) */
     const sm = kw.reduce((a, v) => [a[0] + v[1], a[1] + v[2], a[2] + v[3], a[3] + v[4]], [0, 0, 0, 0]), kick = Math.hypot(sm[0], sm[1]) > K2.kickMv || Math.abs(sm[2]) > K2.kickRot || Math.abs(sm[3]) > K2.kickSc || (GY.on && GY.hiSince && now - GY.hiSince > K2.kickGyMs);   /* (12-14 1214z: 자이로는 초당 kickGy°가 kickGyMs 넘게 이어질 때만 - 1214y는 초당 15°로, 손에 들고만 있어도 넘어서 '빠르게'가 거의 내내 켜져 처리기 평균 182 %였음) */
-    if (kick) { EG.snapPend = true; if (now > (ST.kickUntil || 0)) { EG.lastFull = Math.min(EG.lastFull, now - 1700); ST.kickN = (ST.kickN || 0) + 1; } ST.kickUntil = now + K2.kickHold; } }
+    if (kick) { if (now > (ST.kickUntil || 0)) { EG.lastFull = Math.min(EG.lastFull, now - 1700); ST.kickN = (ST.kickN || 0) + 1; } ST.kickUntil = now + K2.kickHold; } }
   dsMotion(mvN, gx, gy); if (ST.tent) ST.tent = ST.tent.map(mvN); if (MLW.sm) MLW.sm = MLW.sm.map(mvN); MLW.run.forEach((x) => { x.q = x.q.map(mvN); });
   if (!LK.q) return;
   if (lid === LK.id && trk.q) LK.q = trk.q.map((p) => [p[0] / W, p[1] / H]); else LK.q = LK.q.map(mvN);
@@ -795,7 +794,7 @@ async function shoot() {
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
 $("magr").oninput = () => { K2.magS = +$("magr").value; $("magv").textContent = K2.magS; };   // 자석 세기 1~10 (12-14 1214p: '부드럽게'는 뺌)
-const tgl = (id, k, nm) => { $(id).onclick = (e) => { e.stopPropagation(); ST[k] = !ST[k]; $(id).classList.toggle("on", ST[k]); $(id).textContent = nm + (ST[k] ? " 켬" : " 끔"); }; }; tgl("snap", "snap", "빨리 붙기");   // (1214z8 사용자: 켜고 끄며 직접 비교)
+const tgl = (id, k, nm) => { $(id).onclick = (e) => { e.stopPropagation(); ST[k] = !ST[k]; $(id).classList.toggle("on", ST[k]); $(id).textContent = nm + (ST[k] ? " 켬" : " 끔"); }; };
 $("newml").onclick = (e) => { e.stopPropagation(); ST.newMl = !ST.newMl; $("newml").classList.toggle("on", ST.newMl); $("newml").textContent = ST.newMl ? "새 모델 켬" : "새 모델 끔"; if (MLW.w) { MLW.w.terminate(); } Object.assign(MLW, { w: null, ready: false, busy: false, last: null, run: [], err: null }); if (ST.run) mlStart(); };   // (1214z9: 더 학습한 모델 ↔ 원래 모델, 일꾼을 새로 띄움)
 $("stick").onclick = (e) => { e.stopPropagation(); ST.stick = !ST.stick; EG.swN = 0; EG.path = { f: null, s: null }; $("stick").classList.toggle("on", ST.stick); $("stick").textContent = ST.stick ? "방식 고정 켬" : "방식 고정 끔"; };   // (1214z7 사용자: 켜고 끄며 직접 비교)
 $("peek").onclick = (e) => { e.stopPropagation(); ST.peek = !ST.peek; $("peek").classList.toggle("on", ST.peek); $("peek").textContent = ST.peek ? "속 보기 켬" : "속 보기"; $("peekLeg").hidden = !ST.peek; };

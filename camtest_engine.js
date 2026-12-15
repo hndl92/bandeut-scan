@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1215-0938"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1215-1034"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -384,7 +384,12 @@ function coverQuad(src) {
   // 색 경계 → 직선 (밝기와 색 두 축 모두: 같은 밝기의 파란 표지와 갈색 탁자도)
   const ch = new CV.MatVector(); CV.split(lab, ch); const cL = ch.get(0), cA = ch.get(1), cB = ch.get(2), e = new CV.Mat(), ea = new CV.Mat(), eb = new CV.Mat();
   CV.Canny(cL, e, CF.c1 || 25, CF.c2 || 60); CV.Canny(cA, ea, 6, 14); CV.Canny(cB, eb, 6, 14); CV.bitwise_or(e, ea, e); CV.bitwise_or(e, eb, e);
-  const hl = new CV.Mat(); CV.HoughLines(e, hl, 1, Math.PI / 360, Math.round((CF.hv || 0.12) * Math.min(W, H)));
+  const hl = new CV.Mat(); { const HS = self.HOUGH_SUB ?? 1, HT = self.HOUGH_TH ?? 360, HH = self.HOUGH_HALF ?? 0, HC = self.HOUGH_CC ?? 0, E = e.data, N = W * H;
+    if (HC > 0) { const seen = new Uint8Array(N), st = new Int32Array(N); for (let s0 = 0; s0 < N; s0++) { if (!E[s0] || seen[s0]) continue; let sp = 0, n = 0; st[sp++] = s0; seen[s0] = 1; const beg = n; const comp = []; while (sp) { const i = st[--sp]; comp.push(i); const x = i % W, y = (i - x) / W; for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const k = yy * W + xx; if (E[k] && !seen[k]) { seen[k] = 1; st[sp++] = k; } } } } if (comp.length < HC) for (const i of comp) E[i] = 0; } }   /* 짧은 경계 조각(글자·무늬) 지우기 */
+    if (HS > 1) { if (!self._hr || self._hr.length !== N) { const R = new Uint8Array(N); let v = 12345; for (let i = 0; i < N; i++) { v = (Math.imul(v, 1103515245) + 12345) >>> 0; R[i] = (v >>> 16) & 255; } self._hr = R; } const R = self._hr, T = Math.round(256 / HS); for (let i = 0; i < N; i++) if (E[i] && R[i] >= T) E[i] = 0; }
+    if (HH) { const w2 = W >> 1, h2 = H >> 1, m2 = new CV.Mat(h2, w2, CV.CV_8U), M2 = m2.data; for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = 2 * y * W + 2 * x; M2[y * w2 + x] = (E[i] | E[i + 1] | E[i + W] | E[i + W + 1]) ? 255 : 0; }
+      CV.HoughLines(m2, hl, 1, Math.PI / HT, Math.round((CF.hv || 0.12) * Math.min(W, H) / 2 / HS)); m2.delete(); const F = hl.data32F; for (let i = 0; i < hl.rows; i++) { const th = F[2 * i + 1]; F[2 * i] = 2 * F[2 * i] + 0.5 * (Math.cos(th) + Math.sin(th)); } }   /* 절반 크기에서 선을 뽑고 자리를 두 배로 */
+    else CV.HoughLines(e, hl, 1, Math.PI / HT, Math.round((CF.hv || 0.12) * Math.min(W, H) / HS)); }
   const nh = Math.min(hl.rows, 400), HD = hl.data32F.slice(0, 2 * nh); del(lab, ch, cL, cA, cB, e, ea, eb, hl);
   const D = Math.max(W, H), DG = Math.hypot(W, H), cl = [];
   for (let i = 0; i < nh; i++) {                                  // 비슷한 선은 하나로 (각 2.5° · 거리 1.2% 안)
@@ -6824,8 +6829,10 @@ function findIn(data, w, h, mode, d) {
     ls = lightShare(null, null, { data, W: w, H: h });
     const img = new ImageData(data, w, h);
     if (mode !== "book" && ls < (d.autoTh || 0.55)) {                 // 그림(표지·색 있는 종이): 표지 찾기 + 윤곽 찾기 → 네 변이 또렷한 것 중 가장 좋은 것 (자동 모드의 그림 기준: 밝은 바탕 넓이 0.55)
-      const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; const r = self.NO_COVER ? null : coverQuadSafe(c); self.COVER_CFG = null;
-      const LB = labBlur(img, 512), k = LB.s; try { const cands = [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(contourQuad(LB).map((q) => ({ q, kind: "contour" }))).concat(self.NO_BLOB ? [] : blobQuads(LB).map((b) => ({ q: b.q, kind: "blob" }))), b = pickBest(LB, cands);
+      const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); 
+      /* (12-15 1214z12 사용자: 덩어리 찾기와 표지 찾기를 묶기) 윤곽·덩어리를 먼저 보고, 그 답의 네 변이 아주 또렷하면(가장 약한 변 CSKIP_MN 0.9, 평균 CSKIP_AV 0.97) 표지 찾기(가장 무거운 단계, 그림 쪽 시간의 절반 넘게)를 돌리지 않음. 아니면 전처럼 표지 찾기까지 돌려 셋 가운데 고름 */
+      const LB = labBlur(img, 512), k = LB.s; try { const c0 = contourQuad(LB).map((q) => ({ q, kind: "contour" })).concat(self.NO_BLOB ? [] : blobQuads(LB).map((b) => ({ q: b.q, kind: "blob" }))); let b = self.NO_CSKIP ? null : pickBest(LB, c0);
+        if (!(b && b.mn >= (self.CSKIP_MN ?? 0.9) && b.av >= (self.CSKIP_AV ?? 0.97))) { self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; const r = self.NO_COVER ? null : coverQuadSafe(c); self.COVER_CFG = null; b = pickBest(LB, [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(c0)); } else tm.cskip = 1;
         if (b) { q = b.q.map((p) => [p[0] / k, p[1] / k]); kind = b.kind; sup = [b.mn, b.av]; } } finally { LB.lab.delete(); if (LB.E) LB.E.delete(); } lap("pic");
     }
     const pic = mode !== "book" && ls < (d.autoTh || 0.55);
