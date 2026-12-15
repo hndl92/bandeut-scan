@@ -1,6 +1,6 @@
 "use strict";
 // 반듯 스캔 시험 화면(camtest.html)의 엔진 일꾼 - prof/build_camtest.py가 앱 코드에서 뽑아 만든 파일 (손으로 고치지 말 것)
-self.CT_VER = "1215-1116"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
+self.CT_VER = "1215-1622"; self.window = self; self.requestAnimationFrame = (f) => setTimeout(f, 0); self.NO_PUMP = true;
 self.document = { createElement: () => { const c = new OffscreenCanvas(1, 1), g = c.getContext.bind(c); c.getContext = (t, o) => g(t, Object.assign({ willReadFrequently: true }, o)); return c; }, getElementById: () => null };
 const ST = { img: null, src: null, rot: 0, f35: null, mode: "doc", long: 2800 }; let CV = null;
 self.CV_MOD = { instantiateWasm(info, recv) { const u = new URL("opencv.wasm", self.location.href).href; (WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch(u), info) : fetch(u).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, info))).then((r) => recv(r.instance, r.module), (e) => { console.error("wasm", e); postMessage({ type: "fail", err: String(e) }); }); return {}; } };
@@ -6791,6 +6791,9 @@ function quadShapeOk(q) {                            // 네모 모양 확인: �
   for (let i = 0; i < 4; i++) { const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4], ux = a[0] - b[0], uy = a[1] - b[1], vx = c[0] - b[0], vy = c[1] - b[1], cr = ux * vy - uy * vx, lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
     if (!lu || !lv) return false; const s1 = Math.sign(cr); if (sg && s1 !== sg) return false; sg = s1; const ang = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / lu / lv))) * 180 / Math.PI; if (ang < 50 || ang > 130) return false; L.push(lv); }
   return Math.min(...L) > 0.15 * Math.max(...L); }
+function agree2(q, cands, W, H) {                     // (12-15 사용자 결정: 건너뛰기 기준) 고른 네모를 윤곽 후보와 덩어리 후보가 둘 다 같은 자리로 찾았나(네 모서리가 모두 긴 변의 AGREE 3 % 안) - 서로 다른 두 방법의 합의
+  const d = (self.AGREE ?? 0.03) * Math.max(W, H), near = (a) => { for (let r = 0; r < 4; r++) { let ok = true; for (let i = 0; i < 4 && ok; i++) { const p = q[i], o = a[(i + r) % 4]; ok = Math.hypot(p[0] - o[0], p[1] - o[1]) <= d; } if (ok) return true; } return false; };
+  return cands.some((c) => c && c.kind === "contour" && near(c.q)) && cands.some((c) => c && c.kind === "blob" && near(c.q)); }
 function pickBest(LB, cands) { self.CQLOG = []; const all = [];                         // 후보들 가운데: 네 변 모두 안팎 색이 달라야(가장 약한 변 0.6 넘게), 그중 넓이 × 평균 또렷함 × 가운데 가까움이 큰 것
   const { L7, W, H } = LB, off = Math.max(3, Math.round(0.012 * Math.max(W, H))); let best = null;
   for (const c of cands) { if (!c || !c.q) continue; const q = self.NO_REFQ ? orderQuad(c.q) : orderQuad(refineQuad(L7, W, H, orderQuad(c.q), 10, 2)); if (!quadShapeOk(q)) continue; const sp = sideSupport(L7, W, H, q, off, 14), mn = Math.min(...sp), av = sp.reduce((a, v) => a + v, 0) / 4; all.push({ q, mn, av, kind: c.kind, a: Math.abs(polyArea(q)) }); self.CQLOG.push(c.kind.slice(0, 2) + ':' + (Math.abs(polyArea(q)) / W / H).toFixed(2) + '/' + sp.map((v) => v.toFixed(2)).join(',') + (self.CQ_Q ? '|' + q.map((p) => p.map(Math.round).join(' ')).join(';') : '')); if (mn < (self.CQ_MN ?? 0.5)) continue;
@@ -6851,7 +6854,7 @@ function findIn(data, w, h, mode, d) {
       const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); 
       /* (12-15 1214z12 사용자: 덩어리 찾기와 표지 찾기를 묶기) 윤곽·덩어리를 먼저 보고, 그 답의 네 변이 아주 또렷하면(가장 약한 변 CSKIP_MN 0.9, 평균 CSKIP_AV 0.97) 표지 찾기(가장 무거운 단계, 그림 쪽 시간의 절반 넘게)를 돌리지 않음. 아니면 전처럼 표지 찾기까지 돌려 셋 가운데 고름 */
       const LB = labBlur(img, 512), k = LB.s; try { const c0 = contourQuad(LB).map((q) => ({ q, kind: "contour" })).concat(self.NO_BLOB ? [] : blobQuads(LB).map((b) => ({ q: b.q, kind: "blob" }))); let b = self.NO_CSKIP ? null : pickBest(LB, c0);
-        if (!(b && b.mn >= (self.CSKIP_MN ?? 0.9) && b.av >= (self.CSKIP_AV ?? 0.97))) { self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; const r = self.NO_COVER ? null : coverQuadSafe(c); self.COVER_CFG = null; b = pickBest(LB, [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(c0)); } else tm.cskip = 1;
+        if (!(b && b.mn >= (self.CSKIP_MN ?? 0.9) && b.av >= (self.CSKIP_AV ?? 0.97) && (self.CSKIP_ONE || agree2(b.q, c0, LB.W, LB.H)))) {   /* (12-15 사용자 결정: 네 변이 또렷해도 윤곽·덩어리 둘 다 같은 네모일 때만 건너뜀 - 띠 두른 표지·펼친 공책의 한 부분만 잡던 것. CSKIP_ONE = 전처럼 또렷함만) */  self.COVER_CFG = self.COVER_WIDE || { asmin: 1.0, asmax: 3.2, tilt: 45, amin: 0.02 }; const r = self.NO_COVER ? null : coverQuadSafe(c); self.COVER_CFG = null; b = pickBest(LB, [r ? { q: r.map((p) => [p[0] * k, p[1] * k]), kind: "cover" } : null].concat(c0)); } else tm.cskip = 1;
         if (b) { q = b.q.map((p) => [p[0] / k, p[1] / k]); kind = b.kind; sup = [b.mn, b.av]; } } finally { LB.lab.delete(); if (LB.E) LB.E.delete(); } lap("pic");
     }
     const pic = mode !== "book" && ls < (d.autoTh || 0.55);

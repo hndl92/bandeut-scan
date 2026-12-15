@@ -1509,6 +1509,14 @@ public class MainActivity extends Activity {
 
         /** PDF 만들기 (off the page's thread): the page hears window.onPdfProgress(title, k, n) and then
          *  window.onPdfMade(title, "ok:<size>" | "err:<message>"). */
+        /** (v2.8.2) 테마: 제목 줄 색 "#rrggbb"을 폰 상태 표시줄 자리에도 */
+        @JavascriptInterface
+        public void setBar(final String hex) {
+            runOnUiThread(() -> {
+                try { int c = android.graphics.Color.parseColor(hex); statusSpace.setBackgroundColor(c); if (Build.VERSION.SDK_INT < 30) getWindow().setStatusBarColor(c); } catch (Exception e) {}
+            });
+        }
+
         /** (v2.8.0) 폰 소리 상태: "normal" | "vibrate" | "silent" - 무음·진동이면 앱 안 카메라가 찰칵 소리를 내지 않음 */
         @JavascriptInterface
         public String ringer() {
