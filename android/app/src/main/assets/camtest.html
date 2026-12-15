@@ -548,7 +548,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1215g";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1215h";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
@@ -729,7 +729,7 @@ function tick() {
   if (!ST.run) return; requestAnimationFrame(tick); vfStart(); const tk0 = performance.now(); try { tickBody(); } finally { cpuMain(tk0); } }
 function tickBody() {
   const safe = (f, k) => { try { f(); } catch (e) { ST.errN = (ST.errN || 0) + 1; ST.err = k + ": " + String(e && e.message || e).slice(0, 60); if (k === "선") { DS.A = null; DS.q = null; DS.v = null; DS.ghost = null; } } };   /* (12-14 1214l: 한 곳에서 오류가 나도 나머지(그리기·엔진·장면 꺼내기)는 계속, 화면 선은 처음부터 다시) */
-  { const nd = performance.now(), dn = ST.dn || (ST.dn = []); if (nd - (ST.drawAt || 0) >= 1000 / K2.drawMax - 2) { ST.drawAt = nd; dn.push(nd); while (dn.length && nd - dn[0] > 1000) dn.shift(); safe(dsStep, "선"); safe(draw, "그리기"); } }   /* (12-15 그리기 천장: 120Hz 화면에서도 초당 drawMax번까지. dsStep은 지난 시간으로 계산하므로 움직임은 같음) */   /* (선은 화면 그릴 때마다) */
+  { const nd = performance.now(), dn = ST.dn || (ST.dn = []); const iv = 1000 / K2.drawMax; if (nd >= (ST.drawDue || 0) - 2) { ST.drawDue = Math.max((ST.drawDue || 0) + iv, nd - iv); ST.drawAt = nd; dn.push(nd); while (dn.length && nd - dn[0] > 1000) dn.shift(); safe(dsStep, "선"); safe(draw, "그리기"); } }   /* (12-15 그리기 천장: 초당 drawMax번까지 - 다음 그릴 때를 이어 세어 평균 횟수를 맞춤(24처럼 주사율로 안 나눠떨어지는 값도). dsStep은 지난 시간으로 계산하므로 움직임은 같음) */   /* (선은 화면 그릴 때마다) */
   if (vid.readyState >= 2 && vid.videoWidth) safe(() => engTick(vid.videoWidth, vid.videoHeight), "엔진");   /* (엔진 일꾼은 가벼운 찾기를 기다리지 않고 쉬는 대로 다음 장면) */
   { const now = performance.now();   /* (12-14 1214l 안전장치: 일꾼 답이 1.5초(엔진 3초) 넘게 안 오면 '바쁨'을 풀어 다시 보냄 - 오래 두면 모두 멈추던 것 대비) */
     if (ST.busy && now - (ST.busyAt || now) > 1500) { ST.busy = false; ST.stuck = (ST.stuck || 0) + 1; }
@@ -806,7 +806,7 @@ async function measure(blob, kind) {
   return { kind, W, H, mp: W * H / 1e6, size: blob.size, sharp: Math.round(sharp), res, url: show.toDataURL("image/jpeg", 0.85), at: new Date() };
 }
 /* ---- (v2.8.0) 앱 안에 끼운 화면: 앱(index.html)이 iframe으로 엶 - camtest.html?app=1&mode=doc|book&mag=5&sig=6&dbg=0. 찍은 사진과 네모는 postMessage로 앱에 넘김 */
-const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 5, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", trk: +u.get("trk") || 0 } : null; })();
+const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 5, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", trk: +u.get("trk") || 0, drw: +u.get("drw") || 0 } : null; })();
 const embPost = (m) => { try { parent.postMessage(Object.assign({ src: "bdcam" }, m), location.origin); } catch (e) { console.warn(e); } };
 /* (12-15 사용자: 카메라로 찍을 때는 사람이 화면의 네모를 보고 찍었으니 그 네모를 더 믿음) 찍은 큰 사진에서 실시간 네모 둘레만 다시 찾아, 다시 찾은 네모가 실시간 네모와
    같은 자리(네 모서리가 긴 변의 RF_AGREE 3 % 안)일 때만 그것(더 정확한 자리)을 씀. 또렷하지 않거나 다른 자리(예: 흰 표지 + 띠 책에서 흰 부분만)면 실시간 네모를 그대로 넘김.
@@ -912,7 +912,7 @@ if (EMB) {
   document.body.classList.add("emb"); if (EMB.ac && /^#[0-9a-f]{6}$/i.test(EMB.ac)) document.documentElement.style.setProperty("--accent", EMB.ac);   /* (12-15) 앱의 테마 색 */
   if (/^[a-z_]+$/.test(EMB.mat) && EMB.mat !== "flat") { const D = document.documentElement.dataset; D.mat = EMB.mat; if (EMB.tx) D.tx = "1"; if (EMB.tx === "p") D.paper = "1"; if (EMB.tx === "s") D.st = "1"; }   /* (12-15) 앱의 테마 재질 - 규칙은 THEME 묶음 */ document.body.classList.toggle("app", !EMB.dbg);
   if (EMB.mode === "book") { const b = $("mode").querySelector('[data-m="book"]'); if (b) b.click(); }
-  $("magr").value = Math.max(1, Math.min(10, EMB.mag)); $("magr").oninput(); if (EMB.trk) K2.trkMax = Math.max(5, Math.min(60, EMB.trk));   /* (12-15) 설정 > 시험 > 카메라 최대 속도 */
+  $("magr").value = Math.max(1, Math.min(10, EMB.mag)); $("magr").oninput(); if (EMB.trk) K2.trkMax = Math.max(5, Math.min(60, EMB.trk)); if (EMB.drw) K2.drawMax = Math.max(10, Math.min(240, EMB.drw));   /* (12-15) 설정 > 시험 > 카메라 최대 속도 */
   { const b = $("sigs").querySelector(`[data-s="${EMB.sig}"]`); if (b) b.click(); }
   $("embClose").onclick = () => embPost({ type: "cancel" });
   new MutationObserver(() => { const bad = !!$("err").textContent; $("start").classList.toggle("bad", bad); $("embClose").hidden = !bad; if (bad) embPost({ type: "error", msg: $("err").textContent }); }).observe($("err"), { childList: true, characterData: true, subtree: true });

@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.8.2";</script>
+<script>self.WEB_VER = "2.8.3";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -318,6 +318,7 @@ td.after { color: var(--good); font-weight: 600; }
 .si-d, .si-n { grid-column: 1; font-size: .82rem; color: var(--muted); line-height: 1.5; }
 .si-n.warn { color: var(--warn); }
 .si-c { grid-column: 2; grid-row: 1; }
+.si:not(.full) .seg button { padding: 8px 10px; min-width: 40px; }   /* (12-15) 이름 옆에 놓인 짧은 고르기 줄(시험의 카메라 속도) */
 .si.full .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; height: 42px; }
 .si.full .seg button { min-height: 0; height: 100%; padding: 0; display: flex; align-items: center; justify-content: center; }
 .si .seg button:disabled { opacity: .4; cursor: default; }
@@ -6901,7 +6902,9 @@ const SETTINGS = [
   { group: "시험", key: "liveDbg", kind: "switch", label: "실시간 시험", def: false },   /* 켜면 카메라 화면에 속 보기·처리 숫자·시험 단추 */   /* (v2.8.0) */
   /* (12-15 17:36 사용자: 자석 세기·그림 기준·GPU 사용은 시험으로, 자석 세기 이름은 '카메라 자석 세기') */
   { group: "시험", key: "magS", kind: "range", label: "카메라 자석 세기", def: 5, min: 1, max: 10, step: 1, fmt: (v) => String(v) },   // 앱 안 카메라: 선이 테두리에 끌려 붙는 세기
-  { group: "시험", key: "camTrk", kind: "range", label: "카메라 최대 속도", def: 30, min: 10, max: 30, step: 5, fmt: (v) => v + "회" },   // (12-15 사용자) 앱 안 카메라: 따라가기를 초당 몇 번까지(영상은 초당 30장). 낮추면 처리기를 덜 씀 - 써 보고 기본값을 정할 것
+  /* (12-15 사용자) 앱 안 카메라의 천장 둘 - 써 보고 기본값을 정할 것. 따라가기 = 초당 몇 번까지 영상을 보고 선을 옮기나(영상은 초당 30장), 그리기 = 초당 몇 번까지 선을 다시 그리나(120은 120Hz 화면에서만 뜻이 있음) */
+  { group: "시험", key: "camTrk", kind: "seg", row: 1, label: "카메라 따라가기 속도", def: 30, options: [[10, "10"], [15, "15"], [20, "20"], [30, "30"]] },
+  { group: "시험", key: "camDraw", kind: "seg", row: 1, label: "카메라 그리기 속도", def: 60, options: [[24, "24"], [30, "30"], [60, "60"], [120, "120"]] },
   { group: "시험", key: "autoTh", kind: "range", label: "그림 기준", def: 0.55, min: 0.2, max: 0.8, step: 0.05, fmt: (v) => v.toFixed(2) },   // 자동(문서·그림): 밝은 바탕 한 가지 색이 이보다 적으면 그림
   { group: "시험", key: "gpu", kind: "switch", label: "GPU 사용", def: false,
     avail: gpuCan,
@@ -6954,7 +6957,7 @@ function renderSettings() {
     if (fold) { h.setAttribute("role", "button"); h.tabIndex = 0; h.setAttribute("aria-expanded", String(!!SETS.testOpen)); box.hidden = !SETS.testOpen; h.onclick = () => { SETS.testOpen = !SETS.testOpen; renderSettings(); haptic(); }; }
     const notes = [];
     for (const it of items) {
-      const full = it.kind === "seg" || (it.kind === "swatch" && !it.row) || it.kind === "langs", SK = it.store || it.key;
+      const full = (it.kind === "seg" && !it.row) || (it.kind === "swatch" && !it.row) || it.kind === "langs", SK = it.store || it.key;
       const row = el("div", "si" + (full ? " full" : "")), v = setGet(SK), ok = !it.avail || it.avail();
       if (!full) row.append(el("div", "si-l", it.label));
       const c = el("div", "si-c");
@@ -6986,7 +6989,7 @@ function renderSettings() {
           b.onclick = () => { setPut(SK, o[0]); renderSettings(); haptic(); }; box2.append(b); }
         c.append(box2);
       } else if (it.kind === "seg") {
-        const seg = el("div", "seg"), mx = it.max ? it.max() : 99, eff = typeof v === "number" ? Math.min(v, mx) : v; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", it.label);
+        const seg = el("div", "seg"), mx = it.max ? it.max() : Infinity, eff = typeof v === "number" ? Math.min(v, mx) : v; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", it.label);
         for (const [val, lab, ic] of it.options) {
           const b = el("button", null, ic ? null : lab); b.type = "button"; if (ic) { b.innerHTML = SET_ICONS[ic]; b.setAttribute("aria-label", lab); b.title = lab; b.dataset.ic = ic; } b.disabled = typeof val === "number" && val > mx; b.setAttribute("aria-pressed", String(val === eff));
           b.onclick = () => { setPut(it.key, val); renderSettings(); haptic(); if (ic) sigPlay(ic); };   // (인식 표시: 누르면 그 아이콘이 실제 움직임을 한 번 보여 줌)
@@ -10159,7 +10162,7 @@ function camOpen(inp) {
   const d = document.createElement("div"); d.id = "camOv"; d.style.cssText = `position:fixed;left:0;right:0;top:${top}px;bottom:0;z-index:39;background:var(--bg,#eef0ee)`;
   const f = document.createElement("iframe"); f.setAttribute("allow", "camera; gyroscope; accelerometer; autoplay"); f.title = "카메라"; f.style.cssText = "width:100%;height:100%;border:0;display:block";
   const book = ST.mode === "3d" && !COVMK && inp.id !== "covMk" && inp.id !== "covCam";
-  f.src = "camtest.html?" + new URLSearchParams({ app: "1", v: ($("titleVer") && $("titleVer").textContent.trim()) || "", mode: book ? "book" : "doc", mag: String(setGet("magS")), sig: String(setGet("capSig")), ac: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), trk: String(setGet("camTrk") || 30), mat: String(setGet("mat") || "flat"), tx: String(THEME_TX[setGet("mat")] || ""), dbg: setGet("liveDbg") ? "1" : "0", one: one ? "1" : "0" });
+  f.src = "camtest.html?" + new URLSearchParams({ app: "1", v: ($("titleVer") && $("titleVer").textContent.trim()) || "", mode: book ? "book" : "doc", mag: String(setGet("magS")), sig: String(setGet("capSig")), ac: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), trk: String(setGet("camTrk") || 30), drw: String(setGet("camDraw") || 60), mat: String(setGet("mat") || "flat"), tx: String(THEME_TX[setGet("mat")] || ""), dbg: setGet("liveDbg") ? "1" : "0", one: one ? "1" : "0" });
   d.appendChild(f); document.body.appendChild(d); Object.assign(CAMV, { el: d, fr: f, inp, shots: [] }); document.body.classList.add("camon"); hdrBackUi();
 }
 function camClose() { if (!CAMV.el) return; try { CAMV.fr.contentWindow.postMessage({ src: "bdapp", type: "stop" }, location.origin); } catch (e) {} CAMV.el.remove(); CAMV.el = CAMV.fr = null; document.body.classList.remove("camon"); PICK1.at = 0; WK.picking = 0; clearTimeout(WK.pickGuard); hdrBackUi(); }
