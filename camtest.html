@@ -163,7 +163,7 @@ html:is([data-mat="l_croc"],[data-mat="l_croc2"]){--crc:color-mix(in srgb,var(--
     <video id="vid" playsinline muted autoplay></video>
     <canvas id="gl"></canvas>
     <canvas id="ov"></canvas>
-    <label id="mag">자석 세기 <b id="magv">5</b><input id="magr" type="range" min="1" max="10" step="1" value="5"></label>
+    <label id="mag">자석 세기 <b id="magv">10</b><input id="magr" type="range" min="1" max="20" step="1" value="10"></label>
     <div id="sigs"><button class="tg on" data-s="6">네 변</button><button class="tg" data-s="4">모서리</button><button class="tg" data-s="7">자라기</button><button class="tg" data-s="5">올가미</button><button class="tg" data-s="3">차오름</button><button class="tg on" id="peek">속 보기 켬</button><button class="tg on" id="stick">방식 고정 켬</button><button class="tg on" id="newml">새 모델 켬</button></div>
     <div id="bot"><div id="peekLeg">노랑 = 모델 · 분홍 = 전체 찾기 · 하늘 = 근처 찾기 · 연두 = 근처 다듬기 · 흰 긴 점선 = 속 자리 · 초록 실선 = 화면 선</div><div id="cpu"></div><div id="heat"></div><div id="eng"></div><div id="dbg"></div></div>
     <div id="flash"></div>
@@ -405,7 +405,7 @@ function vmap() {                               // 작게 줄인 좌표 → 덧�
 }
 // 화면에 그리는 선(12-14 캠스캐너처럼): 선은 화면에 고정. 속으로 따라간 자리(LK.q)와 2.2 % 넘게 벌어졌을 때만 약 0.25초에 걸쳐 미끄러지듯 옮김 → 잔떨림 없음
 const DS = { q: null, kind: "", a: 0, moving: false, t: 0, moves: 0, A: null, v: null, ghost: null, vel: [0, 0], tTrk: 0 };
-const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 800, glass: 0.2, magS: 5, magC: 0.002, magD0: 0.004, idleAfter: 3000, idleMv: 0.002, idleDf: 4, idleGy: 2, wakeGy: 4, idleLight: 200, idleMl: 2000, idleMlLock: 700, saveMl: 500, saveEng: 1500, capMl: 250, capEng: 300, fullFast: 1300, agree: 0.05, kickMv: 0.06, kickRot: 2, kickSc: 0.025, kickGy: 45, kickGyMs: 200, kickHold: 900, saveFull: 6000, trkMax: 15, drawMax: 60 }, self.CTK2 || {});   /* (12-15 사용자: 빠른 폰일수록 절제 없이 더 돌지 않게 천장 - 따라가기 초당 trkMax번(영상이 초당 30장), 화면 그리기 초당 drawMax번) */
+const K2 = Object.assign({ hold: 0.022, holdTent: 0.04, tau: 80, fullEvery: 900, fast: 0.03, sprW: 28, fixSlow: 150, fixFast: 100, fixDead: 0.006, extK: 0.3, fade: 0.15, extMax: 80, sweep: 800, glass: 0.2, magS: 10, magC: 0.002, magD0: 0.004, idleAfter: 3000, idleMv: 0.002, idleDf: 4, idleGy: 2, wakeGy: 4, idleLight: 200, idleMl: 2000, idleMlLock: 700, saveMl: 500, saveEng: 1500, capMl: 250, capEng: 300, fullFast: 1300, agree: 0.05, kickMv: 0.06, kickRot: 2, kickSc: 0.025, kickGy: 45, kickGyMs: 200, kickHold: 900, saveFull: 6000, trkMax: 15, drawMax: 60 }, self.CTK2 || {});   /* (12-15 사용자: 빠른 폰일수록 절제 없이 더 돌지 않게 천장 - 따라가기 초당 trkMax번(영상이 초당 30장), 화면 그리기 초당 drawMax번) */
 // (12-14 1214k 부드럽게) sprW = 화면 선 용수철 세기(클수록 빨리 따라감, 1초에 라디안), fixSlow/fixFast = 엔진·모델이 고친 자리로 옮겨 가는 시간(작은 고침은 천천히, hold 넘는 고침은 빨리), fade = 이만큼 넘게 다른 자리면 미끄러지지 않고 사라졌다 나타남, extMax = 다음 따라가기 전까지 앞질러 그리는 최대 시간(ms)
 // 알림: 1.2초 넘게 이어질 때만, 기울기는 마주 보는 변 1.6배 넘을 때, 화면 밖은 2 % 넘게 잘릴 때만 (처리할 수 없을 만큼일 때만 알리기)
 function qAlign(T, R) {                          // T의 꼭짓점 번호를 R에 맞춤(돌아가며 4가지 중 가장 가까운 것) - 종이가 45°쯤 돌면 '왼쪽 위'가 바뀌어 엉뚱한 꼭짓점끼리 이어지는 것(선 꼬임) 막기 (12-14 1214l)
@@ -431,7 +431,7 @@ function dsStep() {
     if (!DS.pull && e >= K2.fixDead) { DS.pull = true; DS.pT = 0; DS.pE0 = e; }   /* (12-14 1214t 자석 = 가속: 처음엔 살살 끌리다가 가까울수록 빨라져 딱 붙음(남은 비율 = 1 - (시간 비율)^n). 세기가 셀수록 n이 커져 끝에서 더 세게 붙고 조금 빨라짐: 3 % 거리 세기 1 = 0.31초 n 1.9 / 5 = 0.25초 n 2.9 / 10 = 0.17초 n 4.1. 거리가 멀면 시간이 조금 늘어남(0.6~1.6배)) */
     if (DS.pull && self.MAG_OLD) { const ms = K2.magS / 5, v = Math.max(e / (0.1 / ms), K2.magC * ms / (e + K2.magD0)), st = v * dt / 1000, f = st >= e || e < 1e-5 ? 1 : st / e; if (f >= 1) DS.pull = false;   /* (비교용: 1214s까지의 자석) */
       const D = DS.A.map((p, i) => [(T[i][0] - p[0]) * f, (T[i][1] - p[1]) * f]); DS.A = DS.A.map((p, i) => [p[0] + D[i][0], p[1] + D[i][1]]); if (DS.q) DS.q = DS.q.map((p, i) => [p[0] + D[i][0], p[1] + D[i][1]]); }
-    else if (DS.pull) { const sg = K2.magS, n = 1.8 + 0.22 * sg, c0 = 0.2, T0 = (0.22 - 0.01 * sg) * Math.min(1.6, Math.max(0.6, Math.pow(DS.pE0 / 0.03, 0.35)));
+    else if (DS.pull) { const sg = K2.magS, n = 1.8 + 0.22 * sg, c0 = 0.2, T0 = Math.max(0.03, 0.22 - 0.01 * sg) * Math.min(1.6, Math.max(0.6, Math.pow(DS.pE0 / 0.03, 0.35)));
       if (e > (DS.pE ?? e) * 1.3 + 0.01) { DS.pE0 = e; DS.pT = Math.min(DS.pT, 0.3 * T0); }   /* (도중에 새 자리로 크게 바뀌면 다시 - 멈칫하지 않게 30 % 지점부터) */
       const t1 = DS.pT / T0, t2 = Math.min(1, (DS.pT + dt / 1000) / T0); DS.pT += dt / 1000; const r1 = 1 - c0 * t1 - (1 - c0) * Math.pow(t1, n), r2 = 1 - c0 * t2 - (1 - c0) * Math.pow(t2, n), f = t2 >= 1 || e < 1e-5 || r1 <= 0 ? 1 : 1 - r2 / r1; if (f >= 1) DS.pull = false; DS.pE = e * (1 - f);
       const D = DS.A.map((p, i) => [(T[i][0] - p[0]) * f, (T[i][1] - p[1]) * f]); DS.A = DS.A.map((p, i) => [p[0] + D[i][0], p[1] + D[i][1]]); if (DS.q) DS.q = DS.q.map((p, i) => [p[0] + D[i][0], p[1] + D[i][1]]); } }
@@ -577,7 +577,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1216b";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1216c";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
@@ -835,7 +835,7 @@ async function measure(blob, kind) {
   return { kind, W, H, mp: W * H / 1e6, size: blob.size, sharp: Math.round(sharp), res, url: show.toDataURL("image/jpeg", 0.85), at: new Date() };
 }
 /* ---- (v2.8.0) 앱 안에 끼운 화면: 앱(index.html)이 iframe으로 엶 - camtest.html?app=1&mode=doc|book&mag=5&sig=6&dbg=0. 찍은 사진과 네모는 postMessage로 앱에 넘김 */
-const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 5, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", trk: +u.get("trk") || 0, drw: +u.get("drw") || 0, sab: +u.get("sab") || 0 } : null; })();
+const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 10, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", trk: +u.get("trk") || 0, drw: +u.get("drw") || 0, sab: +u.get("sab") || 0 } : null; })();
 const embPost = (m) => { try { parent.postMessage(Object.assign({ src: "bdcam" }, m), location.origin); } catch (e) { console.warn(e); } };
 /* (12-15 사용자: 카메라로 찍을 때는 사람이 화면의 네모를 보고 찍었으니 그 네모를 더 믿음) 찍은 큰 사진에서 실시간 네모 둘레만 다시 찾아, 다시 찾은 네모가 실시간 네모와
    같은 자리(네 모서리가 긴 변의 RF_AGREE 3 % 안)일 때만 그것(더 정확한 자리)을 씀. 또렷하지 않거나 다른 자리(예: 흰 표지 + 띠 책에서 흰 부분만)면 실시간 네모를 그대로 넘김.
@@ -907,7 +907,7 @@ async function shoot() {
 }
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
 $("shot").onclick = () => shoot();
-$("magr").oninput = () => { K2.magS = +$("magr").value; $("magv").textContent = K2.magS; };   // 자석 세기 1~10 (12-14 1214p: '부드럽게'는 뺌)
+$("magr").oninput = () => { K2.magS = +$("magr").value; $("magv").textContent = K2.magS; };   // 자석 세기 1~20, 기본 10 (12-16 16:48 사용자) (12-14 1214p: '부드럽게'는 뺌)
 const tgl = (id, k, nm) => { $(id).onclick = (e) => { e.stopPropagation(); ST[k] = !ST[k]; $(id).classList.toggle("on", ST[k]); $(id).textContent = nm + (ST[k] ? " 켬" : " 끔"); }; };
 $("newml").onclick = (e) => { e.stopPropagation(); ST.newMl = !ST.newMl; $("newml").classList.toggle("on", ST.newMl); $("newml").textContent = ST.newMl ? "새 모델 켬" : "새 모델 끔"; if (MLW.w) { MLW.w.terminate(); } Object.assign(MLW, { w: null, ready: false, busy: false, last: null, run: [], err: null }); if (ST.run) mlStart(); };   // (1214z9: 더 학습한 모델 ↔ 원래 모델, 일꾼을 새로 띄움)
 $("stick").onclick = (e) => { e.stopPropagation(); ST.stick = !ST.stick; EG.swN = 0; EG.path = { f: null, s: null }; $("stick").classList.toggle("on", ST.stick); $("stick").textContent = ST.stick ? "방식 고정 켬" : "방식 고정 끔"; };   // (1214z7 사용자: 켜고 끄며 직접 비교)
@@ -939,9 +939,9 @@ $("go").onclick = async () => {
 };
 if (EMB) {
   document.body.classList.add("emb"); if (EMB.ac && /^#[0-9a-f]{6}$/i.test(EMB.ac)) document.documentElement.style.setProperty("--accent", EMB.ac);   /* (12-15) 앱의 테마 색 */
-  if (/^[a-z_]+$/.test(EMB.mat) && EMB.mat !== "flat") { const D = document.documentElement.dataset; D.mat = EMB.mat; if (EMB.tx) D.tx = "1"; if (EMB.tx === "p") D.paper = "1"; if (EMB.tx === "s") D.st = "1"; if (EMB.tx === "S") D.st = "2"; }   /* (12-15) 앱의 테마 재질 - 규칙은 THEME 묶음 */ document.body.classList.toggle("app", !EMB.dbg);
+  if (/^[a-z_]+$/.test(EMB.mat) && EMB.mat !== "flat") { const D = document.documentElement.dataset; D.mat = EMB.mat; if (EMB.tx) D.tx = "1"; if (EMB.tx === "p") D.paper = "1"; if (EMB.tx === "s") D.st = "1"; if (EMB.tx === "S") D.st = "2"; }   /* (12-15) 앱의 테마 재질 - 규칙은 THEME 묶음 */ document.body.classList.toggle("app", !EMB.dbg); ST.peek = false; $("peek").classList.remove("on"); $("peek").textContent = "속 보기"; $("peekLeg").hidden = true;   /* (12-16 16:48 사용자) 앱 안 카메라: 속 보기는 꺼진 채로 시작 - 전에는 켬으로 시작해 실시간 시험을 꺼도(단추가 숨어도) 속 보기 선이 그려졌음 */
   if (EMB.mode === "book") { const b = $("mode").querySelector('[data-m="book"]'); if (b) b.click(); }
-  $("magr").value = Math.max(1, Math.min(10, EMB.mag)); $("magr").oninput(); if (EMB.sab) document.documentElement.style.setProperty("--sab", EMB.sab + "px");   /* (v2.8.4) 안드로이드: 내비게이션 바 높이만큼 아래 판을 늘림 */
+  $("magr").value = Math.max(1, Math.min(20, EMB.mag)); $("magr").oninput(); if (EMB.sab) document.documentElement.style.setProperty("--sab", EMB.sab + "px");   /* (v2.8.4) 안드로이드: 내비게이션 바 높이만큼 아래 판을 늘림 */
   if (EMB.trk) K2.trkMax = Math.max(5, Math.min(60, EMB.trk)); if (EMB.drw) K2.drawMax = Math.max(10, Math.min(240, EMB.drw));   /* (12-15) 설정 > 시험 > 카메라 최대 속도 */
   { const b = $("sigs").querySelector(`[data-s="${EMB.sig}"]`); if (b) b.click(); }
   $("embClose").onclick = () => embPost({ type: "cancel" });

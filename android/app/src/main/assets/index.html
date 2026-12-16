@@ -592,6 +592,7 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 
 
 /* ---- v2.7.1: 같은 쪽입니다 - the page before and the new one side by side ---- */
+.fv > *, .rdv > * { --sab: 0px; }   /* (12-16 16:48) 안드로이드 화면 끝까지: 넘겨보기·읽기는 두 바 사이에만 - 안쪽 아래 여백은 두 번 더하지 않음 */
 .dupback { position: fixed; inset: 0; background: rgba(10, 20, 16, .5); z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
 .dup { width: min(640px, 100%); background: var(--surface); border-radius: 16px 16px 0 0; padding: 14px 16px calc(14px + var(--sab, env(safe-area-inset-bottom, 0px))); box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -8px 24px rgba(0, 0, 0, .2); }
 .dup h3 { margin: 0; font-size: 1.02rem; display: flex; justify-content: space-between; align-items: baseline; color: var(--fg); }
@@ -616,12 +617,12 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 /* 같은 쪽 견주기: 그림을 꾹 누르면 위에 크게 (손가락을 따라감, 떼면 닫힘) */
 .dup figure .zin { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .dup figure .zin img { -webkit-user-drag: none; pointer-events: none; }   /* (그림 끌기·길게 눌러 저장 메뉴가 손가락 추적을 끊지 않게) */
-.zpane { position: fixed; left: 8px; right: 8px; top: 8px; z-index: 80; display: flex; gap: 6px; pointer-events: none; }   /* 왼쪽 있던 쪽 | 오른쪽 새 쪽 */
+.zpane { position: fixed; left: 8px; right: 8px; top: calc(8px + var(--sat, 0px)); z-index: 80; display: flex; gap: 6px; pointer-events: none; }   /* 왼쪽 있던 쪽 | 오른쪽 새 쪽 */
 .zpane .zbox { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #fff; border-radius: 12px; }
 .zpane { filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .35)); }   /* (그림자는 두 칸 바깥에만 - 칸마다 주면 옆 칸 위에 겹침) */
 .zpane .zbox img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
 /* 책 넘겨보기 (1안): 쪽을 폭 가득 제목줄 바로 아래에, 아래 남는 칸에 위치 막대와 앞뒤 작은 그림 줄 / 모아 보기 격자 */
-.fv { position: fixed; inset: 0; z-index: 90; background: #1b211f; display: flex; flex-direction: column; color: #e7ece9; font-family: var(--font-ui); }
+.fv { position: fixed; inset: var(--sat, 0px) 0 var(--sab, 0px) 0; z-index: 90; background: #1b211f; display: flex; flex-direction: column; color: #e7ece9; font-family: var(--font-ui); }
 .fv .top { height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--bar); color: #fff; flex: none; }
 .fv .top button { width: 40px; height: 40px; border: none; background: none; color: #fff; font-size: 26px; line-height: 1; display: flex; align-items: center; justify-content: center; }
 .fv .top .tt { flex: 1; min-width: 0; font: 700 1rem var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -774,7 +775,7 @@ body.vbtwo:not(.vbbox) .bkdest { font: 600 .88rem var(--font-ui); }
 .fv > #msgBar .mb-t { flex: 0 1 auto; } .fv > #msgBar:not(.err):not(.warn) { background: color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, .74)); } body.msgoff.msgfix .fv > #msgBar.pop:not(.err):not(.warn), body.msgfix .fv > #msgBar.pop:not(.err):not(.warn) { background: color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, .86)) !important; } .fv:has(> #msgBar.pop) .card .bar .segs { visibility: hidden; }   /* (띠가 떠 있는 동안 아래 위치 막대는 숨김 - 다른 화면이 넘김 줄 글자를 숨기는 것과 같음) */
 .fv > #msgBar:not(.pop) { display: none; }
 
-.rdv { position: fixed; inset: 0; z-index: 91; background: #fff; overflow: hidden; touch-action: none; font-family: var(--font-ui); user-select: none; -webkit-user-select: none; }   /* (v2.7.31) 책 읽기 */
+.rdv { position: fixed; inset: var(--sat, 0px) 0 var(--sab, 0px) 0; z-index: 91; background: #fff; overflow: hidden; touch-action: none; font-family: var(--font-ui); user-select: none; -webkit-user-select: none; }   /* (v2.7.31) 책 읽기 */
 .rdv .rst { position: absolute; inset: 0 0 6px 0; display: flex; align-items: flex-start; justify-content: center; }   /* (v2.7.33) 쪽은 위에 붙이고 남는 높이는 아래로(진행 선 자리) - 예전 가운데: body.rdmid */
 body.rdmid .rdv .rst { align-items: center; }
 .svtick::before { content: "✓ "; }   /* (v2.7.33) 저장 단추에 잠깐 ✓ - "N장을 저장했습니다" 대신 */
@@ -4959,7 +4960,7 @@ function pageNote(P) {                                   // the page looked at: 
 }
 function msgDone() {                                     // (책: counted in pages - a spread is two)
   const book = ST.mode === "3d", u = book ? "쪽" : "장", bad = PG.list.filter((P) => P.err).length, n = TB.n || PG.list.length;
-  return bad ? { k: "warn", t: `${n}${u} 중 ${n - bad}${u}을 ${msgFmt(TB.end)}에 마쳤습니다` } : { k: "ok", t: `${n}${u}을 ${msgFmt(TB.end)}에 마쳤습니다` };
+  return bad ? { k: "warn", t: `스캔 완료 · ${n}${u} 중 ${n - bad}${u} · ${msgFmt(TB.end)}` } : { k: "ok", t: `스캔 완료 · ${n}${u} · ${msgFmt(TB.end)}` };   /* (12-16 16:56 사용자) "스캔 완료 3장 8초"처럼 - 한 장도 같게 */
 }
 function msgNow() {
   if (MSG.ev && performance.now() < MSG.ev.until) return MSG.ev;
@@ -6967,7 +6968,7 @@ const SETTINGS = [
   { group: "시험", key: "timeBar", kind: "switch", label: "시험 데이터 표시", def: false },
   { group: "시험", key: "liveDbg", kind: "switch", label: "실시간 시험", def: false },   /* 켜면 카메라 화면에 속 보기·처리 숫자·시험 단추 */   /* (v2.8.0) */
   /* (12-15 17:36 사용자: 자석 세기·그림 기준·GPU 사용은 시험으로, 자석 세기 이름은 '카메라 자석 세기') */
-  { group: "시험", key: "magS", kind: "range", label: "카메라 자석 세기", def: 5, min: 1, max: 10, step: 1, fmt: (v) => String(v) },   // 앱 안 카메라: 선이 테두리에 끌려 붙는 세기
+  { group: "시험", key: "magS", kind: "range", label: "카메라 자석 세기", def: 10, min: 1, max: 20, step: 1, fmt: (v) => String(v) },   // 앱 안 카메라: 선이 테두리에 끌려 붙는 세기
   /* (12-15 사용자) 앱 안 카메라의 천장 둘 - 써 보고 기본값을 정할 것. 따라가기 = 초당 몇 번까지 영상을 보고 선을 옮기나(영상은 초당 30장), 그리기 = 초당 몇 번까지 선을 다시 그리나(120은 120Hz 화면에서만 뜻이 있음) */
   { group: "시험", key: "camTrk", kind: "seg", row: 1, label: "카메라 따라가기 속도", def: 15, options: [[10, "10"], [15, "15"], [20, "20"], [30, "30"]] },
   { group: "시험", key: "camDraw", kind: "seg", row: 1, label: "카메라 그리기 속도", def: 60, options: [[24, "24"], [30, "30"], [60, "60"], [120, "120"]] },
@@ -7709,7 +7710,7 @@ async function scanAll() {
   const bn = ST.mode === "3d" ? bookNote(done) : "";
   if (ST.mode === "3d") setTimeout(ocrPrefetch, 1500);
   if (LIMIT.endCut) msgEvent(`최대 ${maxPages()}쪽까지만 처리합니다`, "warn", 4000);   // (then the batch's time, kept)
-  else if (bn) { MSG.nextLow = true; msgEvent(bn, "warn", 6000); } else { const m = msgDone(), one = PG.list.length === 1; MSG.nextSlow = one; MSG.nextLow = true; if (one || m.k !== "ok" || setGet("msgShow") !== false) msgEvent(m.t, m.k, one ? 6000 : 2200); }   /* 끔 + 여러 장: 결과 알림 안 띄움(실패 경고는 띄움) */   /* (v2.7.28) 메시지 창 끔: 시간은 넘김 줄에 */
+  else if (bn) { MSG.nextLow = true; msgEvent(bn, "warn", 6000); } else { const m = msgDone(), one = PG.list.length === 1; MSG.nextSlow = one; MSG.nextLow = true; msgEvent(m.t, m.k, one ? 6000 : 4000); }   /* (12-16 16:48 사용자) 여러 장도 끝나면 완료 메시지(메시지 고정 끔이어도) */   /* 끔 + 여러 장: 결과 알림 안 띄움(실패 경고는 띄움) */   /* (v2.7.28) 메시지 창 끔: 시간은 넘김 줄에 */
 };
 let BUILD = 0;
 function busy(on, pct, spin) {
@@ -9318,7 +9319,7 @@ async function bookRead(title) {
   for (const o of pages) { if (o.kind === "body") o.bi = ++bi; if (o.kind === "toc") o.ti = ++ti; o.no = o.kind === "body" ? recNo.get(o.ph) || (/^p(\d{4})/.exec(o.ph) ? +/^p(\d{4})/.exec(o.ph)[1] : 0) : 0; }
   const nm = (o) => (o.kind === "cover" ? "표지" : o.kind === "toc" ? `목차 ${o.ti}` : o.no ? `${o.no}쪽` : `${o.bi}번째`);
   const kb = new Map(((meta && meta.kids) || []).filter((k) => k.blk && k.ph).map((k) => [k.ph, k.blk]));
-  const fits = bookFit(pages.map((o) => (o.kind !== "cover" && kb.get(o.ph)) || null), pdfTabA4(title)), fR = fits.find(Boolean), RB = fR ? fR.H / fR.W : 1.5;
+  const fits = bookFit(pages.map((o) => (o.kind !== "cover" && kb.get(o.ph)) || null), !!self.READ_A4 && pdfTabA4(title)), fR = fits.find(Boolean), RB = fR ? fR.H / fR.W : 1.5;   /* (12-16 16:55 사용자: 읽기 좌우 여백이 너무 많음) 읽기는 PDF 탭(A4)과 상관없이 늘 글에 붙게 놓기 - A4 틀은 글 폭이 쪽의 76 %라 폰에서 좌우가 12 %씩 빔 */
   const d = document.createElement("div"); d.className = "rdv"; d.setAttribute("role", "dialog");
   d.innerHTML = `<div class="rst"><img alt="" draggable="false"></div><div class="rz l"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="rz r"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="rpg"></div><div class="rpz"></div>
     <div class="rtop"><button class="bk" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="tt"></div></div>
@@ -9574,9 +9575,9 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   // (v2.7.18) 칸 고정: 모든 책 같은 자리 - 작은 그림 5장(1:1.6), 쪽 칸 = 남은 높이; 흰 쪽은 이 책의 비율로 그 안에
   const fR = (fits.find(Boolean) || null), RB = self.LOOK_RB || (fR ? fR.H / fR.W : 1.414), TN = 5;
   const lay = () => { if (self.LOOK_FLOW) return;
-    if (d.classList.contains("lt")) { const vh = innerHeight || 708, card = d.querySelector(".card"), dk = d.querySelector(".dk"), cw = card.clientWidth, dkH = dk.offsetHeight || 61;   /* (그림자 없이 흰 상자에 꽉) */
+    if (d.classList.contains("lt")) { const vh = d.clientHeight || innerHeight || 708, card = d.querySelector(".card"), dk = d.querySelector(".dk"), cw = card.clientWidth, dkH = dk.offsetHeight || 61;   /* (그림자 없이 흰 상자에 꽉) */
       const Hs = Math.max(200, vh - 56 - 8 - 2 - (8 + 14 + 10) - 8 - dkH - (self.LOOK_DKBAND ? 8 : 0)), pw = Math.min(cw, Hs / RB); LOOK.strip = false;
-      d.classList.add("fixed"); stage.style.height = Hs + "px"; img.style.width = Math.round(pw) + "px"; img.style.height = Math.round(pw * RB) + "px"; if (LOOK && LOOK.place) LOOK.place(); return; } const vw = innerWidth || 360, vh = innerHeight || 708, tw = (vw - 28 - (TN - 1) * 6) / TN, S = Math.round(tw * (self.LOOK_THUMB16 ? 1.6 : 1.3));   /* (v2.7.30) 쪽 글자 줄(가운데 174쪽, 오른쪽 3/10) + 작은 그림 줄 접기·펴기 */
+      d.classList.add("fixed"); stage.style.height = Hs + "px"; img.style.width = Math.round(pw) + "px"; img.style.height = Math.round(pw * RB) + "px"; if (LOOK && LOOK.place) LOOK.place(); return; } const vw = innerWidth || 360, vh = d.clientHeight || innerHeight || 708, tw = (vw - 28 - (TN - 1) * 6) / TN, S = Math.round(tw * (self.LOOK_THUMB16 ? 1.6 : 1.3));   /* (v2.7.30) 쪽 글자 줄(가운데 174쪽, 오른쪽 3/10) + 작은 그림 줄 접기·펴기 */
     const PGL = self.LOOK_PG_TOP ? 0 : 18 + 4, hs = (on) => Math.max(200, vh - 52 - (4 + (self.LOOK_KNOB ? 28 : 14) + 4 + PGL + (on ? S + 4 : 0) + 6));
     if (LOOK.strip == null) { let v = null; try { v = localStorage.getItem("bdLookStrip"); } catch (e) {} LOOK.strip = v === "1" ? true : v === "0" ? false : (hs(true) - 16) / (vw - 16) >= RB; }   /* (처음: 작은 그림을 펴도 쪽이 화면 폭에 꽉 차면 폄) */
     const on = self.LOOK_STRIP_OLD ? true : LOOK.strip, Hs = hs(on), pw2 = Math.min(vw - 16, (Hs - 16) / RB);
