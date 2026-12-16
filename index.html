@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.8.13";</script>
+<script>self.WEB_VER = "2.8.14";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10386,7 +10386,8 @@ function camLine(c) {                                      // 찍을 때 받아 
   const o = [], p = c.pose, k = c.cam || {}, l = c.live || {}, r = c.refit || {}, has = (v) => v != null && v !== "";
   if (p) o.push("기울기 " + p.tilt + "°(앞뒤 " + p.pitch + " · 좌우 " + p.roll + ")"); if (has(c.gyro)) o.push("돌던 속도 " + c.gyro + "°/s");
   if (c.video) o.push("영상 " + c.video.join("×")); if (c.photo) o.push("사진 " + c.photo.join("×")); if (has(k.frameRate)) o.push(k.frameRate + "fps");
-  if (has(k.zoom)) o.push("확대 " + k.zoom); if (has(k.focusMode)) o.push("초점 " + k.focusMode + (has(k.focusDistance) ? " " + k.focusDistance + "m" : "")); if (has(k.exposureTime)) o.push("노출 " + k.exposureTime); if (has(k.iso)) o.push("ISO " + k.iso); if (has(k.colorTemperature)) o.push("색온도 " + k.colorTemperature);
+  if (has(k.zoom)) o.push("확대 " + k.zoom);
+  if (k.dv) { const d = k.dv; o.push("렌즈 " + (d.cur || k.label || "?") + " (" + (d.how || "-") + ", 줌 " + (d.zoom || "-") + ")"); if (d.list && d.list.length) o.push("웹 카메라 목록: " + d.list.join(" / ")); if (d.lens && d.lens.length) o.push("폰 렌즈: " + d.lens.join(" / ")); }   // (12-17) 1배 렌즈 고르기 확인용 if (has(k.focusMode)) o.push("초점 " + k.focusMode + (has(k.focusDistance) ? " " + k.focusDistance + "m" : "")); if (has(k.exposureTime)) o.push("노출 " + k.exposureTime); if (has(k.iso)) o.push("ISO " + k.iso); if (has(k.colorTemperature)) o.push("색온도 " + k.colorTemperature);
   o.push("잡음(" + (l.kind || "-") + ") 또렷함 " + (l.sup || []).join("/") + (has(l.ml) ? " · 모델 " + l.ml : "") + (has(l.ls) ? " · 밝은 바탕 " + l.ls : ""));
   o.push("넘긴 네모 " + (r.how || (r.ok ? "있음" : "없음")) + (r.sup ? " · 다시 찾은 또렷함 " + r.sup.join("/") : "") + (has(r.ms) ? " " + r.ms + "ms" : "")); if (c.how) o.push(c.how);
   return "카메라 " + o.join(" · ");

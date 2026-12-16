@@ -585,7 +585,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1217b";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1217c";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
@@ -922,7 +922,7 @@ async function refit(blob) {
 function camMeta(blob, how, q0, quad, ms) {         // (12-15 사용자: 기울기뿐 아니라 받을 수 있는 카메라 정보를 같이 - 나중에 성능 개선에 참고) 폰·브라우저가 안 알려 주는 값은 빠짐
   const r2 = (v) => (typeof v === "number" ? +v.toFixed(2) : v), m = { pv: PV, how, tp: ST.tpMs ?? null, ld: ST.swT0 ? ST.ldMs : null, sw: ST.swMs ?? null, bytes: blob.size, mode: ST.mode, auto: !!ST.auto, sig: ST.sig, mag: K2.magS };
   try { m.video = [vid.videoWidth, vid.videoHeight]; if (EMB.rf && EMB.rf.wh) m.photo = EMB.rf.wh; } catch (e) {}
-  try { const s = ST.track.getSettings(), c = {}; for (const k of ["width", "height", "frameRate", "facingMode", "zoom", "focusMode", "focusDistance", "exposureMode", "exposureTime", "exposureCompensation", "iso", "whiteBalanceMode", "colorTemperature", "torch", "resizeMode"]) if (s[k] != null) c[k] = r2(s[k]); c.label = ST.track.label || ""; m.cam = c; } catch (e) {}
+  try { const s = ST.track.getSettings(), c = {}; for (const k of ["width", "height", "frameRate", "facingMode", "zoom", "focusMode", "focusDistance", "exposureMode", "exposureTime", "exposureCompensation", "iso", "whiteBalanceMode", "colorTemperature", "torch", "resizeMode"]) if (s[k] != null) c[k] = r2(s[k]); c.label = ST.track.label || ""; if (ST.camDiag) c.dv = ST.camDiag; m.cam = c; } catch (e) {}
   try { if (GY.g) { const g = GY.g, n = Math.hypot(...g) || 1; m.pose = { tilt: r2(GY.tilt), pitch: r2(Math.atan2(g[1], g[2]) * 180 / Math.PI), roll: r2(Math.atan2(g[0], g[2]) * 180 / Math.PI), g: g.map((v) => r2(v / n)) }; } if (GY.on) m.gyro = r2(GY.rate); } catch (e) {}   /* (pose: 중력 방향으로 본 폰 자세(도), gyro: 찍는 순간 폰이 돌던 속도(도/초)) */
   try { m.live = { q: q0 ? q0.map((p) => p.map((v) => +v.toFixed(4))) : null, kind: LK.kind || "", sup: (LK.sup || []).map(r2), ml: MLW.last ? r2(MLW.last.score) : null, ls: EG.last && EG.last.ls != null ? r2(EG.last.ls) : null }; } catch (e) {}   /* (실시간 화면이 알고 있던 것: 잡은 네모·누가 잡았나·네 변 또렷함·모델 점수·밝은 바탕 넓이) */
   m.refit = { ok: !!quad, how: EMB.rf && EMB.rf.how || null, fov: EMB.rf && EMB.rf.fov || null, on: EMB.rf && EMB.rf.on || null, ms, sup: EMB.rf && EMB.rf.sup || null, other: EMB.rf && EMB.rf.other || null }; return m; }
@@ -1003,19 +1003,30 @@ $("go").onclick = async () => {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $("err").textContent = "이 브라우저는 앱 안 카메라를 쓸 수 없습니다"; return; }
   try {
     const lite = "ImageCapture" in window && !self.CT_BIG;   /* (안드로이드 크롬: 미리보기는 1280×960으로 가볍게, [찍기]는 따로 최대 해상도. 아이폰은 찍기가 영상 한 장면이라 1920×1440) */
-    ST.lite = lite; const vc = { width: { ideal: lite ? 1280 : 1920 }, height: { ideal: lite ? 960 : 1440 } }, gum = (v) => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...vc, ...v } });
+    ST.lite = lite; const vc = { width: { ideal: lite ? 1280 : 1920 }, height: { ideal: lite ? 960 : 1440 } }, gum = async (v) => { try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...vc, ...v, zoom: true } }); } catch (e) { return navigator.mediaDevices.getUserMedia({ audio: false, video: { ...vc, ...v } }); } };   /* (12-17) 크롬은 zoom: true로 청해야 줌(배율)을 쓰게 해 줌 - 안 되면 줌 없이 */
     /* (12-17 사용자: 앱 카메라가 0.6배 초광각으로 열림 → 가까이 대게 되고 그림자가 짐) 안드로이드는 뒤 카메라 중 번호가 가장 작은 것(camera2 0 = 기본 1배 렌즈)으로 엶. 처음 한 번 고른 뒤로는 기억해 둔 것으로 바로 엶. 아이폰은 원래 1배 렌즈라 그대로 */
-    let id = null; try { id = localStorage.getItem("bd_cam1"); } catch (e) {} ST.stream = null;
+    let id = null; try { id = localStorage.getItem("bd_cam2"); } catch (e) {} ST.stream = null;
     if (id) try { ST.stream = await gum({ deviceId: { exact: id } }); } catch (e) { id = null; }
     if (!ST.stream) ST.stream = await gum({ facingMode: { ideal: "environment" } });
     ST.track = ST.stream.getVideoTracks()[0];
-    if (!id) try {
-      const nb = (d) => { const m = /camera2 (\d+), facing back/.exec(d.label || ""); return m ? +m[1] : null; };
-      const bk = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && nb(d) != null).sort((a, b) => nb(a) - nb(b));
-      if (bk.length) { const want = bk[0].deviceId, cur = ST.track.getSettings().deviceId;
-        if (want && want !== cur) { ST.track.stop(); try { ST.stream = await gum({ deviceId: { exact: want } }); } catch (e) { ST.stream = await gum({ facingMode: { ideal: "environment" } }); } ST.track = ST.stream.getVideoTracks()[0]; }
-        if (ST.track.getSettings().deviceId === want) localStorage.setItem("bd_cam1", want); }
-    } catch (e) {}
+    /* (12-17 v2.8.13에서 여전히 0.6배 → 매번 확인) 고르는 기준: 앱이면 렌즈 목록(AndroidBridge.camList)의 35mm 환산 초점거리가 24mm에 가장 가까운 뒤 카메라(= 1배), 목록이 없으면 번호가 가장 작은 뒤 카메라. 고른 것·목록·줌 범위는 시험 데이터 표시에 나옴 */
+    const D = ST.camDiag = { pick: null, cur: ST.track.label || "", list: [], how: "" };
+    try {
+      const nb = (d) => { const m = /camera2 (\d+)/.exec(d.label || ""); return m ? m[1] : null; };
+      let L = []; try { const B = self.AndroidBridge || (parent && parent.AndroidBridge); if (B && B.camList) L = JSON.parse(B.camList()); } catch (e) {}
+      const eqOf = (n) => { const o = L.find((x) => String(x.id) === n); return o && o.eq ? o.eq : null; };
+      const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+      D.list = all.map((d) => (d.label || "?") + (nb(d) != null && eqOf(nb(d)) ? " " + eqOf(nb(d)) + "mm" : ""));
+      D.lens = L.map((x) => x.id + ":" + x.facing + (x.eq ? " " + x.eq + "mm" : "") + (x.zmin != null ? " 줌" + (+x.zmin).toFixed(1) + "~" + (+x.zmax).toFixed(0) : ""));
+      const bk = all.filter((d) => nb(d) != null && /back/.test(d.label));
+      let want = null;
+      if (bk.length && bk.every((d) => eqOf(nb(d)))) { want = bk.slice().sort((a, b) => Math.abs(eqOf(nb(a)) - 24) - Math.abs(eqOf(nb(b)) - 24))[0]; D.how = "24mm에 가까운 렌즈"; }
+      else if (bk.length) { want = bk.slice().sort((a, b) => +nb(a) - +nb(b))[0]; D.how = "번호가 가장 작은 렌즈"; }
+      if (want) { D.pick = want.label; const cur = ST.track.getSettings().deviceId;
+        if (want.deviceId && want.deviceId !== cur) { ST.track.stop(); try { ST.stream = await gum({ deviceId: { exact: want.deviceId } }); } catch (e) { ST.stream = await gum({ facingMode: { ideal: "environment" } }); D.how += " (열기 실패)"; } ST.track = ST.stream.getVideoTracks()[0]; }
+        D.cur = ST.track.label || ""; if (ST.track.getSettings().deviceId === want.deviceId) localStorage.setItem("bd_cam2", want.deviceId); }
+      try { const z = ST.track.getCapabilities ? ST.track.getCapabilities().zoom : null; D.zoom = z ? (+z.min).toFixed(2) + "~" + (+z.max).toFixed(1) : "없음"; } catch (e) {}
+    } catch (e) { D.how = "오류 " + String(e).slice(0, 40); }
     try { const cap = ST.track.getCapabilities ? ST.track.getCapabilities() : {}; if (cap.focusMode && cap.focusMode.includes("continuous")) await ST.track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
     zoomInit();
     vid.srcObject = ST.stream; await vid.play().catch(() => {});

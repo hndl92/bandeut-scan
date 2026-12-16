@@ -1444,6 +1444,27 @@ public class MainActivity extends Activity {
 
         /** 글자 인식: a language turned on in 설정 - its model made ready (Google Play services fetches it the first time);
          *  tells window.onOcrState(lang, "downloading" | "ready" | "failed"). */
+        /** (12-17) 카메라 렌즈 목록: 번호(웹의 "camera2 N"과 같음)·방향·초점거리·센서 크기 → 35mm 환산 초점거리(eq). 웹 카메라가 1배 렌즈를 고르는 데 씀 */
+        @JavascriptInterface
+        public String camList() {
+            try {
+                android.hardware.camera2.CameraManager cm = (android.hardware.camera2.CameraManager) getSystemService(CAMERA_SERVICE);
+                org.json.JSONArray a = new org.json.JSONArray();
+                for (String id : cm.getCameraIdList()) {
+                    android.hardware.camera2.CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+                    org.json.JSONObject o = new org.json.JSONObject(); o.put("id", id);
+                    Integer fc = ch.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING);
+                    o.put("facing", fc == null ? "?" : fc == android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK ? "back" : fc == android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT ? "front" : "ext");
+                    float[] fl = ch.get(android.hardware.camera2.CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                    android.util.SizeF ss = ch.get(android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                    if (fl != null && fl.length > 0 && ss != null) { double d = Math.hypot(ss.getWidth(), ss.getHeight()); o.put("f", fl[0]); if (d > 0) o.put("eq", Math.round(fl[0] * 43.27 / d * 10) / 10.0); }
+                    if (Build.VERSION.SDK_INT >= 30) { android.util.Range<Float> zr = ch.get(android.hardware.camera2.CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE); if (zr != null) { o.put("zmin", zr.getLower()); o.put("zmax", zr.getUpper()); } }
+                    a.put(o);
+                }
+                return a.toString();
+            } catch (Exception e) { return "[]"; }
+        }
+
         @JavascriptInterface
         public void ocrPrepare(final String lang) {
             prepExec.execute(() -> {
