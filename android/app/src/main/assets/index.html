@@ -6275,13 +6275,26 @@ $("bTurn").onclick = () => { const P = curPage(); if (!P || !P.res || P.turning 
 async function turnResult(P) {
   P.turning = true; const t0 = performance.now();
   const W = P.res.W, H = P.res.H, N = W * H, d = ((P.orient || 0) + 90) % 360;
+  /* (12-16 18:08 사용자) 화면에 이미 떠 있는 그 쪽 그림(선명·연하게·흑백으로 칠해진 그대로)을 돌려서 씀 - 다시 칠하지 않음 */
+  const v0 = P.view, key0 = v0 + P.strength, cv0 = $("outCv"), el = !cv0.hidden ? cv0 : $("outImg"), ew = el.naturalWidth || el.width, eh = el.naturalHeight || el.height;
+  let turned = null;
+  if (curPage() === P && v0 !== "orig" && !(v0 === "color" && P.strength === 1) && ew === W && eh === H) {
+    try { const c = document.createElement("canvas"); c.width = H; c.height = W; const x = c.getContext("2d"); x.translate(H, 0); x.rotate(Math.PI / 2); x.drawImage(el, 0, 0); turned = { key: key0, cv: c }; } catch (e) { turned = null; }
+  }
+  if (turned) {                                            // 돌린 그림을 먼저 화면에, 원본 화소(흑백·진하기 바꿀 때 씀) 돌리기는 그 뒤에
+    cv0.width = H; cv0.height = W; cv0.getContext("2d").drawImage(turned.cv, 0, 0); showCanvas(); $("guideCv").hidden = true; resFit(); kickPaint();
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  }
   const C = P.pix && P.pix.length === 4 * N ? P.pix : await decodedColor(P), B = await bw8Of(P);
   const R = new Uint8ClampedArray(4 * N), r32 = new Uint32Array(R.buffer), c32 = new Uint32Array(C.buffer, C.byteOffset, N), Bn = B ? new Uint8Array(N) : null;
   for (let y = 0, i = 0; y < H; y++) { const o = H - 1 - y; for (let x = 0; x < W; x++, i++) { const j = x * H + o; r32[j] = c32[i]; if (Bn) Bn[j] = B[i]; } }   // (x, y) → (H-1-y, x)
   if (PG.dec && PG.dec.P === P) PG.dec = null;
   P.res = { ...P.res, W: H, H: W, guides: { rulesH: [], tlines: [], rulesV: [] }, net: null, book: null };
   P.pix = R; if (Bn) { P.bw8 = Bn; P.bw8z = null; } P.cache = {}; P.ready = {}; P.base = { color: rgbaBlob(R, H, W) };
+  PG.dec = { P, kind: "color", src: P.base.color, C: R };   /* (12-16 18:04 사용자: [그림]에서 돌리기가 아주 늦음) 선명·연하게를 다시 칠할 때 돌린 화소를 바로 씀 - 전엔 돌린 컬러본을 JPEG로 만들고 그걸 다시 푼 뒤에야 칠함 */
   P.base.color.then(() => { if (P.pix === R && curPage() !== P) P.pix = null; }, () => {});
+  if (turned) { const k = turned.key; P.turnedCv = turned; P.cache[k] = pumped(new Promise((res) => turned.cv.toBlob(res, "image/jpeg", 0.95)));
+    P.cache[k].then(() => { (P.ready = P.ready || {})[k] = true; if (P.turnedCv === turned) P.turnedCv = null; }, () => { if (P.turnedCv === turned) P.turnedCv = null; }); }
   pageTurn(P, d); Object.assign(P, { orient: 0, handTurned: true, oriented: true, origP: null, origView: null, alt: null, flatBase: null }); P.key = keyOf(P);
   P.turnMs = Math.round(performance.now() - t0); P.turning = false;
   if (curPage() === P && !$("vResult").hidden) showResultPage(PG.cur);
@@ -7884,11 +7897,11 @@ function showView(buzz) {
   // a new 연하게 / 진하게 copy: its pixels go straight onto a canvas over the picture (no JPEG to make and read
   // back first); the JPEG for saving is made after, off the main thread, and then takes the canvas's place
   if (!quick && v !== "orig" && !self.NO_DIRECT) {
-    const st = P.strength, key = v + st, W = P.res.W, H = P.res.H;
-    (v === "color" ? decodedColor(P) : bw8Of(P).then(() => null)).then((C) => {
+    const st = P.strength, key = v + st, W = P.res.W, H = P.res.H, TC = P.turnedCv && P.turnedCv.key === key ? P.turnedCv.cv : null;   // (돌리기: 돌린 그림 그대로)
+    (TC ? Promise.resolve(null) : v === "color" ? decodedColor(P) : bw8Of(P).then(() => null)).then((C) => {
       if (id !== BUILD || curPage() !== P || ST.view !== v || P.strength !== st) return;
-      const cv = $("outCv"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d"), im = ctx.createImageData(W, H);
-      tonePixels(P, st, v, im.data, C); ctx.putImageData(im, 0, 0); showCanvas();
+      const cv = $("outCv"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d");
+      if (TC) ctx.drawImage(TC, 0, 0); else { const im = ctx.createImageData(W, H); tonePixels(P, st, v, im.data, C); ctx.putImageData(im, 0, 0); } showCanvas();
       t1 = performance.now(); drawGuides(); kickPaint(); setTimeout(kickPaint, 120); if (buzz) haptic();
       showTiming(what, t1 - t0, $("outImg"), t1);
       if (!P.cache[key]) { P.cache[key] = pumped(new Promise((res) => cv.toBlob(res, "image/jpeg", 0.95))); P.cache[key].then(() => { (P.ready = P.ready || {})[key] = true; }, () => {}); }

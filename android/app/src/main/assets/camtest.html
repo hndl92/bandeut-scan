@@ -575,7 +575,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1216c";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1216e";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
@@ -857,18 +857,18 @@ async function refit(blob) {
     EMB.rf.how = "다시 맞춤"; return q;
   } finally { bmp.close(); } }
 function camMeta(blob, how, q0, quad, ms) {         // (12-15 사용자: 기울기뿐 아니라 받을 수 있는 카메라 정보를 같이 - 나중에 성능 개선에 참고) 폰·브라우저가 안 알려 주는 값은 빠짐
-  const r2 = (v) => (typeof v === "number" ? +v.toFixed(2) : v), m = { pv: PV, how, bytes: blob.size, mode: ST.mode, auto: !!ST.auto, sig: ST.sig, mag: K2.magS };
+  const r2 = (v) => (typeof v === "number" ? +v.toFixed(2) : v), m = { pv: PV, how, tp: ST.tpMs ?? null, bytes: blob.size, mode: ST.mode, auto: !!ST.auto, sig: ST.sig, mag: K2.magS };
   try { m.video = [vid.videoWidth, vid.videoHeight]; if (EMB.rf && EMB.rf.wh) m.photo = EMB.rf.wh; } catch (e) {}
   try { const s = ST.track.getSettings(), c = {}; for (const k of ["width", "height", "frameRate", "facingMode", "zoom", "focusMode", "focusDistance", "exposureMode", "exposureTime", "exposureCompensation", "iso", "whiteBalanceMode", "colorTemperature", "torch", "resizeMode"]) if (s[k] != null) c[k] = r2(s[k]); c.label = ST.track.label || ""; m.cam = c; } catch (e) {}
   try { if (GY.g) { const g = GY.g, n = Math.hypot(...g) || 1; m.pose = { tilt: r2(GY.tilt), pitch: r2(Math.atan2(g[1], g[2]) * 180 / Math.PI), roll: r2(Math.atan2(g[0], g[2]) * 180 / Math.PI), g: g.map((v) => r2(v / n)) }; } if (GY.on) m.gyro = r2(GY.rate); } catch (e) {}   /* (pose: 중력 방향으로 본 폰 자세(도), gyro: 찍는 순간 폰이 돌던 속도(도/초)) */
   try { m.live = { q: q0 ? q0.map((p) => p.map((v) => +v.toFixed(4))) : null, kind: LK.kind || "", sup: (LK.sup || []).map(r2), ml: MLW.last ? r2(MLW.last.score) : null, ls: EG.last && EG.last.ls != null ? r2(EG.last.ls) : null }; } catch (e) {}   /* (실시간 화면이 알고 있던 것: 잡은 네모·누가 잡았나·네 변 또렷함·모델 점수·밝은 바탕 넓이) */
   m.refit = { ok: !!quad, how: EMB.rf && EMB.rf.how || null, ms, sup: EMB.rf && EMB.rf.sup || null, other: EMB.rf && EMB.rf.other || null }; return m; }
 async function embShot(blob, how) {              // 앱 안: 결과 화면 없이 앱으로 넘김. 자동 = 한 장 찍히면 바로 처리로, 수동 = 여러 장(작은 사진을 누르면 완료)
-  try { embPost({ type: "snap" }); chipsSet([{ cls: "g", t: "찍었습니다" }]);
+  try { chipsSet([{ cls: "g", t: "찍었습니다" }]);   /* (찰칵은 shoot()에서 SNAP_LATE 뒤) */
     const t0 = performance.now(), q0 = LK.q ? LK.q.map((p) => p.slice()) : null; let quad = null; EMB.rf = null; try { quad = await refit(blob); } catch (e) { console.warn("refit", e); }
     ST.nShot = (ST.nShot || 0) + 1; $("cnt").innerHTML = "<b>" + ST.nShot + "</b>장"; try { if (ST.thumbUrl) URL.revokeObjectURL(ST.thumbUrl); ST.thumbUrl = URL.createObjectURL(blob); const t = $("thumb"); t.style.backgroundImage = `url(${ST.thumbUrl})`; t.style.display = "block"; } catch (e) {}
     embPost({ type: "shot", blob, name: "반듯스캔_" + stamp() + ".jpg", quad, mode: ST.mode, tilt: GY.tilt != null ? +GY.tilt.toFixed(1) : null, auto: !!ST.auto, meta: camMeta(blob, how, q0, quad, Math.round(performance.now() - t0)) });
-    if (ST.auto || EMB.one) { await new Promise((r) => setTimeout(r, Math.max(0, 400 - (performance.now() - t0)))); embPost({ type: "done" }); return; }   /* (자동, 또는 한 장만 받는 자리(다시 찍기·표지): 바로 처리로) */
+    if (ST.auto || EMB.one) { await new Promise((r) => setTimeout(r, Math.max(0, 400 - (performance.now() - t0), (ST.snapAt || 0) + 250 - performance.now()))); embPost({ type: "done" }); return; }   /* (번쩍임이 보이고 나서 닫힘) */   /* (자동, 또는 한 장만 받는 자리(다시 찍기·표지): 바로 처리로) */
     document.body.classList.add("multi"); if (ST.track && ST.track.readyState === "live") { ST.run = true; ST.armed = false; ST.hist = []; ST.busy = false; EG.last = null; lkReset(); ST.tent = null; ST.chipSig = null; requestAnimationFrame(tick); }
   } finally { ST.shooting = false; } }
 function showResult(m) {
@@ -892,12 +892,15 @@ function pending(kind, blob) {             // 찍자마자 사진부터 보여 �
   if (ST.pendURL) URL.revokeObjectURL(ST.pendURL); ST.pendURL = URL.createObjectURL(blob); $("resImg").src = ST.pendURL;
   $("resWarn").textContent = ""; $("cmp").textContent = ""; $("res").classList.add("on");
 }
+const SNAP_LATE = self.SNAP_LATE ?? 0;   // (12-16) 찰칵·번쩍임을 사진이 넘어온 뒤 이만큼(ms) 늦게 - 18:00 0.3초 늦추기 검토 → 사진은 이미 다 찍혀 넘어온 뒤라 기다릴 까닭이 없어 0(바로). 필요하면 이 값만
 async function shoot() {
-  if (!ST.track || ST.shooting) return; ST.shooting = true; ST.run = false;
-  $("flash").classList.remove("go"); void $("flash").offsetWidth; $("flash").classList.add("go"); chipsSet([{ cls: "n", t: "찍는 중…" }]);
+  if (!ST.track || ST.shooting) return; ST.shooting = true; ST.run = false; const tS = performance.now();
+  chipsSet([{ cls: "n", t: "찍는 중…" }]);   /* (12-16 17:58 사용자) 번쩍임은 사진이 실제로 다 찍힌 뒤(아래) - 전에는 찍기 시작할 때 번쩍여서, 보고 폰을 떼면 아직 찍는 중일 수 있었음 */
   let blob = null, how = "";
   try { if ("ImageCapture" in window) { const ic = new ImageCapture(ST.track); let opt = {}; try { const pc = await ic.getPhotoCapabilities(); if (pc && pc.imageWidth && pc.imageWidth.max) opt = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max }; } catch (e) {} blob = await ic.takePhoto(opt); how = "사진 찍기(최대 해상도)"; } } catch (e) { console.warn(e); blob = null; }
   if (!blob) { const c = document.createElement("canvas"); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext("2d").drawImage(vid, 0, 0); blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92)); how = "영상 한 장면"; }
+  ST.tpMs = Math.round(performance.now() - tS);   /* 찍기 시작 → 사진이 다 찍혀 넘어온 때까지(ms): 이때 번쩍임 + (앱) 찰칵 소리·진동 = 이제 폰을 떼도 됨 */
+  ST.snapAt = performance.now() + SNAP_LATE; setTimeout(() => { $("flash").classList.remove("go"); void $("flash").offsetWidth; $("flash").classList.add("go"); if (EMB) embPost({ type: "snap" }); }, SNAP_LATE);   /* (12-16 18:00 사용자) 사진이 넘어온 뒤 0.3초 더 있다가 번쩍임 + (앱) 찰칵 - 신호를 듣고 떼면 이미 다 찍힌 뒤 */
   if (EMB) return embShot(blob, how);
   ST.lastBlob = blob; ST.lastName = "앱카메라_" + stamp() + ".jpg"; pending("app", blob);
   ST.nShot = (ST.nShot || 0) + 1; $("cnt").innerHTML = "<b>" + ST.nShot + "</b>장"; try { if (ST.thumbUrl) URL.revokeObjectURL(ST.thumbUrl); ST.thumbUrl = URL.createObjectURL(blob); const t = $("thumb"); t.style.backgroundImage = `url(${ST.thumbUrl})`; t.style.display = "block"; } catch (e) {}   /* (찍은 장수와 마지막 사진) */
