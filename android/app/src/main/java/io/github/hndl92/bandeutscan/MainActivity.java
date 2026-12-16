@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.UriPermission;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Insets;
@@ -94,6 +95,12 @@ public class MainActivity extends Activity {
     private WebView web;
     private LinearLayout root;
     private View statusSpace, navSpace;
+    private volatile int insTop = 0, insBot = 0;   // (v2.8.4) 상태 표시줄·내비게이션 바 높이(CSS px)
+
+    /** (v2.8.4) 두 줄의 높이를 웹 화면에: window.onAppInsets(위, 아래) */
+    private void sendInsets() {
+        if (web != null) web.evaluateJavascript("window.onAppInsets && window.onAppInsets(" + insTop + "," + insBot + ")", null);
+    }
     private ValueCallback<Uri[]> pendingPick;
     private String docPickMime = null;
     private volatile String photoPermAsked = null;   // (v2.7.33) the photo permission asked last           // (v2.7.33) 파일 화면이 PDF를 고르는 중: 고른 PDF의 쓰기 권한을 기억함
@@ -171,6 +178,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 pageReady = true;
                 deliverShared();
+                sendInsets();   // (v2.8.4)
             }
         });
 
@@ -253,14 +261,24 @@ public class MainActivity extends Activity {
      *  keep the page clear of them; the top strip continues the teal title bar (white status icons). */
     private void applyInsets() {
         if (Build.VERSION.SDK_INT >= 30) {
+            // (v2.8.4) 화면 끝까지: 웹 화면이 상태 표시줄·내비게이션 바 밑까지 그려지고(테마 재질이 끝까지 이어짐),
+            // 두 줄의 높이는 웹 화면에 넘겨(--sat·--sab) 제목 줄·아래 단추 판이 그만큼 늘어남. 글자판이 뜨면 그때만 아래 판(navSpace)이 글자판 높이.
+            getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarContrastEnforced(false);
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 v.setPadding(b.left, 0, b.right, 0);
-                statusSpace.getLayoutParams().height = b.top;
+                statusSpace.getLayoutParams().height = 0;
                 Insets ime = insets.getInsets(WindowInsets.Type.ime());   // (v2.7.30) 글자판이 뜨면 그만큼 화면을 줄여 아래 단추 판이 그 위로
-                navSpace.getLayoutParams().height = Math.max(b.bottom, ime.bottom);
+                boolean kb = ime.bottom > b.bottom;
+                navSpace.getLayoutParams().height = kb ? ime.bottom : 0;
+                float dn = getResources().getDisplayMetrics().density;
+                insTop = Math.round(b.top / dn); insBot = kb ? 0 : Math.round(b.bottom / dn);
                 statusSpace.requestLayout();
                 navSpace.requestLayout();
+                sendInsets();
                 return WindowInsets.CONSUMED;
             });
             getWindow().getDecorView().post(() -> {
@@ -1509,6 +1527,20 @@ public class MainActivity extends Activity {
 
         /** PDF 만들기 (off the page's thread): the page hears window.onPdfProgress(title, k, n) and then
          *  window.onPdfMade(title, "ok:<size>" | "err:<message>"). */
+        /** (v2.8.4) 화면 끝까지 그릴 때 상태 표시줄·내비게이션 바 높이 "위,아래"(CSS px) */
+        @JavascriptInterface
+        public String getInsets() { return insTop + "," + insBot; }
+
+        /** (v2.8.4) 내비게이션 바 아이콘: true = 밝은 바탕(짙은 아이콘), false = 짙은 바탕(흰 아이콘) */
+        @JavascriptInterface
+        public void setNavLight(final boolean light) {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < 30) return;
+                WindowInsetsController c = getWindow().getInsetsController();
+                if (c != null) c.setSystemBarsAppearance(light ? WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS : 0, WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            });
+        }
+
         /** (v2.8.2) 테마: 제목 줄 색 "#rrggbb"을 폰 상태 표시줄 자리에도 */
         @JavascriptInterface
         public void setBar(final String hex) {
