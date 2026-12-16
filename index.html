@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.8.10";</script>
+<script>self.WEB_VER = "2.8.11";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -6999,8 +6999,6 @@ const SETTINGS = [
   { group: "시험", key: "timeBar", kind: "switch", label: "시험 데이터 표시", def: false },
   { group: "시험", key: "liveDbg", kind: "switch", label: "실시간 시험", def: false },   /* 켜면 카메라 화면에 속 보기·처리 숫자·시험 단추 */   /* (v2.8.0) */
   { group: "시험", key: "mlFind", kind: "switch", label: "모서리 찾기에 모델 쓰기", def: false, apply: () => { if (setGet("mlFind")) mlgStart(); } },   /* (12-16 22:57) 갤러리 사진: 모델 + 둘레 다듬기가 일치할 때 그것을 씀(아니면 지금 방식) */
-  { group: "시험", key: "mlRun", kind: "seg", row: 1, label: "모델 실행", def: "web", options: [["web", "웹"], ["cpu", "폰 CPU"], ["nnapi", "폰 가속기"]], avail: () => mlnCan(), hideNA: true },   /* (12-16 23:05) 모서리 모델을 어디서 돌릴지: 웹(지금까지) / 폰 처리기 / 폰 가속기(그래픽 칩·NPU). 실시간 카메라·갤러리 모델 찾기 둘 다 */
-  { group: "시험", key: "_mlBench", kind: "acts", get label() { return "모델 속도: " + (MLN.bench || "아직 안 잼"); }, acts: [["속도 재기", () => { mlBench(); }]] },
   { group: "시험", key: "_mlCmp", kind: "acts", get label() { return "모서리 찾기 비교: " + (MLN.cmp || "문서 사진 한 장을 두 방식으로"); }, acts: [["사진 고르기", () => { mlCmpPick(); }]] },
   { group: "시험", key: "_tp", kind: "acts", get label() { let v = 0; try { v = +localStorage.getItem("bd_tp") || 0; } catch (e) {} return v ? `찰칵 앞당김 ${(Math.min(400, v) / 1000).toFixed(2)}초 (잰 값 ${(v / 1000).toFixed(2)}초)` : "찰칵 앞당김 0.40초 (기본)"; },
     acts: [["기본으로", () => { try { localStorage.removeItem("bd_tp"); } catch (e) {} renderSettings(); }]] },   /* (12-16 20:17 사용자) 카메라가 잰 '사진이 넘어오는 시간'(폰에 저장) 보기·지우기 → 지우면 다음 찍기는 0.4초로 */
@@ -7405,7 +7403,8 @@ function wkCancelPrescan() {
    모델과 다듬은 네모가 같은 자리(가장 먼 모서리 3 % 안)이고 변이 또렷할 때(0.5·0.8)만 받아 일꾼에 '이미 찾은 네모'(hintN)로 넘김. 아니면 지금 방식 그대로. 문서(평평한 그림·돌린 쪽·카메라로 찍은 쪽 아님)에만.
    시험(실제 문서 28장): 20장 받음, 찾기 1.1초 → 0.43초, 정확도는 같거나 나음. 일꾼 둘(모델·카메라 엔진)은 처음 쓸 때 켬 */
 const MLG = { ml: null, eng: null, ok: null, dead: false, q: Promise.resolve(), n: 0, wait: new Map() };
-/* (12-16 23:05 사용자: GPU·NPU) 앱(APK): 모델을 자바 쪽 onnxruntime으로 - mlNative(224x224 RGBA, "cpu" | "nnapi") → {q:[8], logit, ms, all} | {err} | null. 카메라 화면(끼운 쪽)도 parent.mlNative로 씀 */
+/* (12-17 00:22 사용자 결정) 폰 쪽 실행기(자바 onnxruntime)는 v2.8.11에서 뺌: 폰(S23)에서 웹 21ms · 폰 CPU 11ms · 가속기(NNAPI) 38ms로 얻는 것이 작고 APK가 21 → 55 MB였음. 네이티브로 옮길 때 v2.8.10(02e2028)의 MainActivity.mlRun·build.gradle을 꺼내 씀. 아래 연결 코드는 자바 쪽이 없으면 쓰이지 않음(mlnCan() = false).
+   (12-16 23:05 사용자: GPU·NPU) 앱(APK): 모델을 자바 쪽 onnxruntime으로 - mlNative(224x224 RGBA, "cpu" | "nnapi") → {q:[8], logit, ms, all} | {err} | null. 카메라 화면(끼운 쪽)도 parent.mlNative로 씀 */
 const MLN = { n: 0, wait: new Map(), bench: "" };
 window.onMlNative = (id, r) => { const f = MLN.wait.get(id); if (f) { MLN.wait.delete(id); f(r); } };
 const mlnCan = () => !!(self.AndroidBridge && typeof AndroidBridge.mlRun === "function");
