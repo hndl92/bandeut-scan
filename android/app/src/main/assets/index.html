@@ -1275,7 +1275,8 @@ function medianFilter(a, size) {                       // scipy median_filter, m
   const n = a.length, h = size >> 1, out = new Float64Array(n), w = new Float64Array(size);
   for (let i = 0; i < n; i++) {
     for (let k = -h; k <= h; k++) w[k + h] = a[clamp(i + k, 0, n - 1)];
-    w.sort(); out[i] = w[h];
+    if (size <= 25) { for (let p = 1; p < size; p++) { const v = w[p]; let q = p - 1; while (q >= 0 && w[q] > v) { w[q + 1] = w[q]; q--; } w[q + 1] = v; } } else w.sort();
+    out[i] = w[h];
   }
   return out;
 }
@@ -4700,7 +4701,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   }
   const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY);
   const bgg = background(gray, xhF), G = gray.data, ng = new Float32Array(N);
-  for (let i = 0; i < N; i++) ng[i] = clamp(G[i] / Math.max(bgg[i], 1), 0, 1.2);
+  { const normDiv = (o, g, bg, n) => { for (let i = 0; i < n; i++) { const b = bg[i], v = g[i] / (b > 1 ? b : 1); o[i] = v < 0 ? 0 : v > 1.2 ? 1.2 : v; } }; normDiv(ng, G, bgg, N); }   /* (12-16 큰 함수 떼기) 같은 계산을 작은 함수로 - 큰 함수 몸통의 반복은 브라우저가 덜 빠르게 만듦 */
   gray.delete();
   let nc = null;                                         // the old 컬러본 (each channel over its own background): test only
   if (self.OLD_COLOR) { const chans = new CV.MatVector(); CV.split(cur, chans); nc = [];
@@ -6269,7 +6270,8 @@ setTimeout(() => { for (const c of ["ko", ...(setGet("ocrLangs") || [])]) ocrPre
 $("m3D").onclick = () => { artRestart(); COVMK = null; COVT = false; AUTOT = false; setMode("3d"); modeInfo(); };
 $("aDoc").onclick = () => setMode("doc");
 $("a3D").onclick = () => { COVT = false; AUTOT = false; setMode("3d"); };
-setMode("doc");                                     // the app always opens on 문서; 책 only when pressed
+setMode("doc");                                     // the app always opens on 문서
+setTimeout(() => { try { if (mlgOn()) mlgStart(); } catch (e) {} }, 1500);   // (시험 스위치가 켜져 있으면 모델·둘레 찾기 일꾼을 미리); 책 only when pressed
 $("bBack1").onclick = () => { if (ST.working) { ready(curPage()) ? showResultPage(PG.cur) : (show("vResult"), pendingView()); return; } $(CAMV.last === "cam" ? "cam" : "file").click(); };
 $("bBack2").onclick = () => { if ($("bBack2").disabled) return; show("vAdjust"); enterAdjust(PG.cur, true); };
 // 표지 결과 화면의 [돌리기]: 사진을 시계 방향으로 90° 돌려 다시 폄 (책을 거꾸로·옆으로 놓고 찍은 표지)
@@ -6807,7 +6809,7 @@ function wkMain() {
     if (self.WK_FAILTEST) throw new Error("test failure");                    // (tests: the page is then done on the screen's thread)
     if (self.WK_CRASHTEST || (self.WK_CRASHFILE && !m.retry && m.file && String(m.file.name).includes(self.WK_CRASHFILE))) { setTimeout(() => { throw new Error("test crash"); }, 0); await new Promise(() => {}); }
     ST.mode = "doc";                                       // (an engine that made 책 pages before still had "3d": a 앞표지 was looked at as a book)
-    const tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot);
+    const tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot); const JT = { open: performance.now() - tJob };   /* (12-16 22:26) 한 장의 큰 단계 시간(ms): 열기 · 찾기(모서리·미리보기) · 처리(runScan, 안쪽은 RS_T) · 마무리(흑백 판 등) */
     if (m.sz) post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) });   // the photo as opened here, for the screen's one-time check
     let cr = null, rgba0 = (photo && photo.rgba) || null; if (photo) photo.rgba = null;     // (자동 모드: 종류를 살필 때 읽어 둔 화소)
     if (!m.corners) { prog(4, m.flat ? "표지 찾는 중" : "종이 찾는 중"); if (!rgba0) rgba0 = CV.imread(ST.src); cr = corners(rgba0, !!m.flat); }
@@ -6817,7 +6819,7 @@ function wkMain() {
     let f35 = m.f35; if (f35 === undefined) { try { f35 = self.S3 && S3.exifF35 ? S3.exifF35(await m.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { f35 = null; } }
     ST.f35 = f35;
     for (const k of LOGS) self[k] = null; self.RS_T = {}; self.TC_T = {}; if (self.DET_PROF) self.DET_T = {};
-    const t0 = performance.now();
+    JT.find = performance.now() - tJob - JT.open; const t0 = performance.now();
     // a free engine makes the 흑백 plane while this one makes the 컬러본 (none free: made here after it, as before)
     let toned = null;
     const split = !m.split || self.NO_SPLIT ? null : (ng, black, xh, W, H) => {
@@ -6825,7 +6827,7 @@ function wkMain() {
       post({ type: "split", id, ng: c, black, xh, W, H }, [c.buffer]);
     };
     RSX.keep = !m.flat && (!!m.keepFlat || !!m.picTone); RSX.flatP = null;
-    const r = await runScan(ST.src, q, m.long, prog, { noOrient: !!m.noOrient, split, flat: !!m.flat, picTone: !!m.picTone }).finally(() => { RSX.keep = false; });
+    const r = await runScan(ST.src, q, m.long, prog, { noOrient: !!m.noOrient, split, flat: !!m.flat, picTone: !!m.picTone }).finally(() => { RSX.keep = false; }); JT.scan = performance.now() - t0;
     const flatBlob = RSX.flatP ? await RSX.flatP : null; RSX.flatP = null;
     if (m.picTone && !r.photo && flatBlob) {               // (3차원 펴기 경로는 문서 색으로 끝남: 그 편 그림에 그림 색)
       const pf = await picFromFlat(flatBlob); Object.assign(r, { tru: pf.rgba, bw8: pf.bw8, photo: true, ng: null, nc: null, guides: { rulesH: [], tlines: [], rulesV: [] } });
@@ -6845,6 +6847,7 @@ function wkMain() {
     let colorBlob = null; if (!T) colorBlob = await toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D));   // (test path: no true colour)
     const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0, net: r.net || null, book: r.book || null };
     const log = {}; for (const k of LOGS) log[k] = self[k];
+    JT.tone = performance.now() - t0 - JT.scan; log.JOB_T = JT;
     const sec = (performance.now() - (self.SEC_SCANONLY ? t0 : tJob)) / 1000;   // 처리시간 shown: the whole page, its corners included
     post({ type: "done", id, res, pix: T, bw8, colorful, colorBlob, flat: flatBlob, found: cr, f35, sec, gpu: GPU.used - g0, gpuBad: GPU.bad, split: splitUsed, W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, [bw8.buffer].concat(T ? [T.buffer] : []));
     // 원본 for viewing: the working copy as JPEG, encoded while the next page starts
@@ -6983,6 +6986,10 @@ const SETTINGS = [
   { group: "백업", key: "_setBackup", kind: "acts", label: "설정·책 목록", acts: [["저장", () => settingsBackup()], ["복구", () => settingsRestore()]] },   /* (v2.7.33) */
   { group: "시험", key: "timeBar", kind: "switch", label: "시험 데이터 표시", def: false },
   { group: "시험", key: "liveDbg", kind: "switch", label: "실시간 시험", def: false },   /* 켜면 카메라 화면에 속 보기·처리 숫자·시험 단추 */   /* (v2.8.0) */
+  { group: "시험", key: "mlFind", kind: "switch", label: "모서리 찾기에 모델 쓰기", def: false, apply: () => { if (setGet("mlFind")) mlgStart(); } },   /* (12-16 22:57) 갤러리 사진: 모델 + 둘레 다듬기가 일치할 때 그것을 씀(아니면 지금 방식) */
+  { group: "시험", key: "mlRun", kind: "seg", row: 1, label: "모델 실행", def: "web", options: [["web", "웹"], ["cpu", "폰 CPU"], ["nnapi", "폰 가속기"]], avail: () => mlnCan(), hideNA: true },   /* (12-16 23:05) 모서리 모델을 어디서 돌릴지: 웹(지금까지) / 폰 처리기 / 폰 가속기(그래픽 칩·NPU). 실시간 카메라·갤러리 모델 찾기 둘 다 */
+  { group: "시험", key: "_mlBench", kind: "acts", get label() { return "모델 속도: " + (MLN.bench || "아직 안 잼"); }, acts: [["속도 재기", () => { mlBench(); }]] },
+  { group: "시험", key: "_mlCmp", kind: "acts", get label() { return "모서리 찾기 비교: " + (MLN.cmp || "문서 사진 한 장을 두 방식으로"); }, acts: [["사진 고르기", () => { mlCmpPick(); }]] },
   { group: "시험", key: "_tp", kind: "acts", get label() { let v = 0; try { v = +localStorage.getItem("bd_tp") || 0; } catch (e) {} return v ? `찰칵 앞당김 ${(Math.min(400, v) / 1000).toFixed(2)}초 (잰 값 ${(v / 1000).toFixed(2)}초)` : "찰칵 앞당김 0.40초 (기본)"; },
     acts: [["기본으로", () => { try { localStorage.removeItem("bd_tp"); } catch (e) {} renderSettings(); }]] },   /* (12-16 20:17 사용자) 카메라가 잰 '사진이 넘어오는 시간'(폰에 저장) 보기·지우기 → 지우면 다음 찍기는 0.4초로 */
   { group: "시험", key: "_fov", kind: "acts", get label() { let m = []; try { const A = JSON.parse(localStorage.getItem("bd_fov") || "null") || {}; m = (A.k && A.k[A.last]) || []; } catch (e) {} if (!m.length) return "카메라 화각 맞춤 (아직 안 잼)"; const a = m.map((x) => x[0]).sort((p, q) => p - q); return `카메라 화각 맞춤 ${a[a.length >> 1].toFixed(2)}배 (${m.length}번 잼)`; },
@@ -7352,6 +7359,7 @@ function wkMsg(x, m) {
 WK.orig = new Map();
 // the corners of the photos after the first: found in the workers while the first one is checked on screen
 async function wkPrescan() {
+  if (mlgOn()) return;   // (모델로 찾는 시험 중에는 미리 찾기를 쉬고, 쪽마다 처리 직전에 모델로)
   if (ST.mode === "3d") return;
   const list = PG.list.slice(), pool = await wkEnsure(); if (!pool.length || PG.list !== list && PG.list.length !== list.length) return;
   if (!(await wkSameSize())) return;                       // (the first photo is then open in a worker: its scan needs no second decode)
@@ -7381,18 +7389,95 @@ async function wkSameSize() {
 function wkCancelPrescan() {
   for (const x of WK.pool) { const ids = [...WK.jobs].filter(([, j]) => j.x === x && j.kind !== "scan" && j.kind !== "tone").map(([id]) => id); if (ids.length) x.w.postMessage({ type: "cancel", ids }); }
 }
+/* (12-16 22:57 사용자) 갤러리 사진의 모서리 찾기에 모델 쓰기(시험 스위치 mlFind): 실시간 카메라와 같은 길 - 모델(추가 학습)로 대략 → 그 둘레를 키워 한 번 더 → 카메라 엔진의 둘레 찾기(findNear)로 다듬기.
+   모델과 다듬은 네모가 같은 자리(가장 먼 모서리 3 % 안)이고 변이 또렷할 때(0.5·0.8)만 받아 일꾼에 '이미 찾은 네모'(hintN)로 넘김. 아니면 지금 방식 그대로. 문서(평평한 그림·돌린 쪽·카메라로 찍은 쪽 아님)에만.
+   시험(실제 문서 28장): 20장 받음, 찾기 1.1초 → 0.43초, 정확도는 같거나 나음. 일꾼 둘(모델·카메라 엔진)은 처음 쓸 때 켬 */
+const MLG = { ml: null, eng: null, ok: null, dead: false, q: Promise.resolve(), n: 0, wait: new Map() };
+/* (12-16 23:05 사용자: GPU·NPU) 앱(APK): 모델을 자바 쪽 onnxruntime으로 - mlNative(224x224 RGBA, "cpu" | "nnapi") → {q:[8], logit, ms, all} | {err} | null. 카메라 화면(끼운 쪽)도 parent.mlNative로 씀 */
+const MLN = { n: 0, wait: new Map(), bench: "" };
+window.onMlNative = (id, r) => { const f = MLN.wait.get(id); if (f) { MLN.wait.delete(id); f(r); } };
+const mlnCan = () => !!(self.AndroidBridge && typeof AndroidBridge.mlRun === "function");
+const mlnMode = () => { const m = setGet("mlRun"); return m && m !== "web" && mlnCan() ? m : ""; };
+window.mlNative = (px, mode) => new Promise((res) => { if (!mlnCan()) return res(null); const id = "m" + (++MLN.n); MLN.wait.set(id, res); setTimeout(() => { if (MLN.wait.delete(id)) res(null); }, 6000);
+  try { const b = new Uint8Array(px.buffer, px.byteOffset, px.byteLength); let st = ""; for (let i = 0; i < b.length; i += 0x8000) st += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); AndroidBridge.mlRun(id, btoa(st), mode); } catch (e) { MLN.wait.delete(id); res({ err: String(e) }); } });
+async function mlBench() {                                // 설정 시험 [속도 재기]: 같은 그림을 웹 / 폰 CPU / 폰 가속기로 20번씩(앞 3번 빼고 평균), 답이 웹과 같은지도
+  MLN.bench = "재는 중…"; renderSettings();
+  const c = new OffscreenCanvas(224, 224), x = c.getContext("2d", { willReadFrequently: true }); x.fillStyle = "#6b5a4a"; x.fillRect(0, 0, 224, 224); x.save(); x.translate(112, 112); x.rotate(0.12); x.fillStyle = "#f4f2ee"; x.fillRect(-62, -84, 124, 168); x.fillStyle = "#333"; for (let i = 0; i < 9; i++) x.fillRect(-48, -66 + i * 15, 96, 3); x.restore();
+  const px = x.getImageData(0, 0, 224, 224).data, out = [], N = 20, avg = (a) => a.slice(3).reduce((p, v) => p + v, 0) / Math.max(1, a.length - 3); let web = null;
+  try { if (await mlgStart()) { const t = []; for (let i = 0; i < N; i++) { const b = px.slice().buffer, m = await mlgAsk(MLG.ml, { type: "frame", w: 224, h: 224, buf: b }, [b], 6000); if (!m || !m.q) break; t.push(m.ms); web = m.q; } out.push(t.length > 3 ? "웹 " + avg(t).toFixed(0) + "ms" : "웹 안 됨"); } else out.push("웹 안 됨"); } catch (e) { out.push("웹 안 됨"); }
+  for (const [mode, lab] of [["cpu", "폰 CPU"], ["nnapi", "폰 가속기"]]) { if (!mlnCan()) break; const t = []; let q = null, err = null;
+    for (let i = 0; i < N; i++) { const r = await mlNative(px, mode); if (!r || r.err || !r.q) { err = (r && r.err) || "답 없음"; break; } t.push(r.all); q = [0, 1, 2, 3].map((k) => [r.q[2 * k], r.q[2 * k + 1]]); }
+    if (t.length > 3) { let d = ""; if (web && q) { let mx = 0; for (let k = 0; k < 4; k++) mx = Math.max(mx, Math.hypot(q[k][0] - web[k][0], q[k][1] - web[k][1])); d = "(웹과 차이 " + (100 * mx).toFixed(1) + "%)"; } out.push(lab + " " + avg(t).toFixed(0) + "ms" + d); } else out.push(lab + " 안 됨" + (err ? ": " + String(err).slice(0, 50) : "")); }
+  MLN.bench = out.join(" · "); renderSettings();
+}
+const mlgOn = () => !!setGet("mlFind") && !MLG.dead && !self.NO_MLFIND && typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && typeof createImageBitmap !== "undefined";
+function mlgStart() {
+  if (MLG.ok || MLG.dead) return MLG.ok || Promise.resolve(false);
+  try {
+    const rdy = (w) => new Promise((res) => { const h = (e) => { const t = e.data && e.data.type; if (t === "ready" || t === "fail") { w.removeEventListener("message", h); res(t === "ready"); } }; w.addEventListener("message", h); w.addEventListener("error", () => res(false)); setTimeout(() => res(false), 30000); });
+    MLG.ml = new Worker("camtest_ml.js?m=new&app=1", { type: "module" }); MLG.eng = new Worker("camtest_engine.js?app=1");
+    const on = (e) => { const d = e.data; if (!d || d.type !== "res") return; const r = MLG.wait.get(d.id); if (r) { MLG.wait.delete(d.id); r(d); } };
+    MLG.ml.addEventListener("message", on); MLG.eng.addEventListener("message", on);
+    MLG.ok = Promise.all([rdy(MLG.ml), rdy(MLG.eng)]).then((a) => { if (!a[0] || !a[1]) { MLG.dead = true; return false; }
+      try { for (let k = 0; k < 2; k++) { const c = new OffscreenCanvas(480, 640), x = c.getContext("2d", { willReadFrequently: true }); x.fillStyle = "#6b5a4a"; x.fillRect(0, 0, 480, 640); x.fillStyle = "#f4f2ee"; x.fillRect(90 + 6 * k, 120, 300, 400); x.fillStyle = "#444"; for (let i = 0; i < 14; i++) x.fillRect(120, 160 + i * 24, 240, 4);   /* 데우기: 지어낸 종이 한 장을 둘레 찾기에 두 번 - 첫 사진에서 엔진이 처음 도느라 0.5초쯤 더 걸리던 것 */
+          const b = x.getImageData(0, 0, 480, 640).data.buffer; MLG.q = MLG.q.then(() => mlgAsk(MLG.eng, { type: "frame", w: 480, h: 640, mode: "doc", seed: [[0.19, 0.19], [0.81, 0.19], [0.81, 0.81], [0.19, 0.81]], buf: b }, [b], 6000)).then(() => {}, () => {}); } } catch (e) {}
+      return true; });
+  } catch (e) { console.warn("mlg", e); MLG.dead = true; MLG.ok = Promise.resolve(false); }
+  return MLG.ok;
+}
+const mlgAsk = (w, msg, tr, ms) => new Promise((res) => { const id = 1000 + (++MLG.n); MLG.wait.set(id, res); setTimeout(() => { if (MLG.wait.delete(id)) res(null); }, ms); w.postMessage(Object.assign(msg, { id }), tr); });
+function mlCorners(P) {
+  const t0 = performance.now(), log = P.mlLog = { used: false };
+  const run = async () => {
+    if (!(await Promise.race([mlgStart(), new Promise((r) => setTimeout(() => r(false), 8000))]))) { log.why = "준비 안 됨"; return null; }
+    const bmp = await createImageBitmap(P.file, { resizeWidth: 1600, resizeQuality: "medium" }); log.open = Math.round(performance.now() - t0);
+    try {
+      const box = (q, pad) => { const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys); return [Math.max(0, Math.min(...xs) - pad * bw), Math.max(0, Math.min(...ys) - pad * bh), Math.min(1, Math.max(...xs) + pad * bw), Math.min(1, Math.max(...ys) + pad * bh)]; };
+      const cut = (B, L) => { const sw = (B[2] - B[0]) * bmp.width, sh = (B[3] - B[1]) * bmp.height, k = Math.min(1, L / Math.max(sw, sh)), w = Math.max(16, Math.round(sw * k)), h = Math.max(16, Math.round(sh * k)), c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, B[0] * bmp.width, B[1] * bmp.height, sw, sh, 0, 0, w, h); return { w, h, buf: x.getImageData(0, 0, w, h).data.buffer }; };
+      const ml = async (B) => { const nat = mlnMode();
+        if (nat) { const sw = (B[2] - B[0]) * bmp.width, sh = (B[3] - B[1]) * bmp.height, c4 = new OffscreenCanvas(224, 224), x4 = c4.getContext("2d", { willReadFrequently: true }); x4.drawImage(bmp, B[0] * bmp.width, B[1] * bmp.height, sw, sh, 0, 0, 224, 224);
+          const r = await mlNative(x4.getImageData(0, 0, 224, 224).data, nat); if (r && r.q) { log.nat = nat; return { q: [0, 1, 2, 3].map((i) => [B[0] + r.q[2 * i] * (B[2] - B[0]), B[1] + r.q[2 * i + 1] * (B[3] - B[1])]), score: 1 / (1 + Math.exp(-r.logit)) }; } }   /* (폰 쪽이 안 되면 아래 웹 방식) */
+        const c = cut(B, 384), m = await mlgAsk(MLG.ml, { type: "frame", w: c.w, h: c.h, buf: c.buf }, [c.buf], 3000); return m && m.q ? { q: m.q.map((p) => [B[0] + p[0] * (B[2] - B[0]), B[1] + p[1] * (B[3] - B[1])]), score: m.score } : null; };
+      const m1 = await ml([0, 0, 1, 1]); log.t1 = Math.round(performance.now() - t0); if (!m1) { log.why = "모델이 못 찾음"; return null; }
+      const m2 = (await ml(box(m1.q, 0.3))) || m1; log.t2 = Math.round(performance.now() - t0); const B = box(m2.q, 0.25), c = cut(B, 640), sd = m2.q.map((p) => [(p[0] - B[0]) / (B[2] - B[0]), (p[1] - B[1]) / (B[3] - B[1])]);
+      const d = await mlgAsk(MLG.eng, { type: "frame", w: c.w, h: c.h, mode: "doc", seed: sd, buf: c.buf }, [c.buf], 4000); log.t3 = Math.round(performance.now() - t0); log.eng = d ? Math.round(d.ms) : null;
+      Object.assign(log, { s1: +(m1.score || 0).toFixed(2), s2: +(m2.score || 0).toFixed(2), sup: d && d.sup ? d.sup.map((v) => +v.toFixed(2)) : null });
+      if (!d || !d.q || !d.sup || d.sup[0] < 0.5 || d.sup[1] < 0.8) { log.why = "변이 또렷하지 않음"; return null; }
+      const nq = d.q.map((p) => [B[0] + p[0] * (B[2] - B[0]), B[1] + p[1] * (B[3] - B[1])]);
+      let far = 9; for (let r = 0; r < 4; r++) { let mx = 0; for (let i = 0; i < 4; i++) mx = Math.max(mx, Math.hypot(nq[i][0] - m2.q[(i + r) % 4][0], nq[i][1] - m2.q[(i + r) % 4][1])); far = Math.min(far, mx); }
+      log.agree = +(100 * far).toFixed(1); if (far > 0.03) { log.why = "모델과 다른 자리"; return null; }
+      log.used = true; return nq;
+    } finally { try { bmp.close(); } catch (e) {} log.ms = Math.round(performance.now() - t0); }
+  };
+  const p = MLG.q.then(run, run).then((q) => { P.mlN = q || null; return q; }, (e) => { console.warn("ml corners", e); log.why = "오류"; P.mlN = null; return null; }); MLG.q = p; return p;
+}
+/* (12-16 23:34 사용자) 설정 시험 [모서리 찾기 비교]: 사진 한 장을 골라 지금 방식(일꾼의 종이 찾기)과 모델 방식(모델 + 둘레 다듬기)으로 각각 찾고, 걸린 시간과 두 네모의 차이를 한 줄로. 스위치와 상관없이 됨 */
+function mlCmpPick() { if (ST.working) { MLN.cmp = "처리 중에는 잴 수 없음"; renderSettings(); return; } const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) mlCompare(f); }; inp.click(); }
+async function mlCompare(file) {
+  MLN.cmp = "재는 중…"; renderSettings();
+  try {
+    await wkEnsure(); const x = wkPick(file); if (!x) throw new Error("일꾼 없음"); await mlgStart(); await MLG.q;   // (모델 쪽이 처음 켜지고 데워지는 시간은 빼고 잼)
+    await new Promise((r) => wkSend(x, { type: "dims", file, rot: 0 }, { end: r }));            // (사진 열기는 두 방식 모두 어차피 하는 일: 빼고 잼)
+    const t0 = performance.now(), c = await new Promise((r) => wkSend(x, { type: "corners", file, rot: 0, hintN: null, cover: false }, { kind: "corners", end: r })), tCur = performance.now() - t0;
+    const P = { file }, t1 = performance.now(), q = await mlCorners(P), tMl = performance.now() - t1; let d = "";
+    if (q && c && c.corners && c.W) { const a = c.corners.map((p) => [p[0] / c.W, p[1] / c.H]); let far = 9; for (let r = 0; r < 4; r++) { let mx = 0; for (let i = 0; i < 4; i++) mx = Math.max(mx, Math.hypot(q[i][0] - a[(i + r) % 4][0], q[i][1] - a[(i + r) % 4][1])); far = Math.min(far, mx); } d = " · 테두리 차이 " + (100 * far).toFixed(1) + "%"; }
+    MLN.cmp = "지금 " + (tCur / 1000).toFixed(2) + "초 · 모델 " + (tMl / 1000).toFixed(2) + "초(" + (q ? "받음" : "안 받음: " + ((P.mlLog && P.mlLog.why) || "")) + (P.mlLog && P.mlLog.nat ? ", " + (P.mlLog.nat === "nnapi" ? "폰 가속기" : "폰 CPU") : "") + ")" + d;
+  } catch (e) { MLN.cmp = "잴 수 없음: " + String(e && e.message || e).slice(0, 60); }
+  renderSettings();
+}
 // one 문서 page in a worker; false when it has to be done here instead
 function wkScan(P, k, n, show, mode) {
   if ((mode || ST.mode) === "3d") return wkBook(P, k, n, show);
   if (P.autoPick && !P.kindDone) { show.prog(P, k, 2, "사진 살피는 중"); return autoKind(P).catch((e) => console.warn("auto kind", e)).then(() => wkScan(P, k, n, show, mode)); }
   if (!self.NO_AUTO_DOCHOLD && P.autoPick && P.kindDone && !P.flat && !P.oriented) { show.prog(P, k, 3, "방향 보는 중"); return coverOrient(P).catch((e) => console.warn("doc hold", e)).then(() => wkScan(P, k, n, show, mode)); }   // 자동에서 문서로 간 쪽도 쥔 방향부터 (기록 없으면 그대로) - 글자줄이 분명하면 엔진이 다시 세움
   if (P.flat && !P.oriented) { show.prog(P, k, 3, "표지 방향 보는 중"); return coverOrient(P).catch((e) => console.warn("cover orient", e)).then(() => wkScan(P, k, n, show, mode)); }
+  if (mlgOn() && !P.mlTried && !P.corners && !P.hintN && !P.flat && !P.rot && !P.half) { P.mlTried = true; show.prog(P, k, 3, "종이 찾는 중"); return mlCorners(P).then(() => wkScan(P, k, n, show, mode)); }   // (시험 스위치) 모델 + 둘레 다듬기로 먼저
   return new Promise((resolve) => {
     const x = wkPick(P.file); if (!x) return resolve(false);
     P.warmEng = x.pages ? "used" : x.warmMs != null && x.warmMs >= 0 ? "done" : x.warmed ? "busy" : "none"; x.pages = (x.pages || 0) + 1;   // (시험용) the engine's warm-up when the page went to it
     let colorRes; const colorP = new Promise((r) => { colorRes = r; });
     const t0 = performance.now();
-    wkSend(x, { type: "scan", file: P.file, rot: P.rot, hintN: P.hintN || null, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone, keepFlat: !P.flat && !P.picTone && !self.NO_KEEPFLAT, orient: P.orient || 0,
+    wkSend(x, { type: "scan", file: P.file, rot: P.rot, hintN: P.hintN || (!P.corners && !P.rot && P.mlN) || null, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone, keepFlat: !P.flat && !P.picTone && !self.NO_KEEPFLAT, orient: P.orient || 0,
       flatBlob: P.picTone && P.flatBase && P.flatBase.key === keyOf(P) ? P.flatBase.blob : null, retry: !!P.wkRetried,
       sz: WK.sizeOK === undefined, split: !!setGet("split") && (() => { const a = WK.pool.filter((y) => y.alive).length, left = BATCH.pages ? BATCH.pages.length - BATCH.next : 0; return a > 1 && left < a; })() }, {
       kind: "scan",
@@ -7597,6 +7682,7 @@ async function prefind() {
       // a quiet moment: nothing touched for 1.5 s, the app in view, not the corner screen
       if (WK.sizeOK !== true || performance.now() - Math.max(PF.last, BATCH.t0 + 500) < (self.PF_WAIT ?? 1500) || document.hidden || !$("vAdjust").hidden) { await new Promise((r) => setTimeout(r, 250)); continue; }
       P.pfTried = true; const rot = P.rot, t0 = performance.now();
+      if (mlgOn() && !P.mlTried && !P.hintN && !P.rot && !P.half) { P.mlTried = true; let mq = null; try { mq = await mlCorners(P); } catch (e) { mq = null; } if (mq) continue; }   /* (12-16 23:26 사용자: 둘째 장부터도 모델로) 기다리는 쪽의 모서리를 모델 + 둘레 다듬기로 먼저 - 받으면 이 화면 스레드의 문서 찾기는 건너뜀(그림으로 판단되는 쪽은 엔진이 제 방식으로 다시 찾음), 못 받으면 아래 지금 방식 */
       const au = !!(P.autoPick && !P.flat && !P.kindDone);
       let r = null; try { r = await cornersOfFile(P.file, rot, au); } catch (e) { console.warn("prefind", e); }
       if (r && r.maybePic) continue;                         // (자동 모드: 그림일 듯한 사진은 엔진이 표지 찾기부터)
@@ -10296,7 +10382,7 @@ function camOpen(inp) {
   const d = document.createElement("div"); d.id = "camOv"; d.style.cssText = `position:fixed;left:0;right:0;top:${top}px;bottom:0;z-index:39;background:var(--bg,#eef0ee)`;
   const f = document.createElement("iframe"); f.setAttribute("allow", "camera; gyroscope; accelerometer; autoplay"); f.title = "카메라"; f.style.cssText = "width:100%;height:100%;border:0;display:block";
   const book = ST.mode === "3d" && !COVMK && inp.id !== "covMk" && inp.id !== "covCam";
-  f.src = "camtest.html?" + new URLSearchParams({ app: "1", v: ($("titleVer") && $("titleVer").textContent.trim()) || "", mode: book ? "book" : "doc", mag: String(setGet("magS")), sig: String(setGet("capSig")), ac: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), sab: String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sab")) || 0), trk: String(setGet("camTrk") || 15), drw: String(setGet("camDraw") || 60), mat: String(setGet("mat") || "flat"), tx: String(THEME_TX[setGet("mat")] || ""), dbg: setGet("liveDbg") ? "1" : "0", one: one ? "1" : "0" });
+  f.src = "camtest.html?" + new URLSearchParams({ app: "1", mln: mlnMode() || "web", v: ($("titleVer") && $("titleVer").textContent.trim()) || "", mode: book ? "book" : "doc", mag: String(setGet("magS")), sig: String(setGet("capSig")), ac: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), sab: String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sab")) || 0), trk: String(setGet("camTrk") || 15), drw: String(setGet("camDraw") || 60), mat: String(setGet("mat") || "flat"), tx: String(THEME_TX[setGet("mat")] || ""), dbg: setGet("liveDbg") ? "1" : "0", one: one ? "1" : "0" });
   d.appendChild(f); document.body.appendChild(d); Object.assign(CAMV, { el: d, fr: f, inp, shots: [] }); document.body.classList.add("camon"); hdrBackUi();
 }
 function camClose() { if (!CAMV.el) return; try { CAMV.fr.contentWindow.postMessage({ src: "bdapp", type: "stop" }, location.origin); } catch (e) {} CAMV.el.remove(); CAMV.el = CAMV.fr = null; document.body.classList.remove("camon"); PICK1.at = 0; WK.picking = 0; clearTimeout(WK.pickGuard); hdrBackUi(); }

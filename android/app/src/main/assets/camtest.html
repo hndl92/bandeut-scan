@@ -576,7 +576,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1216j";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1216k";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
@@ -722,6 +722,17 @@ function mlRes(d) {                              // 모델 답 하나: 보낸 �
   MLW.scN = d.score;
   mlResult(d.q ? orderQuad(d.q.map((p) => { const u = un(p); return [u[0] + sh[0], u[1] + sh[1]]; })) : null, d.score, now, !!cr); }
 const mlCv = document.createElement("canvas");
+/* (12-16 23:05 사용자: GPU·NPU) 앱(APK)에서 설정 '모델 실행'이 폰 CPU / 폰 가속기면 모델을 자바 쪽(onnxruntime)으로: 장면을 224x224로 줄여 앱 화면의 mlNative에 넘김. 세 번 잇달아 안 되면 웹 방식(일꾼)으로 돌아감 */
+let mlnCv = null, mlnBad = 0;   // (EMB는 이 아래에서 만들어져, 쓸 때 읽음)
+function mlPost(msg, tr) {
+  const MLNAT = EMB && EMB.mln && EMB.mln !== "web" ? EMB.mln : ""; let nat = null; try { nat = MLNAT && mlnBad < 3 && parent && parent !== self && parent.mlNative ? parent.mlNative : null; } catch (e) { nat = null; }
+  if (!nat) { MLW.w.postMessage(msg, tr); return; }
+  if (!mlnCv) mlnCv = new OffscreenCanvas(224, 224); const x = mlnCv.getContext("2d", { willReadFrequently: true });
+  if (msg.bmp) { x.drawImage(msg.bmp, 0, 0, msg.w, msg.h, 0, 0, 224, 224); msg.bmp.close(); } else { const tc = new OffscreenCanvas(msg.w, msg.h); tc.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(msg.buf), msg.w, msg.h), 0, 0); x.drawImage(tc, 0, 0, msg.w, msg.h, 0, 0, 224, 224); }
+  const t0 = performance.now(); nat(x.getImageData(0, 0, 224, 224).data, MLNAT).then((r) => {
+    if (!r || r.err || !r.q) { mlnBad++; MLW.busy = false; if (r && r.err) MLW.natErr = String(r.err).slice(0, 80); return; } mlnBad = 0; MLW.nat = r.ms;
+    mlRes({ type: "res", id: 1, q: [0, 1, 2, 3].map((i) => [r.q[2 * i], r.q[2 * i + 1]]), score: 1 / (1 + Math.exp(-r.logit)), ms: performance.now() - t0 }); }, () => { mlnBad++; MLW.busy = false; });
+}
 function mlTick(img, w, h) {                    // 모델에 한 장면(쉬고 있을 때, 많아야 초당 16번). 멀리 있어 작은 종이(12-14): 번갈아 그 둘레(없으면 가운데 55 %)를 원래 영상에서 잘라 크게 보여 줌
   const now = performance.now(); if (!MLW.w || !MLW.ready || MLW.busy || now - MLW.sentAt < (ST.idle ? (ST.idle === "lock" ? K2.idleMlLock : K2.idleMl) : settled(now) ? K2.saveMl : (capOk(now) ? K2.capMl : 60))) return;   /* (12-14 1214v: 선을 잡은 뒤에는 움직이는 동안에도 모델 1초 4번까지. 처음 잡을 때까지는 그대로 빠르게) */   /* (줄이기: 모델 1초 2번(1214v, 그 전 4번)) */
   const g = MLW.good && now - MLW.good.at < 1500 ? MLW.good.q : null, small = g && area(g) < 0.12, none = !g && !LK.q;
@@ -730,12 +741,12 @@ function mlTick(img, w, h) {                    // 모델에 한 장면(쉬고 �
       cr = [Math.max(0, Math.min(...xs) - m), Math.max(0, Math.min(...ys) - m), Math.min(1, Math.max(...xs) + m), Math.min(1, Math.max(...ys) + m)]; } else cr = [0.225, 0.225, 0.775, 0.775]; }
   if (GB.on) { const vw = vid.videoWidth, vh = vid.videoHeight, c0 = cr || [0, 0, 1, 1], sw = (c0[2] - c0[0]) * vw, sh = (c0[3] - c0[1]) * vh, k = 256 / Math.max(sw, sh), cw = Math.max(8, Math.round(sw * k)), ch = Math.max(8, Math.round(sh * k));
     MLW.busy = true; MLW.sentAt = now; MLW.sentCum = ST.cum.slice(); MLW.sentEp = EG.epoch; MLW.sentCrop = cr;
-    grabBmp(c0[0] * vw, c0[1] * vh, sw, sh, cw, ch, "medium").then((bmp) => { if (!bmp) { MLW.busy = false; return; } MLW.w.postMessage({ type: "frame", w: cw, h: ch, bmp, id: 1 }, [bmp]); }); return; }
+    grabBmp(c0[0] * vw, c0[1] * vh, sw, sh, cw, ch, "medium").then((bmp) => { if (!bmp) { MLW.busy = false; return; } mlPost({ type: "frame", w: cw, h: ch, bmp, id: 1 }, [bmp]); }); return; }
   let buf, cw = w, ch = h;
   if (cr) { const vw = vid.videoWidth, vh = vid.videoHeight, sw = (cr[2] - cr[0]) * vw, sh = (cr[3] - cr[1]) * vh, k = 256 / Math.max(sw, sh); cw = Math.max(8, Math.round(sw * k)); ch = Math.max(8, Math.round(sh * k));
     if (mlCv.width !== cw || mlCv.height !== ch) { mlCv.width = cw; mlCv.height = ch; } const x = mlCv.getContext("2d", { willReadFrequently: true }); x.drawImage(vid, cr[0] * vw, cr[1] * vh, sw, sh, 0, 0, cw, ch); buf = x.getImageData(0, 0, cw, ch).data.buffer; }
   else buf = img.data.slice().buffer;
-  MLW.busy = true; MLW.sentAt = now; MLW.sentCum = ST.cum.slice(); MLW.sentEp = EG.epoch; MLW.sentCrop = cr; MLW.w.postMessage({ type: "frame", w: cw, h: ch, buf, id: 1 }, [buf]);
+  MLW.busy = true; MLW.sentAt = now; MLW.sentCum = ST.cum.slice(); MLW.sentEp = EG.epoch; MLW.sentCrop = cr; mlPost({ type: "frame", w: cw, h: ch, buf, id: 1 }, [buf]);
 }
 function mlResult(q, score, now, crop) {
   const good = !!q && score >= 0.6 && area(q) > (crop ? 0.004 : 0.03) && q.every((p) => p[0] > -0.1 && p[1] > -0.1 && p[0] < 1.1 && p[1] < 1.1); MLW.last = { q: good ? q : null, score, at: now };
@@ -835,7 +846,7 @@ async function measure(blob, kind) {
   return { kind, W, H, mp: W * H / 1e6, size: blob.size, sharp: Math.round(sharp), res, url: show.toDataURL("image/jpeg", 0.85), at: new Date() };
 }
 /* ---- (v2.8.0) 앱 안에 끼운 화면: 앱(index.html)이 iframe으로 엶 - camtest.html?app=1&mode=doc|book&mag=5&sig=6&dbg=0. 찍은 사진과 네모는 postMessage로 앱에 넘김 */
-const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 10, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", trk: +u.get("trk") || 0, drw: +u.get("drw") || 0, sab: +u.get("sab") || 0 } : null; })();
+const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 10, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", mln: u.get("mln") || "", trk: +u.get("trk") || 0, drw: +u.get("drw") || 0, sab: +u.get("sab") || 0 } : null; })();
 const embPost = (m) => { try { parent.postMessage(Object.assign({ src: "bdcam" }, m), location.origin); } catch (e) { console.warn(e); } };
 /* (12-15 사용자: 카메라로 찍을 때는 사람이 화면의 네모를 보고 찍었으니 그 네모를 더 믿음) 찍은 큰 사진에서 실시간 네모 둘레만 다시 찾아, 다시 찾은 네모가 실시간 네모와
    같은 자리(네 모서리가 긴 변의 RF_AGREE 3 % 안)일 때만 그것(더 정확한 자리)을 씀. 또렷하지 않거나 다른 자리(예: 흰 표지 + 띠 책에서 흰 부분만)면 실시간 네모를 그대로 넘김.

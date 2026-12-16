@@ -1393,6 +1393,21 @@ public class MainActivity extends Activity {
         }
     }
     private void toJs(String js) { runOnUiThread(() -> web.evaluateJavascript(js, null)); }
+    /* (v2.8.10) 모서리 모델(ml/doccornernet_new.onnx, 입력 1x224x224x3 · 출력 coords 8개 + score_logit)을 폰 쪽 onnxruntime으로: mode "cpu" = 처리기, "nnapi" = 안드로이드 가속기(그래픽 칩·NPU, 기기가 고름).
+       화면(웹)이 224x224 RGBA를 base64로 넘기고 답은 window.onMlNative(id, {q:[8], logit, ms, all} 또는 {err}). 시험 스위치일 때만 불림 - 안 되면 화면이 웹 방식으로 돌아감 */
+    private ai.onnxruntime.OrtEnvironment mlEnv; private ai.onnxruntime.OrtSession mlSess; private String mlHow = "";
+    private final java.util.concurrent.ExecutorService mlExec = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private ai.onnxruntime.OrtSession mlSession(String mode) throws Exception {
+        if (mlSess != null && mode.equals(mlHow)) return mlSess;
+        if (mlSess != null) { try { mlSess.close(); } catch (Exception e) { /* 새로 만듦 */ } mlSess = null; }
+        if (mlEnv == null) mlEnv = ai.onnxruntime.OrtEnvironment.getEnvironment();
+        byte[] model;
+        try (java.io.InputStream in = getAssets().open("ml/doccornernet_new.onnx")) { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] buf = new byte[65536]; int n; while ((n = in.read(buf)) > 0) o.write(buf, 0, n); model = o.toByteArray(); }
+        ai.onnxruntime.OrtSession.SessionOptions so = new ai.onnxruntime.OrtSession.SessionOptions();
+        if ("nnapi".equals(mode)) so.addNnapi(java.util.EnumSet.of(ai.onnxruntime.providers.NNAPIFlags.USE_FP16));
+        else so.setIntraOpNumThreads(2);
+        mlSess = mlEnv.createSession(model, so); mlHow = mode; return mlSess;
+    }
     private static JSONArray box(Rect r) { JSONArray a = new JSONArray(); a.put(r.left); a.put(r.top); a.put(r.right); a.put(r.bottom); return a; }
     /** How much of a reading is in the script's own letters (Latin counts for all): the reading of the script that
      *  fits the page best is kept when more than one language is on. */
@@ -1410,6 +1425,30 @@ public class MainActivity extends Activity {
     private class Bridge {
         /** 글자 인식: a page (JPEG) read on the phone, in the languages given ("ko" always, then "ja", "zh", "hi"); the
          *  answer comes back as window.onOcr(id, {s, w, h, lines: [{t, b: [l, t, r, b], c, w: [{t, b}]}]}) or null. */
+        @JavascriptInterface
+        public void mlRun(final String id, final String base64, final String mode) {
+            mlExec.execute(() -> {
+                String out;
+                try {
+                    long t0 = System.nanoTime();
+                    byte[] px = Base64.decode(base64, Base64.DEFAULT);
+                    if (px.length != 224 * 224 * 4) throw new Exception("size " + px.length);
+                    java.nio.FloatBuffer fb = java.nio.ByteBuffer.allocateDirect(224 * 224 * 3 * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();
+                    final float[] mean = { 0.485f, 0.456f, 0.406f }, std = { 0.229f, 0.224f, 0.225f };
+                    for (int i = 0; i < 224 * 224; i++) for (int c = 0; c < 3; c++) fb.put(((px[4 * i + c] & 0xFF) / 255f - mean[c]) / std[c]);
+                    fb.rewind();
+                    ai.onnxruntime.OrtSession se = mlSession("nnapi".equals(mode) ? "nnapi" : "cpu");
+                    long t1 = System.nanoTime();
+                    try (ai.onnxruntime.OnnxTensor in = ai.onnxruntime.OnnxTensor.createTensor(mlEnv, fb, new long[] { 1, 224, 224, 3 });
+                         ai.onnxruntime.OrtSession.Result r = se.run(java.util.Collections.singletonMap(se.getInputNames().iterator().next(), in))) {
+                        float[][] co = (float[][]) r.get("coords").get().getValue(), sc = (float[][]) r.get("score_logit").get().getValue();
+                        JSONObject o = new JSONObject(); JSONArray q = new JSONArray(); for (float v : co[0]) q.put((double) v);
+                        o.put("q", q); o.put("logit", (double) sc[0][0]); o.put("ms", (System.nanoTime() - t1) / 1e6); o.put("all", (System.nanoTime() - t0) / 1e6); out = o.toString();
+                    }
+                } catch (Throwable e) { out = "{\"err\":" + JSONObject.quote(String.valueOf(e)) + "}"; }
+                toJs("window.onMlNative && window.onMlNative(" + JSONObject.quote(id) + "," + out + ")");
+            });
+        }
         @JavascriptInterface
         public void ocr(final String id, final String base64, final String scripts) {
             ocrExec.execute(() -> {
