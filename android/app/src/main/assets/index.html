@@ -3716,6 +3716,15 @@ function trueColor(cur, xh, black) {
       }
     }
     TCL('ink');
+    /* (12-17 00:51 사용자: 결과가 센 빛을 쬔 것처럼 지나치게 환하고 디테일이 날아감) 보정 세기 TC_K(0~1, 1 = 예전 그대로): 보정한 그림을 원래 사진의 색과 섞음.
+       원래 사진은 빛깔마다 밝기를 고르게 올림(종이쯤 되는 밝은 쪽 95 %를 236에) - 그림자·조명 차이는 섞는 만큼 남고, 날아가던 밝은 디테일·종이 톤이 돌아옴 */
+    const TK = Math.max(0, Math.min(1, self.TC_K ?? 1));
+    if (TK < 1) {
+      const S = cur.data, G = [0, 0, 0], u = 1 - TK;   // (빛깔마다 따로: 밝은 쪽 95 %를 236에 - 종이의 노랗거나 분홍빛 도는 조명 색도 같이 빠짐)
+      for (let c = 0; c < 3; c++) { const hist = new Uint32Array(256); let n = 0; for (let i = 0; i < N; i += 7) { hist[S[3 * i + c]]++; n++; } let acc = 0, p95 = 255; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= 0.95 * n) { p95 = v; break; } } G[c] = Math.max(0.8, Math.min(1.6, 236 / Math.max(1, p95))); }
+      for (let i = 0, j = 0; i < N; i++, j += 4) for (let c = 0; c < 3; c++) { const v = S[3 * i + c] * G[c]; out[j + c] = out[j + c] * TK + (v > 255 ? 255 : v) * u; }
+      TCL('soft');
+    }
     return out;
   } catch (e) { console.warn("trueColor", e); return null; } finally { del(...mats); }
 }
@@ -6957,6 +6966,7 @@ function wkStop() { clearTimeout(WK.idle); WK.up = false; for (const x of WK.poo
    it, so a new setting (a theme, ...) is one more entry. Kept on this phone (localStorage "bd.settings"). */
 const SET_KEY = "bd.settings";
 const SET = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SET_KEY) || "{}") || {}; localStorage.removeItem("bd.wkN"); localStorage.removeItem("bd.gpu");
+setTimeout(() => { try { self.TC_K = setGet("tcK"); } catch (e) {} }, 0);   // (보정 세기: 설정 표가 다 만들어진 뒤 읽음 - 일꾼이 만들어질 때 wkFlags로 함께 감)
   if (v.v !== 2) { delete v.gpu; v.v = 2; localStorage.setItem("bd.settings", JSON.stringify(v)); } } catch (e) { v = {}; } return v; })();   // (v2: GPU off by default - a choice made in v2.6.3 is not kept)   // (the v2.6.1-2 comparison switches: not carried over)
 const gpuCan = () => typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
 const GPU_SEEN = { used: 0, failed: 0 };                   // the last batch, as the engines reported it
@@ -6971,6 +6981,8 @@ const SETTINGS = [
   { group: "테마", key: "mat5", store: "mat", kind: "swatch", label: "가죽", row: 1, options: [["l_tan", null, "탠"], ["l_brown", null, "다크 브라운"], ["l_black", null, "블랙"], ["l_suede", null, "스웨이드"], ["l_ostrich", null, "타조"], ["l_croc", null, "악어"]] },
   { group: "인식 표시", key: "capSig", kind: "seg", label: "인식 표시", def: 6, options: [[6, "네 변", "sides"], [4, "모서리", "corners"], [7, "자라기", "grow"], [5, "올가미", "lasso"], [3, "차오름", "fill"]] },   /* (12-15 17:40~17:56 사용자: '찍기 신호' → '인식 표시', 글자 대신 아이콘) */
   { group: "메시지", key: "msgOn", kind: "switch", label: "표시", def: true, apply: () => { MSG.key = ""; msgRender(true); dockRoom(); } },   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
+  { group: "보정 세기", key: "tcK", kind: "seg", label: "보정 세기", def: 0.7, options: [[0.3, "약하게"], [0.5, "조금 약하게"], [0.7, "보통"], [1, "강하게"]],
+    apply: (v) => { self.TC_K = v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { TC_K: v } }); } },   /* (12-17 00:51 사용자: 결과가 센 빛을 쬔 것처럼 지나치게 환함) 문서 결과의 보정 세기 - 강하게 = 예전 그대로, 낮출수록 원래 사진의 톤·밝은 디테일이 돌아옴(trueColor 끝에서 섞음). 다음에 처리하는 쪽부터 */
   { group: "동시 처리", key: "wkN", kind: "seg", label: "동시 처리", def: 3, options: [[1, "1장"], [2, "2장"], [3, "3장"]],
     max: () => wkTier(),
     apply: () => { if (!ST.working && !WK.jobs.size) wkStop(); } },      // the next batch starts with the new number
@@ -6986,9 +6998,8 @@ const SETTINGS = [
   { group: "백업", key: "_setBackup", kind: "acts", label: "설정·책 목록", acts: [["저장", () => settingsBackup()], ["복구", () => settingsRestore()]] },   /* (v2.7.33) */
   { group: "시험", key: "timeBar", kind: "switch", label: "시험 데이터 표시", def: false },
   { group: "시험", key: "liveDbg", kind: "switch", label: "실시간 시험", def: false },   /* 켜면 카메라 화면에 속 보기·처리 숫자·시험 단추 */   /* (v2.8.0) */
-  { group: "시험", key: "mlFind", kind: "switch", label: "모서리 찾기에 모델 쓰기", def: false, apply: () => { if (setGet("mlFind")) mlgStart(); } },   /* (12-16 22:57) 갤러리 사진: 모델 + 둘레 다듬기가 일치할 때 그것을 씀(아니면 지금 방식) */
-  { group: "시험", key: "_mlCmp", kind: "acts", get label() { return "모서리 찾기 비교: " + (MLN.cmp || "문서 사진 한 장을 두 방식으로"); }, acts: [["사진 고르기", () => { mlCmpPick(); }]] },
-  { group: "시험", key: "_tp", kind: "acts", get label() { let v = 0; try { v = +localStorage.getItem("bd_tp") || 0; } catch (e) {} return v ? `찰칵 앞당김 ${(Math.min(400, v) / 1000).toFixed(2)}초 (잰 값 ${(v / 1000).toFixed(2)}초)` : "찰칵 앞당김 0.40초 (기본)"; },
+  { group: "시험", key: "mlFind", kind: "switch", label: "모서리 찾기에 모델 쓰기", def: () => !!self.AndroidBridge,   /* (12-17 00:44 사용자) 안드로이드 앱은 기본 켬, 아이폰(웹)은 직접 켬 - 메모리 확인 전 */ apply: () => { if (setGet("mlFind")) mlgStart(); } },   /* (12-16 22:57) 갤러리 사진: 모델 + 둘레 다듬기가 일치할 때 그것을 씀(아니면 지금 방식) */
+  { group: "시험", key: "_tp", kind: "acts", get label() { let v = 0; try { v = +localStorage.getItem("bd_tp") || 0; } catch (e) {} return v ? `찰칵 앞당김 ${(Math.min(400, v) / 1000).toFixed(2)}초 (잰 값 ${(v / 1000).toFixed(2)}초)` : "찰칵 앞당김 0.40초 (기본)"; },   /* (12-17 01:12 사용자: 원래 표시대로 - 재는 것은 처음 한 번만) */
     acts: [["기본으로", () => { try { localStorage.removeItem("bd_tp"); } catch (e) {} renderSettings(); }]] },   /* (12-16 20:17 사용자) 카메라가 잰 '사진이 넘어오는 시간'(폰에 저장) 보기·지우기 → 지우면 다음 찍기는 0.4초로 */
   { group: "시험", key: "_fov", kind: "acts", get label() { let m = []; try { const A = JSON.parse(localStorage.getItem("bd_fov") || "null") || {}; m = (A.k && A.k[A.last]) || []; } catch (e) {} if (!m.length) return "카메라 화각 맞춤 (아직 안 잼)"; const a = m.map((x) => x[0]).sort((p, q) => p - q); return `카메라 화각 맞춤 ${a[a.length >> 1].toFixed(2)}배 (${m.length}번 잼)`; },
     acts: [["다시 재기", () => { try { localStorage.removeItem("bd_fov"); } catch (e) {} renderSettings(); }]] },   /* (12-16 20:54) 실시간 영상이 사진의 몇 배 범위인지 - 처음 3장만 재서 저장 */
