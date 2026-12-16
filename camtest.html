@@ -587,7 +587,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1217c";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1217d";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
@@ -1014,7 +1014,7 @@ $("go").onclick = async () => {
     /* (12-17 v2.8.13에서 여전히 0.6배 → 매번 확인) 고르는 기준: 앱이면 렌즈 목록(AndroidBridge.camList)의 35mm 환산 초점거리가 24mm에 가장 가까운 뒤 카메라(= 1배), 목록이 없으면 번호가 가장 작은 뒤 카메라. 고른 것·목록·줌 범위는 시험 데이터 표시에 나옴 */
     const D = ST.camDiag = { pick: null, cur: ST.track.label || "", list: [], how: "" };
     try {
-      const nb = (d) => { const m = /camera2 (\d+)/.exec(d.label || ""); return m ? m[1] : null; };
+      const nb = (d) => { const m = /camera2? ?(\d+)/.exec(d.label || ""); return m ? m[1] : null; };   /* (12-17) 크롬 "camera2 0, facing back", 앱(웹뷰) "camera 0, facing back" 둘 다 */
       let L = []; try { const B = self.AndroidBridge || (parent && parent.AndroidBridge); if (B && B.camList) L = JSON.parse(B.camList()); } catch (e) {}
       const eqOf = (n) => { const o = L.find((x) => String(x.id) === n); return o && o.eq ? o.eq : null; };
       const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
