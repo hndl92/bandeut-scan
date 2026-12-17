@@ -1117,13 +1117,24 @@ public class MainActivity extends Activity {
             toJs("window.onAdopt && window.onAdopt(" + JSONObject.quote(name) + ",{\"ok\":true,\"n\":" + n + ",\"kept\":" + kept + ",\"a10\":true})");
             return;
         }
-        ContentResolver cr = getContentResolver(); List<Object[]> old = new ArrayList<>(), tmp = new ArrayList<>();
+        List<Object[]> old = new ArrayList<>(), tmp = new ArrayList<>(); adoptCollect(name, old, tmp);
+        if (old.isEmpty()) { adoptReport(name, true, 0, 0); return; }
+        List<Uri> us = new ArrayList<>(); for (Object[] x : old) us.add((Uri) x[0]);
+        adoptName = name; adoptOld = old; adoptTmp = tmp; adoptAll = null;
+        try {
+            final android.app.PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), us);
+            runOnUiThread(() -> { try { startIntentSenderForResult(pi.getIntentSender(), REQ_ADOPT, null, 0, 0, 0); } catch (Exception e) { adoptDone(false); } });
+        } catch (Exception e) { adoptDone(false); }
+    }
+    /** One book folder: photos from before the app was installed again copied under a passing name (tmp [uri, name, book]); the old ones listed (old [uri, name, ?, book]). */
+    private void adoptCollect(String name, List<Object[]> old, List<Object[]> tmp) {
+        ContentResolver cr = getContentResolver();
         java.util.Set<String> mine = new java.util.HashSet<>();
         List<Object[]> all = ownedIn(name);
         for (Object[] x : all) if ((Boolean) x[2]) mine.add(Folder.plain((String) x[1]));
         for (Object[] x : all) {
             if ((Boolean) x[2]) continue;
-            String n = (String) x[1]; if (mine.contains(Folder.plain(n))) { old.add(x); continue; }   // (이미 이 앱 사본이 있는 쪽: 옛것만 지움)
+            String n = (String) x[1]; if (mine.contains(Folder.plain(n))) { old.add(new Object[]{x[0], x[1], x[2], name}); continue; }   // (이미 이 앱 사본이 있는 쪽: 옛것만 지움)
             try {
                 byte[] b; try (InputStream in = cr.openInputStream((Uri) x[0])) { b = in == null ? null : readAll(in); } if (b == null) continue;
                 ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.DISPLAY_NAME, "~" + n); v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
@@ -1131,20 +1142,27 @@ public class MainActivity extends Activity {
                 Uri u = cr.insert(imColl(), v); if (u == null) continue;
                 try (OutputStream out = cr.openOutputStream(u)) { if (out != null) out.write(b); }
                 v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(u, v, null, null);
-                tmp.add(new Object[]{u, n}); old.add(x);
+                tmp.add(new Object[]{u, n, name}); old.add(new Object[]{x[0], x[1], x[2], name});
             } catch (Exception ignored) { }
         }
-        if (old.isEmpty()) { adoptReport(name, true, 0, 0); return; }
+    }
+    /** (v2.8.24 사용자: 예전 책을 가져올 때 책마다 지우기 허락 창이 떠서 계속 묻는 것 같음) 여러 책을 한 번에 - 허락 창은 한 번. 책마다 window.onAdopt, 끝에 window.onAdoptAll({ok, n, kept}). */
+    private volatile List<String> adoptAll = null;
+    private void adoptStartAll(List<String> names) {
+        if (Build.VERSION.SDK_INT < 30) { for (String n : names) adoptStart(n); toJs("window.onAdoptAll && window.onAdoptAll({\"ok\":true,\"n\":0,\"kept\":0})"); return; }   // (안드로이드 10 이하: 허락 창 없음 - 책마다 그대로)
+        List<Object[]> old = new ArrayList<>(), tmp = new ArrayList<>();
+        for (String n : names) adoptCollect(n, old, tmp);
+        if (old.isEmpty()) { for (String n : names) adoptReport(n, true, 0, 0); toJs("window.onAdoptAll && window.onAdoptAll({\"ok\":true,\"n\":0,\"kept\":0})"); return; }
         List<Uri> us = new ArrayList<>(); for (Object[] x : old) us.add((Uri) x[0]);
-        adoptName = name; adoptOld = old; adoptTmp = tmp;
+        adoptName = "\u0000all"; adoptOld = old; adoptTmp = tmp; adoptAll = names;
         try {
-            final android.app.PendingIntent pi = MediaStore.createDeleteRequest(cr, us);
+            final android.app.PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), us);
             runOnUiThread(() -> { try { startIntentSenderForResult(pi.getIntentSender(), REQ_ADOPT, null, 0, 0, 0); } catch (Exception e) { adoptDone(false); } });
         } catch (Exception e) { adoptDone(false); }
     }
     /** After the system screen: allowed - the copies take the names; not - the copies removed, the old photos stay. */
     private void adoptDone(final boolean ok) {
-        final String name = adoptName; final List<Object[]> old = adoptOld, tmp = adoptTmp; adoptName = null; adoptOld = null; adoptTmp = null;
+        final String name = adoptName; final List<Object[]> old = adoptOld, tmp = adoptTmp; final List<String> names = adoptAll; adoptName = null; adoptOld = null; adoptTmp = null; adoptAll = null;
         if (name == null) return;
         new Thread(() -> {
             ContentResolver cr = getContentResolver(); int n = 0;
@@ -1154,7 +1172,9 @@ public class MainActivity extends Activity {
                     else cr.delete((Uri) t[0], null, null);
                 } catch (Exception ignored) { }
             }
-            adoptReport(name, ok, n, ok ? 0 : old.size());
+            if (names == null) { adoptReport(name, ok, n, ok ? 0 : old.size()); return; }
+            for (String b : names) { int k = 0, m = 0; for (Object[] x : old) if (b.equals(x[3])) k++; if (ok) for (Object[] t : tmp) if (b.equals(t[2])) m++; adoptReport(b, ok, ok ? m : 0, ok ? 0 : k); }
+            toJs("window.onAdoptAll && window.onAdoptAll({\"ok\":" + ok + ",\"n\":" + n + ",\"kept\":" + (ok ? 0 : old.size()) + "})");
         }).start();
     }
 
@@ -1232,7 +1252,7 @@ public class MainActivity extends Activity {
             if (done == null) try (OutputStream out = cr.openOutputStream(p.u, "wt")) { if (out != null) { out.write(bytes); done = p.u; continue; } } catch (Exception ignored) { }   // (남의 사진: 새로)
             others.add(p.u);
         }
-        if (done != null) { staleAdd(others, done, name); return done; }
+        if (done != null) { staleAdd(others, done, name, title); return done; }
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, name); v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
         v.put(MediaStore.MediaColumns.RELATIVE_PATH, rel); v.put(MediaStore.MediaColumns.IS_PENDING, 1);
@@ -1240,22 +1260,28 @@ public class MainActivity extends Activity {
         if (u == null) throw new Exception("저장 위치를 만들지 못했습니다");
         try (OutputStream out = cr.openOutputStream(u)) { if (out == null) throw new Exception("파일을 열지 못했습니다"); out.write(bytes); }
         v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(u, v, null, null);
-        staleAdd(others, u, name);
+        staleAdd(others, u, name, title);
         return u;
     }
     // (v2.7.33) 남의 사진(앱을 다시 깔기 전 것)을 고쳐 쓰면 새 사진이 옆에 생기고('이름 (1).jpg') 그것이 그 쪽: 예전 것은 여기 모아 두었다가
     // 저장이 끝난 뒤 한 번에 지우기 허락 창(staleClean) - 허락하면 지우고 새 사진이 원래 이름을 가짐
-    private final List<Object[]> stale = java.util.Collections.synchronizedList(new ArrayList<>());   // {old uri, new uri, name}
-    private List<Object[]> staleNow = null;
-    private void staleAdd(List<Uri> others, Uri now, String name) {
+    // (v2.8.24 사용자: 고칠 때 묻는 건 그 폴더를 한 번에 - 다른 쪽을 고칠 때 또 묻지 않게) 그 책의 나머지 예전 사진도 같은 창에서: 사본을 만들어
+    // 두고(adoptCollect) 허락하면 사본이 원래 이름을 가짐 - 그 책은 모두 이 앱 것이 되어 다시 묻지 않음
+    private final List<Object[]> stale = java.util.Collections.synchronizedList(new ArrayList<>());   // {old uri, new uri, name, book}
+    private List<Object[]> staleNow = null, staleTmp = null;
+    private void staleAdd(List<Uri> others, Uri now, String name, String book) {
         if (Build.VERSION.SDK_INT < 30) return;
-        for (Uri o : others) if (!o.equals(now)) stale.add(new Object[]{o, now, name});
+        for (Uri o : others) if (!o.equals(now)) stale.add(new Object[]{o, now, name, book});
     }
     private void staleDone(final boolean ok) {
-        final List<Object[]> s0 = staleNow; staleNow = null; if (s0 == null) return;
+        final List<Object[]> s0 = staleNow, t0 = staleTmp; staleNow = null; staleTmp = null; if (s0 == null) return;
         new Thread(() -> {
-            int n = 0;
-            if (ok) for (Object[] x : s0) try { ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.DISPLAY_NAME, (String) x[2]); getContentResolver().update((Uri) x[1], v, null, null); n++; } catch (Exception ignored) { }
+            int n = 0; ContentResolver cr = getContentResolver();
+            if (ok) for (Object[] x : s0) try { ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.DISPLAY_NAME, (String) x[2]); cr.update((Uri) x[1], v, null, null); n++; } catch (Exception ignored) { }
+            if (t0 != null) for (Object[] x : t0) try {
+                if (ok) { ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.DISPLAY_NAME, (String) x[1]); if (cr.update((Uri) x[0], v, null, null) > 0) n++; }
+                else cr.delete((Uri) x[0], null, null);
+            } catch (Exception ignored) { }
             toJs("window.onStale && window.onStale({\"ok\":" + ok + ",\"n\":" + (ok ? n : s0.size()) + "})");
         }).start();
     }
@@ -1944,6 +1970,9 @@ public class MainActivity extends Activity {
          *  The page hears window.onAdopt(name, {ok, n, kept}). */
         @JavascriptInterface
         public void bookAdopt(final String name) { new Thread(() -> adoptStart(name)).start(); }
+        /** (v2.8.24) 여러 책 폴더를 한 번에 이 앱 것으로 - 지우기 허락 창은 한 번 (names = JSON 배열). */
+        @JavascriptInterface
+        public void bookAdoptAll(final String namesJson) { new Thread(() -> { List<String> ns = new ArrayList<>(); try { org.json.JSONArray a = new org.json.JSONArray(namesJson); for (int i = 0; i < a.length(); i++) ns.add(a.getString(i)); } catch (Exception ignored) { } adoptStartAll(ns); }).start(); }
 
         /** (v2.7.33) 고쳐 쓴 남의 사진의 예전 것: 몇 장 / 지우기 허락 창 한 번 (window.onStale({ok, n})). */
         @JavascriptInterface
@@ -1952,12 +1981,15 @@ public class MainActivity extends Activity {
         public void staleClean() {
             if (Build.VERSION.SDK_INT < 30 || stale.isEmpty() || staleNow != null) { toJs("window.onStale && window.onStale({\"ok\":true,\"n\":0})"); return; }
             List<Object[]> s0; synchronized (stale) { s0 = new ArrayList<>(stale); stale.clear(); }
-            java.util.LinkedHashSet<Uri> us = new java.util.LinkedHashSet<>(); for (Object[] x : s0) us.add((Uri) x[0]);
             staleNow = s0;
-            try {
+            new Thread(() -> { try {
+                java.util.LinkedHashSet<Uri> us = new java.util.LinkedHashSet<>(); for (Object[] x : s0) us.add((Uri) x[0]);
+                java.util.LinkedHashSet<String> books = new java.util.LinkedHashSet<>(); for (Object[] x : s0) if (x.length > 3 && x[3] != null) books.add((String) x[3]);
+                List<Object[]> old = new ArrayList<>(), tmp = new ArrayList<>(); for (String b : books) adoptCollect(b, old, tmp);
+                for (Object[] x : old) us.add((Uri) x[0]); staleTmp = tmp;
                 final android.app.PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), new ArrayList<>(us));
                 runOnUiThread(() -> { try { startIntentSenderForResult(pi.getIntentSender(), REQ_STALE, null, 0, 0, 0); } catch (Exception e) { staleDone(false); } });
-            } catch (Exception e) { staleDone(false); }
+            } catch (Exception e) { staleDone(false); } }).start();
         }
         /** (v2.7.33) 다운로드/반듯스캔에 남은 폴더 수 (v2.7.30까지의 책 폴더 - 다시 깔기 전 것이면 이 앱이 지울 수 없음). 빈 것은 지우고 셈. */
         @JavascriptInterface
