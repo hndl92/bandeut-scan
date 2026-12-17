@@ -1562,6 +1562,21 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** (v2.8.21) 상태 표시줄 아이콘: true = 밝은 제목 줄(짙은 아이콘), false = 짙은 제목 줄(흰 아이콘) - 재질 테마는 제목 줄이 그 재질 판 */
+        @JavascriptInterface
+        public void setStatusLight(final boolean light) {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        WindowInsetsController c = getWindow().getInsetsController();
+                        if (c != null) c.setSystemBarsAppearance(light ? WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS : 0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+                    } else if (Build.VERSION.SDK_INT >= 23) {
+                        getWindow().getDecorView().setSystemUiVisibility(light ? android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
+                    }
+                } catch (Exception e) {}
+            });
+        }
+
         /** (v2.8.2) 테마: 제목 줄 색 "#rrggbb"을 폰 상태 표시줄 자리에도 */
         @JavascriptInterface
         public void setBar(final String hex) {
