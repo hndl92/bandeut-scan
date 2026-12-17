@@ -61,6 +61,8 @@
   .seg2 button { width: 52px; border-radius: 8px; font-size: 14.08px; font-weight: 600; color: var(--dim); }
   .seg2 button.on { background: #fff; color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
   #right { justify-self: end; display: flex; align-items: center; gap: 8px; height: 56px; }
+  #rgt { justify-self: end; display: flex; align-items: center; }  #nseg button { width: 64px; }  html.emb #right { display: none; }  html.emb body.shot1 #right { display: flex; }  body.shot1 #nseg, body.one #nseg { display: none; }
+  #bar { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; }   /* (12-17 사용자) 높이는 앱 아래 판과 같게(fit) - 단추 줄은 가운데 */
   #cnt { font-size: 13px; color: var(--dim); } #cnt b { color: var(--fg); font-size: 16px; }
   #thumb { width: 40px; height: 52px; border-radius: 6px; border: 1px solid var(--line); background: #ccc center/cover; display: none; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; justify-self: start; }
@@ -128,7 +130,7 @@ html[data-mat="l_croc"]{--tg:url(theme/g_l_croc.jpg);--tsh:rgba(0,0,0,.55);--tx:
 html[data-mat="glass"],html[data-mat="glass"] body{background:color-mix(in srgb,var(--accent) 11%,#fff)}
 html[data-mat="glass"] #card{background:rgba(255,255,255,.38);border:1px solid rgba(255,255,255,.78);border-radius:22px;box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 8px 22px color-mix(in srgb,var(--accent) 15%,transparent)}
 html[data-mat="glass"] #bar{background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.78);border-radius:26px 26px 0 0;-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7)}
-html[data-mat="glass"] .seg2{border-radius:999px;background:rgba(255,255,255,.26);box-shadow:inset 0 1px 2px rgba(0,0,0,.06),inset 0 0 0 1px rgba(255,255,255,.6)} html[data-mat="glass"] .seg2 button{border-radius:999px}
+html[data-mat="glass"] .seg2{border-radius:999px;background:rgba(255,255,255,.26);box-shadow:inset 0 1px 2px rgba(0,0,0,.06),inset 0 0 0 1px rgba(255,255,255,.6)} html[data-mat="glass"] .seg2 button{border-radius:999px} html[data-mat="glass"] #bar{box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.2),0 8px 22px color-mix(in srgb,var(--accent) 15%,transparent)} html[data-mat="glass"] .seg2 button.on{background:rgba(255,255,255,.88);box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(0,0,0,.12)}
 html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]),html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]) body{background:repeating-linear-gradient(90deg,rgba(255,255,255,.10) 0 1px,rgba(0,0,0,.03) 1px 3px),linear-gradient(180deg,#e2e5e9,#c9ced5)}
 html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]) :is(#card,#bar){background:repeating-linear-gradient(90deg,rgba(255,255,255,.5) 0 1px,rgba(0,0,0,.02) 1px 3px),linear-gradient(180deg,#f9fafb,#e1e5ea);border:1px solid #98a2ae;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.22);border-radius:8px} html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]) #bar{border-radius:8px 8px 0 0}
 html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]) .seg2{background:linear-gradient(180deg,#b3bcc5,#c9cfd6);box-shadow:inset 0 1px 3px rgba(0,0,0,.3);border-radius:8px} html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]) .seg2 button.on{background:linear-gradient(180deg,#fff,#dfe3e8);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.35)}
@@ -151,6 +153,7 @@ html[data-mat="s_perf"],html[data-mat="s_perf"] body{background:radial-gradient(
 html[data-mat="s_rivet"],html[data-mat="s_rivet"] body{background:radial-gradient(circle at 12px 9px,#b9c1c9 0 1.1px,#a3acb6 1.5px 3.1px,rgba(0,0,0,.28) 3.3px 4.1px,transparent 4.5px) 0 0/100% 200px,radial-gradient(circle at 12px 193px,#b9c1c9 0 1.1px,#a3acb6 1.5px 3.1px,rgba(0,0,0,.28) 3.3px 4.1px,transparent 4.5px) 0 0/100% 200px,radial-gradient(circle at calc(100% - 12px) 9px,#b9c1c9 0 1.1px,#a3acb6 1.5px 3.1px,rgba(0,0,0,.28) 3.3px 4.1px,transparent 4.5px) 0 0/100% 200px,radial-gradient(circle at calc(100% - 12px) 193px,#b9c1c9 0 1.1px,#a3acb6 1.5px 3.1px,rgba(0,0,0,.28) 3.3px 4.1px,transparent 4.5px) 0 0/100% 200px,linear-gradient(rgba(0,0,0,.30) 0 1px,rgba(255,255,255,.45) 1px 2px,transparent 2px) 0 0/100% 200px,repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 1px,rgba(0,0,0,.04) 1px 3px),linear-gradient(180deg,#b9c0c8,#98a1ab)} html[data-mat="s_rivet"] #card{background:linear-gradient(transparent,transparent),linear-gradient(180deg,#f6f8f9,#dde2e7);border:1px solid #6f7984;border-radius:5px}html[data-mat="s_rivet"] #bar{background:linear-gradient(transparent,transparent),linear-gradient(180deg,#f6f8f9,#dde2e7);border:1px solid #6f7984;border-radius:5px 5px 0 0} html[data-mat="s_rivet"] .seg2{background:linear-gradient(180deg,#8d97a2,#a9b2bc);border-radius:5px} html[data-mat="s_rivet"] .seg2 button.on{background:linear-gradient(180deg,#fff,#dfe3e8)}
 html:is([data-mat="l_croc"]){--crc:color-mix(in srgb,var(--accent) 80%,#000);--crb:color-mix(in srgb,var(--accent) 92%,#fff);--txc:#1d1f1e}html:is([data-mat="l_croc"]) body::before{background:var(--tx) center/cover var(--crc) !important;background-blend-mode:hard-light}html:is([data-mat="l_croc"]) #bar{background:var(--tx) center bottom/cover var(--crc);background-blend-mode:hard-light} html:is([data-mat="l_croc"]) .seg2 button.on{background:var(--txb) 50% 30%/680px auto var(--crb);background-blend-mode:hard-light;box-shadow:inset 0 0 0 7px color-mix(in srgb,var(--crb) 55%,transparent),0 2px 4px rgba(0,0,0,.42)}
 /* THEME-END */
+html:root:is([data-mat="brick"],[data-mat="sagoseok"]) #bar{background:linear-gradient(var(--bodyov),var(--bodyov)),var(--tx) center bottom/cover}
 html:root:is([data-mat="brick"],[data-mat="sagoseok"]) #bar{background:linear-gradient(var(--bodyov),var(--bodyov)),var(--tx) center bottom/cover}
 html:root:is([data-mat="brick"],[data-mat="sagoseok"]) #bar{background:linear-gradient(var(--bodyov),var(--bodyov)),var(--tx) center bottom/cover}
 html:root:is([data-mat="brick"],[data-mat="sagoseok"]) #bar{background:linear-gradient(var(--bodyov),var(--bodyov)),var(--tx) center bottom/cover}
@@ -179,7 +182,7 @@ html:root:is([data-mat="brick"],[data-mat="sagoseok"]) #bar{background:linear-gr
   <div id="bar">
     <div id="row"><div class="seg2" id="auto"><button data-a="1" class="on">자동</button><button data-a="0">수동</button></div>
     <button id="shot" class="auto" aria-label="찍기"></button>
-    <button id="right" aria-label="찍은 사진 보기"><span id="cnt"></span><i id="thumb"></i></button></div>
+    <div id="rgt"><div class="seg2" id="nseg"><button data-n="1" class="on">한 장</button><button data-n="0">여러 장</button></div><button id="right" aria-label="찍은 사진 보기"><span id="cnt"></span><i id="thumb"></i></button></div></div>   <!-- (12-17 사용자) 오른쪽: [한 장|여러 장] - 여러 장에서 한 장이라도 찍으면 그 자리가 찍은 사진(누르면 완료)으로 -->
     <button class="link" id="sysCam" hidden>폰 카메라로 찍기</button>
   </div>
 </div>
@@ -401,10 +404,16 @@ function analyse(img, w, h, mode, hint) {   // hint: 엔진 일꾼이 찾은 테
 }
 
 // ---------------------------------------------------------------- 화면
-function fit() { { const card = $("card"), st = $("stage"), pd = parseFloat(getComputedStyle(card).paddingTop) || 0, W = card.clientWidth - 2 * pd, H = card.clientHeight - 2 * pd, ar = self.FIT_AR || (vid.videoWidth ? vid.videoWidth / vid.videoHeight : 0.75), w = Math.max(40, Math.min(W, H * ar)), h = w / ar;   /* (1214x 카메라 칸: 흰 상자 안쪽에서 비율대로 가장 크게, 위쪽 가운데. 메시지 창이 카메라 아래쪽을 덮으면 그만큼 시험 글을 위로) */
+function fit() { barFit(); { const card = $("card"), st = $("stage"), pd = parseFloat(getComputedStyle(card).paddingTop) || 0, W = card.clientWidth - 2 * pd, H = card.clientHeight - 2 * pd, ar = self.FIT_AR || (vid.videoWidth ? vid.videoWidth / vid.videoHeight : 0.75), w = Math.max(40, Math.min(W, H * ar)), h = w / ar;   /* (1214x 카메라 칸: 흰 상자 안쪽에서 비율대로 가장 크게, 위쪽 가운데. 메시지 창이 카메라 아래쪽을 덮으면 그만큼 시험 글을 위로) */
     st.style.aspectRatio = "auto"; st.style.width = Math.round(w) + "px"; st.style.height = Math.round(h) + "px";
     const zb = $("zoom").classList.contains("on") ? 62 : 0; st.style.marginTop = Math.round(Math.max(0, (H - zb - h) / 2)) + "px";   /* (12-17 사용자) 배율 띠(높이 48 + 아래 14) 위쪽까지의 가운데. 화면이 그보다 길면 위에 붙여 띠 밑까지 내려감 */ $("bot").style.bottom = 8 + Math.max(0, Math.round(12 + h - (card.clientHeight - 50))) + "px"; }
   const r = $("stage").getBoundingClientRect(), dpr = window.devicePixelRatio || 1; ov.width = gl.width = Math.round(r.width * dpr); ov.height = gl.height = Math.round(r.height * dpr); }
+function barFit() {                                       // (12-17 사용자) 아래 판 높이 = 앱의 아래 판(단추 상자)과 같게. 태블릿처럼 4:3 화면이 칸을 꽉 채우면 판을 최대한 낮춰(단추 줄이 들어가는 만큼까지) 4:3을 맞춤
+  const bar = $("bar"), std = EMB && EMB.dh; if (!std) return; const card = $("card"), cs = getComputedStyle(bar), pd = parseFloat(getComputedStyle(card).paddingTop) || 0;
+  const minH = Math.ceil($("row").offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)), ar = self.FIT_AR || (vid.videoWidth ? vid.videoWidth / vid.videoHeight : 0.75);
+  bar.style.height = Math.max(minH, std) + "px"; const W = card.clientWidth - 2 * pd, H = card.clientHeight - 2 * pd, need = W / ar;
+  if (need > H) bar.style.height = Math.max(minH, Math.round(std - (need - H))) + "px";
+}
 addEventListener("resize", fit); vid.addEventListener("loadedmetadata", fit); vid.addEventListener("resize", fit);
 function vmap() {                               // 작게 줄인 좌표 → 덧그림 좌표 (영상은 화면에 contain)
   const vw = vid.videoWidth, vh = vid.videoHeight, W = ov.width, H = ov.height, s = Math.min(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2, k = vw / sm.width;
@@ -587,7 +596,7 @@ onmessage = (e) => { const D = e.data; { const d = D; if (d.bmp) { const oc = ne
 const GB = { on: typeof createImageBitmap === "function" && !self.SYNC_GRAB, why: "" };   // 12-14 1214k: 영상 장면을 그림(ImageBitmap)으로 비동기 꺼내 일꾼에 넘김 - 화면(주 스레드)이 멈추지 않게. 안 되는 브라우저는 예전 방식
 function grabBmp(sx, sy, sw, sh, w, h, q) {       // 영상의 (sx, sy, sw, sh)를 w×h 그림으로. 크기를 못 맞추는 브라우저면 null을 주고 예전 방식으로 바꿈
   return createImageBitmap(vid, sx, sy, sw, sh, { resizeWidth: w, resizeHeight: h, resizeQuality: q || "low" }).then((b) => { if (b.width !== w || b.height !== h) { b.close(); GB.on = false; GB.why = "크기"; return null; } return b; }, (e) => { GB.on = false; GB.why = String(e && e.name || e); return null; }); }
-const PV = "1217e";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
+const PV = "1217f";                              // 이 화면 파일의 판 (엔진 파일 판은 엔진이 알려 줌 - 폰에 옛 파일이 남았는지 화면에서 확인)
 $("pv").textContent = "시험 " + PV;
 const EG = { w: null, ready: false, busy: false, last: null, log: [], t: [], tn: [], cv: document.createElement("canvas"), err: null, ver: "", lastFull: 0, nearBad: 0, nearRun: 0, epoch: 0, path: { f: null, s: null }, swN: 0, sentK: null, sentTh: 0.55 };
 function engStart() {
@@ -857,7 +866,7 @@ async function measure(blob, kind) {
   return { kind, W, H, mp: W * H / 1e6, size: blob.size, sharp: Math.round(sharp), res, url: show.toDataURL("image/jpeg", 0.85), at: new Date() };
 }
 /* ---- (v2.8.0) 앱 안에 끼운 화면: 앱(index.html)이 iframe으로 엶 - camtest.html?app=1&mode=doc|book&mag=5&sig=6&dbg=0. 찍은 사진과 네모는 postMessage로 앱에 넘김 */
-const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 10, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", mln: u.get("mln") || "", trk: +u.get("trk") || 0, drw: +u.get("drw") || 0, sab: +u.get("sab") || 0 } : null; })();
+const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 10, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", mln: u.get("mln") || "", trk: +u.get("trk") || 0, drw: +u.get("drw") || 0, sab: +u.get("sab") || 0, dh: +u.get("dh") || 0 } : null; })();
 const embPost = (m) => { try { parent.postMessage(Object.assign({ src: "bdcam" }, m), location.origin); } catch (e) { console.warn(e); } };
 /* (12-15 사용자: 카메라로 찍을 때는 사람이 화면의 네모를 보고 찍었으니 그 네모를 더 믿음) 찍은 큰 사진에서 실시간 네모 둘레만 다시 찾아, 다시 찾은 네모가 실시간 네모와
    같은 자리(네 모서리가 긴 변의 RF_AGREE 3 % 안)일 때만 그것(더 정확한 자리)을 씀. 또렷하지 않거나 다른 자리(예: 흰 표지 + 띠 책에서 흰 부분만)면 실시간 네모를 그대로 넘김.
@@ -933,8 +942,10 @@ async function embShot(blob, how) {              // 앱 안: 결과 화면 없�
     const t0 = performance.now(), q0 = LK.q ? LK.q.map((p) => p.slice()) : null; let quad = null; EMB.rf = null; try { quad = await refit(blob); } catch (e) { console.warn("refit", e); }
     ST.nShot = (ST.nShot || 0) + 1; $("cnt").innerHTML = "<b>" + ST.nShot + "</b>장"; try { if (ST.thumbUrl) URL.revokeObjectURL(ST.thumbUrl); ST.thumbUrl = URL.createObjectURL(blob); const t = $("thumb"); t.style.backgroundImage = `url(${ST.thumbUrl})`; t.style.display = "block"; } catch (e) {}
     embPost({ type: "shot", blob, name: "반듯스캔_" + stamp() + ".jpg", quad, mode: ST.mode, tilt: GY.tilt != null ? +GY.tilt.toFixed(1) : null, auto: !!ST.auto, meta: camMeta(blob, how, q0, quad, Math.round(performance.now() - t0)) });
-    if (ST.auto || EMB.one) { await new Promise((r) => setTimeout(r, Math.max(0, 400 - (performance.now() - t0), (ST.snapAt || 0) + 250 - performance.now()))); embPost({ type: "done" }); return; }   /* (번쩍임이 보이고 나서 닫힘) */   /* (자동, 또는 한 장만 받는 자리(다시 찍기·표지): 바로 처리로) */
-    document.body.classList.add("multi"); if (ST.track && ST.track.readyState === "live") { ST.run = true; ST.armed = false; ST.hist = []; ST.busy = false; EG.last = null; lkReset(); ST.tent = null; ST.chipSig = null; requestAnimationFrame(tick); }
+    if (!ST.multi || EMB.one) { await new Promise((r) => setTimeout(r, Math.max(0, 400 - (performance.now() - t0), (ST.snapAt || 0) + 250 - performance.now()))); embPost({ type: "done" }); return; }   /* (번쩍임이 보이고 나서 닫힘) */   /* (자동, 또는 한 장만 받는 자리(다시 찍기·표지): 바로 처리로) */
+    document.body.classList.add("multi", "shot1"); fit();
+    if (ST.track && ST.track.readyState === "live") { if (ST.auto) { ST.run = true; ST.armed = false; ST.busy = false; ST.chipSig = null; requestAnimationFrame(tick); }   /* (12-17 자동 + 여러 장) 잡은 테두리는 그대로 두고 쉼 → 종이가 빠지거나 바뀌어 새로 잡혀야 다음 자동 찍기(같은 쪽을 또 찍지 않음) */
+      else { ST.run = true; ST.armed = false; ST.hist = []; ST.busy = false; EG.last = null; lkReset(); ST.tent = null; ST.chipSig = null; requestAnimationFrame(tick); } }
   } finally { ST.shooting = false; } }
 function showResult(m) {
   $("resTitle").textContent = m.kind === "app" ? "앱 안 카메라로 찍은 사진" : "폰 카메라로 찍은 사진";
@@ -983,7 +994,10 @@ $("peek").onclick = (e) => { e.stopPropagation(); ST.peek = !ST.peek; $("peek").
 $("sigs").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.sig = +b.dataset.s; SW.on = false; SW.done = false; for (const x of $("sigs").children) if (x.id !== "peek") x.classList.toggle("on", x === b); };   // 찍기 신호 넷 중 하나 고르기(누르면 조건이 될 때 그 신호로 다시 보여 줌)
 addEventListener("pointerdown", () => wake("손"));
 { const m = new URLSearchParams(location.search).get("mode"); if (m === "book") { ST.mode = "book"; for (const x of $("mode").children) x.classList.toggle("on", x.dataset.m === "book"); } }   // 첫 화면에서 고른 문서·그림/책을 이어받기(?mode=book) - APK에서는 첫 화면 선택을 그대로 넘김
-$("auto").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.auto = b.dataset.a === "1"; for (const x of $("auto").children) x.classList.toggle("on", x === b); $("shot").classList.toggle("auto", ST.auto); ST.armed = true; };   // 자동(기본)/수동 하나로. 자동이면 찍기 단추 테가 초록
+$("auto").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.auto = b.dataset.a === "1"; for (const x of $("auto").children) x.classList.toggle("on", x === b); $("shot").classList.toggle("auto", ST.auto); ST.armed = true; if (!ST.nShot) { ST.multi = !ST.auto; nsegUi(); } };
+function nsegUi() { for (const x of $("nseg").children) x.classList.toggle("on", (x.dataset.n === "0") === !!ST.multi); }   /* (12-17 사용자) 자동 → 한 장, 수동 → 여러 장이 기본. 그 뒤 따로 바꿀 수 있음 */
+$("nseg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.multi = b.dataset.n === "0"; nsegUi(); };
+if (EMB) { document.documentElement.classList.add("emb"); if (EMB.one) document.body.classList.add("one"); }   // 자동(기본)/수동 하나로. 자동이면 찍기 단추 테가 초록
 $("ttl").onclick = () => { document.body.classList.toggle("app"); fit(); };   // 톱니: 시험용 글·단추 숨기기/보이기
 $("right").onclick = () => { if (EMB) { if (ST.nShot) embPost({ type: "done" }); return; } if (ST.shots.app) showResult(ST.shots.app); };   // 찍은 사진 보기(마지막 장)
 $("mode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; ST.mode = b.dataset.m; lkReset(); ST.tent = null; EG.lastFull = 0; for (const x of $("mode").children) x.classList.toggle("on", x === b); };

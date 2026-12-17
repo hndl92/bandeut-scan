@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.8.16";</script>
+<script>self.WEB_VER = "2.8.17";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -381,6 +381,12 @@ td.after { color: var(--good); font-weight: 600; }
 .msgbar.ok { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: color-mix(in srgb, var(--accent) 72%, var(--fg)); }   /* (12-16 사용자) 잘 됨 메시지는 테마 색을 따라감(주의·오류는 뜻이 있는 색이라 그대로) */
 .msgbar.warn { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-color: color-mix(in srgb, var(--warn) 60%, transparent); color: color-mix(in srgb, var(--warn) 45%, var(--fg)); }
 .msgbar.err { background: color-mix(in srgb, #e0564a 13%, var(--surface)); border-color: color-mix(in srgb, #e0564a 50%, transparent); color: color-mix(in srgb, #e0564a 70%, var(--fg)); }
+/* (12-17 사용자) 떠 있는 메시지는 모든 화면·모든 재질에서 같은 색: 안내 = 테마 색 12%, 경고·실패는 각자 색. 재질 규칙(!important)보다 앞서게 */
+html:root:root :is(#startDock, #actGrid, #adjDock, .fv) > #msgBar.pop:not(.ok):not(.warn):not(.err):not(#_):not(#_) { background: color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, .74)) !important; }
+html:root:root :is(#startDock, #actGrid, #adjDock, .fv) > #msgBar.warn:not(#_):not(#_) { background: color-mix(in srgb, var(--warn) 16%, var(--surface)) !important; border-color: color-mix(in srgb, var(--warn) 60%, transparent) !important; }
+html:root:root :is(#startDock, #actGrid, #adjDock, .fv) > #msgBar.err:not(#_):not(#_) { background: color-mix(in srgb, #e0564a 13%, var(--surface)) !important; border-color: color-mix(in srgb, #e0564a 50%, transparent) !important; }
+/* (12-17 사용자) 결과·수정 화면의 내용 상자도 첫 화면 내용 상자와 같은 재질(바탕·그림자·테두리·모서리) - 값은 themeApply가 첫 화면 상자에서 읽어 둠 */
+html[data-mat] body.cardsplit.resfit #vResult::before, html[data-mat] #vAdjust { background-color: var(--pnl-bg) !important; background-image: var(--pnl-bgi) !important; box-shadow: var(--pnl-sh) !important; border-color: var(--pnl-bc) !important; border-radius: var(--pnl-r) !important; -webkit-backdrop-filter: var(--pnl-bf); backdrop-filter: var(--pnl-bf); }
 /* the start screen in the same frame: [문서|책] / one line / the big picture, then the bottom bar */
 #vStart { padding-bottom: 16px; }                      /* its card ends just above the bottom bar: the frame is fitted to that */
 .sinfo { text-align: center; font-size: .92rem; color: var(--muted); margin: -2px 0; }
@@ -436,7 +442,7 @@ body.msgfix.resfit #actGrid > #msgBar, body.msgfix.adjfit #adjDock > #msgBar, bo
   border: 1px solid rgba(15, 107, 87, .2); -webkit-backdrop-filter: none; backdrop-filter: none; justify-content: center; text-align: center; font-size: .9rem; }
 body.msgfix .dock > #msgBar .mb-t { flex: 0 1 auto; }
 body.msgfix.msgslim #actGrid > #msgBar, body.msgfix.msgslim #adjDock > #msgBar, body.msgfix.msgslim #startDock > #msgBar { min-height: var(--mbh, 32px); font-size: .84rem; padding: 0 10px; } body.msgslim .dock > #msgBar .mb-ic svg { width: 15px; height: 15px; }
-body.msgfix.msgline #actGrid > #msgBar, body.msgfix.msgline #adjDock > #msgBar, body.msgfix.msgline #startDock > #msgBar {
+body.msgfix.msgline #actGrid > #msgBar:not(.warn):not(.err), body.msgfix.msgline #adjDock > #msgBar:not(.warn):not(.err), body.msgfix.msgline #startDock > #msgBar:not(.warn):not(.err) {   /* (12-17 사용자: 경고 메시지 색이 안 보임 - 줄 모양(투명)이 경고·실패까지 덮었음) */
   min-height: var(--mbh, 32px); background: transparent !important; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0 4px 2px; font-size: .84rem; }
 body.msgfix.msgline.msglfull #actGrid > #msgBar, body.msgfix.msgline.msglfull #adjDock > #msgBar, body.msgfix.msgline.msglfull #startDock > #msgBar { margin: 0 -12px; padding: 0 16px 2px; }
 body.msgline .dock > #msgBar .mb-ic svg { width: 15px; height: 15px; } body.msgline .dock > #msgBar .mb-fill { bottom: -1px; }
@@ -452,7 +458,7 @@ body.msgoff.msgfix #actGrid > #msgBar.pop:not(.err):not(.warn), body.msgoff.msgf
 body.msgoff.msgfix #actGrid > #msgBar.pop.out, body.msgoff.msgfix #adjDock > #msgBar.pop.out { animation: mbout .19s ease-in forwards; }
 body.msgoff.msgfix #actGrid > #msgBar.pop.slow.out, body.msgoff.msgfix #adjDock > #msgBar.pop.slow.out { animation: mbout .7s ease-in forwards; }
 @keyframes mbout { to { opacity: 0; transform: translateY(18px); } }
-body.msgoff.msgfix .dock > #msgBar.pop:not(.undo) { pointer-events: none; }
+body.msgoff.msgfix .dock > #msgBar.pop:not(.undo) { pointer-events: auto; cursor: pointer; }   /* (12-17 사용자: 떠 있는 메시지는 누르면 바로 사라짐 - 전에는 눌림이 밑으로 지나감) */
 body.msgoff.mbcover #pagerR .pg-txt { visibility: hidden; }
 #viewBar > .vb1, #viewBar > .vb2 { display: flex; gap: 8px; align-items: center; min-width: 0; }
 #viewBar > .vb2 { flex: 1; justify-content: space-between; }
@@ -759,7 +765,7 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .fv.lt:not(.dkfull) .dk { left: 12px; right: 12px; bottom: calc(8px + var(--sab, env(safe-area-inset-bottom, 0px))); border: 1px solid var(--line); border-radius: var(--r); padding: 8px; }   /* (v2.7.30) 단추 띠: 위 흰 상자와 같은 폭·모서리 */
 .fv.lt .dk .no { min-width: 72px; } .fv.lt .dk .no input { width: 3em; text-align: center; font-size: 1.2rem; }
 .fv.lt .dk .cnt { font: 700 1.08rem var(--font-num); color: var(--fg); opacity: .62; padding-left: 6px; }   /* (좌우 균형: 몇째 글자를 [지우기]만큼) */
-.fv.lt .dk .del { font-size: 1rem; }
+.fv.lt .dk .del, .fv .seld .del { font-size: .8rem; font-weight: 700; }   /* (12-17 사용자: [쪽을 다른 책으로]와 같은 크기) */
 @media (hover: none) { .fv.lt .dk .btn:hover { border-color: var(--line); } }   /* (누른 뒤 테두리 색이 남지 않게) */
 .fv.lt.dkfull .dk { padding: 8px 12px calc(12px + var(--sab, env(safe-area-inset-bottom, 0px))); border-radius: var(--r) var(--r) 0 0; box-shadow: 0 -8px 20px rgba(0, 0, 0, .07); }   /* (v2.7.30) 다른 화면의 아래 단추 판(.dock)과 같은 모양 */
 .fv.lt .dk { grid-template-columns: 92px 1fr 92px; } .fv.lt .dk .mid { justify-content: center; }   /* (v2.7.30) 양옆을 같은 폭으로 - 번호 칸이 쪽에 찍힌 번호와 같은 가운데 줄에 */
@@ -787,7 +793,7 @@ body.vbtwo:not(.vbbox) #kindSeg button[aria-pressed="true"] { background: var(--
 body.vbtwo:not(.vbbox) .bkdest { font: 600 .88rem var(--font-ui); }
 .msgbar.mhide { display: none !important; }   /* (v2.7.32 설정 '화면에 메시지 표시' 끔: 첫 화면 안내문만) */
 .fv.lt .dk .cnt { background: none; padding: 0; height: auto; display: flex; opacity: 1; }   /* (v2.7.31) 왼쪽 칸 = [다른 책으로 ▾] - [지우기]와 같은 단추 */
-.fv.lt .mvb { width: 100%; min-height: 44px; height: 44px; padding: 0 3px; gap: 1px; font: 700 1rem var(--font-ui); letter-spacing: -.02em; white-space: nowrap; color: var(--fg); }
+.fv.lt .mvb { width: 100%; min-height: 44px; height: 44px; padding: 0 2px; gap: 1px; font: 700 .8rem var(--font-ui); letter-spacing: -.02em; white-space: nowrap; color: var(--fg); }
 .fv.lt .mvb b { font-size: .62rem; color: var(--muted); font-weight: 600; }
 .fv.lt .mvb.go { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); } .fv.lt .mvb.go:disabled { opacity: .4; }
 .fv.lt .mvb.undo { border-color: var(--accent); color: var(--accent); background: var(--surface); }
@@ -5020,6 +5026,7 @@ function msgRender(force) {
   const el = $("msgBar"); if (!el) return;
   let m; try { m = msgNow(); } catch (e) { return; }
   { let off = false, guide = true; try { off = setGet("msgOn") === false; guide = (!$("vStart").hidden && m !== MSG.ev && (m.i === "i" || m.i === "lock") && !LOOK && !READ) || (m === MSG.ev && !!m.must) || (m.k === "err" && /스캔 엔진을 불러오지/.test(m.t));   /* (꺼도 보임: 첫 화면 안내문, 메시지_정리 1번) */ } catch (e) { off = false; }   /* (처음 불릴 때는 설정·넘겨보기가 아직 없음) */ el.classList.toggle("mhide", off && !guide); if (off && !guide) { MSG.key = ""; document.body.classList.remove("mbcover"); return; } }
+  if (MSG.dis) { if (m !== MSG.ev && m.t === MSG.dis) { el.classList.add("mhide"); document.body.classList.remove("mbcover"); MSG.key = ""; return; } MSG.dis = null; }   /* (눌러서 숨긴 메시지) */
   const ic = m.i || { ok: "ok", warn: "warn", err: "err" }[m.k] || "i", f = Math.round(m.f || 0), key = [m.k, ic, m.t, m.r || "", f, m === MSG.ev ? 1 : 0].join("|");
   if (MSG.outT) return;
   if (key === MSG.key && !force) return; MSG.key = key;
@@ -6993,7 +7000,7 @@ const SETTINGS = [
   { group: "테마", key: "mat5", store: "mat", kind: "swatch", label: "가죽", row: 1, options: [["l_tan", null, "탠"], ["l_brown", null, "다크 브라운"], ["l_black", null, "블랙"], ["l_suede", null, "스웨이드"], ["l_ostrich", null, "타조"], ["l_croc", null, "악어"]] },
   { group: "인식 표시", key: "capSig", kind: "seg", label: "인식 표시", def: 6, options: [[6, "네 변", "sides"], [4, "모서리", "corners"], [7, "자라기", "grow"], [5, "올가미", "lasso"], [3, "차오름", "fill"]] },   /* (12-15 17:40~17:56 사용자: '찍기 신호' → '인식 표시', 글자 대신 아이콘) */
   { group: "메시지", key: "msgOn", kind: "switch", label: "표시", def: true, apply: () => { MSG.key = ""; msgRender(true); dockRoom(); } },   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
-  { group: "보정 세기", key: "tcK", kind: "seg", label: "보정 세기", def: 0.7, options: [[0.3, "약하게"], [0.5, "조금 약하게"], [0.7, "보통"], [1, "강하게"]],
+  { group: "보정 세기", key: "tcK", kind: "seg", label: "보정 세기", def: 1,   /* (12-17 11:20 사용자: 강하게를 기본으로) */ options: [[0.3, "약하게"], [0.5, "조금 약하게"], [0.7, "보통"], [1, "강하게"]],
     apply: (v) => { self.TC_K = v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { TC_K: v } }); } },   /* (12-17 00:51 사용자: 결과가 센 빛을 쬔 것처럼 지나치게 환함) 문서 결과의 보정 세기 - 강하게 = 예전 그대로, 낮출수록 원래 사진의 톤·밝은 디테일이 돌아옴(trueColor 끝에서 섞음). 다음에 처리하는 쪽부터 */
   { group: "동시 처리", key: "wkN", kind: "seg", label: "동시 처리", def: 3, options: [[1, "1장"], [2, "2장"], [3, "3장"]],
     max: () => wkTier(),
@@ -7057,6 +7064,8 @@ function themeApply() {                                    // 고른 색·재질
     const cx = document.createElement("canvas").getContext("2d"); cx.fillStyle = "#f0f0f0"; cx.fillStyle = getComputedStyle(R).getPropertyValue(t ? "--txc" : "--bg").trim() || "#f0f0f0";
     const h = String(cx.fillStyle), v = /^#/.test(h) ? [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) : (h.match(/[\d.]+/g) || [240, 240, 240]).map(Number);
     A.setNavLight(0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2] > 140); } } catch (e) {}
+  try { const c = getComputedStyle($("vStart")), st = R.style;   // (12-17 사용자) 첫 화면 내용 상자의 재질 → 결과·수정 화면 상자에도
+    st.setProperty("--pnl-bg", c.backgroundColor); st.setProperty("--pnl-bgi", c.backgroundImage); st.setProperty("--pnl-sh", c.boxShadow); st.setProperty("--pnl-bc", c.borderTopColor); st.setProperty("--pnl-r", c.borderTopLeftRadius); st.setProperty("--pnl-bf", c.backdropFilter || c.webkitBackdropFilter || "none"); } catch (e) {}
 }
 themeApply();
 window.onAppInsets = (t, b) => { const R = document.documentElement.style; R.setProperty("--sat", t + "px"); R.setProperty("--sab", b + "px"); };   // (v2.8.4) 안드로이드: 화면 끝까지 그릴 때 상태 표시줄·내비게이션 바 높이
@@ -9699,7 +9708,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   if (!self.LOOK_DARK) {
     d.classList.add("lt"); d.classList.toggle("dkfull", !self.LOOK_DKBAND); const card = document.createElement("div"); card.className = "card"; stage.before(card); card.appendChild(stage); card.appendChild(bar);
     d.querySelector(".top .bk").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    grid.before(Object.assign(document.createElement("div"), { className: "dk", innerHTML: `<span class="cnt"><button type="button" class="btn mvb" aria-label="다른 책으로 옮기기"><span>다른 책으로</span><b>▾</b></button></span><span class="mid"><button type="button" class="btn ed" data-d="-1" aria-label="번호 하나 빼기">−</button><label class="no"><input class="noin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" enterkeyhint="done" aria-label="쪽 번호"></label><button type="button" class="btn ed" data-d="1" aria-label="번호 하나 더하기">+</button></span><span class="rt"><button type="button" class="btn del"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>지우기</button></span>` }));
+    grid.before(Object.assign(document.createElement("div"), { className: "dk", innerHTML: `<span class="cnt"><button type="button" class="btn mvb" aria-label="쪽을 다른 책으로 옮기기"><span>쪽을 다른 책으로</span><b>▾</b></button></span><span class="mid"><button type="button" class="btn ed" data-d="-1" aria-label="번호 하나 빼기">−</button><label class="no"><input class="noin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" enterkeyhint="done" aria-label="쪽 번호"></label><button type="button" class="btn ed" data-d="1" aria-label="번호 하나 더하기">+</button></span><span class="rt"><button type="button" class="btn del"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>지우기</button></span>` }));
     const dk = d.querySelector(".dk");
     dkSet = (o) => { const i = pages.indexOf(o), body = o.kind === "body", v = ED.k === i ? ED.v : o.no, no = dk.querySelector(".no");
       const pc = d.querySelector(".top .pgc"); if (pc) pc.textContent = body ? `${o.bi} / ${nBody}` : o.kind === "toc" ? `목차 ${o.ti}/${nToc}` : "";   /* (v2.7.31 몇째는 위 제목 줄 오른쪽) */
@@ -10016,7 +10025,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   }
   // (v2.7.30) 모아 보기 고르기: 꾹 누르면 고르기 시작, 누르며 더 고름, 아래 판 [다른 책으로] [지우기]. 두 손가락으로 한 줄 칸 수 1~5
   const SEL = { on: false, ks: new Set(), lp: 0 }; let gridCols = 3; try { gridCols = Math.max(1, Math.min(5, +localStorage.getItem("bdGridCols") || 3)); } catch (e) {}
-  const seld = document.createElement("div"); seld.className = "seld"; seld.hidden = true; seld.innerHTML = `<span class="l"><button type="button" class="btn mvb" data-a="mv"><span>다른 책으로</span><b>▾</b></button></span><span class="n"></span><span class="r"><button type="button" class="btn del" data-a="del"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>지우기</button></span>`; d.appendChild(seld);
+  const seld = document.createElement("div"); seld.className = "seld"; seld.hidden = true; seld.innerHTML = `<span class="l"><button type="button" class="btn mvb" data-a="mv"><span>쪽을 다른 책으로</span><b>▾</b></button></span><span class="n"></span><span class="r"><button type="button" class="btn del" data-a="del"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>지우기</button></span>`; d.appendChild(seld);
   LOOK.sel = SEL.ks;
   LOOK.ckTap = (e) => { if (!SEL.on || d.classList.contains("grid-on")) return false; selToggle(LOOK.at); return true; };   /* (v2.7.32 고르는 중: 쪽 아무 데나 한 번 누르면 고르기·풀기 - 동그라미·꾹 누르기를 찾을 필요 없음) */
   /* (v2.7.31 BX) 다른 책으로 옮기기: 아래 판 왼쪽 [다른 책으로 ▾] → 책 목록 → 고르면 받을 책을 정하고 고르기 시작 - 위 제목 줄 「원칙」으로 옮길 쪽 고르기 + [취소],
@@ -10025,9 +10034,9 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   const MV = { dst: null, ut: 0 };
   const mvUi = () => {
     const tt = d.querySelector(".top .tt"); if (tt) tt.textContent = SEL.on ? (MV.dst ? `「${MV.dst}」${roJ(MV.dst)} 옮길 쪽 고르기` : "쪽 고르기") : title;
-    const sb = seld.querySelector(".mvb"); if (sb) { const go = !!MV.dst; sb.classList.toggle("go", go); sb.innerHTML = go ? "<span>옮기기</span>" : "<span>다른 책으로</span><b>▾</b>"; sb.disabled = !SEL.ks.size; }
+    const sb = seld.querySelector(".mvb"); if (sb) { const go = !!MV.dst; sb.classList.toggle("go", go); sb.innerHTML = go ? "<span>옮기기</span>" : "<span>쪽을 다른 책으로</span><b>▾</b>"; sb.disabled = !SEL.ks.size; }
     const dkE = d.querySelector(".dk"), db = dkE && dkE.querySelector(".mvb"), u = LOOK_UNDO && LOOK_UNDO.src === title && performance.now() < LOOK_UNDO.until;
-    if (db) { db.classList.toggle("undo", !!u); db.innerHTML = u ? "<span>되돌리기</span>" : "<span>다른 책으로</span><b>▾</b>"; db.setAttribute("aria-label", u ? "방금 옮긴 쪽 되돌리기" : "다른 책으로 옮기기"); }
+    if (db) { db.classList.toggle("undo", !!u); db.innerHTML = u ? "<span>되돌리기</span>" : "<span>쪽을 다른 책으로</span><b>▾</b>"; db.setAttribute("aria-label", u ? "방금 옮긴 쪽 되돌리기" : "쪽을 다른 책으로 옮기기"); }
   };
   const mvDrop = (btn, on) => {                              // (단추 위로 펼치는 책 목록 - 저장할 책 목록과 같은 모양, 이 책은 빼고 맨 아래 + 새 책으로)
     bkDropClose(); const list = Object.values(booksAll()).filter((x) => x.title !== title && !x.hidden).sort((a2, c) => (c.updated || 0) - (a2.updated || 0)), r = btn.getBoundingClientRect();
@@ -10130,7 +10139,8 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   gridShow(false); document.body.appendChild(d); show(Math.max(0, startName ? pages.findIndex((o) => o.n === startName) : 0)); if (note) toast(note);
 }
 // 메시지 바의 '눌러서 되돌리기'
-$("msgBar").addEventListener("click", () => { if (MSG.ev && MSG.ev.undo && performance.now() < MSG.ev.until) { const u = MSG.ev.undo; msgEvent(null); u(); } });
+$("msgBar").addEventListener("click", () => { if (MSG.ev && MSG.ev.undo && performance.now() < MSG.ev.until) { const u = MSG.ev.undo; msgEvent(null); u(); return; }
+  if (!$("msgBar").classList.contains("pop") || (!MSG.ev && !$("vStart").hidden)) return; if (MSG.ev) msgEvent(null);   /* (12-17 11:21 사용자: 첫 화면 안내문은 눌러도 그대로) */ else { MSG.dis = $("mbT").textContent; msgRender(true); } });   /* (12-17 사용자) 떠 있는 메시지는 누르면 바로 사라짐 - 쪽에 붙은 경고처럼 계속 나오는 것은 그 글이 바뀔 때까지 숨김 */
 /* 책 이름 바꾸기: 책 PDF (앱 안 원본, 다운로드/반듯스캔 사본), 사진 폴더와 사진 이름 (안드로이드 앱), 앱 안 보관 (웹), 책 기록,
    이미 넣은 결과 쪽의 표시 - 같은 이름의 책이 있으면 하지 않음 */
 async function bookRename(old, nw) {
@@ -10405,7 +10415,7 @@ function camOpen(inp) {
   const d = document.createElement("div"); d.id = "camOv"; d.style.cssText = `position:fixed;left:0;right:0;top:${top}px;bottom:0;z-index:39;background:var(--bg,#eef0ee)`;
   const f = document.createElement("iframe"); f.setAttribute("allow", "camera; gyroscope; accelerometer; autoplay"); f.title = "카메라"; f.style.cssText = "width:100%;height:100%;border:0;display:block";
   const book = ST.mode === "3d" && !COVMK && inp.id !== "covMk" && inp.id !== "covCam";
-  f.src = "camtest.html?" + new URLSearchParams({ app: "1", mln: mlnMode() || "web", v: ($("titleVer") && $("titleVer").textContent.trim()) || "", mode: book ? "book" : "doc", mag: String(setGet("magS")), sig: String(setGet("capSig")), ac: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), sab: String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sab")) || 0), trk: String(setGet("camTrk") || 15), drw: String(setGet("camDraw") || 60), mat: String(setGet("mat") || "flat"), tx: String(THEME_TX[setGet("mat")] || ""), dbg: setGet("liveDbg") ? "1" : "0", one: one ? "1" : "0" });
+  f.src = "camtest.html?" + new URLSearchParams({ app: "1", mln: mlnMode() || "web", v: ($("titleVer") && $("titleVer").textContent.trim()) || "", mode: book ? "book" : "doc", mag: String(setGet("magS")), sig: String(setGet("capSig")), ac: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), sab: String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sab")) || 0), dh: String(Math.round(Array.from(document.querySelectorAll(".dock")).reduce((m, e) => Math.max(m, e.offsetHeight), 0) || 0)),   /* (12-17) 카메라 아래 판 높이 = 지금 보이는 아래 판(단추 상자) 높이 */ trk: String(setGet("camTrk") || 15), drw: String(setGet("camDraw") || 60), mat: String(setGet("mat") || "flat"), tx: String(THEME_TX[setGet("mat")] || ""), dbg: setGet("liveDbg") ? "1" : "0", one: one ? "1" : "0" });
   d.appendChild(f); document.body.appendChild(d); Object.assign(CAMV, { el: d, fr: f, inp, shots: [] }); document.body.classList.add("camon"); hdrBackUi();
 }
 function camClose() { if (!CAMV.el) return; try { CAMV.fr.contentWindow.postMessage({ src: "bdapp", type: "stop" }, location.origin); } catch (e) {} CAMV.el.remove(); CAMV.el = CAMV.fr = null; document.body.classList.remove("camon"); PICK1.at = 0; WK.picking = 0; clearTimeout(WK.pickGuard); hdrBackUi(); }
