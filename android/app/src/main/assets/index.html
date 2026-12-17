@@ -332,7 +332,8 @@ td.after { color: var(--good); font-weight: 600; }
 .si.full .seg button { min-height: 0; height: 100%; padding: 0; display: flex; align-items: center; justify-content: center; }
 .si .seg button:disabled { opacity: .4; cursor: default; }
 .si-v { font: 500 .9rem var(--font-num); color: var(--muted); }
-.si-c:has(> .rng) { flex: 0 0 55%; } .rng { display: flex; align-items: center; gap: 10px; width: 100%; } .rng input { flex: 1; min-width: 0; accent-color: var(--accent); height: 28px; } .rng output { min-width: 2.6em; text-align: right; color: var(--fg); font-weight: 700; }
+.si-c:has(> .rng) { flex: 0 0 55%; }
+.si.full .si-c:has(> .rng) { flex: 1 1 100%; }   /* (12-17 사용자: 카메라 보정 세기 막대는 이름 없이 넓게) */ .rng { display: flex; align-items: center; gap: 10px; width: 100%; } .rng input { flex: 1; min-width: 0; accent-color: var(--accent); height: 28px; } .rng output { min-width: 2.6em; text-align: right; color: var(--fg); font-weight: 700; }
 .si-v a { color: var(--accent); text-decoration: none; font-family: var(--font-ui); }
 .switch { appearance: none; border: 0; width: 52px; height: 30px; border-radius: 99px; background: var(--line); position: relative; cursor: pointer; padding: 0; transition: background .15s; }
 .switch i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
@@ -373,7 +374,12 @@ td.after { color: var(--good); font-weight: 600; }
 html:root:root :is(#startDock, #actGrid, #adjDock, .fv) > #msgBar.pop:not(.ok):not(.warn):not(.err):not(#_):not(#_) { background: color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, .74)) !important; }
 html:root:root :is(#startDock, #actGrid, #adjDock, .fv) > #msgBar.warn:not(#_):not(#_) { background: color-mix(in srgb, var(--warn) 16%, var(--surface)) !important; border-color: color-mix(in srgb, var(--warn) 60%, transparent) !important; }
 html:root:root :is(#startDock, #actGrid, #adjDock, .fv) > #msgBar.err:not(#_):not(#_) { background: color-mix(in srgb, #e0564a 13%, var(--surface)) !important; border-color: color-mix(in srgb, #e0564a 50%, transparent) !important; }
+html:root:not([data-mat]) :is(#actGrid, #adjDock) > #msgBar.pop:not(#_):not(#_) { border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent) !important; border-radius: 12px !important; }   /* (12-17 13:01 사용자: 기본 테마 결과·수정의 떠 있는 메시지에 테두리가 없었음 → 첫 화면 안내문과 같은 테두리·모서리) */
+html:root:not([data-mat]) :is(#actGrid, #adjDock) > #msgBar.pop.ok:not(#_):not(#_) { border-color: color-mix(in srgb, var(--accent) 45%, transparent) !important; }
+html:root:not([data-mat]) :is(#actGrid, #adjDock) > #msgBar.pop.warn:not(#_):not(#_) { border-color: color-mix(in srgb, var(--warn) 60%, transparent) !important; }
+html:root:not([data-mat]) :is(#actGrid, #adjDock) > #msgBar.pop.err:not(#_):not(#_) { border-color: color-mix(in srgb, #e0564a 50%, transparent) !important; }
 /* (12-17 사용자) 결과·수정 화면의 내용 상자도 첫 화면 내용 상자와 같은 재질(바탕·그림자·테두리·모서리) - 값은 themeApply가 첫 화면 상자에서 읽어 둠 */
+html[data-mat] body.cardsplit.resfit #vResult { overflow: clip; overflow-clip-margin: 28px; }   /* (12-17 12:26 사용자: 결과 상자 아래 모서리에 꼭다리 - 상자(::before)의 그림자가 결과 칸의 둥근 자르기(12px)에 잘려 모서리에 남았음 → 그림자만큼은 밖으로 보이게) */
 html[data-mat] body.cardsplit.resfit #vResult::before, html[data-mat] #vAdjust { background-color: var(--pnl-bg) !important; background-image: var(--pnl-bgi) !important; box-shadow: var(--pnl-sh) !important; border-color: var(--pnl-bc) !important; border-radius: var(--pnl-r) !important; -webkit-backdrop-filter: var(--pnl-bf); backdrop-filter: var(--pnl-bf); }
 /* the start screen in the same frame: [문서|책] / one line / the big picture, then the bottom bar */
 #vStart { padding-bottom: 16px; }                      /* its card ends just above the bottom bar: the frame is fitted to that */
@@ -753,7 +759,7 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .fv.lt:not(.dkfull) .dk { left: 12px; right: 12px; bottom: calc(8px + var(--sab, env(safe-area-inset-bottom, 0px))); border: 1px solid var(--line); border-radius: var(--r); padding: 8px; }   /* (v2.7.30) 단추 띠: 위 흰 상자와 같은 폭·모서리 */
 .fv.lt .dk .no { min-width: 72px; } .fv.lt .dk .no input { width: 3em; text-align: center; font-size: 1.2rem; }
 .fv.lt .dk .cnt { font: 700 1.08rem var(--font-num); color: var(--fg); opacity: .62; padding-left: 6px; }   /* (좌우 균형: 몇째 글자를 [지우기]만큼) */
-.fv.lt .dk .del, .fv .seld .del { font-size: .8rem; font-weight: 700; }   /* (12-17 사용자: [쪽을 다른 책으로]와 같은 크기) */
+.fv.lt .dk .del, .fv .seld .del { font-size: 1rem; font-weight: 700; }   /* (12-17 사용자: [쪽 옮기기]와 같은 크기) */
 @media (hover: none) { .fv.lt .dk .btn:hover { border-color: var(--line); } }   /* (누른 뒤 테두리 색이 남지 않게) */
 .fv.lt.dkfull .dk { padding: 8px 12px calc(12px + var(--sab, env(safe-area-inset-bottom, 0px))); border-radius: var(--r) var(--r) 0 0; box-shadow: 0 -8px 20px rgba(0, 0, 0, .07); }   /* (v2.7.30) 다른 화면의 아래 단추 판(.dock)과 같은 모양 */
 .fv.lt .dk { grid-template-columns: 92px 1fr 92px; } .fv.lt .dk .mid { justify-content: center; }   /* (v2.7.30) 양옆을 같은 폭으로 - 번호 칸이 쪽에 찍힌 번호와 같은 가운데 줄에 */
@@ -781,7 +787,7 @@ body.vbtwo:not(.vbbox) #kindSeg button[aria-pressed="true"] { background: var(--
 body.vbtwo:not(.vbbox) .bkdest { font: 600 .88rem var(--font-ui); }
 .msgbar.mhide { display: none !important; }   /* (v2.7.32 설정 '화면에 메시지 표시' 끔: 첫 화면 안내문만) */
 .fv.lt .dk .cnt { background: none; padding: 0; height: auto; display: flex; opacity: 1; }   /* (v2.7.31) 왼쪽 칸 = [다른 책으로 ▾] - [지우기]와 같은 단추 */
-.fv.lt .mvb { width: 100%; min-height: 44px; height: 44px; padding: 0 2px; gap: 1px; font: 700 .8rem var(--font-ui); letter-spacing: -.02em; white-space: nowrap; color: var(--fg); }
+.fv.lt .mvb { width: 100%; min-height: 44px; height: 44px; padding: 0 2px; gap: 1px; font: 700 1rem var(--font-ui); letter-spacing: -.02em; white-space: nowrap; color: var(--fg); }
 .fv.lt .mvb b { font-size: .62rem; color: var(--muted); font-weight: 600; }
 .fv.lt .mvb.go { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); } .fv.lt .mvb.go:disabled { opacity: .4; }
 .fv.lt .mvb.undo { border-color: var(--accent); color: var(--accent); background: var(--surface); }
@@ -878,24 +884,24 @@ html[data-col="ink"]{--accent:#2f3742;--bar:#2f3742;--accent-soft:#dde1e6;--bg:#
 @media (prefers-color-scheme: dark){html[data-col="ink"]:root:not([data-theme="light"]){--accent:#979ba0;--accent-fg:#0b0f12;--accent-soft:#1a2022;--bar:#1b2026;--bg:#101513;--surface-2:#222c28;--line:#34413b;--muted:#9aa8a1;--fg:#e7ece9}}
 
 /* --- 유리: 고른 연한 색 바탕 + 반투명 상자(뒤가 흐리게 비침) + 알약 단추. #vStart에는 흐림을 주지 않음(안의 고정 단추 묶음이 떨어짐) */
-html[data-mat="glass"]{background:color-mix(in srgb,var(--accent) 11%,#fff) !important} html[data-mat="glass"] body{background:transparent !important}
-html[data-mat="glass"] :is(.sg,.vb2,.dock,.msgbar,.btn:not(.primary),.seg){-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7)}
-html[data-mat="glass"] :is(#vStart.panel,.sg,.vb2,.dock,.msgbar:not(.ok):not(.warn):not(.err),.btn:not(.primary),.seg){background:rgba(255,255,255,.38) !important;border:1px solid rgba(255,255,255,.78) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.2),0 8px 22px color-mix(in srgb,var(--accent) 15%,transparent) !important}
-html[data-mat="glass"] :is(#vStart.panel,.sg,.vb2){border-radius:22px !important}
-html[data-mat="glass"] .dock{border-radius:26px 26px 0 0 !important;background:rgba(255,255,255,.5) !important}
-html[data-mat="glass"] :is(.btn,.msgbar){border-radius:999px !important} html[data-mat="glass"] .msgbar{border:1px solid rgba(255,255,255,.78) !important}
-html[data-mat="glass"] .msgbar.ok{background:color-mix(in srgb,var(--accent) 16%,rgba(255,255,255,.5)) !important}
-html[data-mat="glass"] .seg{border-radius:999px !important;background:rgba(255,255,255,.26) !important;box-shadow:inset 0 1px 2px rgba(0,0,0,.06),inset 0 0 0 1px rgba(255,255,255,.6) !important}
-html[data-mat="glass"] .seg button{border-radius:999px !important}
-html[data-mat="glass"] .seg button[aria-pressed="true"]{background:rgba(255,255,255,.88) !important;box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(0,0,0,.12) !important}
-html[data-mat="glass"] #kindSeg button[aria-pressed="true"]{color:var(--accent) !important}
-html[data-mat="glass"] .btn.primary{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 72%,#fff) 0,color-mix(in srgb,var(--accent) 92%,transparent) 55%) !important;border:1px solid rgba(255,255,255,.5) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px color-mix(in srgb,var(--accent) 35%,transparent) !important;-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7)}
-html[data-mat="glass"] .appbar{background:linear-gradient(180deg,color-mix(in srgb,var(--bar) 70%,transparent),color-mix(in srgb,var(--bar) 84%,transparent)) !important;-webkit-backdrop-filter:blur(20px) saturate(1.8);backdrop-filter:blur(20px) saturate(1.8);box-shadow:inset 0 -1px 0 rgba(255,255,255,.3),0 6px 18px color-mix(in srgb,var(--bar) 25%,transparent)}
-html[data-mat="glass"] .appbar{background:linear-gradient(180deg,color-mix(in srgb,var(--bar) 58%,rgba(255,255,255,.55)) 0,color-mix(in srgb,var(--bar) 80%,transparent) 46%,color-mix(in srgb,var(--bar) 90%,transparent) 100%) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 12px 14px -10px rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.4),inset 0 -10px 12px -10px rgba(0,0,0,.25),0 8px 20px color-mix(in srgb,var(--bar) 35%,transparent) !important;border-radius:0 0 24px 24px !important}   /* (12-16 21:46 사용자: G2) 뿌옇기만 하던 제목 줄 → 볼록하게 굽은 유리(위 밝은 빛 + 위아래 안쪽 그림자) + 아래 모서리 둥글게 */
-html[data-mat="glass"] .logo{background:rgba(255,255,255,.9) !important;border-radius:14px !important}
-html[data-mat="glass"] .sframe{background:rgba(255,255,255,.3) !important;border-radius:18px !important}
-html[data-mat="glass"] .si + .si{border-top-color:rgba(255,255,255,.7) !important}
-html[data-mat="glass"] .switch:not([aria-checked="true"]){background:rgba(120,130,140,.28) !important}
+html:is([data-mat="glass"],[data-mat="glass2"]){background:color-mix(in srgb,var(--accent) 11%,#fff) !important} html:is([data-mat="glass"],[data-mat="glass2"]) body{background:transparent !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) :is(.sg,.vb2,.dock,.msgbar,.btn:not(.primary),.seg){-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7)}
+html:is([data-mat="glass"],[data-mat="glass2"]) :is(#vStart.panel,.sg,.vb2,.dock,.msgbar:not(.ok):not(.warn):not(.err),.btn:not(.primary),.seg){background:rgba(255,255,255,.38) !important;border:1px solid rgba(255,255,255,.78) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.2),0 8px 22px color-mix(in srgb,var(--accent) 15%,transparent) !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) :is(#vStart.panel,.sg,.vb2){border-radius:22px !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) .dock{border-radius:26px 26px 0 0 !important;background:rgba(255,255,255,.5) !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) :is(.btn,.msgbar){border-radius:999px !important} html:is([data-mat="glass"],[data-mat="glass2"]) .msgbar{border:1px solid rgba(255,255,255,.78) !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) .msgbar.ok{background:color-mix(in srgb,var(--accent) 16%,rgba(255,255,255,.5)) !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) .seg{border-radius:999px !important;background:rgba(255,255,255,.26) !important;box-shadow:inset 0 1px 2px rgba(0,0,0,.06),inset 0 0 0 1px rgba(255,255,255,.6) !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) .seg button{border-radius:999px !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) .seg button[aria-pressed="true"]{background:rgba(255,255,255,.88) !important;box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(0,0,0,.12) !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) #kindSeg button[aria-pressed="true"]{color:var(--accent) !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) .btn.primary{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 72%,#fff) 0,color-mix(in srgb,var(--accent) 92%,transparent) 55%) !important;border:1px solid rgba(255,255,255,.5) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px color-mix(in srgb,var(--accent) 35%,transparent) !important;-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7)}
+html:is([data-mat="glass"],[data-mat="glass2"]) .appbar{background:linear-gradient(180deg,color-mix(in srgb,var(--bar) 70%,transparent),color-mix(in srgb,var(--bar) 84%,transparent)) !important;-webkit-backdrop-filter:blur(20px) saturate(1.8);backdrop-filter:blur(20px) saturate(1.8);box-shadow:inset 0 -1px 0 rgba(255,255,255,.3),0 6px 18px color-mix(in srgb,var(--bar) 25%,transparent)}
+html:is([data-mat="glass"],[data-mat="glass2"]) .appbar{background:linear-gradient(180deg,color-mix(in srgb,var(--bar) 58%,rgba(255,255,255,.55)) 0,color-mix(in srgb,var(--bar) 80%,transparent) 46%,color-mix(in srgb,var(--bar) 90%,transparent) 100%) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 12px 14px -10px rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.4),inset 0 -10px 12px -10px rgba(0,0,0,.25),0 8px 20px color-mix(in srgb,var(--bar) 35%,transparent) !important;border-radius:0 0 24px 24px !important}   /* (12-16 21:46 사용자: G2) 뿌옇기만 하던 제목 줄 → 볼록하게 굽은 유리(위 밝은 빛 + 위아래 안쪽 그림자) + 아래 모서리 둥글게 */
+html:is([data-mat="glass"],[data-mat="glass2"]) .logo{background:rgba(255,255,255,.9) !important;border-radius:14px !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) .sframe{background:rgba(255,255,255,.3) !important;border-radius:18px !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) .si + .si{border-top-color:rgba(255,255,255,.7) !important}
+html:is([data-mat="glass"],[data-mat="glass2"]) .switch:not([aria-checked="true"]){background:rgba(120,130,140,.28) !important}
 /* --- 스틸: 결이 있는 차가운 회색 + 입체 단추 */
 html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]){--bg:#d6dadf;--surface:#f3f5f7;--surface-2:#c9cfd6;--line:#9da7b2;--r:8px;background:#d6dadf !important} html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]) body{background:transparent !important}
 html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]) body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:repeating-linear-gradient(90deg,rgba(255,255,255,.10) 0 1px,rgba(0,0,0,.03) 1px 3px),linear-gradient(180deg,#e2e5e9,#c9ced5)}
@@ -995,6 +1001,7 @@ html[data-mat="brick"] .btn:not(.primary),html[data-mat="brick"] :is(.seg.modese
 html[data-mat="sagoseok"] .btn:not(.primary),html[data-mat="sagoseok"] :is(.seg.modeseg,#kindSeg) button[aria-pressed="true"]{border-radius:4px !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -2px 0 rgba(0,0,0,.16),0 1px 3px rgba(0,0,0,.4) !important} html[data-mat="sagoseok"] .btn.primary{border-radius:4px !important} html[data-mat="sagoseok"] :is(.seg.modeseg,#kindSeg){border-radius:6px !important}
 .sw[data-m="flat"]{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--line)}
 .sw[data-m="glass"]{background:linear-gradient(135deg,rgba(255,255,255,.9) 0%,rgba(255,255,255,.3) 36%,rgba(255,255,255,0) 37%),linear-gradient(rgba(255,255,255,.34),rgba(255,255,255,.34)),radial-gradient(circle at 72% 74%,color-mix(in srgb,var(--accent) 85%,#fff) 0,color-mix(in srgb,var(--accent) 55%,#fff) 16%,transparent 36%),linear-gradient(135deg,color-mix(in srgb,var(--accent) 34%,#fff),color-mix(in srgb,var(--accent) 14%,#fff));border:1.5px solid rgba(255,255,255,.95);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 38%,#fff),0 2px 5px color-mix(in srgb,var(--accent) 30%,transparent)}
+.sw[data-m="glass2"]{background:radial-gradient(120% 70% at 30% 0%,rgba(255,255,255,.95),rgba(255,255,255,0) 55%),radial-gradient(circle at 75% 78%,color-mix(in srgb,var(--accent) 80%,#fff) 0,color-mix(in srgb,var(--accent) 40%,#fff) 22%,transparent 46%),linear-gradient(160deg,color-mix(in srgb,var(--accent) 30%,#fff),color-mix(in srgb,var(--accent) 12%,#fff));border:1.5px solid #fff;box-shadow:inset 0 -6px 10px -6px color-mix(in srgb,var(--accent) 50%,transparent),0 0 0 1px color-mix(in srgb,var(--accent) 38%,#fff),0 3px 7px color-mix(in srgb,var(--accent) 30%,transparent)}
 .sw[data-m="steel"]{background:repeating-linear-gradient(90deg,rgba(255,255,255,.5) 0 1px,rgba(0,0,0,.05) 1px 3px),linear-gradient(180deg,#f4f6f8,#b9c1ca)}
 .sw[data-m="s_gun"]{background:repeating-linear-gradient(90deg,rgba(255,255,255,.08) 0 1px,rgba(0,0,0,.10) 1px 3px),linear-gradient(180deg,#6a727b,#31363c)}
 .sw[data-m="s_perf"]{background:radial-gradient(circle,rgba(18,22,26,.62) 0 2.4px,rgba(255,255,255,.4) 2.6px 3.3px,transparent 3.6px) 0 0/11px 11px,linear-gradient(180deg,#e2e6ea,#bcc3cb)}
@@ -1026,6 +1033,8 @@ html[data-mat="sagoseok"] .btn:not(.primary),html[data-mat="sagoseok"] :is(.seg.
 .sw[data-m="l_ostrich"]{background:url(data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5Ojf/2wBDAQoKCg0MDRoPDxo3JR8lNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf/wAARCABIAEgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCmM9AAAOD6mjHG1cBj1IOTS4AxnPXPTrQpYPnZgDt0/OvAPoRwLRggHnHJI6CooFlln3uTtAOO1BaR2d3HB4A3VJvZASCNxGOmaAGTyIiAKOc/eLc03BLALnHWhY+SX2ls9TzRy2WUduiimIac7iQBwMrntTfmUcjnGM08jbgFAM+vJpspRVXJZnYjPbmmIBhSqouSO5opDyxIbBPTHQCimIsAksAOvIJz3p3RdiEZPU5oYjbznBbtTpVWPG5sZHABqDQaOSTu46DjimZGw4OP508jJYE8ADoKDwD0wDj0oERE5G7B9FB9aVGZTx16nd0qSBAQzSMRgYAWo5XCsyr/ABAZY0wGoksrMxcMeu7FMcBZAv3ioxnHepBLtXbHjLfLg5qJdwkZmbrzn+gpkhtZsqME9zRUiM0fzfKSO3WigC1dNEgIDHdnGQeKiKmSRWOTg8EmmlFLD+I5JNSDGBlevPTjFSWIMMxy244ySTwKTAYZOcHv2pzAhTlRzyaRiWAycnHCjjFADWYhGYnb2AHrSW8MfmoD1Ycsxp8gZUzgAH1PJpnO9ADhvTFMQs7RLIFiIUA4z60yJQ0gHTJHJHGKR4WSUk4Zhz16UdCQ3Ze5zQIS4ZBIURwSemB1opuxcluN56cc0UxFrv8AdU9zijkkkgAAdzQQC33SFxz2zTjDJgu+Dnpk9KksiYvJIWZsqOu0dfalOSNv4gDtSk5bccnB/AU0dAFzgZySaAGPtfBZSQvFCMeWA5AxnFKXwoCZAUZwB/OkzlQOTluuKYhu0btzc8ZII60+MIzneOB+VNPBYtySOnpSMzHHGO+MUCEZt2TkDBxtxRSooRDgdTksBRTETnacAEkE/nRcyvIMBGAPAAPaiipLGEYU9zuGKJWUAjgn0AoooEJkchipGRwKazE4O05IwozjFFFMBFCqcAEnvgdaNzbiCcZHOByKKKZIh+YY3Dp3NFFFAH//2Q==) center/cover}
 .sw[data-m="l_croc"]{background:url(data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5Ojf/2wBDAQoKCg0MDRoPDxo3JR8lNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf/wAARCABIAEgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDCsWNtctbN90/NH9PStQEetY+qttMAhXddM+YxnoB1J9qeJ9SA5t7X/vtqANRyCOKyIZI7S+uYZJEQFg67mx1FJPfX9vC8j20BwMgqxIHuc9afa2MTp5swE0r/ADPI4yWNAE7ajapjddQj/gWaadTsyMfa4ufenLZwKcrEg+i0428QGdi/lQBRi1K1j1Gd97uHVQCiE9BVv+2LX/pv/wB+TVW3VU1W4UKBuRCAPStMIvpQBX/tm2/6b/8Afk0VY8taKAM3TB9oZ7uUgzOcY/uAdFFaeBWbZnyb65h7bg6g+9aVAEN1GHidDwGUj9Kr6RIZLKIk87cH8KuPwQfSs7ST5aSwnrHIwP55oA06a/3aTeOwoJJHQ/lQBQT/AJDEn/XFf5mtMdKzD8msc4+aEfhg1eMoUfMyj6kCgCWiovPXP+sj/wC+xRQBl3l3BFeQTpIHJUqyoMnHrVgarad5in++hFRaXGszzXmwL57EoMdF7VoGFTyQPyoAqnUrPYzG4UhRnAzk/QVHBZXUrPcGc25mOTHGM4H19akvrWJreUbFyVJzirenSGW1iY9SoJoAr/2dK3D3tyR6bsUf2TGeZJZ39MyHitOkPSgDDfT7ddRijbeUaMkAseSDV9NIsxz5Kn681Hc8alaMRwVdR9etaS9KAKf9lWfe3j/75oq9RQBnWhQwIY+F2jH0qfrWRa3QsgbS5J8yMfwDdx26VP8A2nB6y/8Afo0AXZBnr0PBqvorbbQIeqMV/WoX1O2VGZvNIUZx5ZGfzqC0tbqRWnN3JC0p3lIsYGe3NAG75goLqelZRtbscjUJ8/7WCPyo8nUP+f8Ab/v2tAEt8QlzZyMQFDsMk+oq6J48f6yP/vsViPC0uoRRX8huF2EoGGADnniro0uz7W8f/fNAFx7yBDhp4QfeQUVXTTrVBgQRj/gIooAi0kecJrlhzNKzfh0FaPlrRRQBBeIv2eUFQR5bfyqrpJzYw85OwZoooAu0HpRRQBm3OV1K0bsVdf61pqfloooAWiiigD//2Q==) center/cover}
 .sw[data-m="l_croc"]{background-color:color-mix(in srgb,var(--accent) 80%,#000) !important;background-blend-mode:hard-light}
+html:root[data-mat="glass2"]:not(#_){background:radial-gradient(55% 35% at 10% 6%,color-mix(in srgb,var(--accent) 42%,transparent),transparent 72%),radial-gradient(50% 30% at 100% 48%,color-mix(in srgb,var(--accent) 34%,transparent),transparent 72%),radial-gradient(60% 32% at 18% 96%,color-mix(in srgb,var(--accent) 30%,transparent),transparent 72%),linear-gradient(180deg,color-mix(in srgb,var(--accent) 14%,#fff),color-mix(in srgb,var(--accent) 24%,#fff)) fixed no-repeat !important;background-size:100% 100% !important;min-height:100%}html:root[data-mat="glass2"]:not(#_) :is(.sg,.dock){-webkit-backdrop-filter:blur(16px) saturate(1.8);backdrop-filter:blur(16px) saturate(1.8)} html:root[data-mat="glass2"]:not(#_) :is(#vStart.panel,.sg,.dock){background:linear-gradient(180deg,rgba(255,255,255,.46),rgba(255,255,255,.2)) padding-box,linear-gradient(160deg,rgba(255,255,255,1),rgba(255,255,255,.3) 40%,rgba(255,255,255,.15) 65%,rgba(255,255,255,.8)) border-box !important;border:1.5px solid transparent !important;border:1px solid rgba(255,255,255,.9) !important;box-shadow:inset 0 1.5px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.45),inset 0 -24px 30px -30px color-mix(in srgb,var(--accent) 40%,transparent),0 14px 34px color-mix(in srgb,var(--accent) 18%,transparent),0 2px 6px rgba(0,0,0,.05) !important}html:root[data-mat="glass2"]:not(#_) :is(.btn:not(.primary),.seg button[aria-pressed="true"]){background:linear-gradient(180deg,rgba(255,255,255,.66) 0%,rgba(255,255,255,.26) 46%,rgba(255,255,255,.16) 100%) padding-box,linear-gradient(135deg,rgba(255,255,255,1) 0%,rgba(255,255,255,.25) 35%,rgba(255,255,255,.08) 60%,rgba(255,255,255,.85) 100%) border-box !important;border:1.5px solid transparent !important;box-shadow:inset 1.5px 1.5px 1px rgba(255,255,255,.95),inset -1px -1px 1px rgba(255,255,255,.55),inset 0 -6px 12px -4px color-mix(in srgb,var(--accent) 22%,transparent),inset 0 8px 10px -6px rgba(255,255,255,.75),0 8px 20px color-mix(in srgb,var(--accent) 22%,transparent),0 2px 5px rgba(0,0,0,.10) !important;-webkit-backdrop-filter:blur(10px) saturate(2) brightness(1.06);backdrop-filter:blur(10px) saturate(2) brightness(1.06)}html:root[data-mat="glass2"]:not(#_) .seg{background:rgba(255,255,255,.16) !important;box-shadow:inset 0 1px 3px rgba(0,0,0,.10),inset 0 0 0 1px rgba(255,255,255,.6) !important}html:root[data-mat="glass2"]:not(#_) .btn.primary{background:radial-gradient(120% 80% at 50% -10%,rgba(255,255,255,.55),rgba(255,255,255,0) 55%),linear-gradient(180deg,color-mix(in srgb,var(--accent) 80%,#fff),color-mix(in srgb,var(--accent) 96%,#000)) !important;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 -8px 12px -8px rgba(0,0,0,.25),0 8px 20px color-mix(in srgb,var(--accent) 38%,transparent) !important}html:root:root[data-mat="glass2"] :is(#startDock,#actGrid,#adjDock,.fv) > #msgBar.pop:not(.warn):not(.err):not(#_):not(#_):not(#_){background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 8%,rgba(255,255,255,.8)),color-mix(in srgb,var(--accent) 16%,rgba(255,255,255,.42))) !important;border:1px solid rgba(255,255,255,.9) !important;box-shadow:inset 0 1.5px 0 #fff,inset 0 -8px 12px -10px color-mix(in srgb,var(--accent) 40%,transparent),0 8px 20px color-mix(in srgb,var(--accent) 20%,transparent) !important;-webkit-backdrop-filter:blur(14px) saturate(1.9);backdrop-filter:blur(14px) saturate(1.9)}
+html:is([data-mat="glass"],[data-mat="glass2"]) body.vbtwo #vResult > #viewBar > .vb2{background:transparent !important;border-color:transparent !important;box-shadow:none !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
 /* THEME-END */
 </style>
 
@@ -6787,6 +6796,7 @@ function wkMain() {
   const job = async (m) => {
     self.HINTN = m.hintN && !m.corners && !m.rot ? m.hintN : null;   /* (v2.8.0) 앱 안 카메라가 찍은 사진에서 다시 맞춘 네모: 이 사진의 모서리 찾기 대신 씀 */
     const id = m.id, prog = (p, txt) => post({ type: "prog", id, p, txt });
+    if (m.type === "scan" || m.type === "book") { if (self.TC_K0 == null) self.TC_K0 = self.TC_K ?? 1; self.TC_K = m.tcK != null ? m.tcK : self.TC_K0; }   // (보정 세기: 쪽마다 - 앱 카메라로 찍은 쪽은 카메라 세기)
     if (m.type === "warm") { post({ type: "warm", id, ms: m.only === "book" ? 0 : await warm(m.mode, m.long), bookMs: m.book && !queue.length ? await warmBook() : null }); return; }
     if (m.type === "tone") {                             // another engine's page: its 흑백 plane, and which pixels it whitened
       const N = m.W * m.H, mask = new Uint8Array(N), B = renderToneFull({ W: m.W, H: m.H, ng: m.ng, nc: null, black: m.black, xh: m.xh, tru: null, mask }, 1).bw, bw8 = new Uint8Array(N);
@@ -6878,7 +6888,7 @@ function wkMain() {
   };
   onmessage = (e) => {
     const m = e.data;
-    if (m.type === "flags") { Object.assign(self, m.flags); return; }
+    if (m.type === "flags") { Object.assign(self, m.flags); if ("TC_K" in m.flags) self.TC_K0 = m.flags.TC_K; return; }
     if (m.type === "toned") { const w = TONED.get(m.id); if (w) { TONED.delete(m.id); w(m); } return; }   // (not queued: the job waiting for it is running)
     if (m.type === "cancel") { const gone = queue.filter((j) => m.ids.includes(j.id)); queue = queue.filter((j) => !m.ids.includes(j.id)); gone.forEach((j) => post({ type: "cancelled", id: j.id })); return; }
     queue.push(m); ready.then(pump);
@@ -6919,6 +6929,7 @@ async function wkSource() {
   const quiet = "function note3D() {}\nfunction blocksNote() { return \"\"; }\nfunction drawPreview() {}\nfunction analyzeSoon() {}\nfunction drawHandles() {}\nfunction scheduleSnap() {}\n";
   return pre + eng + "\n" + (s3 ? s3.textContent : "") + "\n" + book + "\n" + quiet + "\n(" + wkMain.toString() + ")();\n";
 }
+function pageTcK(P) { return P && P.cam ? (self.TC_KC ?? 0.7) : (self.TC_K ?? 1); }   // (12-17 12:26 사용자) 보정 세기: 갤러리 사진 = 갤러리 세기, 앱 카메라로 찍은 쪽 = 카메라 세기
 function wkFlags() {                                       // the test switches set on this page go along
   const f = {}; for (const k of Object.keys(self)) { const v = self[k]; if (/^[A-Z][A-Z0-9_]+$/.test(k) && (typeof v === "number" || typeof v === "boolean" || typeof v === "string")) f[k] = v; }
   return f;
@@ -6973,14 +6984,14 @@ function wkStop() { clearTimeout(WK.idle); WK.up = false; for (const x of WK.poo
    it, so a new setting (a theme, ...) is one more entry. Kept on this phone (localStorage "bd.settings"). */
 const SET_KEY = "bd.settings";
 const SET = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SET_KEY) || "{}") || {}; localStorage.removeItem("bd.wkN"); localStorage.removeItem("bd.gpu");
-setTimeout(() => { try { self.TC_K = setGet("tcK"); } catch (e) {} }, 0);   // (보정 세기: 설정 표가 다 만들어진 뒤 읽음 - 일꾼이 만들어질 때 wkFlags로 함께 감)
+setTimeout(() => { try { self.TC_K = setGet("tcK"); self.TC_KC = setGet("tcKc") / 100; } catch (e) {} }, 0);   // (보정 세기: 설정 표가 다 만들어진 뒤 읽음 - 일꾼이 만들어질 때 wkFlags로 함께 감)
   if (v.v !== 2) { delete v.gpu; v.v = 2; localStorage.setItem("bd.settings", JSON.stringify(v)); } } catch (e) { v = {}; } return v; })();   // (v2: GPU off by default - a choice made in v2.6.3 is not kept)   // (the v2.6.1-2 comparison switches: not carried over)
 const gpuCan = () => typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
 const GPU_SEEN = { used: 0, failed: 0 };                   // the last batch, as the engines reported it
 const SETTINGS = [
   /* (12-15 사용자) 테마 = 색 × 재질. 색 6, 재질 14(기본·종이·돌·나무·가죽 묶음). 고른 값은 theme(색)·mat(재질) 둘 - 재질 줄 다섯은 모두 mat에 적음. CSS·작은 무늬 그림은 theme_build.py가 만듦 */
   { group: "테마", key: "theme", kind: "swatch", label: "색", row: 1, def: "green", options: [["green", "#0f6b5c", "초록"], ["violet", "#5b4a9e", "보라"], ["sea", "#1d4f91", "바다"], ["maple", "#9a4526", "단풍"], ["plum", "#a8416a", "자줏빛"], ["ink", "#2f3742", "먹"]], apply: () => themeApply() },
-  { group: "테마", key: "mat", def: "flat", apply: () => themeApply(), kind: "swatch", label: "기본", row: 1, options: [["flat", null, "기본"], ["glass", null, "유리"]] },
+  { group: "테마", key: "mat", def: "flat", apply: () => themeApply(), kind: "swatch", label: "기본", row: 1, options: [["flat", null, "기본"], ["glass", null, "유리"], ["glass2", null, "유리 2"]] },
   { group: "테마", key: "mat1", store: "mat", kind: "swatch", label: "금속", row: 1, options: [["steel", null, "스틸"], ["s_gun", null, "건메탈"], ["s_rivet", null, "리벳 강판"], ["s_perf", null, "타공판"], ["m_checker", null, "체커 강판"], ["m_galv", null, "아연도금"]] },
   { group: "테마", key: "mat2", store: "mat", kind: "swatch", label: "종이", row: 1, options: [["wcolor", null, "수채화"], ["hanji", null, "한지"], ["kraft", null, "크라프트"], ["parchment", null, "양피"], ["linen", null, "린넨"], ["grid", null, "모눈"]] },
   { group: "테마", key: "mat3", store: "mat", kind: "swatch", label: "석재", row: 1, options: [["marble", null, "대리석"], ["granite", null, "화강암"], ["basalt", null, "현무암"], ["terrazzo", null, "테라조"], ["brick", null, "벽돌"], ["sagoseok", null, "사고석"]] },
@@ -6988,8 +6999,10 @@ const SETTINGS = [
   { group: "테마", key: "mat5", store: "mat", kind: "swatch", label: "가죽", row: 1, options: [["l_tan", null, "탠"], ["l_brown", null, "다크 브라운"], ["l_black", null, "블랙"], ["l_suede", null, "스웨이드"], ["l_ostrich", null, "타조"], ["l_croc", null, "악어"]] },
   { group: "인식 표시", key: "capSig", kind: "seg", label: "인식 표시", def: 6, options: [[6, "네 변", "sides"], [4, "모서리", "corners"], [7, "자라기", "grow"], [5, "올가미", "lasso"], [3, "차오름", "fill"]] },   /* (12-15 17:40~17:56 사용자: '찍기 신호' → '인식 표시', 글자 대신 아이콘) */
   { group: "메시지", key: "msgOn", kind: "switch", label: "표시", def: true, apply: () => { MSG.key = ""; msgRender(true); dockRoom(); } },   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
-  { group: "보정 세기", key: "tcK", kind: "seg", label: "보정 세기", def: 1,   /* (12-17 11:20 사용자: 강하게를 기본으로) */ options: [[0.3, "약하게"], [0.5, "조금 약하게"], [0.7, "보통"], [1, "강하게"]],
+  { group: "보정 세기 (갤러리)", key: "tcK", kind: "seg", label: "보정 세기 (갤러리)", def: 1,   /* (12-17 11:20 사용자: 강하게를 기본으로) */ options: [[0.3, "약하게"], [0.5, "조금 약하게"], [0.7, "보통"], [1, "강하게"]],
     apply: (v) => { self.TC_K = v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { TC_K: v } }); } },   /* (12-17 00:51 사용자: 결과가 센 빛을 쬔 것처럼 지나치게 환함) 문서 결과의 보정 세기 - 강하게 = 예전 그대로, 낮출수록 원래 사진의 톤·밝은 디테일이 돌아옴(trueColor 끝에서 섞음). 다음에 처리하는 쪽부터 */
+  { group: "보정 세기 (카메라)", key: "tcKc", kind: "range", label: "보정 세기 (카메라)", wide: true, def: 70, min: 0, max: 100, step: 10, fmt: (v) => v + "%",   /* (12-17 12:26 사용자) 앱 카메라로 찍은 쪽만 - 10 단위 막대, 기본 70 % = 보통 */
+    apply: (v) => { self.TC_KC = v / 100; } },
   { group: "동시 처리", key: "wkN", kind: "seg", label: "동시 처리", def: 3, options: [[1, "1장"], [2, "2장"], [3, "3장"]],
     max: () => wkTier(),
     apply: () => { if (!ST.working && !WK.jobs.size) wkStop(); } },      // the next batch starts with the new number
@@ -7040,7 +7053,7 @@ function setPut(k, v) {
 }
 if (self.GPU_ON === undefined) self.GPU_ON = !!setGet("gpu") && gpuCan();   // (a test page may set it)
 const THEME_TX = {"wcolor": "p", "hanji": "p", "kraft": "p", "parchment": "p", "linen": "p", "grid": "p", "marble": 1, "granite": 1, "basalt": 1, "terrazzo": 1, "brick": 1, "sagoseok": 1, "w_hinoki": 1, "w_bamboo": 1, "w_oak": 1, "l_tan": "s", "l_brown": "s", "l_black": "s", "l_suede": "s", "w_yteak": 1, "w_mahog": 1, "w_wenge": 1, "m_checker": 1, "m_galv": 1, "l_ostrich": "s", "l_croc": "s"};   // 무늬 재질: "p" 종이 계열, "s" 가는 스티치, "S" 굵은 스티치, 1 그 밖
-const THEME_KEYS = ["flat", "glass", "steel", "s_gun", "s_rivet", "s_perf", "wcolor", "hanji", "kraft", "parchment", "linen", "grid", "marble", "granite", "basalt", "terrazzo", "brick", "sagoseok", "w_hinoki", "w_bamboo", "w_oak", "l_tan", "l_brown", "l_black", "l_suede", "w_yteak", "w_mahog", "w_wenge", "m_checker", "m_galv", "l_ostrich", "l_croc"];   // 있는 재질 키(목록에 없는 키 = 없어진 재질 → 기본으로)
+const THEME_KEYS = ["flat", "glass", "glass2", "steel", "s_gun", "s_rivet", "s_perf", "wcolor", "hanji", "kraft", "parchment", "linen", "grid", "marble", "granite", "basalt", "terrazzo", "brick", "sagoseok", "w_hinoki", "w_bamboo", "w_oak", "l_tan", "l_brown", "l_black", "l_suede", "w_yteak", "w_mahog", "w_wenge", "m_checker", "m_galv", "l_ostrich", "l_croc"];   // 있는 재질 키(목록에 없는 키 = 없어진 재질 → 기본으로)
 function themeApply() {                                    // 고른 색·재질을 화면에: <html data-col data-mat …> (CSS는 THEME 묶음)
   const R = document.documentElement, col = setGet("theme") || "green", mat0 = setGet("mat") || "flat", mat = THEME_KEYS.includes(mat0) ? mat0 : "flat", t = THEME_TX[mat], D = R.dataset;   // 없어진 재질(예: 자작)을 골라 둔 폰은 기본으로
   if (col === "green") delete D.col; else D.col = col;
@@ -7116,7 +7129,7 @@ function renderSettings() {
     if (fold) { h.setAttribute("role", "button"); h.tabIndex = 0; h.setAttribute("aria-expanded", String(!!SETS.testOpen)); box.hidden = !SETS.testOpen; h.onclick = () => { SETS.testOpen = !SETS.testOpen; renderSettings(); haptic(); }; }
     const notes = [];
     for (const it of items) {
-      const full = (it.kind === "seg" && !it.row) || (it.kind === "swatch" && !it.row) || it.kind === "langs", SK = it.store || it.key;
+      const full = (it.kind === "seg" && !it.row) || (it.kind === "swatch" && !it.row) || it.kind === "langs" || (it.kind === "range" && it.wide), SK = it.store || it.key;   /* (12-17 wide 밀대: 이름 없이 한 줄을 다 씀) */
       const row = el("div", "si" + (full ? " full" : "")), v = setGet(SK), ok = !it.avail || it.avail();
       if (!full) row.append(el("div", "si-l", it.label));
       const c = el("div", "si-c");
@@ -7496,7 +7509,7 @@ function wkScan(P, k, n, show, mode) {
     P.warmEng = x.pages ? "used" : x.warmMs != null && x.warmMs >= 0 ? "done" : x.warmed ? "busy" : "none"; x.pages = (x.pages || 0) + 1;   // (시험용) the engine's warm-up when the page went to it
     let colorRes; const colorP = new Promise((r) => { colorRes = r; });
     const t0 = performance.now();
-    wkSend(x, { type: "scan", file: P.file, rot: P.rot, hintN: P.hintN || (!P.corners && !P.rot && P.mlN) || null, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone, keepFlat: !P.flat && !P.picTone && !self.NO_KEEPFLAT, orient: P.orient || 0,
+    wkSend(x, { type: "scan", tcK: pageTcK(P), file: P.file, rot: P.rot, hintN: P.hintN || (!P.corners && !P.rot && P.mlN) || null, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone, keepFlat: !P.flat && !P.picTone && !self.NO_KEEPFLAT, orient: P.orient || 0,
       flatBlob: P.picTone && P.flatBase && P.flatBase.key === keyOf(P) ? P.flatBase.blob : null, retry: !!P.wkRetried,
       sz: WK.sizeOK === undefined, split: !!setGet("split") && (() => { const a = WK.pool.filter((y) => y.alive).length, left = BATCH.pages ? BATCH.pages.length - BATCH.next : 0; return a > 1 && left < a; })() }, {
       kind: "scan",
@@ -7610,7 +7623,7 @@ async function wkBook(P, k, n, show, list = PG.list) {
   const t0 = performance.now();
   const call = (y, msg, mine) => new Promise((res) => wkSend(y, msg, { kind: msg.type, end: res,
     prog: mine ? (p, txt) => show.prog(P, k, p, txt) : null, preview: mine ? (blob) => show.preview(P, k, blob) : null, sz: (s) => { P.wkSz = s; wkSizeFrom(P, s); } }));
-  const job = (Q) => ({ type: "book", file: Q.file, rot: Q.rot, long: ST.long, f35: Q.f35, handTurned: !!Q.handTurned, retry: !!Q.wkRetried, corners: Q.corners || null, auto: Q.auto || null,
+  const job = (Q) => ({ type: "book", tcK: pageTcK(Q), file: Q.file, rot: Q.rot, long: ST.long, f35: Q.f35, handTurned: !!Q.handTurned, retry: !!Q.wkRetried, corners: Q.corners || null, auto: Q.auto || null,
     uncertain: !!Q.uncertain, pins: Q.pins || [], gutter: Q.gutter || null, blocks: Q.blocks || null, blocksEdited: !!Q.blocksEdited, half: Q.half || null, axisDone: !!Q.axisDone, orientPass: Q.orientPass || 0, whole: !!Q.whole });
   const fail = (m) => { if (m.type === "fail" && !m.crash) { if (m.blank) { P.err = true; P.errBlank = true; P.res = null; return true; } console.warn("worker book", m.msg); } return m.crash ? "crash" : false; };
   if (!P.corners && !self.NO_BOOK_FIND) {
@@ -9696,7 +9709,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   if (!self.LOOK_DARK) {
     d.classList.add("lt"); d.classList.toggle("dkfull", !self.LOOK_DKBAND); const card = document.createElement("div"); card.className = "card"; stage.before(card); card.appendChild(stage); card.appendChild(bar);
     d.querySelector(".top .bk").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    grid.before(Object.assign(document.createElement("div"), { className: "dk", innerHTML: `<span class="cnt"><button type="button" class="btn mvb" aria-label="쪽을 다른 책으로 옮기기"><span>쪽을 다른 책으로</span><b>▾</b></button></span><span class="mid"><button type="button" class="btn ed" data-d="-1" aria-label="번호 하나 빼기">−</button><label class="no"><input class="noin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" enterkeyhint="done" aria-label="쪽 번호"></label><button type="button" class="btn ed" data-d="1" aria-label="번호 하나 더하기">+</button></span><span class="rt"><button type="button" class="btn del"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>지우기</button></span>` }));
+    grid.before(Object.assign(document.createElement("div"), { className: "dk", innerHTML: `<span class="cnt"><button type="button" class="btn mvb" aria-label="쪽을 다른 책으로 옮기기"><span>쪽 옮기기</span><b>▾</b></button></span><span class="mid"><button type="button" class="btn ed" data-d="-1" aria-label="번호 하나 빼기">−</button><label class="no"><input class="noin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" enterkeyhint="done" aria-label="쪽 번호"></label><button type="button" class="btn ed" data-d="1" aria-label="번호 하나 더하기">+</button></span><span class="rt"><button type="button" class="btn del"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>지우기</button></span>` }));
     const dk = d.querySelector(".dk");
     dkSet = (o) => { const i = pages.indexOf(o), body = o.kind === "body", v = ED.k === i ? ED.v : o.no, no = dk.querySelector(".no");
       const pc = d.querySelector(".top .pgc"); if (pc) pc.textContent = body ? `${o.bi} / ${nBody}` : o.kind === "toc" ? `목차 ${o.ti}/${nToc}` : "";   /* (v2.7.31 몇째는 위 제목 줄 오른쪽) */
@@ -10013,7 +10026,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   }
   // (v2.7.30) 모아 보기 고르기: 꾹 누르면 고르기 시작, 누르며 더 고름, 아래 판 [다른 책으로] [지우기]. 두 손가락으로 한 줄 칸 수 1~5
   const SEL = { on: false, ks: new Set(), lp: 0 }; let gridCols = 3; try { gridCols = Math.max(1, Math.min(5, +localStorage.getItem("bdGridCols") || 3)); } catch (e) {}
-  const seld = document.createElement("div"); seld.className = "seld"; seld.hidden = true; seld.innerHTML = `<span class="l"><button type="button" class="btn mvb" data-a="mv"><span>쪽을 다른 책으로</span><b>▾</b></button></span><span class="n"></span><span class="r"><button type="button" class="btn del" data-a="del"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>지우기</button></span>`; d.appendChild(seld);
+  const seld = document.createElement("div"); seld.className = "seld"; seld.hidden = true; seld.innerHTML = `<span class="l"><button type="button" class="btn mvb" data-a="mv"><span>쪽 옮기기</span><b>▾</b></button></span><span class="n"></span><span class="r"><button type="button" class="btn del" data-a="del"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>지우기</button></span>`; d.appendChild(seld);
   LOOK.sel = SEL.ks;
   LOOK.ckTap = (e) => { if (!SEL.on || d.classList.contains("grid-on")) return false; selToggle(LOOK.at); return true; };   /* (v2.7.32 고르는 중: 쪽 아무 데나 한 번 누르면 고르기·풀기 - 동그라미·꾹 누르기를 찾을 필요 없음) */
   /* (v2.7.31 BX) 다른 책으로 옮기기: 아래 판 왼쪽 [다른 책으로 ▾] → 책 목록 → 고르면 받을 책을 정하고 고르기 시작 - 위 제목 줄 「원칙」으로 옮길 쪽 고르기 + [취소],
@@ -10022,9 +10035,9 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   const MV = { dst: null, ut: 0 };
   const mvUi = () => {
     const tt = d.querySelector(".top .tt"); if (tt) tt.textContent = SEL.on ? (MV.dst ? `「${MV.dst}」${roJ(MV.dst)} 옮길 쪽 고르기` : "쪽 고르기") : title;
-    const sb = seld.querySelector(".mvb"); if (sb) { const go = !!MV.dst; sb.classList.toggle("go", go); sb.innerHTML = go ? "<span>옮기기</span>" : "<span>쪽을 다른 책으로</span><b>▾</b>"; sb.disabled = !SEL.ks.size; }
+    const sb = seld.querySelector(".mvb"); if (sb) { const go = !!MV.dst; sb.classList.toggle("go", go); sb.innerHTML = go ? "<span>옮기기</span>" : "<span>쪽 옮기기</span><b>▾</b>"; sb.disabled = !SEL.ks.size; }
     const dkE = d.querySelector(".dk"), db = dkE && dkE.querySelector(".mvb"), u = LOOK_UNDO && LOOK_UNDO.src === title && performance.now() < LOOK_UNDO.until;
-    if (db) { db.classList.toggle("undo", !!u); db.innerHTML = u ? "<span>되돌리기</span>" : "<span>쪽을 다른 책으로</span><b>▾</b>"; db.setAttribute("aria-label", u ? "방금 옮긴 쪽 되돌리기" : "쪽을 다른 책으로 옮기기"); }
+    if (db) { db.classList.toggle("undo", !!u); db.innerHTML = u ? "<span>되돌리기</span>" : "<span>쪽 옮기기</span><b>▾</b>"; db.setAttribute("aria-label", u ? "방금 옮긴 쪽 되돌리기" : "쪽을 다른 책으로 옮기기"); }
   };
   const mvDrop = (btn, on) => {                              // (단추 위로 펼치는 책 목록 - 저장할 책 목록과 같은 모양, 이 책은 빼고 맨 아래 + 새 책으로)
     bkDropClose(); const list = Object.values(booksAll()).filter((x) => x.title !== title && !x.hidden).sort((a2, c) => (c.updated || 0) - (a2.updated || 0)), r = btn.getBoundingClientRect();
