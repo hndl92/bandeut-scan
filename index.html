@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.8.24";</script>
+<script>self.WEB_VER = "2.8.25";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -745,7 +745,7 @@ body.resfit #zoomView { box-shadow: 0 4px 16px rgba(0, 0, 0, .26), 0 0 0 1px rgb
 .fv.lt { background: var(--bg); color: var(--fg); }   /* (v2.7.30) 밝은 넘겨보기 - 결과 화면과 같은 짜임 */
 .fv.lt .top { height: 56px; } .fv.lt .top .bk svg { width: 26px; height: 26px; }
 .fv.lt .card { flex: none; margin: 8px 12px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; display: flex; flex-direction: column; }
-.fv.lt .stage, .fv.lt.fixed.frame .stage { background: var(--surface) !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; align-items: flex-end; }
+.fv.lt .stage, .fv.lt.fixed.frame .stage { background: #fff !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; align-items: center; }   /* (12-17 21:24 사용자: 휴대폰 넘겨보기 쪽 위 크림색 띠) 남는 높이는 흰색, 위아래 반씩 */
 .fv.lt.fixed .stage img { background: #fff; box-shadow: none; }
 .fv.lt .card > .bar { margin: 8px 10px 10px; flex: none; }
 .fv.lt .card > .bar::before { content: ""; position: absolute; left: -10px; right: -10px; top: -10px; bottom: -10px; }   /* (막대 누르는 범위: 위아래 10px씩) */
@@ -823,7 +823,8 @@ body.vbtwo:not(.vbbox) .bkdest { font: 600 .88rem var(--font-ui); }
 .fv > #msgBar:not(.pop) { display: none; }
 
 .rdv { position: fixed; inset: var(--sat, 0px) 0 var(--sab, 0px) 0; z-index: 91; background: #fff; overflow: hidden; touch-action: none; font-family: var(--font-ui); user-select: none; -webkit-user-select: none; }   /* (v2.7.31) 책 읽기 */
-.rdv .rst { position: absolute; inset: 0 0 6px 0; display: flex; align-items: flex-start; justify-content: center; }   /* (v2.7.33) 쪽은 위에 붙이고 남는 높이는 아래로(진행 선 자리) - 예전 가운데: body.rdmid */
+.rdv .rst { position: absolute; inset: 0 0 6px 0; display: flex; align-items: center; justify-content: center; }   /* (12-17 21:24 사용자: 휴대폰 읽기에서 쪽이 위로 몰림 - 화면 1/4이 아래에 빔) 남는 높이는 위아래 반씩. 예전 위에 붙이기: body.rdtop */
+body.rdtop .rdv .rst { align-items: flex-start; }   /* (v2.7.33) 쪽은 위에 붙이고 남는 높이는 아래로(진행 선 자리) - 예전 가운데: body.rdmid */
 body.rdmid .rdv .rst { align-items: center; }
 .svtick::before { content: "✓ "; }   /* (v2.7.33) 저장 단추에 잠깐 ✓ - "N장을 저장했습니다" 대신 */
 .svtick { transition: none; }
@@ -1170,7 +1171,10 @@ html:root:is([data-mat="l_croc"]){--flr:var(--crb)}
 html:root:is([data-mat="wcolor"],[data-mat="hanji"],[data-mat="kraft"],[data-mat="parchment"],[data-mat="linen"],[data-mat="grid"],[data-mat="marble"],[data-mat="granite"],[data-mat="basalt"],[data-mat="terrazzo"],[data-mat="brick"],[data-mat="sagoseok"],[data-mat="w_hinoki"],[data-mat="w_bamboo"],[data-mat="w_oak"],[data-mat="l_tan"],[data-mat="l_brown"],[data-mat="l_black"],[data-mat="l_suede"],[data-mat="w_yteak"],[data-mat="w_mahog"],[data-mat="w_wenge"],[data-mat="l_ostrich"],[data-mat="l_croc"]) :is(.seg.modeseg,#viewBar .seg){background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(var(--grv),var(--grv)),linear-gradient(var(--bodyov),var(--bodyov)),var(--flr) !important;-webkit-backdrop-filter:none;backdrop-filter:none}
 html:root[data-tx] .dock:not(#_):not(#_){background-color:transparent !important;background-image:linear-gradient(var(--bodyov),var(--bodyov)),linear-gradient(rgba(0,0,0,.13),rgba(0,0,0,.13)),var(--tx) !important;background-size:auto,auto,max(100vw,50vh) auto !important;background-position:0 0,0 0,calc(50% + 4px) calc(100% + max(100vw,50vh) - 50vh + 4px) !important;background-blend-mode:normal !important;border-top:1px solid rgba(0,0,0,.3) !important}html:root[data-paper] .dock:not(#_):not(#_):not(#_){background:var(--pb) 70% 60%/420px auto !important;border-top:1px solid var(--ln) !important}html:root:is([data-mat="brick"],[data-mat="sagoseok"]) .dock:not(#_):not(#_):not(#_){background:linear-gradient(var(--bov),var(--bov)),var(--txb) 60% 70%/420px auto !important;border-top:1px solid rgba(0,0,0,.45) !important}html:root:is([data-mat="l_croc"]) .dock:not(#_):not(#_):not(#_){background:var(--tx) 22% 34%/max(100vw,50vh) auto var(--crb) !important;background-blend-mode:hard-light !important;border-top:1px solid rgba(0,0,0,.5) !important}
 html:root:is([data-mat="l_croc"]) :is(:is(.setv .seg,#viewBar .vb2 .seg) button[aria-pressed="true"],.switch i):not(#_):not(#_):not(#_){background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .10 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,color-mix(in srgb,var(--crb) 90%,#fff),var(--crb) 60%,color-mix(in srgb,var(--crb) 92%,#000)) !important;background-blend-mode:normal !important}
+html:root:is([data-mat="l_croc"]) :is(.btn,.btn.primary,:is(.seg.modeseg,#viewBar .seg) button[aria-pressed="true"]):not(#_):not(#_):not(#_){background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .10 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,color-mix(in srgb,var(--crb) 90%,#fff),var(--crb) 60%,color-mix(in srgb,var(--crb) 92%,#000)) !important;background-blend-mode:normal !important}
 html:root[data-mat="w_yteak"] :is(:is(.setv .seg,#viewBar .vb2 .seg) button[aria-pressed="true"],.switch i):not(#_):not(#_){background:linear-gradient(var(--bov),var(--bov)),var(--txb) -12px 30%/1440px auto !important}
+html:root:is([data-mat="w_hinoki"],[data-mat="w_bamboo"],[data-mat="w_oak"],[data-mat="w_yteak"],[data-mat="w_mahog"],[data-mat="w_wenge"]) :is(.dup,.fv.lt) .btn:not(#_):not(#_):not(#_){background:var(--bsh,linear-gradient(transparent,transparent)),var(--bimg,linear-gradient(transparent,transparent)),linear-gradient(var(--btn),var(--btn)),var(--tx) 50% 50%/max(100vw,50vh) auto !important}
+html:root:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_rivet"],[data-mat="s_perf"],[data-mat="hanji"],[data-mat="kraft"],[data-mat="parchment"],[data-mat="linen"],[data-mat="grid"],[data-mat="marble"],[data-mat="granite"],[data-mat="basalt"],[data-mat="terrazzo"],[data-mat="brick"],[data-mat="sagoseok"],[data-mat="w_hinoki"],[data-mat="w_bamboo"],[data-mat="w_oak"],[data-mat="l_tan"],[data-mat="l_brown"],[data-mat="l_black"],[data-mat="l_suede"],[data-mat="w_yteak"],[data-mat="w_mahog"],[data-mat="w_wenge"],[data-mat="m_checker"],[data-mat="m_galv"],[data-mat="l_ostrich"]) :is(.fv .top,.rdv .rtop){background:var(--accent) !important}
 /* THEME-END */
 </style>
 
@@ -8824,6 +8828,34 @@ function fitTight0(blks) {
   });
 }
 const FIT_PAD = 0.05 / 1.1;                                  // 글 자리(blk)가 없는 쪽의 흰 틀 여백(틀 폭 대비) - 기본 놓기(fitTight) 여백과 같은 비율(글 폭의 5 %)
+/* (12-17 21:32·21:40 사용자) 글 자리(blk)가 없는 쪽(가져온 책 등): 쪽마다 크기가 조금씩 달라 가운데에 두면 쪽 번호 줄이 오르내림 →
+   ① 좌우는 높이가 허락하는 한 꽉 ② 밑줄(쪽 아래 끝)은 책 안에서 한 높이 ③ 그 높이 = 가장 세로로 긴 쪽이 화면 가운데 오는 자리 (그래서 어느 쪽도 넘치지 않음) */
+const ASPM = new Map();
+async function jpegSize(b) {                               // JPEG 머리(SOF)에서 가로·세로만 - 그림을 풀지 않음
+  try { const u = new Uint8Array(await b.slice(0, 262144).arrayBuffer()); let i = 2;
+    while (i + 9 < u.length) { if (u[i] !== 0xff) { i++; continue; } const m = u[i + 1], L = (u[i + 2] << 8) | u[i + 3];
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [(u[i + 7] << 8) | u[i + 8], (u[i + 5] << 8) | u[i + 6]];
+      if (m === 0xd8 || (m >= 0xd0 && m <= 0xd7) || m === 0x01) { i += 2; continue; } i += 2 + L; } } catch (e) {}
+  return null;
+}
+async function bookAspMax(title, pages) {                  // 본문 쪽 세로/가로 가운데 가장 큰 값 (모든 쪽, 앱: 작은 사본 / 웹: JPEG 머리) - 책마다 기억
+  const body = pages.filter((o) => o.kind !== "cover"); if (!body.length) return 0;
+  const k0 = title + "|" + body.length + "|" + body.map((o) => `${o.n}:${o.s || 0}`).join(",").length + "|" + (body[0].n) + "|" + body[body.length - 1].n;
+  if (ASPM.has(k0)) return ASPM.get(k0);
+  let st = {}; try { st = JSON.parse(localStorage.getItem("bdAspMax") || "{}") || {}; } catch (e) {} if (st[title] && st[title][0] === k0) { ASPM.set(k0, st[title][1]); return st[title][1]; }
+  let mx = 0, at = 0; const one = async (o) => { let a = 0;
+    try { if (APP) { const u = await photoUrl(title, o.n, 160, `${o.m || 0}_${o.s || 0}`); const im = new Image(); im.src = u; await im.decode(); if (im.naturalWidth) a = im.naturalHeight / im.naturalWidth; }
+      else { const b = await idbPhotoGet(title, o.n), s = b && (await jpegSize(b)); if (s && s[0]) a = s[1] / s[0]; } } catch (e) {}
+    if (a > mx) mx = a; };
+  await Promise.all(Array.from({ length: 4 }, async () => { while (at < body.length) await one(body[at++]); }));
+  if (mx) { ASPM.set(k0, mx); try { st[title] = [k0, mx]; localStorage.setItem("bdAspMax", JSON.stringify(st)); } catch (e) {} } return mx;
+}
+function noFitPlace(img, cw, ch, a, am) {                  // a: 이 쪽 세로/가로, am: 가장 긴 쪽 (아직 못 쟀으면 이 쪽)
+  if (!am || am < a) am = a; let W = cw; if (W * am > ch) W = ch / am;   /* (가장 긴 쪽이 높이에 들어가게 - 그때만 좌우가 빔) */
+  const yb = (ch + W * am) / 2; let w = W, h = W * a; if (h > yb) { h = yb; w = h / a; }
+  img.style.padding = "0"; img.style.width = w.toFixed(1) + "px"; img.style.height = h.toFixed(1) + "px"; img.style.alignSelf = "flex-start"; img.style.marginTop = (yb - h).toFixed(1) + "px";
+}
+function baseSize(img) { img.style.alignSelf = ""; img.style.marginTop = ""; if (img.dataset.bw) { img.style.width = img.dataset.bw; img.style.height = img.dataset.bh; } }
 function bookFit(blks, a4) {
   if (!a4 && !self.FIT_LOOSE) return fitTight(blks);   /* (v2.7.22) 기본 놓기는 글에 붙게 - 예전 FIT_LOOSE */
   const med = (a) => { if (!a.length) return 0; const q = a.slice().sort((x, y) => x - y), n = q.length; return n % 2 ? q[n >> 1] : (q[n / 2 - 1] + q[n / 2]) / 2; };
@@ -9682,13 +9714,14 @@ async function bookRead(title) {
   d.querySelector(".tt").textContent = title; document.body.appendChild(d);
   const img = d.querySelector(".rst img"), st = d.querySelector(".rst"), pg = d.querySelector(".rpg"), bar = d.querySelector(".rbar"), n = pages.length;
   const R = { at: -1, raw: false, z: { k: 1, tx: 0, ty: 0 } };
+  if (!fits.some(Boolean)) bookAspMax(title, pages).then((m) => { if (m) { R.am = m; if (d.isConnected) place(); } }).catch(() => {});   /* (12-17 21:40) 밑줄 높이의 기준 = 가장 긴 쪽 */
   const place = () => {                                      // (원본 그림 + 안쪽 여백 = 흰 틀, 넘겨보기와 같음)
-    const f = fits[R.at], w = parseFloat(img.style.width), h = parseFloat(img.style.height);
-    if (R.raw && !f && w && pages[R.at] && pages[R.at].kind !== "cover") { const m = (w * FIT_PAD).toFixed(2); img.style.padding = `${m}px`; return; }   /* (v2.8.24 사용자: 읽기에서 쪽이 위·옆에 딱 붙는 이상한 모양 - 글 자리(blk)가 없는 쪽(가져온 책·예전 쪽)은 틀이 없어 글 자르기 그림이 화면 끝까지 붙었음) 같은 여백(글 폭의 5 %)으로 흰 틀 */
+    const f0 = fits[R.at]; if (R.raw && !f0 && R.a && pages[R.at] && pages[R.at].kind !== "cover") { noFitPlace(img, st.clientWidth || innerWidth, st.clientHeight || innerHeight, R.a, R.am); return; }
+    baseSize(img); const f = f0, w = parseFloat(img.style.width), h = parseFloat(img.style.height);   /* (v2.8.24 사용자: 읽기에서 쪽이 위·옆에 딱 붙는 이상한 모양 - 글 자리(blk)가 없는 쪽(가져온 책·예전 쪽)은 틀이 없어 글 자르기 그림이 화면 끝까지 붙었음) 같은 여백(글 폭의 5 %)으로 흰 틀 */
     if (!R.raw || !f || !w) { img.style.padding = "0"; return; }
     const s2 = w / f.W, t = f.y * s2, l = f.x * s2; img.style.padding = `${t.toFixed(2)}px ${Math.max(0, w - l - f.w * s2).toFixed(2)}px ${Math.max(0, h - t - f.h * s2).toFixed(2)}px ${l.toFixed(2)}px`;
   };
-  const lay = () => { const vw = st.clientWidth || innerWidth, vh = st.clientHeight || innerHeight; let w = vw, h = vw * RB; if (h > vh) { h = vh; w = h / RB; } img.style.width = w.toFixed(1) + "px"; img.style.height = h.toFixed(1) + "px"; place(); zoom(1, 0, 0); };
+  const lay = () => { const vw = st.clientWidth || innerWidth, vh = st.clientHeight || innerHeight; let w = vw, h = vw * RB; if (h > vh) { h = vh; w = h / RB; } img.style.width = w.toFixed(1) + "px"; img.style.height = h.toFixed(1) + "px"; img.dataset.bw = img.style.width; img.dataset.bh = img.style.height; place(); zoom(1, 0, 0); };
   const zoom = (k, tx, ty) => { const z = R.z, w = img.offsetWidth, h = img.offsetHeight; z.k = Math.max(1, Math.min(4, k));
     z.tx = Math.min(0, Math.max(w - w * z.k, tx)); z.ty = Math.min(0, Math.max(h - h * z.k, ty)); if (z.k <= 1.01) { z.k = 1; z.tx = z.ty = 0; }
     img.style.transform = z.k > 1 ? `translate(${z.tx}px, ${z.ty}px) scale(${z.k})` : ""; };
@@ -9709,8 +9742,8 @@ async function bookRead(title) {
     await load(i);
   };
   const load = async (i) => {
-    const u = await url(i); if (!u) return; try { const p = new Image(); p.src = u; await p.decode(); } catch (e) {}
-    if (!READ || R.at !== i) return; R.raw = true; zoom(1, 0, 0); place(); img.src = u;
+    const u = await url(i); if (!u) return; let a = 0; try { const p = new Image(); p.src = u; await p.decode(); a = p.naturalWidth ? p.naturalHeight / p.naturalWidth : 0; } catch (e) {}
+    if (!READ || R.at !== i) return; R.raw = true; R.a = a; zoom(1, 0, 0); place(); img.src = u;
     for (const k of [i + 1, i - 1]) if (k >= 0 && k < n) url(k).then((x) => { if (x) { const q = new Image(); q.src = x; q.decode().catch(() => {}); } });
   };
   const bars = (on) => { d.classList.toggle("bars", on); d.classList.toggle("hint", on); };
@@ -9932,14 +9965,15 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
   const lay = () => { if (self.LOOK_FLOW) return;
     if (d.classList.contains("lt")) { const vh = d.clientHeight || innerHeight || 708, card = d.querySelector(".card"), dk = d.querySelector(".dk"), cw = card.clientWidth, dkH = dk.offsetHeight || 61;   /* (그림자 없이 흰 상자에 꽉) */
       const Hs = Math.max(200, vh - 56 - 8 - 2 - (8 + 14 + 10) - 8 - dkH - (self.LOOK_DKBAND ? 8 : 0)), pw = Math.min(cw, Hs / RB); LOOK.strip = false;
-      d.classList.add("fixed"); stage.style.height = Hs + "px"; img.style.width = Math.round(pw) + "px"; img.style.height = Math.round(pw * RB) + "px"; if (LOOK && LOOK.place) LOOK.place(); return; } const vw = innerWidth || 360, vh = d.clientHeight || innerHeight || 708, tw = (vw - 28 - (TN - 1) * 6) / TN, S = Math.round(tw * (self.LOOK_THUMB16 ? 1.6 : 1.3));   /* (v2.7.30) 쪽 글자 줄(가운데 174쪽, 오른쪽 3/10) + 작은 그림 줄 접기·펴기 */
+      d.classList.add("fixed"); stage.style.height = Hs + "px"; img.style.width = Math.round(pw) + "px"; img.style.height = Math.round(pw * RB) + "px"; img.dataset.bw = img.style.width; img.dataset.bh = img.style.height; if (LOOK && LOOK.place) LOOK.place(); return; } const vw = innerWidth || 360, vh = d.clientHeight || innerHeight || 708, tw = (vw - 28 - (TN - 1) * 6) / TN, S = Math.round(tw * (self.LOOK_THUMB16 ? 1.6 : 1.3));   /* (v2.7.30) 쪽 글자 줄(가운데 174쪽, 오른쪽 3/10) + 작은 그림 줄 접기·펴기 */
     const PGL = self.LOOK_PG_TOP ? 0 : 18 + 4, hs = (on) => Math.max(200, vh - 52 - (4 + (self.LOOK_KNOB ? 28 : 14) + 4 + PGL + (on ? S + 4 : 0) + 6));
     if (LOOK.strip == null) { let v = null; try { v = localStorage.getItem("bdLookStrip"); } catch (e) {} LOOK.strip = v === "1" ? true : v === "0" ? false : (hs(true) - 16) / (vw - 16) >= RB; }   /* (처음: 작은 그림을 펴도 쪽이 화면 폭에 꽉 차면 폄) */
     const on = self.LOOK_STRIP_OLD ? true : LOOK.strip, Hs = hs(on), pw2 = Math.min(vw - 16, (Hs - 16) / RB);
     d.classList.add("fixed"); d.classList.toggle("frame", !self.LOOK_BLACK); d.classList.toggle("nostrip", !on); d.classList.toggle("pgbot2", !self.LOOK_PG_TOP);
-    stage.style.height = Hs + "px"; img.style.width = Math.round(pw2) + "px"; img.style.height = Math.round(pw2 * RB) + "px"; if (LOOK && LOOK.place) LOOK.place();
+    stage.style.height = Hs + "px"; img.style.width = Math.round(pw2) + "px"; img.style.height = Math.round(pw2 * RB) + "px"; img.dataset.bw = img.style.width; img.dataset.bh = img.style.height; if (LOOK && LOOK.place) LOOK.place();
     strip.style.height = (on ? S : 0) + "px"; strip.style.setProperty("--tw", tw.toFixed(1) + "px"); for (const c of strip.children) { c.style.width = tw.toFixed(1) + "px"; c.style.height = S + "px"; } };
   LOOK = { title, at: 0, urls: new Map(), close: null, zoom: { k: 1, tx: 0, ty: 0 } };
+  if (!fits.some(Boolean)) bookAspMax(title, pages).then((m) => { if (LOOK && LOOK.title === title && m) { LOOK.am = m; if (LOOK.place) LOOK.place(); } }).catch(() => {});   /* (12-17 21:40) 밑줄 높이의 기준 = 가장 긴 쪽 */
   // 맞춘 쪽: 흰 칸(폭 W px)에 덩어리를 제자리에 그린 그림 (한 번 만든 것은 닫을 때까지 둠); 못 그리면 사진 그대로
   const fitUrl = async (i, Wd = W) => {                       // (Wd: 앞뒤 줄·모아 보기의 작은 그림은 작게)
     const o = pages[i], f = fits[i], v = `${o.m || 0}_${o.s || 0}`; if (!f) return photoUrl(title, o.n, Wd, v);
@@ -9957,16 +9991,16 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
      그림 상자의 안쪽 여백(padding)으로. 작은 그림 줄·모아 보기·창 그림만 작은 사본(fitUrl). 예전 캔버스 그림 self.LOOK_FITCANVAS */
   const bigRaw = !self.LOOK_FITCANVAS;
   LOOK.place = () => {                                      // (지금 그림이 원본이면 맞춤 자리, 작은 사본(흰 틀 포함)이면 여백 없이)
-    const f = fits[LOOK.at], w = parseFloat(img.style.width) || img.clientWidth, h = parseFloat(img.style.height) || img.clientHeight;
-    if (LOOK.raw && !f && w && pages[LOOK.at] && pages[LOOK.at].kind !== "cover") { const m = (w * FIT_PAD).toFixed(2); img.style.padding = `${m}px`; return; }   /* (v2.8.24) 넘겨보기도 같게 */
+    const f0 = fits[LOOK.at]; if (LOOK.raw && !f0 && LOOK.a && pages[LOOK.at] && pages[LOOK.at].kind !== "cover") { noFitPlace(img, stage.clientWidth, stage.clientHeight, LOOK.a, LOOK.am); return; }   /* (12-17 21:32 사용자) 읽기와 같게 */
+    baseSize(img); const f = f0, w = parseFloat(img.style.width) || img.clientWidth, h = parseFloat(img.style.height) || img.clientHeight;
     if (!LOOK.raw || !f || !w) { img.style.padding = "0"; return; }
     const s = w / f.W, t = f.y * s, l = f.x * s, r = Math.max(0, w - l - f.w * s), b = Math.max(0, h - t - f.h * s);
     img.style.padding = `${t.toFixed(2)}px ${r.toFixed(2)}px ${b.toFixed(2)}px ${l.toFixed(2)}px`;
   };
   const bigUrl = async (i) => { const o = pages[i]; return bigRaw ? photoUrl(title, o.n, 0, `${o.m || 0}_${o.s || 0}`) : fitUrl(i); };
   const bigSet = async (i, u, raw) => {                     // (다 읽은 뒤 바꿈 - 빈 칸이 깜박이지 않게)
-    if (!u) return; if (raw) { try { const p = new Image(); p.src = u; await p.decode(); } catch (e) {} }
-    if (!LOOK || LOOK.at !== i) return; LOOK.raw = !!raw; LOOK.place(); img.src = u;
+    if (!u) return; let a = 0; if (raw) { try { const p = new Image(); p.src = u; await p.decode(); a = p.naturalWidth ? p.naturalHeight / p.naturalWidth : 0; } catch (e) {} }
+    if (!LOOK || LOOK.at !== i) return; LOOK.raw = !!raw; LOOK.a = a; LOOK.place(); img.src = u;
   };
   const pos = (i) => (pages.length > 1 ? (i / (pages.length - 1)) * 100 : 0);
   const zoomSet = (k, tx, ty) => {                          // (확대 1~5배; 그림이 제 칸 밖으로 밀려 나가지 않게)
@@ -9993,6 +10027,7 @@ async function bookLook(title, startName, note) {          /* (v2.7.20) startNam
         const c = document.createElement("button"); c.type = "button"; c.className = "sc" + (k === i ? " on" : ""); c.style.position = "absolute"; c.style.left = x.toFixed(1) + "px"; c.style.top = "0"; c.style.width = tw.toFixed(1) + "px"; c.style.height = "100%";
         const im = document.createElement("img"); im.alt = ""; fitUrl(k, 160).then((u) => { im.src = u || ""; }); c.appendChild(im); c.dataset.k = k; c.onclick = () => { show(k); haptic(); }; strip.appendChild(c); } }
   };
+  LOOK.showAt = (i) => show(i);   /* (시험용) */
   const show = async (i) => {
     i = Math.max(0, Math.min(pages.length - 1, i));
     if (ED.k >= 0 && i !== ED.k) { const k = ED.k, v = ED.v, v0 = ED.v0; ED.k = -1; if (pages[k] && v > 0 && v !== v0) { renumber(k, v, pages[i].n); return; } }   /* (v2.7.30) 고친 번호는 다른 쪽으로 넘어갈 때 */
