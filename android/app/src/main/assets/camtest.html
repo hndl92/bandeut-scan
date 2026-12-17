@@ -55,11 +55,11 @@
   #mode button.on { background: #fff; color: var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
   #row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
   #modeRow { flex: none; padding: 9px 13px 0; }
-  .seg2 { display: inline-flex; gap: 2px; background: #e3e7e4; border-radius: 10px; padding: 3px; height: 44px; justify-self: start; }   /* 딸린 선택(자동/수동): 고른 쪽 글자 검정 */
-  .seg2 button { width: 52px; border-radius: 8px; font-size: 14.08px; font-weight: 600; color: var(--dim); }
+  .seg2 { position: relative; display: inline-flex; gap: 2px; background: #e3e7e4; border-radius: 10px; padding: 3px; height: 44px; justify-self: start; }   /* 딸린 선택(자동/수동): 고른 쪽 글자 검정 */
+  .seg2 button { position: relative; z-index: 1; width: 56px; border-radius: 8px; font-size: 14.08px; font-weight: 600; color: var(--dim); }
   .seg2 button.on { background: #fff; color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
   #right { justify-self: end; display: flex; align-items: center; gap: 8px; height: 56px; }
-  #rgt { justify-self: end; display: flex; align-items: center; }  #nseg button { width: 64px; }  html.emb #right { display: none; }  html.emb body.shot1 #right { display: flex; }  body.shot1 #nseg, body.one #nseg { display: none; }
+  #rgt { justify-self: end; display: flex; align-items: center; }    html.emb #right { display: none; }  html.emb body.shot1 #right { display: flex; }  body.shot1 #nseg, body.one #nseg { display: none; }
   #bar { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; }   /* (12-17 사용자) 높이는 앱 아래 판과 같게(fit) - 단추 줄은 가운데 */
   #cnt { font-size: 13px; color: var(--dim); } #cnt b { color: var(--fg); font-size: 16px; }
   #thumb { width: 40px; height: 52px; border-radius: 6px; border: 1px solid var(--line); background: #ccc center/cover; display: none; }
@@ -234,6 +234,8 @@ html:root[data-mat="m_checker"] #bar{background:linear-gradient(rgba(246,248,249
 html:root[data-mat="m_galv"] #bar{background:linear-gradient(rgba(246,248,249,.72),rgba(221,226,231,.72)),url(theme/m_galv.jpg) center/240px auto}
 html:root:not([data-plate]):is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_rivet"],[data-mat="s_perf"],[data-mat="m_checker"],[data-mat="m_galv"]) #card{background:linear-gradient(180deg,#f6f8f9,#dde2e7);border:1px solid #6f7984;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(0,0,0,.18),0 2px 5px rgba(0,0,0,.38)} html:root:not([data-plate])[data-mat="s_rivet"] #card{background:radial-gradient(circle at 11px 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at 11px calc(100% - 11px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 11px) 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 11px) calc(100% - 11px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),linear-gradient(180deg,#f6f8f9,#dde2e7)}
 /* THEME-END */
+
+  .seg2 button.sl::after, .seg2 button.sl::before { display: none !important; }   /* (12-18) 미끄러지는 동안 */
 </style>
 </head>
 <body>
@@ -257,7 +259,7 @@ html:root:not([data-plate]):is([data-mat="steel"],[data-mat="s_gun"],[data-mat="
   <div id="bar">
     <div id="row"><div class="seg2" id="auto"><button data-a="1" class="on">자동</button><button data-a="0">수동</button></div>
     <button id="shot" class="auto" aria-label="찍기"></button>
-    <div id="rgt"><div class="seg2" id="nseg"><button data-n="1" class="on">한 장</button><button data-n="0">여러 장</button></div><button id="right" aria-label="찍은 사진 보기"><span id="cnt"></span><i id="thumb"></i></button></div></div>   <!-- (12-17 사용자) 오른쪽: [한 장|여러 장] - 여러 장에서 한 장이라도 찍으면 그 자리가 찍은 사진(누르면 완료)으로 -->
+    <div id="rgt"><div class="seg2" id="nseg"><button data-n="1" class="on">한 장</button><button data-n="0">여러장</button></div><button id="right" aria-label="찍은 사진 보기"><span id="cnt"></span><i id="thumb"></i></button></div></div>   <!-- (12-17 사용자) 오른쪽: [한 장|여러 장] - 여러 장에서 한 장이라도 찍으면 그 자리가 찍은 사진(누르면 완료)으로 -->
     <button class="link" id="sysCam" hidden>폰 카메라로 찍기</button>
   </div>
 </div>
@@ -963,9 +965,44 @@ async function measure(blob, kind) {
 /* ---- (v2.8.0) 앱 안에 끼운 화면: 앱(index.html)이 iframe으로 엶 - camtest.html?app=1&mode=doc|book&mag=5&sig=6&dbg=0. 찍은 사진과 네모는 postMessage로 앱에 넘김 */
 const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 10, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", pn: u.get("pn") || "", mln: u.get("mln") || "", trk: +u.get("trk") || 0, drw: +u.get("drw") || 0, sab: +u.get("sab") || 0, dh: +u.get("dh") || 0 } : null; })();
 const embPost = (m) => { try { parent.postMessage(Object.assign({ src: "bdcam" }, m), location.origin); } catch (e) { console.warn(e); } };
+/* (12-18 08:46 사용자) 슥탁 하는 고르는 칸: 고른 판이 옆 칸으로 미끄러짐. 판 = 새로 고른 단추를 본뜬 그림자 판(글자 없음), 단추 글자 밑으로 지나감 */
+const SLIDE = (() => { const E = "cubic-bezier(.3,.7,.4,1)", P = ["background", "border-color", "box-shadow"];
+  const show = (b, on) => { if (on) { b.classList.remove("sl"); for (const p of P) b.style.removeProperty(p); } else { b.classList.add("sl"); b.style.setProperty("background", "transparent", "important"); b.style.setProperty("border-color", "transparent", "important"); b.style.setProperty("box-shadow", "none", "important"); } };
+  function run(seg, fr, to, ms) {
+    if (self.SL_D) ms = self.SL_D;   /* (시험용) */
+    if (!seg || !to || !seg.isConnected || !to.offsetWidth || !fr || !fr.width) return;
+    const sr = seg.getBoundingClientRect(), tr = to.getBoundingClientRect(); if (Math.abs(fr.left - tr.left) < 1 && Math.abs(fr.top - tr.top) < 1) return;
+    if (seg._sg) seg._sg();
+    const g = to.cloneNode(true), pos = (r) => ({ left: r.left - sr.left - seg.clientLeft + "px", top: r.top - sr.top - seg.clientTop + "px", width: r.width + "px", height: r.height + "px" });
+    g.textContent = ""; g.removeAttribute("id"); g.removeAttribute("data-a"); g.removeAttribute("data-n"); g.removeAttribute("title"); g.removeAttribute("aria-label"); g.setAttribute("aria-hidden", "true"); g.tabIndex = -1; g.classList.add("sgh"); g.classList.remove("prs", "sl");
+    Object.assign(g.style, { position: "absolute", margin: "0", zIndex: "0", pointerEvents: "none", boxSizing: "border-box", minWidth: "0", maxWidth: "none", flex: "none", transform: "none", transition: "none" }, pos(fr));
+    g.style.setProperty("color", "transparent", "important");
+    seg.prepend(g); show(to, false); g.offsetWidth;
+    g.style.transition = `left ${ms}ms ${E}, top ${ms}ms ${E}, width ${ms}ms ${E}, height ${ms}ms ${E}`; Object.assign(g.style, pos(tr));
+    let done = false; const end = () => { if (done) return; done = true; g.remove(); show(to, true); if (seg._sg === end) seg._sg = null; };
+    seg._sg = end; setTimeout(end, ms + 30);
+  }
+  /* 누른 뒤(원래 처리가 끝난 뒤) 손가락 자리의 고른 단추로 미끄러짐 - 설정처럼 칸을 다시 그려도 됨 */
+  function after(seg, fr, pt, ms, onSel) { if (seg._noslide && performance.now() - seg._noslide < 400) return; let ran = false;
+    const go = () => { if (ran) return; ran = true; const el = document.elementFromPoint(pt[0], pt[1]), to = el && el.closest(onSel); if (to && !to.classList.contains("sgh")) run(to.parentElement, fr, to, ms); };
+    addEventListener("click", go, { once: true }); setTimeout(go, 0); }
+  return { run, after };
+})();
+// (12-18 08:47 사용자) 카메라 양쪽 칸도 손가락으로 옆으로 밀어서 고름 (앱 고르는 칸과 같은 방식: 밀면 판이 따라오고, 떼면 그 칸을 누름)
+for (const row of document.querySelectorAll(".seg2")) { let st = null;
+  row.addEventListener("pointerdown", (e) => { if (e.button) return; const bs = [...row.querySelectorAll("button")].filter((b) => !b.disabled && b.offsetWidth > 0 && !b.classList.contains("sgh")); if (bs.length < 2) return; st = { x: e.clientX, id: e.pointerId, bs, orig: bs.find((b) => b.classList.contains("on")) || bs[0] }; });
+  row.addEventListener("pointermove", (e) => { if (!st || e.pointerId !== st.id) return;
+    if (!st.on) { if (Math.abs(e.clientX - st.x) < 10) return; st.on = true; st.cur = st.orig; try { row.setPointerCapture(e.pointerId); } catch (er) {} }
+    const L = st.bs[0].getBoundingClientRect().left, b = st.bs.find((x) => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right; }) || (e.clientX < L ? st.bs[0] : st.bs[st.bs.length - 1]);
+    if (b !== st.cur) { const fr = st.cur.getBoundingClientRect(); st.cur = b; for (const x of st.bs) x.classList.toggle("on", x === b); SLIDE.run(row, fr, b, 100); } });
+  const end = (e) => { if (!st || e.pointerId !== st.id) return; const s = st; st = null; if (!s.on) return;
+    for (const x of s.bs) x.classList.toggle("on", x === s.orig); row._swallow = performance.now();
+    if (e.type === "pointerup" && s.cur && s.cur !== s.orig) { row._noslide = performance.now(); s.cur.click(); } };
+  row.addEventListener("pointerup", end); row.addEventListener("pointercancel", end);
+  row.addEventListener("click", (e) => { if (e.isTrusted && row._swallow && performance.now() - row._swallow < 500) { e.stopPropagation(); e.preventDefault(); row._swallow = 0; } }, true); }
 // (v2.8.27) 단추 소리: 양쪽 고르는 칸(자동·수동, 한 장·여러 장)이 바뀌면 앱에 알려 그 재질의 슥탁을 냄
 document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest(".seg2 button"); if (!b || b.classList.contains("on")) return; const p = b.parentElement.querySelector("button.on"); if (!p) return;
-  const r1 = p.getBoundingClientRect(), r2 = b.getBoundingClientRect(); embPost({ type: "snd", k: "s", L: Math.abs((r1.left + r1.right) / 2 - (r2.left + r2.right) / 2) >= 110 ? 0.20 : 0.15 }); }, true);
+  const r1 = p.getBoundingClientRect(), r2 = b.getBoundingClientRect(); embPost({ type: "snd", k: "s", L: 0.10 }); SLIDE.after(b.parentElement, r1, [(r2.left + r2.right) / 2, (r2.top + r2.bottom) / 2], 100, ".seg2 button.on"); }, true);
 /* (12-15 사용자: 카메라로 찍을 때는 사람이 화면의 네모를 보고 찍었으니 그 네모를 더 믿음) 찍은 큰 사진에서 실시간 네모 둘레만 다시 찾아, 다시 찾은 네모가 실시간 네모와
    같은 자리(네 모서리가 긴 변의 RF_AGREE 3 % 안)일 때만 그것(더 정확한 자리)을 씀. 또렷하지 않거나 다른 자리(예: 흰 표지 + 띠 책에서 흰 부분만)면 실시간 네모를 그대로 넘김.
    → 사진 기준 네모(0~1) 또는 null(책, 사진·화면 비율이 달라 옮길 수 없음 → 앱이 처음부터 찾음) */
@@ -1083,7 +1120,11 @@ async function shoot(early) {
   try { const m = await measure(blob, "app"); m.how = how; ST.shots.app = m; showResult(m); } finally { ST.shooting = false; }
 }
 function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
-$("shot").onclick = () => shoot();
+/* (12-18 08:49 사용자) 셔터는 회색 테두리 안쪽(가운데 동그라미)을 눌렀을 때만 찍힘. 손가락 실제 자리로 판단(폰이 가까운 단추로 끌어 붙이는 것 막음) */
+let SHP = null; document.addEventListener("pointerdown", (e) => { SHP = [e.clientX, e.clientY, performance.now()]; }, true);
+function shotIn(e) { if (!e || !e.isTrusted) return true; const b = $("shot"), r = b.getBoundingClientRect(), R = r.width / 2 - (parseFloat(getComputedStyle(b).borderTopWidth) || 0);
+  const q = SHP && performance.now() - SHP[2] < 1500 ? SHP : [e.clientX, e.clientY]; return Math.hypot(q[0] - (r.left + r.width / 2), q[1] - (r.top + r.height / 2)) <= R + 1; }
+$("shot").onclick = (e) => { if (shotIn(e)) shoot(); };
 $("magr").oninput = () => { K2.magS = +$("magr").value; $("magv").textContent = K2.magS; };   // 자석 세기 1~20, 기본 10 (12-16 16:48 사용자) (12-14 1214p: '부드럽게'는 뺌)
 const tgl = (id, k, nm) => { $(id).onclick = (e) => { e.stopPropagation(); ST[k] = !ST[k]; $(id).classList.toggle("on", ST[k]); $(id).textContent = nm + (ST[k] ? " 켬" : " 끔"); }; };
 $("newml").onclick = (e) => { e.stopPropagation(); ST.newMl = !ST.newMl; $("newml").classList.toggle("on", ST.newMl); $("newml").textContent = ST.newMl ? "새 모델 켬" : "새 모델 끔"; if (MLW.w) { MLW.w.terminate(); } Object.assign(MLW, { w: null, ready: false, busy: false, last: null, run: [], err: null }); if (ST.run) mlStart(); };   // (1214z9: 더 학습한 모델 ↔ 원래 모델, 일꾼을 새로 띄움)
