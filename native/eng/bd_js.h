@@ -20,4 +20,8 @@ inline double jsHypot(double a0, double b0) {   // Math.hypot(a, b) - V8 FastMat
   const double a = std::fabs(a0), b = std::fabs(b0); if (std::isinf(a) || std::isinf(b)) return INFINITY; if (a != a || b != b) return NAN; const double mx = a > b ? a : b; if (mx == 0) return 0;
   return std::sqrt((a / mx) * (a / mx) + (b / mx) * (b / mx)) * mx; }
 double jsToFixed(double x, int f);   // +x.toFixed(f): 소수 f 자리로 (정확한 값 기준, 반은 큰 쪽으로) 맞춘 뒤 다시 수로
+inline double jsHypot3(double a0, double b0, double c0) {   // Math.hypot(a, b, c) - V8 MathHypot (가장 큰 값으로 나눈 제곱을 Kahan 합)
+  const double v[3] = {std::fabs(a0), std::fabs(b0), std::fabs(c0)}; double mx = 0; bool nan = false; for (double x : v) { if (x != x) nan = true; else if (x > mx) mx = x; }
+  if (std::isinf(mx)) return INFINITY; if (nan) return NAN; if (mx == 0) return 0;
+  double sum = 0, comp = 0; for (double x : v) { const double n = x / mx, summand = n * n - comp, pre = sum + summand; comp = (pre - sum) - summand; sum = pre; } return std::sqrt(sum) * mx; }
 }
