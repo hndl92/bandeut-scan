@@ -15,7 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +39,24 @@ jobs:
       - name: Android SDK packages
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" > /dev/null
 
+      # (시험) 네이티브 엔진: 엔진이 쓰는 OpenCV(안드로이드 arm64)와 엔진 라이브러리. 여기서 실패해도 앱은 웹 엔진만으로 그대로 빌드됨
+      - name: Native engine - OpenCV (cached)
+        id: ocv
+        uses: actions/cache@v4
+        with:
+          path: ~/ocv_android
+          key: ocv-android-4.10.0-${{ hashFiles('android/native/ocv.sh') }}
+      - name: Native engine - OpenCV build
+        if: steps.ocv.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          for i in 1 2 3; do git clone -q --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv" && break || { rm -rf "$HOME/opencv"; sleep 15; }; done
+          bash android/native/ocv.sh "$HOME/opencv" "$HOME/ocv_android" android
+      - name: Native engine - library
+        continue-on-error: true
+        run: bash android/native/build.sh "$HOME/ocv_android" "$PWD/android/app/src/main/jniLibs" || { rm -rf android/app/src/main/jniLibs; echo "::warning::native engine library not built - the app ships with the web engine only"; }
+
       - name: Build signed APK
         working-directory: android
         env:
@@ -52,6 +70,7 @@ jobs:
           ./gradlew --no-daemon --stacktrace assembleRelease
           rm -f "$KEYSTORE_FILE"
           ls -la app/build/outputs/apk/*/release/
+          unzip -lv app/build/outputs/apk/standard/release/*.apk | grep 'lib/' || echo 'no native libraries in the APK (web engine only)'
 
       - name: Publish release
         env:

@@ -1,0 +1,18 @@
+// 안드로이드 앱(MainActivity)에서 부르는 문. 안드로이드가 아니면 비어 있음.
+#ifdef __ANDROID__
+#include <jni.h>
+#include <exception>
+#include "bd_api.h"
+extern "C" JNIEXPORT jstring JNICALL Java_io_github_hndl92_bandeutscan_MainActivity_natScanFile(JNIEnv* env, jclass, jstring jin, jstring jout, jdoubleArray jq, jdouble sw, jdouble sh, jint rot, jdouble longSide, jint flags, jdouble f35) {
+  std::string st;
+  try {
+    if (!jin || !jout || !jq || env->GetArrayLength(jq) < 8) return env->NewStringUTF("args");
+    const char* in = env->GetStringUTFChars(jin, nullptr); const char* out = env->GetStringUTFChars(jout, nullptr); jdouble q[8]; env->GetDoubleArrayRegion(jq, 0, 8, q);
+    try { st = bd::scanFile(in, out, q, sw, sh, rot, longSide, flags, f35); } catch (const std::exception& e) { st = std::string("err ") + e.what(); } catch (...) { st = "err"; }
+    env->ReleaseStringUTFChars(jin, in); env->ReleaseStringUTFChars(jout, out);
+  } catch (...) { st = "err"; }
+  for (char& c : st) if ((unsigned char)c < 32 || (unsigned char)c > 126) c = ' ';                 // (자바 글자열로: 아스키만)
+  if (st.size() > 300) st.resize(300);
+  return env->NewStringUTF(st.c_str());
+}
+#endif
