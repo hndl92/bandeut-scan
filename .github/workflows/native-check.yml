@@ -16,11 +16,13 @@ jobs:
       - name: tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build python3-numpy time
       - name: OpenCV 4.10.0 source
-        run: git clone -q --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv"
+        run: for i in 1 2 3; do git clone -q --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv" && break || { rm -rf "$HOME/opencv"; sleep 15; }; done
       - name: OpenCV scalar (reference)
         run: bash native/ci/ocv.sh "$HOME/opencv" "$HOME/ocv_scalar" scalar
-      - name: OpenCV NEON (app setting)
+      - name: OpenCV NEON (as is, for comparison)
         run: bash native/ci/ocv.sh "$HOME/opencv" "$HOME/ocv_neon" neon
+      - name: OpenCV NEON without FMA (app setting)
+        run: bash native/ci/ocv.sh "$HOME/opencv" "$HOME/ocv_neon2" neon2
       - name: compare
         run: bash native/ci/run.sh
   android:
@@ -31,7 +33,7 @@ jobs:
       - name: tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
       - name: OpenCV 4.10.0 source
-        run: git clone -q --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv"
+        run: for i in 1 2 3; do git clone -q --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv" && break || { rm -rf "$HOME/opencv"; sleep 15; }; done
       - name: OpenCV for Android arm64 (static, app setting)
         run: bash native/ci/ocv.sh "$HOME/opencv" "$HOME/ocv_android" android
       - name: engine library size
