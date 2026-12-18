@@ -4731,11 +4731,11 @@ function natApply() {                                    // 설정을 바꾸면:
 async function runScanNat(srcCanvas, corners, longSide, progress, opts) {   // 앱 엔진의 결과(웹 runScan 과 같은 모양) 또는 null(웹 엔진으로)
   const file = ST.natFile; if (!file || !ST.img || ST.natImg !== ST.img || srcCanvas !== ST.src || ST.mode === "3d" || opts.flat) return null;
   if (file.type && !/^image\/(jpeg|png)$/.test(file.type)) return null;
-  progress(20, "앱 엔진으로 펴는 중");
+  progress(20, "앱 엔진으로 펴는 중"); const tN = performance.now();
   const r = await natAsk(file, { q: corners.flat(), sw: srcCanvas.width, sh: srcCanvas.height, rot: ((ST.rot % 360) + 360) % 360, long: longSide, noOrient: !!opts.noOrient, picTone: !!opts.picTone, f35: ST.f35 > 0 ? ST.f35 : 0 });
-  if (!r || r.fail || !r.info) return null;
+  if (!r || r.fail || !r.info) { self.NAT_FAIL = { why: String((r && r.fail) || "?").slice(0, 40), ms: Math.round(performance.now() - tN) }; return null; }   /* (웹 엔진으로 넘어감: 까닭과 여기서 쓴 시간) */
   const I = r.info, N = I.W * I.H, tru = new Uint8ClampedArray(r.tru); if (!(N > 0) || tru.length !== 4 * N) return null;
-  self.RS_T = { native: r.ms }; self.LAST_W0 = I.w0; self.CV_LOG = { mode: ["flat", "smooth", "free"][I.stiff] || null, native: true }; self.FLAT_LOG = { kept: I.kept, native: true }; self.ORIENT_LOG = { deg: I.orient, native: true };
+  self.RS_T = I.rs || {}; self.NAT_T = { put: r.ms.put, open: r.ms.eng.open, scan: r.ms.eng.scan, write: r.ms.eng.write, get: r.ms.get, run: r.ms.run }; self.LAST_W0 = I.w0; self.CV_LOG = { mode: ["flat", "smooth", "free"][I.stiff] || null, native: true }; self.FLAT_LOG = { kept: I.kept, native: true }; self.ORIENT_LOG = { deg: I.orient, native: true };
   if (I.photo) { const bw8 = new Uint8Array(r.bw8); if (bw8.length !== N) return null;
     return { W: I.W, H: I.H, ng: null, nc: null, black: 0, xh: I.xh, rows: I.rows, guides: { rulesH: [], tlines: [], rulesV: [] }, tru, bw8, photo: true, orient: I.orient, native: true }; }
   const ng = new Float32Array(r.ng); if (ng.length !== N) return null;
@@ -4743,7 +4743,7 @@ async function runScanNat(srcCanvas, corners, longSide, progress, opts) {   // �
   return { W: I.W, H: I.H, ng, nc: null, black: I.black, xh: I.xh, rows: I.rows, guides: I.guides, tru, orient: I.orient, native: true };
 }
 async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
-  if (natOn()) { let nr = null; try { nr = await runScanNat(srcCanvas, corners, longSide, progress, opts); } catch (e) { console.warn("native", e); } if (nr) return nr; }   /* (시험) 앱 엔진 - 안 되면 아래 웹 엔진 */
+  self.NAT_FAIL = null; if (natOn()) { let nr = null; try { nr = await runScanNat(srcCanvas, corners, longSide, progress, opts); } catch (e) { console.warn("native", e); } if (nr) return nr; } self.NAT_T = null;   /* (시험) 앱 엔진 - 안 되면 아래 웹 엔진 */
   let rsT = performance.now(); const RSL = (k) => { const n = performance.now(); (self.RS_T = self.RS_T || {})[k] = ((self.RS_T || {})[k] || 0) + n - rsT; rsT = n; };
   const src0 = srcCanvas, corners0 = corners;
   // the page is cut from the photo at its own resolution, not from the 2600 px working copy: a 12 MP photo
@@ -7226,7 +7226,7 @@ function wkMain() {
       W: ST.src.width, H: ST.src.height, log: JSON.parse(JSON.stringify(log)), warn: WARN.slice(0, 5) }, tr);
     ST.src.convertToBlob({ type: "image/jpeg", quality: 0.9 }).then((blob) => post({ type: "orig", id, blob }), () => post({ type: "orig", id, blob: null }));
   };
-  const LOGS = ["ORIENT_LOG", "RS_T", "TC_T", "HYB_T3", "DOC_FULL", "DOC_NR", "LAST_W0", "CV_LOG", "FLAT_LOG", "FLAT_LOG_KS", "REFRAME_LOG", "UPRIGHT_LOG", "LAST_BG", "DET_T", "COVER_TONE"];
+  const LOGS = ["ORIENT_LOG", "RS_T", "TC_T", "HYB_T3", "DOC_FULL", "DOC_NR", "LAST_W0", "CV_LOG", "FLAT_LOG", "FLAT_LOG_KS", "REFRAME_LOG", "UPRIGHT_LOG", "LAST_BG", "DET_T", "COVER_TONE", "NAT_T", "NAT_FAIL"];
   const job = async (m) => {
     self.HINTN = m.hintN && !m.corners && !m.rot ? m.hintN : null;   /* (v2.8.0) 앱 안 카메라가 찍은 사진에서 다시 맞춘 네모: 이 사진의 모서리 찾기 대신 씀 */
     const id = m.id, prog = (p, txt) => post({ type: "prog", id, p, txt });
@@ -7769,6 +7769,14 @@ function thrProbe() {
   try { w.postMessage({ m }); } catch (e) { end({ post: "X(" + e.name + ")", nest: "-", wait: "-" }); }
 }
 setTimeout(() => { try { thrProbe(); } catch (e) { THR.r = { err: String(e) }; } }, 3000);   // (앱이 뜨고 엔진이 준비된 뒤)
+function stageLines(L) {                                 /* (12-19 07:58 사용자) 이 장의 단계별 시간(ms): 웹 엔진과 앱 엔진을 같은 항목으로 - 스위치만 바꿔 같은 사진을 견줌 */
+  const r = (v) => (v == null ? "-" : Math.round(v)), J = L.JOB_T || {}, R = L.RS_T || {}, N = L.NAT_T, F = L.NAT_FAIL;
+  const NM = { fullCanvas: "원본", imread: "읽기", warp: "자르기", paper: "종이색", orient: "방향", detect0: "줄찾기", stiff: "틀", surfstiff: "면고르기", passes: "반복", local: "세부", flatkeep: "평평", gutter: "책안쪽", upright: "기울기", onestep: "한번에", bgnorm: "바탕", truecolor: "색" };
+  const st = Object.keys(NM).filter((k) => R[k] != null && R[k] >= 0.5).map((k) => NM[k] + " " + r(R[k])).join(" · ");
+  return "이 장 [" + (N ? "앱 엔진" : "웹 엔진") + (F ? " ← 앱 엔진이 넘김: " + F.why + " " + r(F.ms) : "") + "] 열기 " + r(J.open) + " · 모서리 " + r(J.find) + " · 펴기 " + r(J.scan) + " · 마무리 " + r(J.tone) + " ms"
+    + (N ? "\n  앱 엔진: 보내기 " + r(N.put) + " · 사진 풀기 " + r(N.open) + " · 펴기 " + r(N.scan) + " · 쓰기 " + r(N.write) + " · 받기 " + r(N.get) : "")
+    + (st ? "\n  펴기 안: " + st : "");
+}
 function tbarText() {
   const T = self.CVT, s = (v) => (v == null ? "-" : (v / 1000).toFixed(1) + "s"), ms = (v) => (v == null ? "-" : Math.round(v) + "ms");
   const a = [(APP ? "앱" : "웹") + " " + ($("titleVer").textContent || "") + " · " + (T ? (T.simd ? "SIMD" : "기본") + (T.thr ? "+스레드" : "") + " · 번역 " + (T.how || "…") + " " + ms(T.t.compiled != null ? T.t.compiled - T.t.start : null) + (T.err ? " 오류 " + T.err : "") + (T.modErr ? " 넘김X" : "") : "엔진 한 파일")
@@ -7793,6 +7801,7 @@ function tbarText() {
     a.push("처리 " + D.length + "/" + PG.list.length + "장 " + s(el) + " · 첫 결과 " + (D.length ? s(D[0].tDone - TB.t0) : "-") + th);
     a.push("장별(쪽 차례) " + PG.list.slice(0, 20).map((P) => (P.tDone > TB.t0 && P.sec != null ? P.sec.toFixed(1) : "·")).join(" ") + (PG.list.length > 20 ? " …" : ""));
   }
+  try { const P0 = typeof curPage === "function" ? curPage() : null, L0 = P0 && P0.wlog; if (L0 && L0.JOB_T) a.push(stageLines(L0)); } catch (e) {}
   if (self.NAT_STAT) a.push("앱 엔진 " + NAT_STAT.ok + "장 · 웹으로 넘김 " + NAT_STAT.no + "장 · " + NAT_STAT.last);   /* (시험) */
   try { const P = typeof curPage === "function" ? curPage() : null, c = P && P.cam; if (c) a.push(camLine(c)); } catch (e) {}   // (v2.8.0) 앱 안 카메라로 찍은 쪽: 찍을 때의 카메라 정보
   return a.join("\n");

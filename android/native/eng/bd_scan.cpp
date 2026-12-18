@@ -3,6 +3,7 @@
 #include "bd_util.h"
 #include <opencv2/imgproc.hpp>
 #include <numeric>
+#include <chrono>
 namespace bd {
 using namespace cv;
 static void compose(Mat& MX, Mat& MY, const Mat& rx, const Mat& ry) { Mat a, b; remap(MX, a, rx, ry, INTER_LINEAR, BORDER_REPLICATE, Scalar()); remap(MY, b, rx, ry, INTER_LINEAR, BORDER_REPLICATE, Scalar()); MX = a; MY = b; }
@@ -12,6 +13,7 @@ static std::vector<Curve> cat(const std::vector<Curve>& a, const std::vector<Cur
 
 ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, const ScanOpts& opts) {
   ScanOut R; if (opts.flat) { R.status = 2; return R; }
+  auto rsT = std::chrono::steady_clock::now(); auto RSL = [&](const char* k) { const auto n = std::chrono::steady_clock::now(); const double d = std::chrono::duration<double, std::milli>(n - rsT).count(); rsT = n; for (auto& e : R.tms) if (e.first == k) { e.second += d; return; } R.tms.push_back({k, d}); };   // JS RSL
   auto dist = [](const double* a, const double* b) { return jsHypot(a[0] - b[0], a[1] - b[1]); };
   const double *tl = corners[0], *tr = corners[1], *br = corners[2], *bl = corners[3];
   double w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2;
@@ -24,6 +26,7 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
     dp = {Point2f(0, 0), Point2f((float)(W - 1), 0), Point2f((float)(W - 1), (float)(H - 1)), Point2f(0, (float)(H - 1))};
     Mat Mp = getPerspectiveTransform(sp, dp); M3 MpA; for (int i = 0; i < 9; i++) MpA[i] = ((const double*)Mp.data)[i];
     warpPerspective(rgb, warped, Mp, Size(W, H), INTER_CUBIC, BORDER_REPLICATE, Scalar()); HiA = inv3(MpA); }
+  RSL("warp");
   const Mat& photo = rgb;
   const int trim = toInt32(0.004 * std::max(W, H));
   Mat base = warped(Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); warped.release();
@@ -32,6 +35,7 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
   const double g60 = percentile256(gs, 60); VD pr, pg, pb;
   for (size_t i = 0, j = 0; i < N; i += 13, j++) if (gs[j] >= g60) { pr.push_back(BD[3 * i]); pg.push_back(BD[3 * i + 1]); pb.push_back(BD[3 * i + 2]); }
   const Scalar paper(percentile256(pr, 50), percentile256(pg, 50), percentile256(pb, 50), 255);
+  RSL("paper");
   { float hb[64] = {0}; for (double v : gs) hb[std::min(63, toInt32(v) >> 2)]++;
     int mb = 0; double best = -1; for (int b = 0; b < 64; b++) { double t = 0; for (int k = -2; k <= 2; k++) { const int j = b + k; if (j >= 0 && j < 64) t += (double)hb[j] * (3 - std::abs(k)); } if (t > best) { best = t; mb = b; } }
     const double p95 = percentile256(gs, 95), ratio = (mb * 4 + 2) / jsMax(p95, 1);
@@ -48,8 +52,9 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
     if (k % 2) { std::swap(WF0, HF0); std::swap(sx2, sy2); }
     W = base.cols; H = base.rows; N = (size_t)W * H; orientDeg = (orientDeg + deg) % 360;
   };
-  if (orientOn) { const Side sd = docSide(base, [&]() { return (int)longLines(detect(base), W).size(); }); oSide = sd.side; if (sd.deg) turnPage(sd.deg); }
+  if (orientOn) { const Side sd = docSide(base, [&]() { return (int)longLines(detect(base), W).size(); }); oSide = sd.side; if (sd.deg) turnPage(sd.deg); RSL("orient"); }
   Det d0 = detect(hasF ? baseF : base); std::vector<Row> rows = {stageRow(d0)};
+  RSL("detect0");
   auto rowF = [&](Row r) { if (!hasF) return r; for (RowK* k : {&r.h, &r.v, &r.t}) if (k->has) { k->med = k->med / pxs; k->max = k->max / pxs; } return r; };
   auto toS = [&](const Det& dd) { if (!hasF) return dd; Det o = dd; o.xh = dd.xh * pxs;
     auto dn = [&](std::vector<Curve>& L, bool hor) { for (auto& g : L) { const double kp = hor ? sx2 : sy2, kc = hor ? sy2 : sx2; for (double& v : g.p) v = (v + 0.5) * kp - 0.5; for (double& v : g.c) v = (v + 0.5) * kc - 0.5; if (g.hasBase) for (double& v : g.base) v = (v + 0.5) * kc - 0.5; } };
@@ -79,13 +84,16 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
       flip(d0.rulesH, true); flip(d0.tlines, true); flip(d0.rulesV, false); flip(d0.rowlines, true);
       rows[0] = stageRow(d0); d = toS(d0);
     }
+    RSL("orient");
   }
   const double xh = d.xh;
+  RSL("stiff");
   { const Row& r0 = rows[0]; const double ww = jsMax(r0.h.has ? r0.h.max : 0, r0.v.has ? r0.v.max : 0); R.w0rel = ww / std::max(WF0, HF0);
     if (!opts.noHyb && ww > 0.012 * std::max(WF0, HF0)) { R.status = 1; R.orient = orientDeg; return R; } }
   const bool isCard = W > H && (double)W / H >= 1.55 && (double)W / H <= 1.63;
   Stiff stiff; if (isCard) stiff.mode = 0; else stiff = surfaceStiffness(cat(d0.rulesH, d0.tlines), d0.xh, WF0, HF0);
   R.stiffMode = stiff.mode;
+  RSL("surfstiff");
   Mat MX, MY, cur = base; bool curIsBase = true;
   fillMap(MX, MY, W, H, [](int x, int, size_t) { return (double)x; }, [](int, int y, size_t) { return (double)y; });
   auto cut = [&]() { Mat nxt; remap(base, nxt, MX, MY, INTER_CUBIC, BORDER_CONSTANT, paper); cur = nxt; curIsBase = false; };
@@ -103,12 +111,14 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
     d = detect(cur); rows.push_back(rowF(stageRow(d)));
     if (worstOf(rows[rows.size() - 1]) > worstOf(rows[rows.size() - 2])) { MX = pMX; MY = pMY; cur = pCur; curIsBase = pIsBase; d = pD; rows.pop_back(); break; }
   }
+  RSL("passes");
   if (stiff.mode == 2) {
     VF dy, dx; std::vector<Curve> gh = cat(cat(d.rulesH, finishText(d.tlines)), d.rowlines);
     const bool hy = localField(gh, true, d.xh, W, H, dy), hx = localField(d.rulesV, false, d.xh, W, H, dx);
     if (hy || hx) { Mat rx, ry; fillMap(rx, ry, W, H, [&](int x, int, size_t i) { return x + (hx ? (double)dx[i] : 0); }, [&](int, int y, size_t i) { return y + (hy ? (double)dy[i] : 0); });
       compose(MX, MY, rx, ry); cut(); d = detect(cur); rows.push_back(rowF(stageRow(d))); }
   }
+  RSL("local");
   bool flatKept = false;
   if (rows.size() > 1 || forceFlat) {
     const double w0f = hasF && rows.size() > 1 ? worstOf(rowF(stageRow(detect(base)))) : worstOf(rows[0]), w1 = worstOf(rows.back());
@@ -131,6 +141,7 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
     }
   }
   R.flatKept = flatKept;
+  RSL("flatkeep");
   for (int gi = 0; gi < (flatKept ? 0 : 2); gi++) {
     VF sx; bool has = false;
     try { const double k = jsMin(1, 1500.0 / std::max(W, H));
@@ -141,7 +152,9 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
     if (!has) break;
     Mat rx, ry; fillMap(rx, ry, W, H, [&](int x, int, size_t) { return (double)sx[x]; }, [](int, int y, size_t) { return (double)y; }); compose(MX, MY, rx, ry); cut();
   }
+  RSL("gutter");
   { VF D; if (uprightShift(cur, W, H, D)) { Mat rx, ry; fillMap(rx, ry, W, H, [&](int x, int, size_t i) { return x + (double)D[i]; }, [](int, int y, size_t) { return (double)y; }); compose(MX, MY, rx, ry); cut(); } }
+  RSL("upright");
   if (hasF) {
     const int WF = baseF.cols, HF = baseF.rows; Mat one = oneStep(photo, WF, HF, HiA.data(), trim, curIsBase ? nullptr : &MX, curIsBase ? nullptr : &MY, sx2, sy2, paper);
     base = baseF; cur = one; curIsBase = false; W = WF; H = HF; N = (size_t)W * H;
@@ -152,6 +165,7 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
       const double X = bx + trim, Y = by + trim, w = h[6] * X + h[7] * Y + h[8]; A[i] = (float)((h[0] * X + h[1] * Y + h[2]) / w); Bv[i] = (float)((h[3] * X + h[4] * Y + h[5]) / w); }
     Mat one; remap(photo, one, PX, PY, INTER_CUBIC, BORDER_CONSTANT, paper); cur = one;
   }
+  RSL("onestep");
   R.W = W; R.H = H; R.orient = orientDeg; R.rows = rows;
   if (opts.picTone) { PhotoOut out = photoFinish(cur, "fit"); R.black = 0; R.xh = xh / pxs; R.tru = std::move(out.rgba); R.bw8 = std::move(out.bw8); R.photo = true; return R; }
   const double xhF = xh / pxs;
@@ -160,7 +174,7 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
   Mat gray; cvtColor(cur, gray, COLOR_RGB2GRAY);
   const VF bgg = background(gray, xhF); R.ng.resize(N); normDiv(R.ng, gray.data, bgg, N);
   double black; if (!histPercentile(R.ng, [](float v) { return v < 0.75f; }, 8, black)) black = 0.3;
-  R.black = black; R.xh = xhF; R.guides = d; R.tru = trueColor(cur, xhF, black);
+  R.black = black; R.xh = xhF; R.guides = d; RSL("bgnorm"); R.tru = trueColor(cur, xhF, black); RSL("truecolor");
   return R;
 }
 }
