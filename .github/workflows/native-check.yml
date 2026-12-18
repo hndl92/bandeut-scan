@@ -43,3 +43,34 @@ jobs:
           LIBS=$(find $P -name "*.a" | tr '\n' ' ')
           $T/aarch64-linux-android24-clang++ -O2 -std=c++17 -ffp-contract=off -fPIC -shared -ffunction-sections -fdata-sections -Wl,--gc-sections -static-libstdc++ -Inative/third_party/llvm-libc -DLIBC_NAMESPACE=bdlibc native/eng/*.cpp -I$P/sdk/native/jni/include -Wl,--start-group $LIBS -Wl,--end-group -llog -lz -o libbdscan.so
           $T/llvm-strip libbdscan.so; ls -la libbdscan.so
+  app:        # 앱에 넣기 전 확인: main 의 안드로이드 프로젝트에 엔진 라이브러리와 고친 MainActivity 를 얹어 빌드가 되는지 (배포 안 함)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - name: OpenCV 4.10.0 source
+        run: for i in 1 2 3; do git clone -q --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv" && break || { rm -rf "$HOME/opencv"; sleep 15; }; done
+      - name: OpenCV for Android arm64
+        run: bash native/ci/ocv.sh "$HOME/opencv" "$HOME/ocv_android" android
+      - name: engine library into the app project
+        run: |
+          mkdir -p main/android/native && cp -r native/eng native/third_party native/app/build.sh main/android/native/
+          bash main/android/native/build.sh "$HOME/ocv_android" "$PWD/main/android/app/src/main/jniLibs"
+          cp native/app/MainActivity.java main/android/app/src/main/java/io/github/hndl92/bandeutscan/MainActivity.java
+      - name: build (debug, not published)
+        working-directory: main/android
+        run: |
+          chmod +x gradlew && ./gradlew --no-daemon assembleStandardDebug
+          ls -la app/build/outputs/apk/standard/debug/ && unzip -lv app/build/outputs/apk/standard/debug/*.apk | grep -E "lib/|Stored|Defl" | grep "lib/"
