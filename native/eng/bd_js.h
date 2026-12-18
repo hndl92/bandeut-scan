@@ -13,4 +13,11 @@ inline uint8_t clampU8(double v) {            // Uint8ClampedArray 대입: 0..25
 inline uint8_t wrapU8(double v) { return (uint8_t)(uint32_t)toInt32(v); }         // Uint8Array 대입: 자르고 256 으로 접음
 inline double jsMin(double a, double b) { return (a != a || b != b) ? NAN : (a < b ? a : b); }   // Math.min/max: NaN 이 섞이면 NaN
 inline double jsMax(double a, double b) { return (a != a || b != b) ? NAN : (a > b ? a : b); }
+// Math 의 초월 함수: 요즘 크롬·웹뷰(V8)는 LLVM libc 의 '올바르게 반올림한' 함수를 씀 → 같은 것을 넣어 끝자리까지 같게 (glibc·안드로이드 libm 은 0.05~0.3 % 입력에서 끝자리가 다름). bd_math.cpp
+double jsExp(double v); double jsLog(double v); double jsSin(double v); double jsCos(double v); double jsTan(double v); double jsAtan(double v); double jsAtan2(double y, double x);
+double jsAcos(double v); double jsAsin(double v); double jsPow(double x, double y); double jsCbrt(double v); double jsLog2(double v);
+inline double jsHypot(double a0, double b0) {   // Math.hypot(a, b) - V8 FastMathHypot
+  const double a = std::fabs(a0), b = std::fabs(b0); if (std::isinf(a) || std::isinf(b)) return INFINITY; if (a != a || b != b) return NAN; const double mx = a > b ? a : b; if (mx == 0) return 0;
+  return std::sqrt((a / mx) * (a / mx) + (b / mx) * (b / mx)) * mx; }
+double jsToFixed(double x, int f);   // +x.toFixed(f): 소수 f 자리로 (정확한 값 기준, 반은 큰 쪽으로) 맞춘 뒤 다시 수로
 }

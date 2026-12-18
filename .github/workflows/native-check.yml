@@ -10,11 +10,11 @@ permissions:
 jobs:
   neon:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build python3-numpy time
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build python3-numpy python3-pil python3-opencv fonts-noto-cjk time
       - name: OpenCV 4.10.0 source
         run: for i in 1 2 3; do git clone -q --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$HOME/opencv" && break || { rm -rf "$HOME/opencv"; sleep 15; }; done
       - name: OpenCV scalar (reference)
@@ -41,5 +41,5 @@ jobs:
           P=$HOME/ocv_android; T=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
           find $P -name "*.a" -printf "%s %p\n" | sort -n
           LIBS=$(find $P -name "*.a" | tr '\n' ' ')
-          $T/aarch64-linux-android24-clang++ -O2 -std=c++17 -ffp-contract=off -fPIC -shared -ffunction-sections -fdata-sections -Wl,--gc-sections -static-libstdc++ native/eng/*.cpp -I$P/sdk/native/jni/include -Wl,--start-group $LIBS -Wl,--end-group -llog -lz -o libbdscan.so
+          $T/aarch64-linux-android24-clang++ -O2 -std=c++17 -ffp-contract=off -fPIC -shared -ffunction-sections -fdata-sections -Wl,--gc-sections -static-libstdc++ -Inative/third_party/llvm-libc -DLIBC_NAMESPACE=bdlibc native/eng/*.cpp -I$P/sdk/native/jni/include -Wl,--start-group $LIBS -Wl,--end-group -llog -lz -o libbdscan.so
           $T/llvm-strip libbdscan.so; ls -la libbdscan.so

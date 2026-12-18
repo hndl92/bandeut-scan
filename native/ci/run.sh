@@ -1,14 +1,19 @@
 #!/bin/bash
-# 러너에서: 스칼라(기준)·NEON 두 OpenCV 로 같은 시험을 돌려 결과 덩어리를 견줌 + PC(x86 스칼라)에서 뽑아 둔 해시와 견줌
+# 러너에서: 스칼라(기준)·NEON·NEON(FMA 뺌 = 앱 설정) 세 OpenCV 로 같은 시험을 돌려 결과 덩어리를 견줌 + PC(x86 스칼라)에서 뽑아 둔 해시와 견줌
 set -e; cd "$(dirname "$0")/.."; ROOT=$PWD; IMGS="$ROOT/img/in1.png $ROOT/img/in2.png $ROOT/img/in3.png"
-for M in scalar neon neon2; do O=$HOME/ocv_$M; mkdir -p bin_$M out_$M; rm -f out_$M/*
+TESTS="t_bg t_tc t_fin t_pf t_math t_det1 t_det2 t_det3 t_shape t_ori t_scan"; INC="-Ithird_party/llvm-libc -DLIBC_NAMESPACE=bdlibc"
+mkdir -p gen && (cd gen && python3 ../t/gen45.py && python3 ../t/gen6.py && python3 ../t/gen7.py)      # 글·표·휜 표·책 안쪽·기운 글자·누운 쪽·거꾸로 선 쪽 (계산으로 만든 그림)
+GEN="$ROOT/gen/in4.png $ROOT/gen/in6.png $ROOT/gen/in7.png $ROOT/gen/in8.png $ROOT/gen/in9.png $ROOT/gen/in10.png"
+for M in scalar neon neon2; do O=$HOME/ocv_$M; mkdir -p bin_$M out_$M gen_$M; rm -f out_$M/* gen_$M/*
   LIBS="-I$O/include/opencv4 -L$O/lib -L$O/lib/opencv4/3rdparty -lopencv_imgcodecs -lopencv_imgproc -lopencv_core -llibjpeg-turbo -llibpng -lzlib -lpthread -ldl"
   g++ -O2 -std=c++17 -ffp-contract=off eq/eq.cpp $LIBS -o bin_$M/eq && bin_$M/eq img/in1.png > out_$M/eq.txt
-  for t in t_bg t_tc t_fin t_pf; do g++ -O2 -std=c++17 -ffp-contract=off t/$t.cpp eng/*.cpp $LIBS -o bin_$M/$t; /usr/bin/time -f "$M $t %es" env BD_OUT=$ROOT/out_$M bin_$M/$t $IMGS > /dev/null; done
+  for t in $TESTS; do g++ -O2 -std=c++17 -ffp-contract=off $INC t/$t.cpp eng/*.cpp $LIBS -o bin_$M/$t; /usr/bin/time -f "$M $t %es" env BD_OUT=$ROOT/out_$M bin_$M/$t $IMGS > /dev/null 2>&1; done
+  if [ $M != neon ]; then for t in t_det3 t_shape t_ori t_scan; do /usr/bin/time -f "$M $t (만든 그림 6장) %es" env BD_OUT=$ROOT/gen_$M bin_$M/$t $GEN > /dev/null 2>&1; done; fi
 done
 echo "=== OpenCV 함수 52가지: PC(x86) vs 이 러너 스칼라"; diff expected/eq_x86.txt out_scalar/eq.txt && echo "모두 같음" || true
-echo "=== 엔진 끝 단계: PC(x86) 해시 vs 이 러너 스칼라"; diff <(sort expected/x86.txt) <(sort out_scalar/manifest.txt) > /dev/null && echo "모두 같음" || echo "다름 있음"
+echo "=== 엔진: PC(x86) 해시 vs 이 러너 스칼라 ($(wc -l < expected/x86.txt)개)"; diff <(sort expected/x86.txt) <(sort out_scalar/manifest.txt) > /tmp/d.txt && echo "모두 같음" || { echo "다름 $(grep -c '^>' /tmp/d.txt)개"; grep '^>' /tmp/d.txt | head -20; }
 for M in neon neon2; do
   echo "=== OpenCV 함수 52가지: 스칼라 vs $M"; diff out_scalar/eq.txt out_$M/eq.txt | grep "^>" || echo "모두 같음"
-  echo "=== 엔진 끝 단계: 스칼라 vs $M (값마다)"; python3 ci/cmp.py out_scalar out_$M
+  echo "=== 엔진: 스칼라 vs $M (값마다)"; python3 ci/cmp.py out_scalar out_$M
 done
+echo "=== 엔진(만든 그림 6장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py gen_scalar gen_neon2
