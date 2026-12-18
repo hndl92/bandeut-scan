@@ -1611,6 +1611,15 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** (12-18 22:29) 기본·유리·직물 단추 소리 = 폰의 시스템 클릭 소리. v = 앱 소리 크기 0~1 */
+        @JavascriptInterface
+        public void clickSound(final float v) {
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                if (am != null) am.playSoundEffect(android.media.AudioManager.FX_KEY_CLICK, Math.max(0f, Math.min(1f, v)));
+            } catch (Exception e) {}
+        }
+
         /** (v2.8.0) 폰 소리 상태: "normal" | "vibrate" | "silent" - 무음·진동이면 앱 안 카메라가 찰칵 소리를 내지 않음 */
         @JavascriptInterface
         public String ringer() {
