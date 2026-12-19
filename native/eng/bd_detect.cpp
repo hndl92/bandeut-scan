@@ -5,7 +5,7 @@
 #include <cstring>
 using namespace cv;
 namespace bd {
-Cfg cfg;
+thread_local Cfg cfg;   /* (4단계 4c) 스레드마다 따로 - 책 쪽 펴기가 잠깐 켰다 끄는 값(THICK_ALONG)이 다른 스레드의 일에 새지 않게 */
 static const int MM_CVMAX = 18;
 double median(const VD& a) { return percentile(a, 50); }
 VD solveSmall(std::vector<VD>& A, VD& b, int n) {

@@ -7,7 +7,7 @@ typedef std::vector<uchar> U8;                 // JS Uint8Array (0/255 가면)
 typedef std::vector<double> VD;                // JS 숫자 배열 / Float64Array
 struct Curve { VD p, c, t, base; double th = 0, T = 0; bool hasBase = false, txt = false, hasT = false; int weak = 0, ext = 0; };   // weak: 0 없음, 1 true(표 칸 글줄), 2 "foot"(글자 발)          // JS { p, c, th, t, base, ext } (t 비어 있음 = 없음, th 0 = 없음)
 struct Poly { double mx = 0, sx = 1; VD co; double operator()(double xx) const { const double t = (xx - mx) / sx; double v = 0, p = 1; for (size_t k = 0; k < co.size(); k++) { v += co[k] * p; p *= t; } return v; } };   // polyfit 이 돌려주는 함수
-struct Cfg { bool THICK_ALONG = false; double TUNE_XHR = 3, TUNE_STRAIGHT = 0.25; };  extern Cfg cfg;        // 시험 스위치 가운데 값이 필요한 것
+struct Cfg { bool THICK_ALONG = false; double TUNE_XHR = 3, TUNE_STRAIGHT = 0.25; };  extern thread_local Cfg cfg;        // 시험 스위치 가운데 값이 필요한 것
 double median(const VD& a);
 VD solveSmall(std::vector<VD>& A, VD& b, int n);
 Poly polyfit(const VD& x, const VD& y, int deg, const VD* w = nullptr);

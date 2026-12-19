@@ -1,6 +1,7 @@
 #include "bd_api.h"
 #include "bd_near.h"
 #include "bd_cover.h"
+#include "bd_book.h"
 #include "bd_icc.h"
 #include "bd_scan.h"
 #include "bd_corner.h"
@@ -126,6 +127,24 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     else { Paper P = autoCornersDoc(sm); found = P.found; unc = !P.found || P.uncertain; if (P.found) { q = P.corners; try { q = picWalk(sm, orderQuad(q), &walked); } catch (...) {} } else q = Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}}; }
     std::string r = "ok"; char b[48]; for (auto& p : q) { snprintf(b, sizeof b, " %.17g", clampd(p[0], 0, W - 1)); r += b; snprintf(b, sizeof b, " %.17g", clampd(p[1], 0, H - 1)); r += b; }
     return r + (unc ? " 1" : " 0") + (found ? " 1 " : " 0 ") + kind + (walked ? " 1 " : " 0 ") + ms(); }
+  if (o == "bpage") {   // (4단계 4c ①) 책의 한 쪽 펴기(웹 D3.page2d): a = [이름표, 작업본 sw, sh, 쪽 입력 묶음(parsePage2d)…]. 결과는 bp<이름표>.json(크기 · 글줄 · 기록) + _tru.bin(컬러본) + _bw8.bin(흑백 판)
+    // 돌려줌: "ok W H 모두ms" / "nul <웹에 넘김 0·1> 모두ms"(웹 page2d 가 null 을 내는 경우와 같음 - 까닭은 json 의 log.why. 넘김 1 이면 웹 엔진이 다시 함)
+    if (na < 20) return "args"; const int tag = (int)a[0]; if (!sameShape(rgb0, a[1], a[2])) return "aspect"; const int W = (int)jsRound(a[1]), H = (int)jsRound(a[2]); Mat sm; if (rgb.cols == W && rgb.rows == H) sm = rgb; else if (rgb0.cols == W && rgb0.rows == H) sm = rgb0; else resize(rgb0, sm, Size(W, H), 0, 0, W < rgb0.cols ? INTER_AREA : INTER_LINEAR);
+    Quad quad; double lng = 0, f35 = 0; Page2dOpts po; if (!parsePage2d(a + 3, (size_t)na - 3, quad, lng, f35, po)) return "args";
+    Mat full = rgb0; if (std::max(full.cols, full.rows) > 4096) { const double fr = 4096.0 / std::max(full.cols, full.rows); Mat t; resize(full, t, Size((int)jsRound(full.cols * fr), (int)jsRound(full.rows * fr)), 0, 0, INTER_AREA); full = t; }   // (웹: 원본을 긴 변 4096 까지만)
+    const Mat& photoF = std::max(full.cols, full.rows) > std::max(sm.cols, sm.rows) * 1.05 ? full : sm;
+    Page2dOut R = page2d(sm, photoF, quad, lng, f35 > 0 ? f35 : NAN, po); const std::string base = std::string(outDir) + "/bp" + std::to_string(tag);
+    std::string js = "{\"ok\":"; js += R.ok ? "true" : "false"; js += ",\"hand\":"; js += R.hand ? "true" : "false"; js += ",\"log\":" + (R.logJson.empty() ? std::string("{}") : R.logJson);
+    if (!R.ok) { js += "}"; if (!dump(base + ".json", js.data(), js.size())) return "write"; return std::string("nul ") + (R.hand ? "1 " : "0 ") + ms(); }
+    const size_t N = (size_t)R.W * R.H; BlkBands bb; double tTone = 0;
+    if (!R.photo) { bb = blkBands(R.ng, R.W, R.H, R.xh); const auto ta = CK::now(); R.bw8 = bw8From(renderToneFull(R.W, R.H, R.ng, R.black, R.xh, &R.tru, nullptr)); tTone = std::chrono::duration<double, std::milli>(CK::now() - ta).count(); }
+    if (R.tru.size() != N * 4 || R.bw8.size() != N) return "empty"; if (!dump(base + "_tru.bin", R.tru.data(), N * 4) || !dump(base + "_bw8.bin", R.bw8.data(), N)) return "write";
+    js += ",\"W\":"; jn(js, R.W); js += ",\"H\":"; jn(js, R.H); js += ",\"black\":"; jn(js, R.black); js += ",\"xh\":"; jn(js, R.xh); js += ",\"photo\":"; js += R.photo ? "true" : "false"; js += ",\"tone\":"; jn(js, jsRound(tTone)); js += ",\"pw\":"; jn(js, photoF.cols);
+    js += ",\"frame\":{\"L\":"; jn(js, R.frame[0]); js += ",\"R\":"; jn(js, R.frame[1]); js += ",\"T\":"; jn(js, R.frame[2]); js += ",\"B\":"; jn(js, R.frame[3]); js += "},\"tlines\":[";
+    for (size_t i = 0; i < R.tlines.size(); i++) { if (i) js += ','; js += "{\"p\":"; ja(js, R.tlines[i].p); js += ",\"c\":"; ja(js, R.tlines[i].c); js += ",\"th\":"; jn(js, R.tlines[i].th); js += "}"; }
+    js += "],\"bands\":"; if (!bb.ok) js += "null"; else { js += "{\"bl\":"; jn(js, bb.bl); js += ",\"ft\":"; jn(js, bb.ft); js += ",\"ls\":"; if (bb.hasLs) jn(js, bb.ls); else js += "null"; js += ",\"cl\":"; if (bb.hasCl) jn(js, bb.cl); else js += "null"; js += "}"; }
+    js += "}"; if (!dump(base + ".json", js.data(), js.size())) return "write";
+    return "ok " + std::to_string(R.W) + " " + std::to_string(R.H) + " " + ms(); }
   if (o == "crop") { if (na < 5) return "args"; Mat c = cropOf(rgb, a, a[4]); if (!dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return "write";
     return "ok " + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }
   if (o == "near") { if (na < 12) return "args"; Mat c = cropOf(rgb, a, 640); Quad sd; for (int i = 0; i < 4; i++) sd[i] = {a[4 + 2 * i], a[5 + 2 * i]};

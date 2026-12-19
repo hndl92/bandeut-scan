@@ -16,7 +16,7 @@ async def main():
         async with async_playwright() as p:
             b=await p.chromium.launch(); pg=await b.new_page(); err=[]; pg.on('pageerror',lambda e:err.append(str(e)[:200]))
             await pg.goto('http://127.0.0.1:8767/index.html'); await pg.wait_for_timeout(1500)
-            js=await pg.evaluate('(async () => { '+open(T+'/lib.js').read()+' for (let i = 0; i < 300 && !(CV && CV.Mat); i++) await new Promise((r) => setTimeout(r, 100)); '+CMP+' return await ('+open(f'{T}/{name}.js').read()+')('+json.dumps(['http://127.0.0.1:8769/'+os.path.basename(p) for p in pngs])+', cmp); })()'); await b.close()
+            js=await pg.evaluate('(async () => { '+open(T+'/lib.js').read()+' for (let i = 0; i < 300 && !(CV && CV.Mat); i++) await new Promise((r) => setTimeout(r, 100)); '+CMP+' return await ('+open(f'{T}/{name}.js').read().replace('BK_PREP', open(T+'/bk_prep.js').read())+')('+json.dumps(['http://127.0.0.1:8769/'+os.path.basename(p) for p in pngs])+', cmp); })()'); await b.close()
     finally:
         for f in glob.glob(A+'/zz_n_*.bin')+glob.glob(A+'/zz_in*.png')+glob.glob(A+'/zz_in*.txt')+glob.glob(A+'/manifest.txt'): os.remove(f)
     same=tie=0; bad=[]
