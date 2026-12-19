@@ -64,7 +64,7 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   if (!sameShape(rgb, sw, sh)) return "aspect";
   const double k = rgb.cols / sw; double cs[4][2]; for (int i = 0; i < 4; i++) { cs[i][0] = q[2 * i] * k; cs[i][1] = q[2 * i + 1] * k; }
   g_par.store(!(flags & 8)); g_fuse.store(!(flags & 16)); g_noIcc.store((flags & 32) != 0);   /* (v2.9.3) flags 8 = 한 코어로(견주기용) */
-  const auto t1 = CK::now(); ScanOpts o; o.noOrient = flags & 1; o.picTone = (flags & 2) != 0; o.f35 = f35 > 0 ? f35 : NAN;
+  const auto t1 = CK::now(); ScanOpts o; o.noOrient = flags & 1; o.picTone = (flags & 2) != 0; o.flat = (flags & 64) != 0;   /* (4단계) flags 64 = 그림(표지) */ o.f35 = f35 > 0 ? f35 : NAN;
   ScanOut R = runScan(rgb, cs, longSide, o); const auto t2 = CK::now();
   if (R.status == 1) return "3d"; if (R.status == 2) return "flat"; if (R.status != 0 || R.tru.empty() || R.W <= 0 || R.H <= 0) return "empty";
   const std::string d = std::string(outDir) + "/"; const size_t N = (size_t)R.W * R.H; const bool fin = (flags & 4) && !R.photo; double tTone = 0;

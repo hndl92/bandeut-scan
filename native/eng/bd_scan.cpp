@@ -1,4 +1,5 @@
 #include "bd_scan.h"
+#include "bd_pic.h"
 #include "bd_js.h"
 #include "bd_util.h"
 #include <opencv2/imgproc.hpp>
@@ -12,7 +13,7 @@ template <class Fx, class Fy> static void fillMap(Mat& rx, Mat& ry, int W, int H
 static std::vector<Curve> cat(const std::vector<Curve>& a, const std::vector<Curve>& b) { std::vector<Curve> o = a; o.insert(o.end(), b.begin(), b.end()); return o; }
 
 ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, const ScanOpts& opts) {
-  ScanOut R; if (opts.flat) { R.status = 2; return R; }
+  ScanOut R;   // (4단계 4a ①) 그림(opts.flat) 길도 여기서: 휜 변이 있으면 picFlatMap 지도로 펴고, 색은 표지 방식(photoFinish "fit")
   auto rsT = std::chrono::steady_clock::now(); auto RSL = [&](const char* k) { const auto n = std::chrono::steady_clock::now(); const double d = std::chrono::duration<double, std::milli>(n - rsT).count(); rsT = n; for (auto& e : R.tms) if (e.first == k) { e.second += d; return; } R.tms.push_back({k, d}); };   // JS RSL
   auto dist = [](const double* a, const double* b) { return jsHypot(a[0] - b[0], a[1] - b[1]); };
   const double *tl = corners[0], *tr = corners[1], *br = corners[2], *bl = corners[3];
@@ -25,7 +26,9 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
   { std::vector<Point2f> sp, dp; for (int i = 0; i < 4; i++) sp.push_back(Point2f((float)corners[i][0], (float)corners[i][1]));
     dp = {Point2f(0, 0), Point2f((float)(W - 1), 0), Point2f((float)(W - 1), (float)(H - 1)), Point2f(0, (float)(H - 1))};
     Mat Mp = getPerspectiveTransform(sp, dp); M3 MpA; for (int i = 0; i < 9; i++) MpA[i] = ((const double*)Mp.data)[i];
-    warpPerspective(rgb, warped, Mp, Size(W, H), INTER_CUBIC, BORDER_REPLICATE, Scalar()); HiA = inv3(MpA); }
+    if (opts.flat) { PicFlat pf; try { Quad Qc; for (int i = 0; i < 4; i++) Qc[i] = {corners[i][0], corners[i][1]}; pf = picFlatMap(rgb, Qc, W, H, opts.f35); } catch (...) { pf = PicFlat(); }
+      if (pf.has) remap(rgb, warped, pf.MX, pf.MY, INTER_CUBIC, BORDER_REPLICATE, Scalar()); R.picFlat = pf.has; R.picSag = pf.sag; }
+    if (warped.empty()) warpPerspective(rgb, warped, Mp, Size(W, H), INTER_CUBIC, BORDER_REPLICATE, Scalar()); HiA = inv3(MpA); }
   RSL("warp");
   const Mat& photo = rgb;
   const int trim = toInt32(0.004 * std::max(W, H));
@@ -39,7 +42,7 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
   { float hb[64] = {0}; for (double v : gs) hb[std::min(63, toInt32(v) >> 2)]++;
     int mb = 0; double best = -1; for (int b = 0; b < 64; b++) { double t = 0; for (int k = -2; k <= 2; k++) { const int j = b + k; if (j >= 0 && j < 64) t += (double)hb[j] * (3 - std::abs(k)); } if (t > best) { best = t; mb = b; } }
     const double p95 = percentile256(gs, 95), ratio = (mb * 4 + 2) / jsMax(p95, 1);
-    if (ratio < 0.6) { PhotoOut out = photoFinish(base, opts.picTone ? "fit" : "photo"); R.W = W; R.H = H; R.black = 0; R.xh = 20; R.rows = {Row()}; R.tru = std::move(out.rgba); R.bw8 = std::move(out.bw8); R.photo = true; return R; } }
+    if (ratio < 0.6 || opts.flat) { PhotoOut out = photoFinish(base, opts.flat || opts.picTone ? "fit" : "photo"); RSL("photofin"); R.W = W; R.H = H; R.black = 0; R.xh = 20; R.rows = {Row()}; R.tru = std::move(out.rgba); R.bw8 = std::move(out.bw8); R.photo = true; return R; } }
 
   const double DS = 0.5; int WF0 = W, HF0 = H; Mat baseF; bool hasF = false; double sx2 = 1, sy2 = 1;
   if (DS < 1 && std::max(W, H) * DS >= 900) { Mat sm; resize(base, sm, Size((int)jsRound(W * DS), (int)jsRound(H * DS)), 0, 0, INTER_AREA); baseF = base; hasF = true; sx2 = (double)sm.cols / W; sy2 = (double)sm.rows / H; base = sm; W = sm.cols; H = sm.rows; N = (size_t)W * H; }

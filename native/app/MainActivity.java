@@ -1544,7 +1544,7 @@ public class MainActivity extends Activity {
                     JSONObject j = new JSONObject(job); JSONArray qa = j.getJSONArray("q"); double[] q = new double[8]; for (int i = 0; i < 8; i++) q[i] = qa.getDouble(i);
                     File d = natDir(id);
                     st = !NAT_OK ? "nolib" : natScanFile(new File(d, "in.jpg").getPath(), d.getPath(), q, j.getDouble("sw"), j.getDouble("sh"), j.optInt("rot", 0), j.getDouble("long"),
-                            (j.optBoolean("noOrient") ? 1 : 0) | (j.optBoolean("picTone") ? 2 : 0) | (j.optInt("xf", 0) & 24) | (j.optBoolean("fin") ? 4 : 0), j.optDouble("f35", 0));
+                            (j.optBoolean("noOrient") ? 1 : 0) | (j.optBoolean("picTone") ? 2 : 0) | (j.optInt("xf", 0) & 24) | (j.optBoolean("flat") ? 64 : 0) | (j.optBoolean("fin") ? 4 : 0), j.optDouble("f35", 0));
                 } catch (Throwable e) { st = "java " + e.getClass().getSimpleName(); }
                 final String js = "window.natDone&&window.natDone(" + JSONObject.quote(id) + "," + JSONObject.quote(st == null ? "null" : st) + ")";
                 runOnUiThread(() -> web.evaluateJavascript(js, null));

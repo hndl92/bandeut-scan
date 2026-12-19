@@ -10,6 +10,8 @@ CMP='''const cmp = async (name, arr) => { const b = await (await fetch("theme/zz
 async def main():
     for f in glob.glob(A+'/zz_n_*.bin'): os.remove(f)
     for i,p in enumerate(pngs): shutil.copy(p, f'{A}/zz_in{i}.png')
+    for i,p in enumerate(pngs):
+        if os.path.exists(p[:-4]+'.txt'): shutil.copy(p[:-4]+'.txt', f'{A}/zz_in{i}.txt')   # (4단계) 그림마다 딸린 값(모서리 등)
     try:
         r=subprocess.run([f'{T}/{name}']+pngs,capture_output=True,text=True,cwd=T,env=dict(os.environ,BD_OUT=A)); cp=dict(l.split(' ',1) for l in r.stdout.splitlines() if ' ' in l)
         if r.returncode: print('C++ 실패', r.stderr[-300:])
@@ -18,7 +20,7 @@ async def main():
             await pg.goto('http://127.0.0.1:8767/index.html'); await pg.wait_for_timeout(1500)
             js=await pg.evaluate('(async () => { '+open(T+'/lib.js').read()+' for (let i = 0; i < 300 && !(CV && CV.Mat); i++) await new Promise((r) => setTimeout(r, 100)); '+CMP+' return await ('+open(f'{T}/{name}.js').read()+')('+json.dumps([f'theme/zz_in{i}.png' for i in range(len(pngs))])+', cmp); })()'); await b.close()
     finally:
-        for f in glob.glob(A+'/zz_n_*.bin')+glob.glob(A+'/zz_in*.png')+glob.glob(A+'/manifest.txt'): os.remove(f)
+        for f in glob.glob(A+'/zz_n_*.bin')+glob.glob(A+'/zz_in*.png')+glob.glob(A+'/zz_in*.txt')+glob.glob(A+'/manifest.txt'): os.remove(f)
     same=tie=0; bad=[]
     for k,v in js.items():
         if k.startswith('_'): continue
