@@ -35,3 +35,5 @@ double jsToFixed(double x, int f) {
   d.insert(d.size() - f, "."); const double v = strtod(d.c_str(), nullptr); return x < 0 ? -v : v;
 }
 }
+#include "bd_util.h"
+namespace bd { std::atomic<bool> g_par{true}; std::atomic<bool> g_fuse{true}; }

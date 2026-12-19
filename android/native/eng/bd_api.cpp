@@ -47,6 +47,7 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   Mat rgb = loadPhoto(inPath, rot); if (rgb.empty()) return "decode";
   if (!sameShape(rgb, sw, sh)) return "aspect";
   const double k = rgb.cols / sw; double cs[4][2]; for (int i = 0; i < 4; i++) { cs[i][0] = q[2 * i] * k; cs[i][1] = q[2 * i + 1] * k; }
+  g_par.store(!(flags & 8)); g_fuse.store(!(flags & 16));   /* (v2.9.3) flags 8 = 한 코어로(견주기용) */
   const auto t1 = CK::now(); ScanOpts o; o.noOrient = flags & 1; o.picTone = (flags & 2) != 0; o.f35 = f35 > 0 ? f35 : NAN;
   ScanOut R = runScan(rgb, cs, longSide, o); const auto t2 = CK::now();
   if (R.status == 1) return "3d"; if (R.status == 2) return "flat"; if (R.status != 0 || R.tru.empty() || R.W <= 0 || R.H <= 0) return "empty";
@@ -55,7 +56,7 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   if (R.tru.size() != N * 4 || !dump(d + "tru.bin", R.tru.data(), R.tru.size())) return "write";
   if (R.photo || fin) { if (R.bw8.size() != N || !dump(d + "bw8.bin", R.bw8.data(), N)) return "write"; }
   else { if (R.ng.size() != N || !dump(d + "ng.bin", R.ng.data(), N * 4)) return "write"; }
-  const auto t3 = CK::now(); std::string s = "{\"W\":"; jn(s, R.W); s += ",\"H\":"; jn(s, R.H); s += ",\"orient\":"; jn(s, R.orient); s += ",\"black\":"; jn(s, R.black); s += ",\"xh\":"; jn(s, R.xh); s += ",\"photo\":"; s += R.photo ? "true" : "false"; s += ",\"fin\":"; s += fin ? "true" : "false";
+  const auto t3 = CK::now(); std::string s = "{\"thr\":"; jn(s, cv::getNumThreads()); s += ",\"par\":"; s += g_par.load() ? "true" : "false"; s += ",\"fuse\":"; s += g_fuse.load() ? "true" : "false"; s += ",\"W\":"; jn(s, R.W); s += ",\"H\":"; jn(s, R.H); s += ",\"orient\":"; jn(s, R.orient); s += ",\"black\":"; jn(s, R.black); s += ",\"xh\":"; jn(s, R.xh); s += ",\"photo\":"; s += R.photo ? "true" : "false"; s += ",\"fin\":"; s += fin ? "true" : "false";
   s += ",\"w0\":"; jn(s, R.w0rel); s += ",\"stiff\":"; jn(s, R.stiffMode); s += ",\"kept\":"; s += R.flatKept ? "true" : "false"; s += ",\"pw\":"; jn(s, rgb.cols); s += ",\"ph\":"; jn(s, rgb.rows);
   s += ",\"ms\":{\"open\":"; jn(s, jsRound(ms(t0, t1))); s += ",\"scan\":"; jn(s, jsRound(ms(t1, t2))); s += ",\"tone\":"; jn(s, jsRound(tTone)); s += ",\"write\":"; jn(s, jsRound(ms(t2, t3) - tTone)); s += "},\"rs\":{"; for (size_t i = 0; i < R.tms.size(); i++) { if (i) s += ','; s += '"'; s += R.tms[i].first; s += "\":"; jn(s, jsRound(R.tms[i].second * 10) / 10); } s += "},\"rows\":[";
   for (size_t i = 0; i < R.rows.size(); i++) { if (i) s += ','; s += '{'; const RowK* K[3] = {&R.rows[i].h, &R.rows[i].v, &R.rows[i].t}; const char* nm[3] = {"h", "v", "t"}; bool any = false;
@@ -81,7 +82,9 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
   if (o == "kind") {
     const double s = jsMin(1, 2600.0 / std::max(rgb.cols, rgb.rows)); const int W = (int)jsRound(rgb.cols * s), H = (int)jsRound(rgb.rows * s);
     Mat sm; if (W == rgb.cols && H == rgb.rows) sm = rgb; else resize(rgb, sm, Size(W, H), 0, 0, INTER_AREA); if (!sm.isContinuous()) sm = sm.clone();
-    const double c0 = lightShare(sm.data, W, H, 3, nullptr); char b[96]; snprintf(b, sizeof b, "ok %.17g %d %d ", c0, W, H); return std::string(b) + ms();
+    const double c0 = lightShare(sm.data, W, H, 3, nullptr); char b[96]; snprintf(b, sizeof b, "ok %.17g %d %d ", c0, W, H);
+    if (na >= 1 && a[0] > 0) { const double B[4] = {0, 0, 1, 1}; Mat c = cropOf(rgb, B, a[0]); if (dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return std::string(b) + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }   // (v2.9.3) 모델 첫 조각(사진 전체, 긴 변 a[0])도 같이 - 다리 한 번 덜
+    return std::string(b) + ms();
   }
   if (o == "crop") { if (na < 5) return "args"; Mat c = cropOf(rgb, a, a[4]); if (!dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return "write";
     return "ok " + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }
