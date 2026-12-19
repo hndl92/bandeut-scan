@@ -82,7 +82,9 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
   if (o == "kind") {
     const double s = jsMin(1, 2600.0 / std::max(rgb.cols, rgb.rows)); const int W = (int)jsRound(rgb.cols * s), H = (int)jsRound(rgb.rows * s);
     Mat sm; if (W == rgb.cols && H == rgb.rows) sm = rgb; else resize(rgb, sm, Size(W, H), 0, 0, INTER_AREA); if (!sm.isContinuous()) sm = sm.clone();
-    const double c0 = lightShare(sm.data, W, H, 3, nullptr); char b[96]; snprintf(b, sizeof b, "ok %.17g %d %d ", c0, W, H); return std::string(b) + ms();
+    const double c0 = lightShare(sm.data, W, H, 3, nullptr); char b[96]; snprintf(b, sizeof b, "ok %.17g %d %d ", c0, W, H);
+    if (na >= 1 && a[0] > 0) { const double B[4] = {0, 0, 1, 1}; Mat c = cropOf(rgb, B, a[0]); if (dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return std::string(b) + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }   // (v2.9.3) 모델 첫 조각(사진 전체, 긴 변 a[0])도 같이 - 다리 한 번 덜
+    return std::string(b) + ms();
   }
   if (o == "crop") { if (na < 5) return "args"; Mat c = cropOf(rgb, a, a[4]); if (!dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return "write";
     return "ok " + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }
