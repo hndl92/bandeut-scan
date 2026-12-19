@@ -1412,6 +1412,7 @@ public class MainActivity extends Activity {
     /** (v2.9.0) 문서 모서리 찾기: 작업본(sw x sh, 돌림 rot) 화소로 "ok x0 y0 .. x3 y3 uncertain found ms" 또는 까닭. 푼 사진은 펴기 때 다시 씀 → natForget 로 지움. */
     private static native String natCornersFile(String in, double sw, double sh, int rot);
     private static native void natForget(String in);
+    private static native String natOpFile(String op, String in, String outDir, double[] a, int rot);   // (v2.9.1) "kind" · "crop" · "near"
     /** (v2.9.0) 방금 고른 사진들의 주소: 페이지가 사진 바이트를 다리로 보내지 않고 앱이 그 파일을 직접 읽게 (이름 + 크기로 찾음) */
     private final ArrayList<Uri> natUris = new ArrayList<>();
     private final HashMap<Uri, String> natKeys = new HashMap<>();
@@ -1518,6 +1519,20 @@ public class MainActivity extends Activity {
                     st = !NAT_OK ? "nolib" : natCornersFile(new File(natDir(id), "in.jpg").getPath(), j.getDouble("sw"), j.getDouble("sh"), j.optInt("rot", 0));
                 } catch (Throwable e) { st = "java " + e.getClass().getSimpleName(); }
                 final String js = "window.natDone&&window.natDone(" + JSONObject.quote(id + "c") + "," + JSONObject.quote(st == null ? "null" : st) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            });
+        }
+        /** (v2.9.1) 같은 사진(앱이 한 번 푼 것)으로 종류 살피기 · 모델에 줄 조각(crop.bin) · 모델 뒤 다듬기 - 끝나면 window.natDone(rid, 결과) */
+        @JavascriptInterface
+        public void natOp(final String id, final String rid, final String job) {
+            natExec.execute(() -> {
+                String st;
+                try {
+                    JSONObject j = new JSONObject(job); JSONArray aa = j.optJSONArray("a"); double[] a = new double[aa == null ? 0 : aa.length()]; for (int i = 0; i < a.length; i++) a[i] = aa.getDouble(i);
+                    File d = natDir(id);
+                    st = !NAT_OK ? "nolib" : natOpFile(j.getString("op"), new File(d, "in.jpg").getPath(), d.getPath(), a, j.optInt("rot", 0));
+                } catch (Throwable e) { st = "java " + e.getClass().getSimpleName(); }
+                final String js = "window.natDone&&window.natDone(" + JSONObject.quote(rid) + "," + JSONObject.quote(st == null ? "null" : st) + ")";
                 runOnUiThread(() -> web.evaluateJavascript(js, null));
             });
         }

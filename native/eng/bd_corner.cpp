@@ -3,6 +3,7 @@
 #include "bd_util.h"
 #include <opencv2/imgproc.hpp>
 namespace bd {
+thread_local PaperCfg g_pcfg;
 using namespace cv;
 static const double PI = 3.141592653589793;
 static inline int rnd(double v) { return (int)jsRound(v); }
@@ -100,7 +101,7 @@ void lineCandidates(const PMap& pm, std::vector<Line>& horiz, std::vector<Line>&
       if (st > thr) pos += jsMin(st, 60); else if (st < -thr) neg += jsMin(-st, 60); }
     return jsMax(pos, neg) - 0.5 * jsMin(pos, neg); };
   for (auto& c : cl) c.step = jsMax(jsMax(stepOf(c, pm.P, 10, 1), stepOf(c, pm.AA, 10, 3)), stepOf(c, pm.BB, 10, 3));
-  auto pick = [&](bool hor) { std::vector<Line> o; for (auto& c : cl) if ((std::fabs(c.ny) >= std::fabs(c.nx)) == hor) o.push_back(c); std::stable_sort(o.begin(), o.end(), [](const Line& a, const Line& b) { return a.step > b.step; }); if (o.size() > 18) o.resize(18); return o; };
+  auto pick = [&](bool hor) { std::vector<Line> o; for (auto& c : cl) if ((std::fabs(c.ny) >= std::fabs(c.nx)) == hor) o.push_back(c); std::stable_sort(o.begin(), o.end(), [](const Line& a, const Line& b) { return a.step > b.step; }); if ((int)o.size() > g_pcfg.topN) o.resize(g_pcfg.topN); return o; };
   horiz = pick(true); vert = pick(false);
   Line b; b.border = true; b.nx = 0; b.ny = 1; b.rho = 0; horiz.push_back(b); b.rho = H - 1; horiz.push_back(b); b.nx = 1; b.ny = 0; b.rho = 0; vert.push_back(b); b.rho = W - 1; vert.push_back(b);
 }
@@ -260,7 +261,7 @@ std::vector<Cand> paperCands(PMap& pm, const std::vector<Line>& horiz, const std
 
 static inline uchar u8t(double v) { return (uchar)(int)clampd(v, 0, 255); }                          // clamp(…, 0, 255) 를 Uint8Array 에 담기 (소수는 버림)
 std::vector<Quad> findPaper(const Mat& rgb) {
-  const double sc = 900.0 / std::max(rgb.rows, rgb.cols); Mat sm; resize(rgb, sm, Size(0, 0), sc, sc, INTER_AREA); GaussianBlur(sm, sm, Size(5, 5), 0);
+  const double sc = (double)g_pcfg.fpl / std::max(rgb.rows, rgb.cols); Mat sm; resize(rgb, sm, Size(0, 0), sc, sc, INTER_AREA); GaussianBlur(sm, sm, Size(5, 5), 0);
   const int h = sm.rows, w = sm.cols; const size_t N = (size_t)w * h; Mat hsv, lab, gray, gx, gy; cvtColor(sm, hsv, COLOR_RGB2HSV); cvtColor(sm, lab, COLOR_RGB2Lab); cvtColor(sm, gray, COLOR_RGB2GRAY); Sobel(gray, gx, CV_32F, 1, 0, 3); Sobel(gray, gy, CV_32F, 0, 1, 3);
   const uchar *G = gray.data, *HS = hsv.data, *LB = lab.data; const float *GX = (const float*)gx.data, *GY = (const float*)gy.data;
   auto edgeSupport = [&](const Quad& o) { int hits = 0, tot = 0;
@@ -412,7 +413,7 @@ Quad cornerTips(const Mat& rgb, const Quad& q, const std::vector<int>* skip) {
   return out;
 }
 Paper detectPaper(const Mat& rgb, bool mode3d) {
-  Paper R; PMap pm = paperMap(rgb, 640, nullptr, true); if (!pm.smOk) pm.sm0.release(); std::vector<Line> horiz, vert; lineCandidates(pm, horiz, vert); const int W = pm.W, H = pm.H;
+  Paper R; PMap pm = paperMap(rgb, g_pcfg.dpl, nullptr, true); if (!pm.smOk) pm.sm0.release(); std::vector<Line> horiz, vert; lineCandidates(pm, horiz, vert); const int W = pm.W, H = pm.H;
   std::vector<Cand> cands = paperCands(pm, horiz, vert);
   for (auto& q0 : findPaper(rgb)) { Cand cd; for (int i = 0; i < 4; i++) cd.q[i] = {q0[i][0] * pm.sc, q0[i][1] * pm.sc}; const bool nb[4] = {false, false, false, false}; if (quadScore(pm, cd.q, nb, nullptr, cd.r)) { cd.mask = true; cands.push_back(cd); } }
   std::stable_sort(cands.begin(), cands.end(), [](const Cand& x, const Cand& y) { return x.r.score > y.r.score; });
@@ -430,7 +431,7 @@ Paper detectPaper(const Mat& rgb, bool mode3d) {
     const PMap pm2 = paperMap(rgb, L2, &q0); const double f = pm2.sc / pm.sc; Quad q; for (int i = 0; i < 4; i++) q[i] = {clampd(best.q[i][0] * f, 0, pm2.W - 1), clampd(best.q[i][1] * f, 0, pm2.H - 1)};
     q = refineOnMap(pm2, q); for (int i = 0; i < 4; i++) outq[i] = {q[i][0] / pm2.sc, q[i][1] / pm2.sc}; }
   bool hasExt = false;
-  if (!mode3d && best.blob == 0) { ExtS ext; try { hasExt = extendSheet(rgb, pm, best.q, horiz, vert, ext); } catch (...) { hasExt = false; }
+  if (!mode3d && !g_pcfg.noExtend && best.blob == 0) { ExtS ext; try { hasExt = extendSheet(rgb, pm, best.q, horiz, vert, ext); } catch (...) { hasExt = false; }
     if (hasExt) { const int s = ext.s, s1 = (ext.s + 1) % 4; outq[s] = {ext.q[s][0] / pm.sc, ext.q[s][1] / pm.sc}; outq[s1] = {ext.q[s1][0] / pm.sc, ext.q[s1][1] / pm.sc}; } }
   const Cand* second = nullptr; for (auto& c : cands) { bool far_ = false; for (int i = 0; i < 4; i++) if (jsHypot(c.q[i][0] - best.q[i][0], c.q[i][1] - best.q[i][1]) > 0.05 * std::max(W, H)) far_ = true; if (far_) { second = &c; break; } }
   R.found = true; R.corners = orderQuad(outq); R.score = jsToFixed(best.r.score, 3); R.second = second ? jsToFixed(second->r.score, 3) : 0; R.n = (int)cands.size(); R.mask = best.mask; R.extended = hasExt;

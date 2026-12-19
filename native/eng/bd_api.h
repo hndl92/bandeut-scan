@@ -8,5 +8,6 @@ namespace bd {
 std::string scanFile(const char* inPath, const char* outDir, const double q[8], double sw, double sh, int rot, double longSide, int flags, double f35);
 // 문서 모서리 찾기(웹 엔진의 detectPaper → cornerTips): 작업본 크기(sw x sh, 돌린 뒤)로 줄인 그림에서. 돌려주는 값: "ok x0 y0 x1 y1 x2 y2 x3 y3 <uncertain 0|1> <found 0|1> <ms>" 또는 까닭
 std::string cornersFile(const char* inPath, double sw, double sh, int rot);
+std::string opFile(const char* op, const char* inPath, const char* outDir, const double* a, int na, int rot);   // (v2.9.1) "kind" · "crop" · "near" - bd_api.cpp 설명
 void forgetPhoto(const char* inPath);                      // 풀어 둔 사진을 메모리에서 지움 (한 장이 끝나면)
 }

@@ -35,6 +35,8 @@ struct ExtS { int s = -1; Quad q; double t = 0, score = 0; };
 bool extendSheet(const cv::Mat& rgb, const PMap& pm, const Quad& q, const std::vector<Line>& horiz, const std::vector<Line>& vert, ExtS& out);
 Quad cornerTips(const cv::Mat& rgb, const Quad& q, const std::vector<int>* skip = nullptr);
 struct Paper { bool found = false, uncertain = true, object = false, extended = false, mask = false; Quad corners; double score = 0, second = 0, sides[4] = {0, 0, 0, 0}; int n = 0; };
+struct PaperCfg { int dpl = 640, fpl = 900, topN = 18; bool noExtend = false; };   // 종이 찾기 설정: 기본 = 페이지(웹 엔진). 카메라 엔진(camtest_engine DEF) = 400 · 600 · 10 · 늘이기 끔
+extern thread_local PaperCfg g_pcfg;
 Paper detectPaper(const cv::Mat& rgb, bool mode3d = false);                                             // JS detectPaper(rgb) (ST.mode === "3d" 이면 mode3d)
 Paper autoCornersDoc(const cv::Mat& rgb);                                                               // JS autoCorners 의 문서 길: detectPaper → cornerTips (모서리는 사진 화소)
 }
