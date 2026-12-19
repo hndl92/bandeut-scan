@@ -1,3 +1,5 @@
+#include "../eng/bd_util.h"
+#include <cstdlib>
 // 비교 시험: 한 장 스캔 전체 (runScan) - 사진 + 모서리 → 컬러본·흑백용 평면·찾은 줄. 많이 휜 장도 이 길로 돌려(noHyb) 반복 펴기까지 탐.
 #include "../eng/bd_scan.h"
 #include "tu.h"
@@ -5,7 +7,7 @@
 using namespace bd;
 static void putD(const std::string& n, const VD& v) { put(n, v.data(), v.size() * 8, true); }
 static VD flat(const std::vector<Curve>& cs) { VD o; o.push_back(cs.size()); for (auto& c : cs) { o.push_back(c.p.size()); o.insert(o.end(), c.p.begin(), c.p.end()); o.insert(o.end(), c.c.begin(), c.c.end()); o.push_back(c.hasBase ? (double)c.base.size() : -1.0); if (c.hasBase) o.insert(o.end(), c.base.begin(), c.base.end()); } return o; }
-int main(int ac, char** av) {
+int main(int ac, char** av) { if (getenv("BD_NOPAR")) bd::g_par = false;
   const double LS[2] = {2200, 1500};
   for (int a = 1; a < ac; a++) for (int cf = 0; cf < 2; cf++) { if (cf == 1 && a % 2 == 0) continue;
     cv::Mat rgb = loadRGB(av[a]); const double W = rgb.cols, H = rgb.rows, cs[4][2] = {{W * 0.02, H * 0.015}, {W * 0.985, H * 0.02}, {W * 0.975, H * 0.985}, {W * 0.015, H * 0.975}};

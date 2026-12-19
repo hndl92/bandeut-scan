@@ -65,6 +65,11 @@ U8 inkMask(const Mat& gray, double xh, U8* weakA, double weakT) {
   Mat gs; GaussianBlur(sm, gs, Size(0, 0), blk / 24.0);
   Mat bg, bg2; resize(med, bg, Size(W, H), 0, 0, INTER_LINEAR); resize(gs, bg2, Size(W, H), 0, 0, INTER_LINEAR);
   const size_t N = (size_t)W * H; U8 O(N); const uchar *G = gray.data, *B = bg.data, *B2 = bg2.data;
+  if ((!weakA || weakT == 0.9) && g_fuse) {   /* (v2.9.3) 아래 여섯 번 훑기(max · 16비트로 · 견주기)를 한 번에 - 모두 정수 계산이라 결과 같음, 여러 코어 */
+    uchar* WA = nullptr; if (weakA) { weakA->resize(N); WA = weakA->data(); }
+    parRange(H, [&](int y0, int y1) { for (size_t i = (size_t)y0 * W, e = (size_t)y1 * W; i < e; i++) { const int b = std::max(std::max((int)B[i], (int)B2[i]), 1), g = G[i]; O[i] = g * 5 < b * 4 ? 255 : 0; if (WA) WA[i] = g * 10 < b * 9 ? 255 : 0; } });
+    return O;
+  }
   if (!weakA || weakT == 0.9) {
     Mat b, one(H, W, CV_8U, Scalar(1)), g16, b16, o; cv::max(bg, bg2, b); cv::max(b, one, b);
     gray.convertTo(g16, CV_16U, 5, 0); b.convertTo(b16, CV_16U, 4, 0); compare(g16, b16, o, CMP_LT); memcpy(O.data(), o.data, N);
@@ -107,7 +112,7 @@ double textHeight(const U8& inkArr, int W, int H) {
 }
 static void rlRows(const U8& src, U8& out, int W, int H, int k, bool isMin) {
   const int a = k >> 1, b = k - 1 - a; std::fill(out.begin(), out.end(), 0);
-  for (int y = 0; y < H; y++) {
+  parRange(H, [&](int y0, int y1) { for (int y = y0; y < y1; y++) {   // (v2.9.3 줄마다 따로 - 여러 코어)
     const size_t o = (size_t)y * W; int x = 0;
     while (x < W) {
       while (x < W && !src[o + x]) x++;
@@ -118,18 +123,21 @@ static void rlRows(const U8& src, U8& out, int W, int H, int k, bool isMin) {
       else { lo = std::max(0, s - b); hi = std::min(W - 1, e + a); }
       if (hi >= lo) std::fill(out.begin() + o + lo, out.begin() + o + hi + 1, 255);
     }
-  }
+  } });
 }
 static void rlCols(const U8& src, U8& out, int W, int H, int k, bool isMin) {
-  const int a = k >> 1, b = k - 1 - a; std::vector<int> cnt(W, 0); const uchar on = isMin ? 255 : 0, off = 255 - on;
-  auto emit = [&](int y, int r) { const int need = r - std::max(y - a, 0) + 1; const size_t o = (size_t)y * W; for (int x = 0; x < W; x++) out[o + x] = cnt[x] >= need ? on : off; };
-  for (int r = 0; r < H; r++) {
-    const size_t o = (size_t)r * W;
-    if (isMin) for (int x = 0; x < W; x++) cnt[x] = src[o + x] ? cnt[x] + 1 : 0;
-    else for (int x = 0; x < W; x++) cnt[x] = src[o + x] ? 0 : cnt[x] + 1;
-    const int y = r - b; if (y >= 0) emit(y, r);
-  }
-  for (int y = std::max(0, H - b); y < H; y++) emit(y, H - 1);
+  const int a = k >> 1, b = k - 1 - a; const uchar on = isMin ? 255 : 0, off = 255 - on;
+  parRange(W, [&](int x0, int x1) {   // (v2.9.3 열 묶음마다 따로 - 여러 코어. 열마다 세는 값은 그 묶음 안에서만 씀)
+    std::vector<int> cnt(x1 - x0, 0);
+    auto emit = [&](int y, int r) { const int need = r - std::max(y - a, 0) + 1; const size_t o = (size_t)y * W; for (int x = x0; x < x1; x++) out[o + x] = cnt[x - x0] >= need ? on : off; };
+    for (int r = 0; r < H; r++) {
+      const size_t o = (size_t)r * W;
+      if (isMin) for (int x = x0; x < x1; x++) cnt[x - x0] = src[o + x] ? cnt[x - x0] + 1 : 0;
+      else for (int x = x0; x < x1; x++) cnt[x - x0] = src[o + x] ? 0 : cnt[x - x0] + 1;
+      const int y = r - b; if (y >= 0) emit(y, r);
+    }
+    for (int y = std::max(0, H - b); y < H; y++) emit(y, H - 1);
+  }, 32);
 }
 U8 mmBox(const U8& src, int W, int H, double kwd, double khd, const char* ops) {
   const int kw = std::max(1, toInt32(kwd)), kh = std::max(1, toInt32(khd));

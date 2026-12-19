@@ -19,11 +19,14 @@ std::vector<float> background(const Mat& ch, double xh) {
   const float* p = (const float*)out.data; return std::vector<float>(p, p + out.total());
 }
 void normDiv(std::vector<float>& o, const uchar* g, const std::vector<float>& bg, size_t n) {
-  for (size_t i = 0; i < n; i++) { const double b = bg[i], v = g[i] / (b > 1 ? b : 1); o[i] = (float)(v < 0 ? 0 : v > 1.2 ? 1.2 : v); }
+  parRange((int)((n + 4095) / 4096), [&](int c0, int c1) { const size_t e = std::min(n, (size_t)c1 * 4096); for (size_t i = (size_t)c0 * 4096; i < e; i++) { const double b = bg[i], v = g[i] / (b > 1 ? b : 1); o[i] = (float)(v < 0 ? 0 : v > 1.2 ? 1.2 : v); } }, 4);   // (v2.9.3 여러 코어)
 }
 bool histPercentile(const std::vector<float>& vals, bool (*mask)(float), double q, double& out) {
   const int NB = 4096; std::vector<uint32_t> h(NB, 0); double n = 0;
-  for (size_t i = 0; i < vals.size(); i++) if (mask(vals[i])) { int b = toInt32((double)vals[i] / 1.2 * NB); h[b < NB - 1 ? b : NB - 1]++; n++; }
+  { const size_t L = vals.size(), CH = 1 << 16; const int nc = (int)((L + CH - 1) / CH); std::vector<std::vector<uint32_t>> hs(nc); std::vector<uint64_t> ns(nc, 0);   // (v2.9.3 여러 코어: 조각마다 센 뒤 정해진 순서로 더함 - 세는 값은 정수라 결과 같음)
+    parRange(nc, [&](int c0, int c1) { for (int c = c0; c < c1; c++) { std::vector<uint32_t>& hh = hs[c]; hh.assign(NB, 0); const size_t e = std::min(L, (size_t)(c + 1) * CH); uint64_t k = 0;
+      for (size_t i = (size_t)c * CH; i < e; i++) if (mask(vals[i])) { int b = toInt32((double)vals[i] / 1.2 * NB); hh[b < NB - 1 ? b : NB - 1]++; k++; } ns[c] = k; } }, 1);
+    uint64_t tot = 0; for (int c = 0; c < nc; c++) { for (int b = 0; b < NB; b++) h[b] += hs[c][b]; tot += ns[c]; } n = (double)tot; }
   if (!n) return false; const double t = n * q / 100; double s = 0;
   for (int b = 0; b < NB; b++) { s += h[b]; if (s >= t) { out = (b + 0.5) / NB * 1.2; return true; } }
   out = 1.2; return true;
@@ -102,24 +105,29 @@ std::vector<uchar> trueColor(const Mat& cur, double /*xh*/, double black, double
     const double lo = 0.04, hi = 0.96, sc = 255 / (hi - lo);
     std::vector<uchar> out(4 * N);
     { std::vector<Mat> lv; for (int c = 0; c < 3; c++) lv.push_back(f32Mat(L[c], h, w));
-      Mat l3, up, fl, q, rgba; merge(lv, l3); resize(l3, up, Size(W, H), 0, 0, INTER_LINEAR);
-      filter2D(cur, fl, CV_32F, kr, Point(-1, -1), 0, BORDER_REPLICATE); divide(fl, up, fl); fl.convertTo(q, CV_8U, sc, -lo * sc);
-      if (tcDbg) tcDbg->q = q.clone();
-      cvtColor(q, rgba, COLOR_RGB2RGBA); CV_Assert(rgba.isContinuous()); memcpy(out.data(), rgba.data, 4 * N); }
+      Mat l3, up; merge(lv, l3); resize(l3, up, Size(W, H), 0, 0, INTER_LINEAR);
+      if (tcDbg || !g_fuse) { Mat fl, q, rgba; filter2D(cur, fl, CV_32F, kr, Point(-1, -1), 0, BORDER_REPLICATE); divide(fl, up, fl); fl.convertTo(q, CV_8U, sc, -lo * sc);
+        if (tcDbg) tcDbg->q = q.clone();
+        cvtColor(q, rgba, COLOR_RGB2RGBA); CV_Assert(rgba.isContinuous()); memcpy(out.data(), rgba.data, 4 * N); }
+      else {   /* (v2.9.3) 위 네 단계(선명하게 3x3 → 빛으로 나누기 → 8비트로 → RGBA)를 한 번 훑기로 합침 - OpenCV 와 같은 계산 순서(float, 0 이 아닌 계수만 행 순서로 더함, 반올림은 짝수 쪽) */
+        CV_Assert(up.isContinuous() && cur.type() == CV_8UC3); const float k0 = (float)-a, kc = (float)(1 + 4 * a), al = (float)sc, be = (float)(-lo * sc);
+        parRange(H, [&](int y0, int y1) { for (int y = y0; y < y1; y++) { const uchar *r0 = cur.ptr<uchar>(y > 0 ? y - 1 : 0), *r1 = cur.ptr<uchar>(y), *r2 = cur.ptr<uchar>(y < H - 1 ? y + 1 : H - 1); const float* U = up.ptr<float>(y); uchar* o = out.data() + 4 * (size_t)y * W;
+          for (int x = 0; x < W; x++) { const int xl = x > 0 ? x - 1 : 0, xr = x < W - 1 ? x + 1 : W - 1;
+            for (int c = 0; c < 3; c++) { float s0 = 0.f; s0 += k0 * (float)r0[3 * x + c]; s0 += k0 * (float)r1[3 * xl + c]; s0 += kc * (float)r1[3 * x + c]; s0 += k0 * (float)r1[3 * xr + c]; s0 += k0 * (float)r2[3 * x + c];
+              const float dv = s0 / U[3 * x + c]; o[4 * x + c] = saturate_cast<uchar>(dv * al + be); }
+            o[4 * x + 3] = 255; } } }); } }
     const std::vector<float> R = inkTable(black);
-    for (size_t j = 0; j < 4 * N; j += 4) {
-      const int r = out[j], gg = out[j + 1], b = out[j + 2], y = (77 * r + 150 * gg + 29 * b) >> 8, d = std::max(r, std::max(gg, b)) - std::min(r, std::min(gg, b)), ch = std::min(7, toInt32(d / 20.0)); const double f2 = R[y * 8 + ch];
-      if (f2 < 0.999) { out[j] = clampU8(r * f2); out[j + 1] = clampU8(gg * f2); out[j + 2] = clampU8(b * f2); }
-    }
-    for (size_t j = 0; j < 4 * N; j += 4) {
+    parRange(H, [&](int y0, int y1) { for (size_t j = 4 * (size_t)y0 * W, je = 4 * (size_t)y1 * W; j < je; j += 4) {   // (v2.9.3 줄마다 - 여러 코어, 화소끼리 서로 안 기댐)
+      { const int r = out[j], gg = out[j + 1], b = out[j + 2], y = (77 * r + 150 * gg + 29 * b) >> 8, d = std::max(r, std::max(gg, b)) - std::min(r, std::min(gg, b)), ch = std::min(7, toInt32(d / 20.0)); const double f2 = R[y * 8 + ch];
+        if (f2 < 0.999) { out[j] = clampU8(r * f2); out[j + 1] = clampU8(gg * f2); out[j + 2] = clampU8(b * f2); } }
       out[j + 3] = 255; const int r = out[j], gg = out[j + 1], b = out[j + 2], mn = std::min(r, std::min(gg, b));
       if (mn > 212 && std::max(r, std::max(gg, b)) - mn < 22) { const double t = jsMin(1, (mn - 212) / 28.0); out[j] = clampU8(r + (255 - r) * t); out[j + 1] = clampU8(gg + (255 - gg) * t); out[j + 2] = clampU8(b + (255 - b) * t); }
-    }
+    } });
     const double TK = jsMax(0, jsMin(1, tcK));
     if (TK < 1) {
       const uchar* S2 = cur.data; double Gc[3]; const double u = 1 - TK;
       for (int c = 0; c < 3; c++) { uint32_t hist[256] = {0}; double nn = 0; for (size_t i = 0; i < N; i += 7) { hist[S2[3 * i + c]]++; nn++; } double acc = 0; int p95 = 255; for (int v = 0; v < 256; v++) { acc += hist[v]; if (acc >= 0.95 * nn) { p95 = v; break; } } Gc[c] = jsMax(0.8, jsMin(1.6, 236.0 / (p95 > 1 ? p95 : 1))); }
-      for (size_t i = 0, j = 0; i < N; i++, j += 4) for (int c = 0; c < 3; c++) { const double v = S2[3 * i + c] * Gc[c]; out[j + c] = clampU8(out[j + c] * TK + (v > 255 ? 255 : v) * u); }
+      parRange(H, [&](int y0, int y1) { for (size_t i = (size_t)y0 * W, ie = (size_t)y1 * W, j = 4 * i; i < ie; i++, j += 4) for (int c = 0; c < 3; c++) { const double v = S2[3 * i + c] * Gc[c]; out[j + c] = clampU8(out[j + c] * TK + (v > 255 ? 255 : v) * u); } });
     }
     return out;
   } catch (const std::exception&) { return {}; }
@@ -172,12 +180,16 @@ Mat oneStep(const Mat& photo, int WF, int HF, const double h[9], double trim, co
   if (!MX) { warpPerspective(photo, one, Hmat, Size(WF, HF), INTER_CUBIC + WARP_INVERSE_MAP, BORDER_CONSTANT, paper); return one; }
   Mat MXF, MYF; resize(*MX, MXF, Size(WF, HF), 0, 0, INTER_LINEAR); resize(*MY, MYF, Size(WF, HF), 0, 0, INTER_LINEAR);
   MXF.convertTo(MXF, CV_32F, 1 / sx2, 0.5 / sx2 - 0.5); MYF.convertTo(MYF, CV_32F, 1 / sy2, 0.5 / sy2 - 0.5);
-  Mat okx, oky, lo(HF, WF, CV_32F, Scalar(-0.5)), hix(HF, WF, CV_32F, Scalar(WF - 0.5)), hiy(HF, WF, CV_32F, Scalar(HF - 0.5));
-  inRange(MXF, lo, hix, okx); inRange(MYF, lo, hiy, oky); bitwise_and(okx, oky, okx);
-  Mat xy, pq, bad; { std::vector<Mat> v{MXF, MYF}; merge(v, xy); }
-  perspectiveTransform(xy, pq, Hmat);
-  bitwise_not(okx, bad); pq.setTo(Scalar(-1e5, -1e5), bad);
-  remap(photo, one, pq, Mat(), INTER_CUBIC, BORDER_CONSTANT, paper); return one;
+  // (v2.9.3) 띠마다 동시에(화소끼리 서로 안 기댐) + 정수 좌표표: OpenCV remap 이 소수 좌표표를 받아 안에서 하는 것과 같은 반올림(convertMaps)을 미리 띠마다 → 결과 같음
+  Mat M1(HF, WF, CV_16SC2), M2(HF, WF, CV_16UC1);
+  parRange(HF, [&](int y0, int y1) { const Range rr(y0, y1); const Mat mx = MXF.rowRange(rr), my = MYF.rowRange(rr);
+    Mat okx, oky, lo(y1 - y0, WF, CV_32F, Scalar(-0.5)), hix(y1 - y0, WF, CV_32F, Scalar(WF - 0.5)), hiy(y1 - y0, WF, CV_32F, Scalar(HF - 0.5));
+    inRange(mx, lo, hix, okx); inRange(my, lo, hiy, oky); bitwise_and(okx, oky, okx);
+    Mat xy, pq, bad; { std::vector<Mat> v{mx, my}; merge(v, xy); }
+    perspectiveTransform(xy, pq, Hmat);
+    bitwise_not(okx, bad); pq.setTo(Scalar(-1e5, -1e5), bad);
+    Mat m1 = M1.rowRange(rr), m2 = M2.rowRange(rr); convertMaps(pq, Mat(), m1, m2, CV_16SC2, false); }, 8);
+  remap(photo, one, M1, M2, INTER_CUBIC, BORDER_CONSTANT, paper); return one;
 }
 
 PhotoOut photoFinish(const Mat& rgb, const char* how, double coverGain) {

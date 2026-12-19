@@ -47,6 +47,7 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   Mat rgb = loadPhoto(inPath, rot); if (rgb.empty()) return "decode";
   if (!sameShape(rgb, sw, sh)) return "aspect";
   const double k = rgb.cols / sw; double cs[4][2]; for (int i = 0; i < 4; i++) { cs[i][0] = q[2 * i] * k; cs[i][1] = q[2 * i + 1] * k; }
+  g_par.store(!(flags & 8)); g_fuse.store(!(flags & 16));   /* (v2.9.3) flags 8 = 한 코어로(견주기용) */
   const auto t1 = CK::now(); ScanOpts o; o.noOrient = flags & 1; o.picTone = (flags & 2) != 0; o.f35 = f35 > 0 ? f35 : NAN;
   ScanOut R = runScan(rgb, cs, longSide, o); const auto t2 = CK::now();
   if (R.status == 1) return "3d"; if (R.status == 2) return "flat"; if (R.status != 0 || R.tru.empty() || R.W <= 0 || R.H <= 0) return "empty";
@@ -55,7 +56,7 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   if (R.tru.size() != N * 4 || !dump(d + "tru.bin", R.tru.data(), R.tru.size())) return "write";
   if (R.photo || fin) { if (R.bw8.size() != N || !dump(d + "bw8.bin", R.bw8.data(), N)) return "write"; }
   else { if (R.ng.size() != N || !dump(d + "ng.bin", R.ng.data(), N * 4)) return "write"; }
-  const auto t3 = CK::now(); std::string s = "{\"W\":"; jn(s, R.W); s += ",\"H\":"; jn(s, R.H); s += ",\"orient\":"; jn(s, R.orient); s += ",\"black\":"; jn(s, R.black); s += ",\"xh\":"; jn(s, R.xh); s += ",\"photo\":"; s += R.photo ? "true" : "false"; s += ",\"fin\":"; s += fin ? "true" : "false";
+  const auto t3 = CK::now(); std::string s = "{\"thr\":"; jn(s, cv::getNumThreads()); s += ",\"par\":"; s += g_par.load() ? "true" : "false"; s += ",\"fuse\":"; s += g_fuse.load() ? "true" : "false"; s += ",\"W\":"; jn(s, R.W); s += ",\"H\":"; jn(s, R.H); s += ",\"orient\":"; jn(s, R.orient); s += ",\"black\":"; jn(s, R.black); s += ",\"xh\":"; jn(s, R.xh); s += ",\"photo\":"; s += R.photo ? "true" : "false"; s += ",\"fin\":"; s += fin ? "true" : "false";
   s += ",\"w0\":"; jn(s, R.w0rel); s += ",\"stiff\":"; jn(s, R.stiffMode); s += ",\"kept\":"; s += R.flatKept ? "true" : "false"; s += ",\"pw\":"; jn(s, rgb.cols); s += ",\"ph\":"; jn(s, rgb.rows);
   s += ",\"ms\":{\"open\":"; jn(s, jsRound(ms(t0, t1))); s += ",\"scan\":"; jn(s, jsRound(ms(t1, t2))); s += ",\"tone\":"; jn(s, jsRound(tTone)); s += ",\"write\":"; jn(s, jsRound(ms(t2, t3) - tTone)); s += "},\"rs\":{"; for (size_t i = 0; i < R.tms.size(); i++) { if (i) s += ','; s += '"'; s += R.tms[i].first; s += "\":"; jn(s, jsRound(R.tms[i].second * 10) / 10); } s += "},\"rows\":[";
   for (size_t i = 0; i < R.rows.size(); i++) { if (i) s += ','; s += '{'; const RowK* K[3] = {&R.rows[i].h, &R.rows[i].v, &R.rows[i].t}; const char* nm[3] = {"h", "v", "t"}; bool any = false;
@@ -91,6 +92,17 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     if (!r.ok) return "none";
     snprintf(b, sizeof b, "ok %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %s %.17g %d ", r.q[0][0], r.q[0][1], r.q[1][0], r.q[1][1], r.q[2][0], r.q[2][1], r.q[3][0], r.q[3][1], r.sup[0], r.sup[1], r.src.c_str(), r.ls, (int)jsRound(r.ms));
     return std::string(b) + ms(); }
+  if (o == "pv") {   // (v2.9.2) 진행 중 미리보기: a = [작업본 sw sh, 네 모서리 8개(작업본 화소)] → 웹 preview 와 같은 크기(긴 변 900)로 바로 편 JPEG(pv.bin). 긴 변 1800 으로 줄인 사진에서
+    if (na < 10) return "args"; if (!sameShape(rgb, a[0], a[1])) return "aspect";
+    const double f0 = (double)rgb.cols / a[0]; Quad q; for (int i = 0; i < 4; i++) q[i] = {a[2 + 2 * i], a[3 + 2 * i]};
+    auto dd = [](const P2& u, const P2& v) { return jsHypot(u[0] - v[0], u[1] - v[1]); };
+    const double w0 = (dd(q[0], q[1]) + dd(q[3], q[2])) / 2, h0 = (dd(q[0], q[3]) + dd(q[1], q[2])) / 2, k = 900 / jsMax(w0, h0); const int W = (int)jsRound(w0 * k), H = (int)jsRound(h0 * k); if (W < 2 || H < 2) return "size";
+    const double g = jsMin(1, 1800.0 / std::max(rgb.cols, rgb.rows)); Mat sm; if (g < 1) resize(rgb, sm, Size((int)jsRound(rgb.cols * g), (int)jsRound(rgb.rows * g)), 0, 0, INTER_AREA); else sm = rgb;
+    const double fx = f0 * sm.cols / rgb.cols, fy = f0 * sm.rows / rgb.rows; Point2f sp[4], dp[4] = {Point2f(0, 0), Point2f((float)(W - 1), 0), Point2f((float)(W - 1), (float)(H - 1)), Point2f(0, (float)(H - 1))};
+    for (int i = 0; i < 4; i++) sp[i] = Point2f((float)(q[i][0] * fx), (float)(q[i][1] * fy));
+    Mat out; warpPerspective(sm, out, getPerspectiveTransform(sp, dp), Size(W, H), INTER_LINEAR, BORDER_REPLICATE); Mat bgr; cvtColor(out, bgr, COLOR_RGB2BGR);
+    std::vector<uchar> buf; if (!imencode(".jpg", bgr, buf, {IMWRITE_JPEG_QUALITY, 80})) return "enc"; if (!dump(std::string(outDir) + "/pv.bin", buf.data(), buf.size())) return "write";
+    return "ok " + std::to_string(W) + " " + std::to_string(H) + " " + ms(); }
   return "op";
 }
 }
