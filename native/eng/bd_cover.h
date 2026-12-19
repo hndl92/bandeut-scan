@@ -18,6 +18,7 @@ Best pickBest(const LabB5& LB, const std::vector<CQ>& cands);
 bool stripShadow(const uint8_t* L7, int W, int H, const Quad& O, const Quad& I);
 bool agree2(const Quad& q, const std::vector<CQ>& cands, int W, int H);
 // 표지 찾기: rgb512 = 사진을 긴 변 512 로 줄인 것(RGB), rgb1280 = 긴 변 1280 으로 줄인 것, srcW x srcH = 사진(작업본) 크기. 못 찾으면 false.
+extern double g_covK; extern int g_covRed;   // (시험용, 기본 1 · 0) 표지 찾기에 쓰는 줄인 그림의 크기 배율(640 · 512 · 1280 에 곱함) · 줄이는 방식(0 브라우저식 skDown, 1 INTER_AREA) - 크기 시험용, 앱은 안 건드림
 typedef std::function<cv::Mat()> MatFn;   // 필요할 때만 만드는 줄인 그림(표지 찾기를 건너뛰면 512 · 1280 은 안 만듦)
 bool coverQuad(const cv::Mat& rgb512, const MatFn& get1280, int srcW, int srcH, Quad& out);
 inline bool coverQuad(const cv::Mat& rgb512, const cv::Mat& rgb1280, int srcW, int srcH, Quad& out) { return coverQuad(rgb512, [&]() { return rgb1280; }, srcW, srcH, out); }

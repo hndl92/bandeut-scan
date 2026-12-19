@@ -12,6 +12,7 @@
 namespace bd {
 using namespace cv;
 static const double PI = 3.141592653589793;
+double g_covK = 1; int g_covRed = 0;
 static inline double jsSign(double v) { return v > 0 ? 1 : v < 0 ? -1 : v; }
 static inline double min4(const std::array<double, 4>& s) { return jsMin(jsMin(s[0], s[1]), jsMin(s[2], s[3])); }
 static inline double sum4(const std::array<double, 4>& s) { return (((0 + s[0]) + s[1]) + s[2]) + s[3]; }
@@ -113,7 +114,7 @@ struct CX { bool ok = false; Quad q; CL* L4[4]; double ar = 0, asp = 0, S[4], E[
 struct C3 { bool ok; double v[3]; };
 
 bool coverQuad(const Mat& rgb512, const MatFn& get1280, int srcW, int srcH, Quad& outQ) {
-  const double sc = jsMin(1, 512.0 / std::max(srcW, srcH)); const int W = rgb512.cols, H = rgb512.rows;
+  const double sc = jsMin(1, 512.0 * g_covK / std::max(srcW, srcH)); const int W = rgb512.cols, H = rgb512.rows;
   Mat rgb; GaussianBlur(rgb512, rgb, Size(3, 3), 0); Mat lab; cvtColor(rgb, lab, COLOR_RGB2Lab); if (!lab.isContinuous()) lab = lab.clone(); const uint8_t* LB = lab.data;
   std::vector<Mat> ch; split(lab, ch); Mat e, ea, eb; Canny(ch[0], e, 25, 60); Canny(ch[1], ea, 6, 14); Canny(ch[2], eb, 6, 14); bitwise_or(e, ea, e); bitwise_or(e, eb, e);
   std::vector<Vec2f> hl; HoughLines(e, hl, 1, PI / 360, (int)jsRound(0.12 * std::min(W, H))); const int nh = (int)std::min(hl.size(), (size_t)400);
@@ -221,7 +222,7 @@ bool coverQuad(const Mat& rgb512, const MatFn& get1280, int srcW, int srcH, Quad
   if (best.mn < 0.7 || best.me < 0.85) return false;
   Quad out; for (int i = 0; i < 4; i++) out[i] = {(best.q[i][0] + 0.5) / sc - 0.5, (best.q[i][1] + 0.5) / sc - 0.5};
   try {
-    const Mat rgb1280 = get1280(); const double s2 = jsMin(1, 1280.0 / std::max(srcW, srcH)); const int W2 = rgb1280.cols, H2 = rgb1280.rows; Mat lb2; cvtColor(rgb1280, lb2, COLOR_RGB2Lab); if (!lb2.isContinuous()) lb2 = lb2.clone(); const uint8_t* L2 = lb2.data;
+    const Mat rgb1280 = get1280(); const double s2 = jsMin(1, 1280.0 * g_covK / std::max(srcW, srcH)); const int W2 = rgb1280.cols, H2 = rgb1280.rows; Mat lb2; cvtColor(rgb1280, lb2, COLOR_RGB2Lab); if (!lb2.isContinuous()) lb2 = lb2.clone(); const uint8_t* L2 = lb2.data;
     auto c3 = [&](double x, double y) { return colAt(L2, W2, H2, x, y); };
     const double k2 = s2 / sc; const int R = (int)jsMax(4, jsRound(0.008 * std::max(W2, H2))); Quad Q; for (int i = 0; i < 4; i++) Q[i] = {(best.q[i][0] + 0.5) * k2 - 0.5, (best.q[i][1] + 0.5) * k2 - 0.5};
     auto fit = [](const std::vector<std::array<double, 4>>& pts) { double mx = 0, my = 0; for (auto& z : pts) { mx += z[0]; my += z[1]; } mx /= pts.size(); my /= pts.size(); double sxx = 0, sxy = 0, syy = 0;
@@ -271,7 +272,7 @@ bool coverQuad(const Mat& rgb512, const MatFn& get1280, int srcW, int srcH, Quad
 }
 
 bool picQuad(const Mat& rgba640, const MatFn& get512, const MatFn& get1280, int srcW, int srcH, Quad& out, std::string* kindOut, int* skipOut) {
-  const double s0 = jsMin(1, 640.0 / std::max(srcW, srcH)); LabB5 LB = labBlur5(rgba640, 512); const double k = LB.s * s0; std::string kind = "none"; int skip = 0; bool has = false, hasR = false; Quad r;
+  const double s0 = jsMin(1, 640.0 * g_covK / std::max(srcW, srcH)); LabB5 LB = labBlur5(rgba640, 512 * g_covK); const double k = LB.s * s0; std::string kind = "none"; int skip = 0; bool has = false, hasR = false; Quad r;
   std::vector<CQ> c0; for (auto& q : contourQuad(LB)) { CQ c; c.q = q; c.kind = "contour"; c0.push_back(c); } for (auto& b : blobQuads(LB)) c0.push_back(b);
   Best b = pickBest(LB, c0);
   if (b.ok && b.mn >= 0.9 && b.av >= 0.97 && agree2(b.q, c0, LB.W, LB.H)) skip = 1;
@@ -282,7 +283,7 @@ bool picQuad(const Mat& rgba640, const MatFn& get512, const MatFn& get1280, int 
 }
 
 bool picQuadSrc(const Mat& rgb, Quad& out, std::string* kind) {   // 세 크기는 브라우저 캔버스와 같은 방식(skDown)으로 줄임 → 웹과 같은 화소에서 시작. 512 · 1280 은 표지 찾기를 할 때만 만듦
-  const int sw = rgb.cols, sh = rgb.rows; SkPyr pyr(rgb); auto mk = [&](double L, bool mn16) { const double s = jsMin(1, L / std::max(sw, sh)); int w = (int)jsRound(sw * s), h = (int)jsRound(sh * s); if (mn16) { w = std::max(16, w); h = std::max(16, h); } return skDown(pyr, w, h); };
+  const int sw = rgb.cols, sh = rgb.rows; SkPyr pyr(rgb); auto mk = [&](double L, bool mn16) { L *= g_covK; const double s = jsMin(1, L / std::max(sw, sh)); int w = (int)jsRound(sw * s), h = (int)jsRound(sh * s); if (mn16) { w = std::max(16, w); h = std::max(16, h); } if (g_covRed == 1 && (w != sw || h != sh)) { Mat o; resize(rgb, o, Size(w, h), 0, 0, INTER_AREA); return o; } return skDown(pyr, w, h); };
   Mat a640; cvtColor(mk(640, true), a640, COLOR_RGB2RGBA); return picQuad(a640, [&]() { return mk(512, true); }, [&]() { return mk(1280, false); }, sw, sh, out, kind, nullptr);
 }
 
