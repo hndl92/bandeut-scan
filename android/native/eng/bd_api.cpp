@@ -22,22 +22,33 @@ static void jcurves(std::string& s, const char* name, const std::vector<Curve>& 
 }
 static bool dump(const std::string& path, const void* p, size_t n) { FILE* f = fopen(path.c_str(), "wb"); if (!f) return false; const size_t w = fwrite(p, 1, n, f); return fclose(f) == 0 && w == n; }
 // 한 장의 사진은 모서리 찾기와 펴기에서 두 번 쓰이므로 푼 것을 잠깐 들고 있음 (열쇠 = 파일 자리 | 돌림). forgetPhoto 로 지움.
-static std::mutex g_mu; static std::map<std::string, Mat> g_photo;
-static Mat loadPhoto(const char* inPath, int rot) {
+static std::mutex g_mu; static std::map<std::string, Mat> g_photo, g_mid;   // g_mid: 작업본(긴 변 2600) - 종류 살피기 · 모델 조각 · 다듬기 · 미리보기가 같이 씀(v2.9.4: 원본에서 매번 줄이지 않게)
+static Mat loadPhoto(const char* inPath, int rot, double* decMs = nullptr) {
+  typedef std::chrono::steady_clock CKL; const auto tL = CKL::now(); if (decMs) *decMs = 0;
   const int r = ((rot % 360) + 360) % 360; const std::string key = std::string(inPath) + "|" + std::to_string(r);
   { std::lock_guard<std::mutex> lk(g_mu); auto it = g_photo.find(key); if (it != g_photo.end()) return it->second; }
   Mat bgr = imread(inPath, IMREAD_COLOR); if (bgr.empty()) return Mat();                          // (JPEG 의 방향 표시는 imread 가 브라우저처럼 반영)
   { const double f = jsMin(1, 4096.0 / std::max(bgr.cols, bgr.rows)); if (f < 1) { Mat s; resize(bgr, s, Size((int)jsRound(bgr.cols * f), (int)jsRound(bgr.rows * f)), 0, 0, INTER_AREA); bgr = s; } }   // JS fullCanvas: 긴 변 4096 까지
   Mat rgb; cvtColor(bgr, rgb, COLOR_BGR2RGB); bgr.release();
   if (r == 90) { Mat o; rotate(rgb, o, ROTATE_90_CLOCKWISE); rgb = o; } else if (r == 180) { Mat o; rotate(rgb, o, ROTATE_180); rgb = o; } else if (r == 270) { Mat o; rotate(rgb, o, ROTATE_90_COUNTERCLOCKWISE); rgb = o; }
-  { std::lock_guard<std::mutex> lk(g_mu); if (g_photo.size() >= 6) g_photo.clear(); g_photo[key] = rgb; }   // (혹시 안 지워진 것이 쌓이지 않게 6장까지만)
+  { std::lock_guard<std::mutex> lk(g_mu); if (g_photo.size() >= 6) { g_photo.clear(); g_mid.clear(); } g_photo[key] = rgb; }
+  if (decMs) *decMs = std::chrono::duration<double, std::milli>(CKL::now() - tL).count();   // (혹시 안 지워진 것이 쌓이지 않게 6장까지만)
   return rgb;
 }
-void forgetPhoto(const char* inPath) { const std::string pre = std::string(inPath) + "|"; std::lock_guard<std::mutex> lk(g_mu); for (auto it = g_photo.begin(); it != g_photo.end();) { if (it->first.compare(0, pre.size(), pre) == 0) it = g_photo.erase(it); else ++it; } }
+void forgetPhoto(const char* inPath) { const std::string pre = std::string(inPath) + "|"; std::lock_guard<std::mutex> lk(g_mu); for (auto* m : {&g_photo, &g_mid}) for (auto it = m->begin(); it != m->end();) { if (it->first.compare(0, pre.size(), pre) == 0) it = m->erase(it); else ++it; } }
+// 작업본: 웹의 작업 사본과 같은 크기 규칙(긴 변 2600 까지, INTER_AREA). 한 장에 한 번만 만듦.
+static Mat midPhoto(const char* inPath, int rot, const Mat& rgb, double* madeMs = nullptr) {
+  typedef std::chrono::steady_clock CKM; const auto tM = CKM::now(); if (madeMs) *madeMs = 0; const int r = ((rot % 360) + 360) % 360; const std::string key = std::string(inPath) + "|" + std::to_string(r);
+  { std::lock_guard<std::mutex> lk(g_mu); auto it = g_mid.find(key); if (it != g_mid.end()) return it->second; }
+  const double s = jsMin(1, 2600.0 / std::max(rgb.cols, rgb.rows)); const int W = (int)jsRound(rgb.cols * s), H = (int)jsRound(rgb.rows * s);
+  Mat sm; if (W == rgb.cols && H == rgb.rows) sm = rgb; else resize(rgb, sm, Size(W, H), 0, 0, INTER_AREA); if (!sm.isContinuous()) sm = sm.clone();
+  { std::lock_guard<std::mutex> lk(g_mu); g_mid[key] = sm; }
+  if (madeMs) *madeMs = std::chrono::duration<double, std::milli>(CKM::now() - tM).count(); return sm;
+}
 static bool sameShape(const Mat& rgb, double sw, double sh) { return sw > 0 && sh > 0 && std::fabs((double)rgb.cols * sh - (double)rgb.rows * sw) / ((double)rgb.rows * sw) <= 0.01; }   // 작업본과 모양이 같은가(다른 그림이거나 방향 표시를 다르게 읽으면 아님)
 std::string cornersFile(const char* inPath, double sw, double sh, int rot) {
   typedef std::chrono::steady_clock CK; const auto t0 = CK::now(); Mat rgb = loadPhoto(inPath, rot); if (rgb.empty()) return "decode"; if (!sameShape(rgb, sw, sh)) return "aspect";
-  const int W = (int)jsRound(sw), H = (int)jsRound(sh); Mat sm; if (rgb.cols == W && rgb.rows == H) sm = rgb; else resize(rgb, sm, Size(W, H), 0, 0, W < rgb.cols ? INTER_AREA : INTER_LINEAR);
+  const int W = (int)jsRound(sw), H = (int)jsRound(sh); Mat sm; if (rgb.cols == W && rgb.rows == H) sm = rgb; else { const Mat mid = midPhoto(inPath, rot, rgb); if (mid.cols == W && mid.rows == H) sm = mid; else resize(rgb, sm, Size(W, H), 0, 0, W < rgb.cols ? INTER_AREA : INTER_LINEAR); }
   Paper P = autoCornersDoc(sm); Quad q = P.corners; if (!P.found) q = Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}};
   std::string s = "ok"; char b[40]; for (auto& p : q) { snprintf(b, sizeof b, " %.17g", clampd(p[0], 0, W - 1)); s += b; snprintf(b, sizeof b, " %.17g", clampd(p[1], 0, H - 1)); s += b; }
   s += !P.found || P.uncertain ? " 1" : " 0"; s += P.found ? " 1" : " 0"; snprintf(b, sizeof b, " %.0f", std::chrono::duration<double, std::milli>(CK::now() - t0).count()); s += b; return s;
@@ -78,13 +89,12 @@ static Mat cropOf(const Mat& rgb, const double* B, double L) {
 }
 std::string opFile(const char* op, const char* inPath, const char* outDir, const double* a, int na, int rot) {
   typedef std::chrono::steady_clock CK; const auto t0 = CK::now(); auto ms = [&]() { return std::to_string((int)jsRound(std::chrono::duration<double, std::milli>(CK::now() - t0).count())); };
-  Mat rgb = loadPhoto(inPath, rot); if (rgb.empty()) return "decode"; const std::string o = op;
+  double decMs = 0, midMs = 0; Mat rgb0 = loadPhoto(inPath, rot, &decMs); if (rgb0.empty()) return "decode"; const std::string o = op;
+  const Mat rgb = midPhoto(inPath, rot, rgb0, &midMs);   // (v2.9.4) 아래 일은 모두 작업본(긴 변 2600)에서 - 원본(1200만 화소)에서 매번 줄이던 것을 한 번으로. 웹은 가로 1600 그림에서 조각을 냈음
   if (o == "kind") {
-    const double s = jsMin(1, 2600.0 / std::max(rgb.cols, rgb.rows)); const int W = (int)jsRound(rgb.cols * s), H = (int)jsRound(rgb.rows * s);
-    Mat sm; if (W == rgb.cols && H == rgb.rows) sm = rgb; else resize(rgb, sm, Size(W, H), 0, 0, INTER_AREA); if (!sm.isContinuous()) sm = sm.clone();
-    const double c0 = lightShare(sm.data, W, H, 3, nullptr); char b[96]; snprintf(b, sizeof b, "ok %.17g %d %d ", c0, W, H);
-    if (na >= 1 && a[0] > 0) { const double B[4] = {0, 0, 1, 1}; Mat c = cropOf(rgb, B, a[0]); if (dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return std::string(b) + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }   // (v2.9.3) 모델 첫 조각(사진 전체, 긴 변 a[0])도 같이 - 다리 한 번 덜
-    return std::string(b) + ms();
+    const int W = rgb.cols, H = rgb.rows; const double c0 = lightShare(rgb.data, W, H, 3, nullptr); char b[96], tb[64]; snprintf(b, sizeof b, "ok %.17g %d %d ", c0, W, H); snprintf(tb, sizeof tb, "%d %d ", (int)jsRound(decMs), (int)jsRound(midMs));
+    if (na >= 1 && a[0] > 0) { const double B[4] = {0, 0, 1, 1}; Mat c = cropOf(rgb, B, a[0]); if (dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return std::string(b) + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + tb + ms(); }   // (v2.9.3) 모델 첫 조각(사진 전체, 긴 변 a[0])도 같이 - 다리 한 번 덜
+    return std::string(b) + tb + ms();   // "ok c0 W H [cw ch] 풀기ms 줄이기ms 모두ms"
   }
   if (o == "crop") { if (na < 5) return "args"; Mat c = cropOf(rgb, a, a[4]); if (!dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return "write";
     return "ok " + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }
@@ -99,7 +109,7 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     const double f0 = (double)rgb.cols / a[0]; Quad q; for (int i = 0; i < 4; i++) q[i] = {a[2 + 2 * i], a[3 + 2 * i]};
     auto dd = [](const P2& u, const P2& v) { return jsHypot(u[0] - v[0], u[1] - v[1]); };
     const double w0 = (dd(q[0], q[1]) + dd(q[3], q[2])) / 2, h0 = (dd(q[0], q[3]) + dd(q[1], q[2])) / 2, k = 900 / jsMax(w0, h0); const int W = (int)jsRound(w0 * k), H = (int)jsRound(h0 * k); if (W < 2 || H < 2) return "size";
-    const double g = jsMin(1, 1800.0 / std::max(rgb.cols, rgb.rows)); Mat sm; if (g < 1) resize(rgb, sm, Size((int)jsRound(rgb.cols * g), (int)jsRound(rgb.rows * g)), 0, 0, INTER_AREA); else sm = rgb;
+    const Mat& sm = rgb;   // (v2.9.4) 작업본에서 바로(웹 preview 도 작업 사본에서 INTER_LINEAR)
     const double fx = f0 * sm.cols / rgb.cols, fy = f0 * sm.rows / rgb.rows; Point2f sp[4], dp[4] = {Point2f(0, 0), Point2f((float)(W - 1), 0), Point2f((float)(W - 1), (float)(H - 1)), Point2f(0, (float)(H - 1))};
     for (int i = 0; i < 4; i++) sp[i] = Point2f((float)(q[i][0] * fx), (float)(q[i][1] * fy));
     Mat out; warpPerspective(sm, out, getPerspectiveTransform(sp, dp), Size(W, H), INTER_LINEAR, BORDER_REPLICATE); Mat bgr; cvtColor(out, bgr, COLOR_RGB2BGR);
