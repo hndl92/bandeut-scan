@@ -1,4 +1,5 @@
 #include "bd_api.h"
+#include "bd_near.h"
 #include "bd_scan.h"
 #include "bd_corner.h"
 #include "bd_util.h"
@@ -62,5 +63,34 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   s += "],\"guides\":{\"xh\":"; jn(s, R.photo ? 0 : R.guides.xh); s += ','; jcurves(s, "rulesH", R.guides.rulesH); s += ','; jcurves(s, "rulesV", R.guides.rulesV); s += ','; jcurves(s, "tlines", R.guides.tlines); s += ','; jcurves(s, "rowlines", R.guides.rowlines); s += "}}";
   if (!dump(d + "info.json", s.data(), s.size())) return "write";
   return "ok";
+}
+
+// (v2.9.1) 모델 길 · 종류 살피기를 같은 사진으로 (사진은 한 번만 풀고 펴기까지 씀)
+// "kind": 작업본(긴 변 2600) 가운데의 밝은 바탕 몫 → "ok c0 W H ms"
+// "crop": a = [x0 y0 x1 y1 L] (사진 0~1) → crop.bin (RGBA, 웹의 cut(B, L) 과 같은 크기: 가로 1600 으로 연 그림 기준) → "ok w h ms"
+// "near": a = [x0 y0 x1 y1, 씨앗 8개(잘린 그림 0~1)] → 640 으로 잘라 findNear(문서) → "ok q8 sup0 sup1 src ls ms" 또는 "pic ls ms"(그림 쪽: 웹이 함)
+static Mat cropOf(const Mat& rgb, const double* B, double L) {
+  const double bw = 1600, bh = jsRound(1600.0 * rgb.rows / rgb.cols), sw = (B[2] - B[0]) * bw, sh = (B[3] - B[1]) * bh, k = jsMin(1, L / jsMax(sw, sh));
+  const int w = (int)jsMax(16, jsRound(sw * k)), h = (int)jsMax(16, jsRound(sh * k));
+  const int x0 = std::max(0, (int)std::floor(B[0] * rgb.cols)), y0 = std::max(0, (int)std::floor(B[1] * rgb.rows)), x1 = std::min(rgb.cols, std::max(x0 + 1, (int)std::ceil(B[2] * rgb.cols))), y1 = std::min(rgb.rows, std::max(y0 + 1, (int)std::ceil(B[3] * rgb.rows)));
+  Mat roi = rgb(Rect(x0, y0, x1 - x0, y1 - y0)), sm; resize(roi, sm, Size(w, h), 0, 0, w < roi.cols ? INTER_AREA : INTER_LINEAR); Mat o; cvtColor(sm, o, COLOR_RGB2RGBA); return o;
+}
+std::string opFile(const char* op, const char* inPath, const char* outDir, const double* a, int na, int rot) {
+  typedef std::chrono::steady_clock CK; const auto t0 = CK::now(); auto ms = [&]() { return std::to_string((int)jsRound(std::chrono::duration<double, std::milli>(CK::now() - t0).count())); };
+  Mat rgb = loadPhoto(inPath, rot); if (rgb.empty()) return "decode"; const std::string o = op;
+  if (o == "kind") {
+    const double s = jsMin(1, 2600.0 / std::max(rgb.cols, rgb.rows)); const int W = (int)jsRound(rgb.cols * s), H = (int)jsRound(rgb.rows * s);
+    Mat sm; if (W == rgb.cols && H == rgb.rows) sm = rgb; else resize(rgb, sm, Size(W, H), 0, 0, INTER_AREA); if (!sm.isContinuous()) sm = sm.clone();
+    const double c0 = lightShare(sm.data, W, H, 3, nullptr); char b[96]; snprintf(b, sizeof b, "ok %.17g %d %d ", c0, W, H); return std::string(b) + ms();
+  }
+  if (o == "crop") { if (na < 5) return "args"; Mat c = cropOf(rgb, a, a[4]); if (!dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return "write";
+    return "ok " + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }
+  if (o == "near") { if (na < 12) return "args"; Mat c = cropOf(rgb, a, 640); Quad sd; for (int i = 0; i < 4; i++) sd[i] = {a[4 + 2 * i], a[5 + 2 * i]};
+    const NearOut r = findNearDoc(c, sd); char b[512];
+    if (r.pic) { snprintf(b, sizeof b, "pic %.17g ", r.ls); return std::string(b) + ms(); }
+    if (!r.ok) return "none";
+    snprintf(b, sizeof b, "ok %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %s %.17g %d ", r.q[0][0], r.q[0][1], r.q[1][0], r.q[1][1], r.q[2][0], r.q[2][1], r.q[3][0], r.q[3][1], r.sup[0], r.sup[1], r.src.c_str(), r.ls, (int)jsRound(r.ms));
+    return std::string(b) + ms(); }
+  return "op";
 }
 }

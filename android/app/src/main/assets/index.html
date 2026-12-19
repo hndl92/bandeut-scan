@@ -4719,6 +4719,17 @@ function natSess(key, file) {                            // (화면 쪽) 이 장
 function natEnd(key) { const s = NAT.sess.get(key); if (!s) return; NAT.sess.delete(key); clearTimeout(s.timer); try { AndroidBridge.natDrop(s.id); } catch (e) {} }
 async function natRun(key, file, job) {                  // (화면 쪽에서만) job.op "corners" → { corners, uncertain, found, ms } · "scan" → { info, tru, ng | bw8, ms } · 안 되면 { fail }
   let s = null;
+  if (job.op === "kind" || job.op === "crop" || job.op === "near") {   /* (v2.9.1) 같은 사진(앱이 한 번 푼 것)으로: 종류 살피기 · 모델에 줄 조각 · 모델 뒤 다듬기 */
+    try { s = natSess(key, file); await s.fed; if (!AndroidBridge.natOp) return { fail: "noop" };
+      const rid = s.id + "o" + (NAT.seq++), t1 = performance.now(), st = String(await natWait(rid, 30000, () => AndroidBridge.natOp(s.id, rid, JSON.stringify(job)))), a = st.split(" "), run = Math.round(performance.now() - t1), ms = { feed: s.feedMs, pick: s.pick, run, eng: +a[a.length - 1] || 0 };
+      if (job.op === "near" && a[0] === "pic") return { pic: true, ls: +a[1], ms };
+      if (a[0] !== "ok") return { fail: st.slice(0, 40), ms };
+      if (job.op === "kind") return { c0: +a[1], W: +a[2], H: +a[3], ms };
+      if (job.op === "crop") { const t2 = performance.now(), r = await fetch("/nat/" + s.id + "/crop.bin"); if (!r.ok) return { fail: "get" }; const buf = await r.arrayBuffer(), w = +a[1], h = +a[2]; if (buf.byteLength !== w * h * 4) return { fail: "size" }; ms.get = Math.round(performance.now() - t2); return { w, h, buf, ms }; }
+      const v = a.slice(1, 9).map(Number); if (v.some((x) => !Number.isFinite(x))) return { fail: "nan" };
+      return { q: [[v[0], v[1]], [v[2], v[3]], [v[4], v[5]], [v[6], v[7]]], sup: [+a[9], +a[10]], src: a[11], ls: +a[12], ms: Object.assign(ms, { eng: +a[13] || 0 }) };
+    } catch (e) { return { fail: "오류 " + ((e && e.message) || e) }; }
+  }
   if (job.op === "corners") {
     try { s = natSess(key, file); await s.fed; const t1 = performance.now(), st = String(await natWait(s.id + "c", 30000, () => AndroidBridge.natCorners(s.id, JSON.stringify(job)))), a = st.split(" ");
       if (a[0] !== "ok" || a.length < 12) return { fail: st };
@@ -4745,6 +4756,8 @@ function natServe(x, m) {                                // (화면 쪽) 일꾼�
 }
 function natGot(m) { const f = NAT.wait.get(m.nid); if (f) { NAT.wait.delete(m.nid); f(m.r); } }   // (일꾼) 화면 쪽의 답
 const natAsk = (key, file, job) => NAT.wk ? new Promise((res) => { const nid = ++NAT.seq; NAT.wait.set(nid, res); self.postMessage({ type: "nat", nid, key, file, job }); }) : natRun(key, file, job);
+const natKeyP = (P) => P.natKey || (P.natKey = "p" + Math.random().toString(36).slice(2, 10) + (NAT.seq++));   // (v2.9.1) 화면 쪽에서 한 장의 이름표 - 일꾼의 펴기도 같은 것을 써서 사진을 한 번만 넘기고 한 번만 풂
+const natTypeOk = (f) => !!(f && (!f.type || /^image\/(jpeg|png)$/.test(f.type)));
 const natKey = () => ST.natKey || (ST.natKey = (NAT.wk ? "w" : "m") + Math.random().toString(36).slice(2, 10) + (NAT.seq++));   // 지금 열린 사진 한 장의 이름표
 const natFileOk = (srcCanvas) => { const f = ST.natFile; return !!(f && ST.img && ST.natImg === ST.img && srcCanvas === ST.src && ST.mode !== "3d" && (!f.type || /^image\/(jpeg|png)$/.test(f.type))); };
 function natApply() {                                    // 설정을 바꾸면: 이미 떠 있는 일꾼들에게도 알림
@@ -7146,9 +7159,10 @@ function wkMain() {
     const found = !!q; if (!q) q = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]];
     return { corners: q.map(([x, y]) => [clamp(x, 0, W - 1), clamp(y, 0, H - 1)]), uncertain, found };
   };
-  const preview = async (q, rgba0) => {                  // as previewSrc: the chosen part, straightened, 900 px
+  const preview = async (q, rgba0, lite) => {            // as previewSrc: the chosen part, straightened, 900 px (lite: 긴 변 1600 으로 줄인 사진에서 - v2.9.1)
     const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), w0 = (d(q[0], q[1]) + d(q[3], q[2])) / 2, h0 = (d(q[0], q[3]) + d(q[1], q[2])) / 2, k = 900 / Math.max(w0, h0), W = Math.round(w0 * k), H = Math.round(h0 * k);
-    const rgba = rgba0 ? rgba0.clone() : CV.imread(ST.src), sp = CV.matFromArray(4, 1, CV.CV_32FC2, q.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
+    let qs = q, rgba = null; if (!rgba0 && lite) { const f = Math.min(1, 1600 / Math.max(ST.src.width, ST.src.height)); if (f < 1) { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(ST.src.width * f)); c.height = Math.max(1, Math.round(ST.src.height * f)); c.getContext("2d").drawImage(ST.src, 0, 0, c.width, c.height); rgba = CV.imread(c); qs = q.map((p) => [p[0] * c.width / ST.src.width, p[1] * c.height / ST.src.height]); c.width = c.height = 1; } }
+    if (!rgba) rgba = rgba0 ? rgba0.clone() : CV.imread(ST.src); const sp = CV.matFromArray(4, 1, CV.CV_32FC2, qs.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
     const M = CV.getPerspectiveTransform(sp, dp), out = new CV.Mat(); CV.warpPerspective(rgba, out, M, new CV.Size(W, H), CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar());
     const c = new OffscreenCanvas(W, H); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(out.data), W, H), 0, 0); del(rgba, sp, dp, M, out);
     return c.convertToBlob({ type: "image/jpeg", quality: 0.8 });
@@ -7301,12 +7315,13 @@ function wkMain() {
     if (self.WK_FAILTEST) throw new Error("test failure");                    // (tests: the page is then done on the screen's thread)
     if (self.WK_CRASHTEST || (self.WK_CRASHFILE && !m.retry && m.file && String(m.file.name).includes(self.WK_CRASHFILE))) { setTimeout(() => { throw new Error("test crash"); }, 0); await new Promise(() => {}); }
     ST.mode = "doc";                                       // (an engine that made 책 pages before still had "3d": a 앞표지 was looked at as a book)
-    const tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot); const JT = { open: performance.now() - tJob };   /* (12-16 22:26) 한 장의 큰 단계 시간(ms): 열기 · 찾기(모서리·미리보기) · 처리(runScan, 안쪽은 RS_T) · 마무리(흑백 판 등) */
+    const tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); await open(m.file, m.rot); if (m.natKey) ST.natKey = m.natKey; const JT = { open: performance.now() - tJob };   /* (12-16 22:26) 한 장의 큰 단계 시간(ms): 열기 · 찾기(모서리·미리보기) · 처리(runScan, 안쪽은 RS_T) · 마무리(흑백 판 등) */
     if (m.sz) post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) });   // the photo as opened here, for the screen's one-time check
     let cr = null, rgba0 = (photo && photo.rgba) || null; if (photo) photo.rgba = null;     // (자동 모드: 종류를 살필 때 읽어 둔 화소)
-    if (!m.corners) { prog(4, m.flat ? "표지 찾는 중" : "종이 찾는 중"); if (!rgba0) rgba0 = CV.imread(ST.src); cr = (!m.flat && !self.HINTN ? await natCornersAsk() : null) || corners(rgba0, !!m.flat); }   /* (v2.9.0) 문서 모서리: 앱 엔진 먼저, 안 되면 웹 */
+    const lite = !rgba0 && !m.flat && natOn() && natFileOk(ST.src);   /* (v2.9.1) 앱 엔진이 펼 때: 모서리를 앱 엔진·모델 힌트로 얻으면 큰 사진을 화소로 읽지 않음(폰 약 0.2초) - 미리보기는 줄인 그림으로 */
+    if (!m.corners) { prog(4, m.flat ? "표지 찾는 중" : "종이 찾는 중"); if (!rgba0 && !lite) rgba0 = CV.imread(ST.src); cr = (!m.flat && !self.HINTN ? await natCornersAsk() : null) || corners(rgba0 || (self.HINTN ? null : (rgba0 = CV.imread(ST.src))), !!m.flat); }   /* (v2.9.0) 문서 모서리: 앱 엔진 먼저, 안 되면 웹 */
     const q = orderQuad(m.corners || cr.corners);
-    try { post({ type: "preview", id, blob: await preview(q, rgba0) }); } catch (e) {}
+    try { post({ type: "preview", id, blob: await preview(q, rgba0, lite && !rgba0) }); } catch (e) {}
     if (rgba0) rgba0.delete();
     let f35 = m.f35; if (f35 === undefined) { try { f35 = self.S3 && S3.exifF35 ? S3.exifF35(await m.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { f35 = null; } }
     ST.f35 = f35;
@@ -7807,8 +7822,12 @@ function stageLines(L, P) {                              /* (12-19) 이 장의 �
   const NM = { fullCanvas: "원본", imread: "읽기", warp: "자르기", paper: "종이색", orient: "방향", detect0: "줄찾기", stiff: "틀", surfstiff: "면고르기", passes: "반복", local: "세부", flatkeep: "평평", gutter: "책안쪽", upright: "기울기", onestep: "한번에", bgnorm: "바탕", truecolor: "색" };
   const st = Object.keys(NM).filter((k) => R[k] != null && R[k] >= 0.5).map((k) => NM[k] + " " + r(R[k])).join(" · ");
   let out = "";
-  if (P && P.tDone > TB.t0 && P.wsec != null && P.sec != null) out = "장 밖: 시작→엔진에 넘김 " + r(P.tDone - TB.t0 - P.wsec * 1000) + " · 넘기고 받기 " + r((P.wsec - P.sec) * 1000) + " ms (장 안 " + r(P.sec * 1000) + ")\n"
-    + (K || P.autoLog || P.mlLog ? "  넘기기 전: " + [P.autoLog ? "종류 살피기 " + r(P.autoLog.ms) : "", P.mlLog && P.mlLog.ms != null ? "모델 모서리 " + r(P.mlLog.ms) + " (열기 " + r(P.mlLog.open) + " 모델 " + r(P.mlLog.eng) + (P.mlLog.used ? "" : ", 안 받음: " + (P.mlLog.why || "-")) + ")" : "", K ? "모서리 일 " + r(K.open + K.find + K.pv) + " (열기 " + r(K.open) + " 찾기 " + r(K.find) + " 미리보기 " + r(K.pv) + ")" : ""].filter(Boolean).join(" · ") + "\n" : "");
+  const T = P && P.ts, dt = (a, b) => (T && T[a] != null && T[b] != null ? T[b] - T[a] : null), M = P && P.mlLog, A = P && P.autoLog;
+  if (P && P.tDone > TB.t0 && P.wsec != null && P.sec != null) { const send = P.tDone - P.wsec * 1000, start = T && T.s0 != null ? T.s0 : TB.t0, pre = send - start, kd = dt("k0", "k1"), od = dt("o0", "o1"), md = dt("m0", "m1");   /* (v2.9.1) 이 장이 시작된 때부터 */
+    out = "장 밖: 시작→엔진에 넘김 " + r(pre) + " · 넘기고 받기 " + r((P.wsec - P.sec) * 1000) + " ms (장 안 " + r(P.sec * 1000) + ")\n"
+    + "  넘기기 전: " + [kd != null ? "종류 살피기 " + r(kd) + (A && A.nat ? "(앱)" : "") : "", od != null ? "방향 보기 " + r(od) : "", md != null ? "모델 모서리 " + r(md) : "", "그 밖 " + r(pre - (kd || 0) - (od || 0) - (md || 0))].filter(Boolean).join(" · ") + "\n"
+    + (M && M.ms != null ? "  모델 모서리: " + (M.ready >= 5 ? "기다림 " + r(M.ready) + " · " : "") + (M.nat ? "사진 " + r(M.open) + (M.pick ? "(직접)" : M.feed != null ? "(보냄)" : "") + " · 자르기 " + r(M.cut) : "사진 열기 " + r(M.open) + " · 자르기 " + r(M.cut)) + " · 모델 " + r(M.mdl) + " · 다듬기 " + r(M.eng) + "(" + (M.engBy || "-") + (M.engWhy ? ", 앱→웹: " + M.engWhy : "") + ")" + (M.natFail ? " · 앱→웹: " + M.natFail : "") + (M.used ? "" : " · 안 받음: " + (M.why || "-")) + "\n" : "")
+    + (K ? "  모서리 일 " + r(K.open + K.find + K.pv) + " (열기 " + r(K.open) + " 찾기 " + r(K.find) + " 미리보기 " + r(K.pv) + ")\n" : ""); }
   return out + "이 장 [" + (N ? "앱 엔진" : "웹 엔진") + (F ? " ← 앱 엔진이 넘김: " + F.why + " " + r(F.ms) : "") + "] 열기 " + r(J.open) + " · 모서리 " + r(J.find) + " · 펴기 " + r(J.scan) + " · 마무리 " + r(J.tone) + " ms"
     + (C ? "\n  앱 모서리: " + (C.fail ? "웹으로 넘김(" + C.fail + ") " + r(C.ms) : "넘기기 " + r(C.feed) + (C.pick ? "(직접)" : "(보냄)") + " · 풀기+찾기 " + r(C.eng) + " · 모두 " + r(C.ms)) : "")
     + (N ? "\n  앱 펴기: 사진 " + r(N.open) + " · 펴기 " + r(N.scan) + " · 흑백 판 " + r(N.tone) + " · 쓰기 " + r(N.write) + " · 받기 " + r(N.get) + (C ? "" : " · 넘기기 " + r(N.put) + (N.pick ? "(직접)" : "(보냄)")) : "")
@@ -8045,25 +8064,35 @@ const mlgAsk = (w, msg, tr, ms) => new Promise((res) => { const id = 1000 + (++M
 function mlCorners(P) {
   const t0 = performance.now(), log = P.mlLog = { used: false };
   const run = async () => {
-    if (!(await Promise.race([mlgStart(), new Promise((r) => setTimeout(() => r(false), 8000))]))) { log.why = "준비 안 됨"; return null; }
-    const bmp = await createImageBitmap(P.file, { resizeWidth: 1600, resizeQuality: "medium" }); log.open = Math.round(performance.now() - t0);
+    if (!(await Promise.race([mlgStart(), new Promise((r) => setTimeout(() => r(false), 8000))]))) { log.why = "준비 안 됨"; return null; } log.ready = Math.round(performance.now() - t0);   /* (v2.9.1) 앞 장의 모델 일·모델 띄우기를 기다린 시간 */
+    let natK = natOn() && !mlnMode() && natTypeOk(P.file) && !self.NO_NAT_ML ? natKeyP(P) : null, bmp = null; log.cut = 0; log.mdl = 0;   /* (v2.9.1) 앱 엔진: 사진을 앱이 한 번만 풀고(펴기도 그것을 씀) 모델에 줄 조각만 건넴 - 웹이 사진을 따로 열지 않음 */
+    const bmpGet = async () => { if (!bmp) { const tb = performance.now(); bmp = await createImageBitmap(P.file, { resizeWidth: 1600, resizeQuality: "medium" }); log.open = (log.open || 0) + Math.round(performance.now() - tb); } return bmp; };
+    if (!natK) await bmpGet();
     try {
       const box = (q, pad) => { const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys); return [Math.max(0, Math.min(...xs) - pad * bw), Math.max(0, Math.min(...ys) - pad * bh), Math.min(1, Math.max(...xs) + pad * bw), Math.min(1, Math.max(...ys) + pad * bh)]; };
+      const cutN = async (B, L) => { if (natK) { const tc = performance.now(), r = await natRun(natK, P.file, { op: "crop", a: [B[0], B[1], B[2], B[3], L], rot: 0 });
+          if (r && !r.fail) { const d = Math.round(performance.now() - tc); if (log.open == null) { log.open = d; log.feed = r.ms.feed; log.pick = r.ms.pick; } else log.cut += d; log.nat = "앱"; return { w: r.w, h: r.h, buf: r.buf }; }
+          log.natFail = (r && r.fail) || "?"; natK = null; }
+        await bmpGet(); return cut(B, L); };
       const cut = (B, L) => { const sw = (B[2] - B[0]) * bmp.width, sh = (B[3] - B[1]) * bmp.height, k = Math.min(1, L / Math.max(sw, sh)), w = Math.max(16, Math.round(sw * k)), h = Math.max(16, Math.round(sh * k)), c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, B[0] * bmp.width, B[1] * bmp.height, sw, sh, 0, 0, w, h); return { w, h, buf: x.getImageData(0, 0, w, h).data.buffer }; };
       const ml = async (B) => { const nat = mlnMode();
-        if (nat) { const sw = (B[2] - B[0]) * bmp.width, sh = (B[3] - B[1]) * bmp.height, c4 = new OffscreenCanvas(224, 224), x4 = c4.getContext("2d", { willReadFrequently: true }); x4.drawImage(bmp, B[0] * bmp.width, B[1] * bmp.height, sw, sh, 0, 0, 224, 224);
+        if (nat) { await bmpGet(); const sw = (B[2] - B[0]) * bmp.width, sh = (B[3] - B[1]) * bmp.height, c4 = new OffscreenCanvas(224, 224), x4 = c4.getContext("2d", { willReadFrequently: true }); x4.drawImage(bmp, B[0] * bmp.width, B[1] * bmp.height, sw, sh, 0, 0, 224, 224);
           const r = await mlNative(x4.getImageData(0, 0, 224, 224).data, nat); if (r && r.q) { log.nat = nat; return { q: [0, 1, 2, 3].map((i) => [B[0] + r.q[2 * i] * (B[2] - B[0]), B[1] + r.q[2 * i + 1] * (B[3] - B[1])]), score: 1 / (1 + Math.exp(-r.logit)) }; } }   /* (폰 쪽이 안 되면 아래 웹 방식) */
-        const c = cut(B, 384), m = await mlgAsk(MLG.ml, { type: "frame", w: c.w, h: c.h, buf: c.buf }, [c.buf], 3000); return m && m.q ? { q: m.q.map((p) => [B[0] + p[0] * (B[2] - B[0]), B[1] + p[1] * (B[3] - B[1])]), score: m.score } : null; };
+        const c = await cutN(B, 384), tm = performance.now(), m = await mlgAsk(MLG.ml, { type: "frame", w: c.w, h: c.h, buf: c.buf }, [c.buf], 3000); log.mdl += Math.round(performance.now() - tm); return m && m.q ? { q: m.q.map((p) => [B[0] + p[0] * (B[2] - B[0]), B[1] + p[1] * (B[3] - B[1])]), score: m.score } : null; };
       const m1 = await ml([0, 0, 1, 1]); log.t1 = Math.round(performance.now() - t0); if (!m1) { log.why = "모델이 못 찾음"; return null; }
-      const m2 = (await ml(box(m1.q, 0.3))) || m1; log.t2 = Math.round(performance.now() - t0); const B = box(m2.q, 0.25), c = cut(B, 640), sd = m2.q.map((p) => [(p[0] - B[0]) / (B[2] - B[0]), (p[1] - B[1]) / (B[3] - B[1])]);
-      const d = await mlgAsk(MLG.eng, { type: "frame", w: c.w, h: c.h, mode: "doc", seed: sd, buf: c.buf }, [c.buf], 4000); log.t3 = Math.round(performance.now() - t0); log.eng = d ? Math.round(d.ms) : null;
+      const m2 = (await ml(box(m1.q, 0.3))) || m1; log.t2 = Math.round(performance.now() - t0); const B = box(m2.q, 0.25), sd = m2.q.map((p) => [(p[0] - B[0]) / (B[2] - B[0]), (p[1] - B[1]) / (B[3] - B[1])]);
+      let d = null, te = performance.now();
+      if (natK) { const r = await natRun(natK, P.file, { op: "near", a: [B[0], B[1], B[2], B[3], ...sd.flat()], rot: 0 });   /* (v2.9.1) 다듬기(카메라 엔진 findNear 문서 길)를 앱 엔진으로 - 그림 쪽(밝은 바탕 0.55 아래)·실패는 웹 */
+        if (r && r.q) { d = { q: r.q, sup: r.sup, src: r.src, ms: r.ms.eng }; log.engBy = "앱"; } else { log.engWhy = r && r.pic ? "그림" : (r && r.fail) || "?"; te = performance.now(); } }
+      if (!d) { const c = await cutN(B, 640); te = performance.now(); d = await mlgAsk(MLG.eng, { type: "frame", w: c.w, h: c.h, mode: "doc", seed: sd, buf: c.buf }, [c.buf], 4000); log.engBy = "웹"; }
+      log.t3 = Math.round(performance.now() - t0); log.eng = d ? Math.round(performance.now() - te) : null; log.engIn = d ? Math.round(d.ms) : null;
       Object.assign(log, { s1: +(m1.score || 0).toFixed(2), s2: +(m2.score || 0).toFixed(2), sup: d && d.sup ? d.sup.map((v) => +v.toFixed(2)) : null });
       if (!d || !d.q || !d.sup || d.sup[0] < 0.5 || d.sup[1] < 0.8) { log.why = "변이 또렷하지 않음"; return null; }
       const nq = d.q.map((p) => [B[0] + p[0] * (B[2] - B[0]), B[1] + p[1] * (B[3] - B[1])]);
       let far = 9; for (let r = 0; r < 4; r++) { let mx = 0; for (let i = 0; i < 4; i++) mx = Math.max(mx, Math.hypot(nq[i][0] - m2.q[(i + r) % 4][0], nq[i][1] - m2.q[(i + r) % 4][1])); far = Math.min(far, mx); }
       log.agree = +(100 * far).toFixed(1); if (far > 0.03) { log.why = "모델과 다른 자리"; return null; }
       log.used = true; return nq;
-    } finally { try { bmp.close(); } catch (e) {} log.ms = Math.round(performance.now() - t0); }
+    } finally { try { if (bmp) bmp.close(); } catch (e) {} log.ms = Math.round(performance.now() - t0); }
   };
   const p = MLG.q.then(run, run).then((q) => { P.mlN = q || null; return q; }, (e) => { console.warn("ml corners", e); log.why = "오류"; P.mlN = null; return null; }); MLG.q = p; return p;
 }
@@ -8084,16 +8113,17 @@ async function mlCompare(file) {
 // one 문서 page in a worker; false when it has to be done here instead
 function wkScan(P, k, n, show, mode) {
   if ((mode || ST.mode) === "3d") return wkBook(P, k, n, show);
-  if (P.autoPick && !P.kindDone) { show.prog(P, k, 2, "사진 살피는 중"); return autoKind(P).catch((e) => console.warn("auto kind", e)).then(() => wkScan(P, k, n, show, mode)); }
-  if (!self.NO_AUTO_DOCHOLD && P.autoPick && P.kindDone && !P.flat && !P.oriented) { show.prog(P, k, 3, "방향 보는 중"); return coverOrient(P).catch((e) => console.warn("doc hold", e)).then(() => wkScan(P, k, n, show, mode)); }   // 자동에서 문서로 간 쪽도 쥔 방향부터 (기록 없으면 그대로) - 글자줄이 분명하면 엔진이 다시 세움
-  if (P.flat && !P.oriented) { show.prog(P, k, 3, "표지 방향 보는 중"); return coverOrient(P).catch((e) => console.warn("cover orient", e)).then(() => wkScan(P, k, n, show, mode)); }
-  if (mlgOn() && !P.mlTried && !P.corners && !P.hintN && !P.flat && !P.rot && !P.half) { P.mlTried = true; show.prog(P, k, 3, "종이 찾는 중"); return mlCorners(P).then(() => wkScan(P, k, n, show, mode)); }   // (시험 스위치) 모델 + 둘레 다듬기로 먼저
+  const TS = P.ts || (P.ts = {}), now = () => performance.now(); if (TS.s0 == null) TS.s0 = now();   /* (v2.9.1) 장 밖 시간을 단계마다: 종류 살피기 · 방향 보기 · 모델 모서리 · 그 밖 */
+  if (P.autoPick && !P.kindDone) { show.prog(P, k, 2, "사진 살피는 중"); TS.k0 = now(); return autoKind(P).catch((e) => console.warn("auto kind", e)).then(() => { TS.k1 = now(); return wkScan(P, k, n, show, mode); }); }
+  if (!self.NO_AUTO_DOCHOLD && P.autoPick && P.kindDone && !P.flat && !P.oriented) { show.prog(P, k, 3, "방향 보는 중"); TS.o0 = now(); return coverOrient(P).catch((e) => console.warn("doc hold", e)).then(() => { TS.o1 = now(); return wkScan(P, k, n, show, mode); }); }   // 자동에서 문서로 간 쪽도 쥔 방향부터 (기록 없으면 그대로) - 글자줄이 분명하면 엔진이 다시 세움
+  if (P.flat && !P.oriented) { show.prog(P, k, 3, "표지 방향 보는 중"); TS.o0 = now(); return coverOrient(P).catch((e) => console.warn("cover orient", e)).then(() => { TS.o1 = now(); return wkScan(P, k, n, show, mode); }); }
+  if (mlgOn() && !P.mlTried && !P.corners && !P.hintN && !P.flat && !P.rot && !P.half) { P.mlTried = true; show.prog(P, k, 3, "종이 찾는 중"); TS.m0 = now(); return mlCorners(P).then(() => { TS.m1 = now(); return wkScan(P, k, n, show, mode); }); }   // (시험 스위치) 모델 + 둘레 다듬기로 먼저
   return new Promise((resolve) => {
     const x = wkPick(P.file); if (!x) return resolve(false);
     P.warmEng = x.pages ? "used" : x.warmMs != null && x.warmMs >= 0 ? "done" : x.warmed ? "busy" : "none"; x.pages = (x.pages || 0) + 1;   // (시험용) the engine's warm-up when the page went to it
     let colorRes; const colorP = new Promise((r) => { colorRes = r; });
     const t0 = performance.now();
-    wkSend(x, { type: "scan", tcK: pageTcK(P), file: P.file, rot: P.rot, hintN: P.hintN || (!P.corners && !P.rot && P.mlN) || null, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone, keepFlat: !P.flat && !P.picTone && !self.NO_KEEPFLAT, orient: P.orient || 0,
+    (P.ts || (P.ts = {})).send = t0; wkSend(x, { type: "scan", natKey: P.natKey || null, tcK: pageTcK(P), file: P.file, rot: P.rot, hintN: P.hintN || (!P.corners && !P.rot && P.mlN) || null, corners: P.corners ? orderQuad(P.corners) : null, long: ST.long, f35: P.f35, noOrient: !!P.handTurned, flat: !!P.flat, picTone: !!P.picTone, keepFlat: !P.flat && !P.picTone && !self.NO_KEEPFLAT, orient: P.orient || 0,
       flatBlob: P.picTone && P.flatBase && P.flatBase.key === keyOf(P) ? P.flatBase.blob : null, retry: !!P.wkRetried,
       sz: WK.sizeOK === undefined, split: !!setGet("split") && (() => { const a = WK.pool.filter((y) => y.alive).length, left = BATCH.pages ? BATCH.pages.length - BATCH.next : 0; return a > 1 && left < a; })() }, {
       kind: "scan",
@@ -8159,6 +8189,11 @@ function pageTurn(P, deg) {
    (평평·진하게·표지 모서리·표지 방향·표지 색), 문서로 본 쪽은 아무것도 바꾸지 않아 문서 모드와 똑같이 만들어짐 */
 async function autoKind(P) {
   P.kindDone = true; if (P.flat) return;
+  if (natOn() && !P.rot && !P.corners && !P.hintN && natTypeOk(P.file) && !self.NO_NAT_KIND) {   /* (v2.9.1) 가운데가 밝은 한 가지 바탕(종이)인지는 앱 엔진이 같은 사진으로 - 종이면 여기서 끝, 아니면 아래(일꾼: 표지 찾기까지) */
+    const t0 = performance.now(), r = await natRun(natKeyP(P), P.file, { op: "kind", a: [], rot: 0 });
+    if (r && !r.fail && Number.isFinite(r.c0) && r.c0 >= autoTh()) { P.autoLog = { pic: false, c0: +r.c0.toFixed(2), s1: null, how: "paper", ms: Math.round(performance.now() - t0), nat: r.ms }; (self.AUTO_LOG = self.AUTO_LOG || []).push(P.autoLog); return; }
+    P.kindNat = r && r.fail ? { fail: r.fail } : { c0: r && r.c0 };
+  }
   const x = wkPick(P.file); if (!x) return; const rot = P.rot;
   const m = await new Promise((res) => wkSend(x, { type: "kind", file: P.file, rot, th: autoTh(), hintN: P.hintN || null, corners: P.corners ? orderQuad(P.corners) : null }, { kind: "kind", end: res }));
   if (!m || m.type !== "kind" || P.rot !== rot) return;
