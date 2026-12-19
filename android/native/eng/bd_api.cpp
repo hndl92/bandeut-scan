@@ -1,5 +1,9 @@
 #include "bd_api.h"
 #include "bd_scan.h"
+#include "bd_corner.h"
+#include "bd_util.h"
+#include <map>
+#include <mutex>
 #include "bd_js.h"
 #include <opencv2/imgproc.hpp>
 #include <opencv2/imgcodecs.hpp>
@@ -16,24 +20,43 @@ static void jcurves(std::string& s, const char* name, const std::vector<Curve>& 
   s += ']';
 }
 static bool dump(const std::string& path, const void* p, size_t n) { FILE* f = fopen(path.c_str(), "wb"); if (!f) return false; const size_t w = fwrite(p, 1, n, f); return fclose(f) == 0 && w == n; }
-std::string scanFile(const char* inPath, const char* outDir, const double q[8], double sw, double sh, int rot, double longSide, int flags, double f35) {
-  typedef std::chrono::steady_clock CK; auto ms = [](CK::time_point a, CK::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }; const auto t0 = CK::now();
-  Mat bgr = imread(inPath, IMREAD_COLOR); if (bgr.empty()) return "decode";                       // (JPEG 의 방향 표시는 imread 가 브라우저처럼 반영)
+// 한 장의 사진은 모서리 찾기와 펴기에서 두 번 쓰이므로 푼 것을 잠깐 들고 있음 (열쇠 = 파일 자리 | 돌림). forgetPhoto 로 지움.
+static std::mutex g_mu; static std::map<std::string, Mat> g_photo;
+static Mat loadPhoto(const char* inPath, int rot) {
+  const int r = ((rot % 360) + 360) % 360; const std::string key = std::string(inPath) + "|" + std::to_string(r);
+  { std::lock_guard<std::mutex> lk(g_mu); auto it = g_photo.find(key); if (it != g_photo.end()) return it->second; }
+  Mat bgr = imread(inPath, IMREAD_COLOR); if (bgr.empty()) return Mat();                          // (JPEG 의 방향 표시는 imread 가 브라우저처럼 반영)
   { const double f = jsMin(1, 4096.0 / std::max(bgr.cols, bgr.rows)); if (f < 1) { Mat s; resize(bgr, s, Size((int)jsRound(bgr.cols * f), (int)jsRound(bgr.rows * f)), 0, 0, INTER_AREA); bgr = s; } }   // JS fullCanvas: 긴 변 4096 까지
   Mat rgb; cvtColor(bgr, rgb, COLOR_BGR2RGB); bgr.release();
-  const int r = ((rot % 360) + 360) % 360; if (r == 90) { Mat o; rotate(rgb, o, ROTATE_90_CLOCKWISE); rgb = o; } else if (r == 180) { Mat o; rotate(rgb, o, ROTATE_180); rgb = o; } else if (r == 270) { Mat o; rotate(rgb, o, ROTATE_90_COUNTERCLOCKWISE); rgb = o; }
-  if (!(sw > 0 && sh > 0) || std::fabs((double)rgb.cols * sh - (double)rgb.rows * sw) / ((double)rgb.rows * sw) > 0.01) return "aspect";   // 작업본과 모양이 다름(다른 그림이거나 방향 표시를 다르게 읽음)
+  if (r == 90) { Mat o; rotate(rgb, o, ROTATE_90_CLOCKWISE); rgb = o; } else if (r == 180) { Mat o; rotate(rgb, o, ROTATE_180); rgb = o; } else if (r == 270) { Mat o; rotate(rgb, o, ROTATE_90_COUNTERCLOCKWISE); rgb = o; }
+  { std::lock_guard<std::mutex> lk(g_mu); if (g_photo.size() >= 6) g_photo.clear(); g_photo[key] = rgb; }   // (혹시 안 지워진 것이 쌓이지 않게 6장까지만)
+  return rgb;
+}
+void forgetPhoto(const char* inPath) { const std::string pre = std::string(inPath) + "|"; std::lock_guard<std::mutex> lk(g_mu); for (auto it = g_photo.begin(); it != g_photo.end();) { if (it->first.compare(0, pre.size(), pre) == 0) it = g_photo.erase(it); else ++it; } }
+static bool sameShape(const Mat& rgb, double sw, double sh) { return sw > 0 && sh > 0 && std::fabs((double)rgb.cols * sh - (double)rgb.rows * sw) / ((double)rgb.rows * sw) <= 0.01; }   // 작업본과 모양이 같은가(다른 그림이거나 방향 표시를 다르게 읽으면 아님)
+std::string cornersFile(const char* inPath, double sw, double sh, int rot) {
+  typedef std::chrono::steady_clock CK; const auto t0 = CK::now(); Mat rgb = loadPhoto(inPath, rot); if (rgb.empty()) return "decode"; if (!sameShape(rgb, sw, sh)) return "aspect";
+  const int W = (int)jsRound(sw), H = (int)jsRound(sh); Mat sm; if (rgb.cols == W && rgb.rows == H) sm = rgb; else resize(rgb, sm, Size(W, H), 0, 0, W < rgb.cols ? INTER_AREA : INTER_LINEAR);
+  Paper P = autoCornersDoc(sm); Quad q = P.corners; if (!P.found) q = Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}};
+  std::string s = "ok"; char b[40]; for (auto& p : q) { snprintf(b, sizeof b, " %.17g", clampd(p[0], 0, W - 1)); s += b; snprintf(b, sizeof b, " %.17g", clampd(p[1], 0, H - 1)); s += b; }
+  s += !P.found || P.uncertain ? " 1" : " 0"; s += P.found ? " 1" : " 0"; snprintf(b, sizeof b, " %.0f", std::chrono::duration<double, std::milli>(CK::now() - t0).count()); s += b; return s;
+}
+std::string scanFile(const char* inPath, const char* outDir, const double q[8], double sw, double sh, int rot, double longSide, int flags, double f35) {
+  typedef std::chrono::steady_clock CK; auto ms = [](CK::time_point a, CK::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }; const auto t0 = CK::now();
+  Mat rgb = loadPhoto(inPath, rot); if (rgb.empty()) return "decode";
+  if (!sameShape(rgb, sw, sh)) return "aspect";
   const double k = rgb.cols / sw; double cs[4][2]; for (int i = 0; i < 4; i++) { cs[i][0] = q[2 * i] * k; cs[i][1] = q[2 * i + 1] * k; }
   const auto t1 = CK::now(); ScanOpts o; o.noOrient = flags & 1; o.picTone = (flags & 2) != 0; o.f35 = f35 > 0 ? f35 : NAN;
   ScanOut R = runScan(rgb, cs, longSide, o); const auto t2 = CK::now();
   if (R.status == 1) return "3d"; if (R.status == 2) return "flat"; if (R.status != 0 || R.tru.empty() || R.W <= 0 || R.H <= 0) return "empty";
-  const std::string d = std::string(outDir) + "/"; const size_t N = (size_t)R.W * R.H;
+  const std::string d = std::string(outDir) + "/"; const size_t N = (size_t)R.W * R.H; const bool fin = (flags & 4) && !R.photo; double tTone = 0;
+  if (fin) { const auto ta = CK::now(); if (R.ng.size() != N) return "empty"; R.bw8 = bw8From(renderToneFull(R.W, R.H, R.ng, R.black, R.xh, &R.tru, nullptr)); tTone = ms(ta, CK::now()); }   // JS: renderToneFull(r, 1).bw → bw8 (컬러본의 잡티·테두리도 희게)
   if (R.tru.size() != N * 4 || !dump(d + "tru.bin", R.tru.data(), R.tru.size())) return "write";
-  if (R.photo) { if (R.bw8.size() != N || !dump(d + "bw8.bin", R.bw8.data(), N)) return "write"; }
+  if (R.photo || fin) { if (R.bw8.size() != N || !dump(d + "bw8.bin", R.bw8.data(), N)) return "write"; }
   else { if (R.ng.size() != N || !dump(d + "ng.bin", R.ng.data(), N * 4)) return "write"; }
-  const auto t3 = CK::now(); std::string s = "{\"W\":"; jn(s, R.W); s += ",\"H\":"; jn(s, R.H); s += ",\"orient\":"; jn(s, R.orient); s += ",\"black\":"; jn(s, R.black); s += ",\"xh\":"; jn(s, R.xh); s += ",\"photo\":"; s += R.photo ? "true" : "false";
+  const auto t3 = CK::now(); std::string s = "{\"W\":"; jn(s, R.W); s += ",\"H\":"; jn(s, R.H); s += ",\"orient\":"; jn(s, R.orient); s += ",\"black\":"; jn(s, R.black); s += ",\"xh\":"; jn(s, R.xh); s += ",\"photo\":"; s += R.photo ? "true" : "false"; s += ",\"fin\":"; s += fin ? "true" : "false";
   s += ",\"w0\":"; jn(s, R.w0rel); s += ",\"stiff\":"; jn(s, R.stiffMode); s += ",\"kept\":"; s += R.flatKept ? "true" : "false"; s += ",\"pw\":"; jn(s, rgb.cols); s += ",\"ph\":"; jn(s, rgb.rows);
-  s += ",\"ms\":{\"open\":"; jn(s, jsRound(ms(t0, t1))); s += ",\"scan\":"; jn(s, jsRound(ms(t1, t2))); s += ",\"write\":"; jn(s, jsRound(ms(t2, t3))); s += "},\"rs\":{"; for (size_t i = 0; i < R.tms.size(); i++) { if (i) s += ','; s += '"'; s += R.tms[i].first; s += "\":"; jn(s, jsRound(R.tms[i].second * 10) / 10); } s += "},\"rows\":[";
+  s += ",\"ms\":{\"open\":"; jn(s, jsRound(ms(t0, t1))); s += ",\"scan\":"; jn(s, jsRound(ms(t1, t2))); s += ",\"tone\":"; jn(s, jsRound(tTone)); s += ",\"write\":"; jn(s, jsRound(ms(t2, t3) - tTone)); s += "},\"rs\":{"; for (size_t i = 0; i < R.tms.size(); i++) { if (i) s += ','; s += '"'; s += R.tms[i].first; s += "\":"; jn(s, jsRound(R.tms[i].second * 10) / 10); } s += "},\"rows\":[";
   for (size_t i = 0; i < R.rows.size(); i++) { if (i) s += ','; s += '{'; const RowK* K[3] = {&R.rows[i].h, &R.rows[i].v, &R.rows[i].t}; const char* nm[3] = {"h", "v", "t"}; bool any = false;
     for (int e = 0; e < 3; e++) { if (R.photo && !K[e]->has) continue; if (any) s += ','; any = true; s += '"'; s += nm[e]; s += "\":"; if (!K[e]->has) { s += "null"; continue; } s += "{\"n\":"; jn(s, K[e]->n); s += ",\"med\":"; jn(s, K[e]->med); s += ",\"max\":"; jn(s, K[e]->max); s += '}'; } s += '}'; }
   s += "],\"guides\":{\"xh\":"; jn(s, R.photo ? 0 : R.guides.xh); s += ','; jcurves(s, "rulesH", R.guides.rulesH); s += ','; jcurves(s, "rulesV", R.guides.rulesV); s += ','; jcurves(s, "tlines", R.guides.tlines); s += ','; jcurves(s, "rowlines", R.guides.rowlines); s += "}}";

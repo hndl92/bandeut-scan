@@ -15,4 +15,17 @@ extern "C" JNIEXPORT jstring JNICALL Java_io_github_hndl92_bandeutscan_MainActiv
   if (st.size() > 300) st.resize(300);
   return env->NewStringUTF(st.c_str());
 }
+extern "C" JNIEXPORT jstring JNICALL Java_io_github_hndl92_bandeutscan_MainActivity_natCornersFile(JNIEnv* env, jclass, jstring jin, jdouble sw, jdouble sh, jint rot) {
+  std::string st;
+  try { if (!jin) return env->NewStringUTF("args"); const char* in = env->GetStringUTFChars(jin, nullptr);
+    try { st = bd::cornersFile(in, sw, sh, rot); } catch (const std::exception& e) { st = std::string("err ") + e.what(); } catch (...) { st = "err"; }
+    env->ReleaseStringUTFChars(jin, in);
+  } catch (...) { st = "err"; }
+  for (char& c : st) if ((unsigned char)c < 32 || (unsigned char)c > 126) c = ' ';
+  if (st.size() > 400) st.resize(400);
+  return env->NewStringUTF(st.c_str());
+}
+extern "C" JNIEXPORT void JNICALL Java_io_github_hndl92_bandeutscan_MainActivity_natForget(JNIEnv* env, jclass, jstring jin) {
+  try { if (!jin) return; const char* in = env->GetStringUTFChars(jin, nullptr); try { bd::forgetPhoto(in); } catch (...) {} env->ReleaseStringUTFChars(jin, in); } catch (...) {}
+}
 #endif
