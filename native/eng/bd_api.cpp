@@ -142,8 +142,9 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     // 돌려줌: "ok x1 y1 x2 y2 x3 y3 x4 y4 unc found kind walked 모두ms" (sw x sh 화소 기준)
     if (na < 2) return "args"; if (!sameShape(rgb0, a[0], a[1])) return "aspect"; const int W = (int)jsRound(a[0]), H = (int)jsRound(a[1]); Mat sm; if (rgb.cols == W && rgb.rows == H) sm = rgb; else if (rgb0.cols == W && rgb0.rows == H) sm = rgb0; else resize(rgb0, sm, Size(W, H), 0, 0, W < rgb0.cols ? INTER_AREA : INTER_LINEAR);
     Quad q{}; std::string kind = "-"; bool walked = false, found = false, unc = false, hc = false; try { hc = picQuadSrc(sm, q, &kind); } catch (...) { hc = false; kind = "err"; }
-    if (hc) { found = true; try { q = picWalk(sm, q, &walked); } catch (...) {} }
-    else { Paper P = autoCornersDoc(sm); found = P.found; unc = !P.found || P.uncertain; if (P.found) { q = P.corners; try { q = picWalk(sm, orderQuad(q), &walked); } catch (...) {} } else q = Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}}; }
+    const bool noWalk = na >= 3 && a[2] > 0;   // a[2] = 1: 네모만(테두리 따라가기 없음) - 웹 화면의 [그림]으로 바꾼 문서 쪽 자동 찾기(autoCorners 의 picTone 이고 flat 아님)
+    if (hc) { found = true; if (!noWalk) try { q = picWalk(sm, q, &walked); } catch (...) {} }
+    else { Paper P = autoCornersDoc(sm); found = P.found; unc = !P.found || P.uncertain; if (P.found) { q = P.corners; if (!noWalk) try { q = picWalk(sm, orderQuad(q), &walked); } catch (...) {} } else q = Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}}; }
     std::string r = "ok"; char b[48]; for (auto& p : q) { snprintf(b, sizeof b, " %.17g", clampd(p[0], 0, W - 1)); r += b; snprintf(b, sizeof b, " %.17g", clampd(p[1], 0, H - 1)); r += b; }
     return r + (unc ? " 1" : " 0") + (found ? " 1 " : " 0 ") + kind + (walked ? " 1 " : " 0 ") + ms(); }
   if (o == "bpage") {   // (4단계 4c ①) 책의 한 쪽 펴기(웹 D3.page2d): a = [이름표, 작업본 sw, sh, 쪽 입력 묶음(parsePage2d)…]. 결과는 bp<이름표>.json(크기 · 글줄 · 기록) + _tru.bin(컬러본) + _bw8.bin(흑백 판)
