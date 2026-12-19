@@ -38,7 +38,7 @@ for M in scalar neon2; do O=$HOME/ocv_$M; mkdir -p bf_$M bc_$M; rm -f bf_$M/* bc
   g++ -O2 -std=c++17 -ffp-contract=off $INC t/t_bf.cpp eng/*.cpp $LIBS -o bin_$M/t_bf; /usr/bin/time -f "$M t_bf (책 3장 글 상자) %es" env BD_OUT=$ROOT/bf_$M bin_$M/t_bf $BF 2>&1 > /dev/null | tail -4
   g++ -O2 -std=c++17 -ffp-contract=off $INC t/t_bc.cpp eng/*.cpp $LIBS -o bin_$M/t_bc; /usr/bin/time -f "$M t_bc (책 3장 모서리 묶음) %es" env BD_OUT=$ROOT/bc_$M bin_$M/t_bc $BF 2>&1 > /dev/null | tail -4
   mkdir -p wp_$M; rm -f wp_$M/*; g++ -O2 -std=c++17 -ffp-contract=off $INC t/t_wp.cpp eng/*.cpp $LIBS -o bin_$M/t_wp; /usr/bin/time -f "$M t_wp (가장자리 지우기 3장 x 6) %es" env BD_OUT=$ROOT/wp_$M bin_$M/t_wp $BF 2>&1 > /dev/null | tail -2
-  mkdir -p bo_$M; rm -f bo_$M/*; g++ -O2 -std=c++17 -ffp-contract=off $INC t/t_bo.cpp eng/*.cpp $LIBS -o bin_$M/t_bo; /usr/bin/time -f "$M t_bo (책 3장 글 상자 흐름 x 변형 3) %es" env BD_OUT=$ROOT/bo_$M bin_$M/t_bo $BF 2>&1 > /dev/null | tail -4
+  mkdir -p bo_$M; rm -f bo_$M/*; g++ -O2 -std=c++17 -ffp-contract=off $INC t/t_bo.cpp eng/*.cpp $LIBS -o bin_$M/t_bo; /usr/bin/time -f "$M t_bo (책 3장 글 상자 흐름 x 변형 4 · 완성 글 상자까지) %es" env BD_OUT=$ROOT/bo_$M bin_$M/t_bo $BF 2>&1 > /dev/null | tail -4
 done
 echo "=== OpenCV 함수 52가지: PC(x86) vs 이 러너 스칼라"; diff expected/eq_x86.txt out_scalar/eq.txt && echo "모두 같음" || true
 echo "=== 엔진: PC(x86) 해시 vs 이 러너 스칼라 ($(wc -l < expected/x86.txt)개)"; diff <(sort expected/x86.txt) <(sort out_scalar/manifest.txt) > /tmp/d.txt && echo "모두 같음" || { echo "다름 $(grep -c '^>' /tmp/d.txt)개"; grep '^>' /tmp/d.txt | head -20; }

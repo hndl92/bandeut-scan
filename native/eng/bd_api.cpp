@@ -106,6 +106,17 @@ static Mat cropOf(const Mat& rgb, const double* B, double L) {
   const int x0 = std::max(0, (int)std::floor(B[0] * rgb.cols)), y0 = std::max(0, (int)std::floor(B[1] * rgb.rows)), x1 = std::min(rgb.cols, std::max(x0 + 1, (int)std::ceil(B[2] * rgb.cols))), y1 = std::min(rgb.rows, std::max(y0 + 1, (int)std::ceil(B[3] * rgb.rows)));
   Mat roi = rgb(Rect(x0, y0, x1 - x0, y1 - y0)), sm; resize(roi, sm, Size(w, h), 0, 0, w < roi.cols ? INTER_AREA : INTER_LINEAR); Mat o; cvtColor(sm, o, COLOR_RGB2RGBA); return o;
 }
+// (4c) 책 글 상자 흐름의 결과를 화면이 쓰는 모양(JSON)으로: 글 상자 찾기를 부른 차례(pages) · 테두리 다시 잡기(out) · 방향 판정(up180) · 쓴 가운데 줄(g) · 끝난 뒤 모서리(cor) · 완성된 글 상자(fin)
+static void bkQ(std::string& js, const P2* q, int n) { js += "["; for (int i = 0; i < n; i++) { if (i) js += ','; js += "["; jn(js, q[i][0]); js += ","; jn(js, q[i][1]); js += "]"; } js += "]"; }
+static void bkFlowJson(std::string& js, const BkFlow& S) {
+  auto esc = [](const std::string& t) { std::string o; for (char c : t) { if (c == '"' || c == '\\') o += '\\'; o += c; } return o; };
+  js += "\"pages\":["; for (size_t i = 0; i < S.pages.size(); i++) { const BkPage& p = S.pages[i]; if (i) js += ','; js += "{\"q\":"; bkQ(js, p.q.data(), 4); js += ",\"hint\":"; if (p.h.has) { js += "{\"xh\":"; jn(js, p.h.xh); js += ",\"sp\":"; jn(js, p.h.sp); js += "}"; } else js += "null"; js += ",\"f\":" + p.f.json + "}"; } js += "]";
+  js += ",\"oq\":"; bkQ(js, S.oq.data(), 4); js += ",\"out\":"; if (!S.hasOut) js += "null"; else { js += "{\"q2\":"; if (S.outOk) bkQ(js, S.q2.data(), 4); else js += "null"; js += ",\"moved\":"; js += S.moved ? "true" : "false"; js += ",\"keep\":["; for (size_t i = 0; i < S.keep.size(); i++) { if (i) js += ','; js += S.keep[i] ? "1" : "0"; } js += "]}"; }
+  js += ",\"up180\":{\"n\":"; jn(js, S.upN); js += ",\"zm\":"; jn(js, S.upN ? S.upZm : NAN); js += ",\"deg\":"; jn(js, S.upDeg); js += "},\"g\":"; if (S.hasG) bkQ(js, S.g, 2); else js += "null"; js += ",\"cor\":"; bkQ(js, S.corners.data(), 4); js += ",\"fin\":[";
+  for (size_t i = 0; i < S.fin.size(); i++) { const BkFinal& b = S.fin[i]; if (i) js += ','; js += "{\"fi\":"; jn(js, b.fi); js += ",\"page\":"; bkQ(js, b.page.data(), 4); js += ",\"kind\":\"" + b.kind + "\",\"q\":"; bkQ(js, b.q.data(), 4); js += ",\"pno\":"; jn(js, b.pno); js += ",\"bow\":"; jn(js, b.bow); js += ",\"keep\":"; jn(js, b.keep);
+    if (b.why.size()) js += ",\"why\":\"" + esc(b.why) + "\""; if (b.why2.size()) js += ",\"why2\":\"" + esc(b.why2) + "\""; if (b.clamp.size()) js += ",\"clamp\":\"" + esc(b.clamp) + "\""; if (b.extT || b.extB) { js += ",\"ext\":{"; if (b.extT) js += "\"t\":1"; if (b.extT && b.extB) js += ','; if (b.extB) js += "\"b\":1"; js += "}"; } if (b.mir) js += ",\"mir\":1"; if (b.bare) js += ",\"bare\":true"; js += "}"; }
+  js += "]";
+}
 std::string opFile(const char* op, const char* inPath, const char* outDir, const double* a, int na, int rot) {
   typedef std::chrono::steady_clock CK; const auto t0 = CK::now(); auto ms = [&]() { return std::to_string((int)jsRound(std::chrono::duration<double, std::milli>(CK::now() - t0).count())); };
   double decMs = 0, midMs = 0; Mat rgb0 = loadPhoto(inPath, rot, &decMs); if (rgb0.empty()) return "decode"; const std::string o = op;
@@ -153,11 +164,11 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     js += "],\"bands\":"; if (!bb.ok) js += "null"; else { js += "{\"bl\":"; jn(js, bb.bl); js += ",\"ft\":"; jn(js, bb.ft); js += ",\"ls\":"; if (bb.hasLs) jn(js, bb.ls); else js += "null"; js += ",\"cl\":"; if (bb.hasCl) jn(js, bb.cl); else js += "null"; js += "}"; }
     js += "}"; if (!dump(base + ".json", js.data(), js.size())) return "write";
     return "ok " + std::to_string(R.W) + " " + std::to_string(R.H) + " " + ms(); }
-  if (o == "bauto") {   // (4단계 4c ②③) 책 사진의 자동 맞춤 한 묶음(웹 autoCorners 의 책 길 + sideNow + blocks2dNow 의 글 상자 찾기 + orientNow 의 글 없는 쪽 방향 보기): a = [이름표, 작업본 sw, sh, f35(없으면 0), 누웠는지 보기(0·1), 글 없는 쪽 방향 보기(0·1)]
+  if (o == "bauto") {   // (4단계 4c ②③) 책 사진의 자동 맞춤 한 묶음(웹 autoCorners 의 책 길 + sideNow + blocks2dNow 의 글 상자 찾기 + orientNow 의 글 없는 쪽 방향 보기): a = [이름표, 작업본 sw, sh, f35(없으면 0), 누웠는지 보기(0·1), 글 없는 쪽 방향 보기(0·1), 쪽 전체 고름(0·1)]
     // 종이 찾기 → 펼침면 → 모서리 끝 → 가운데 줄 → (누웠으면 90도 돌린 작업본에서 가운데 줄 다시) → 쪽 나누기 → 쪽마다 글 상자 찾기(+ 한 쪽만 글이면 짝 쪽을 느슨한 기준으로 다시) → (글 쪽이 없으면 글줄로 누웠는지 한 번 더, 누웠으면 돌려서 다시).
     // 결과는 ba<이름표>.json. 돌려줌: "ok 쪽수 글 쪽 수 돌림(0·1·2) 모서리ms 상자ms 모두ms"
     if (na < 4) return "args"; const int tag = (int)a[0]; if (!sameShape(rgb0, a[1], a[2])) return "aspect"; const int W = (int)jsRound(a[1]), H = (int)jsRound(a[2]); Mat sm; if (rgb.cols == W && rgb.rows == H) sm = rgb; else if (rgb0.cols == W && rgb0.rows == H) sm = rgb0; else resize(rgb0, sm, Size(W, H), 0, 0, W < rgb0.cols ? INTER_AREA : INTER_LINEAR);
-    const double f35 = a[3] > 0 ? a[3] : NAN; const bool wantAx = na >= 5 && a[4] > 0, wantOr = na >= 6 && a[5] > 0; double tCor = 0, tAx = 0, tBlk = 0, tOr = 0; auto since = [](CK::time_point t) { return std::chrono::duration<double, std::milli>(CK::now() - t).count(); };
+    const double f35 = a[3] > 0 ? a[3] : NAN; const bool wantAx = na >= 5 && a[4] > 0, wantOr = na >= 6 && a[5] > 0, whole = na >= 7 && a[6] > 0; double tCor = 0, tAx = 0, tBlk = 0, tOr = 0; auto since = [](CK::time_point t) { return std::chrono::duration<double, std::milli>(CK::now() - t).count(); };
     auto t1 = CK::now(); BookCorners BC; try { BC = bookCorners(sm); } catch (...) { return "corners"; } tCor = since(t1);
     const Quad cor = BC.found ? BC.corners : Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}};   // (웹 cornersSet: 못 찾으면 사진 전체)
     Mat sm2; Quad cor2{}; P2 gut2[2]; bool hg2 = false; int W2 = 0, H2 = 0;
@@ -168,21 +179,25 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     double axis = NAN; int turned = 0; BkFlow S0, S1; bool hasOr = false; OrientOut OR; int orSt = 0; Quad orOq{};   // turned: 0 안 돌림 · 1 누웠는지 보기로 돌림 · 2 글 없는 쪽 방향 보기로 돌림
     try {
       t1 = CK::now(); if (wantAx) { axis = textAxis(sm, orderQuad(cor)); if (axis < 0.8) { if (!turn()) return "decode"; turned = 1; } } tAx = since(t1);
-      t1 = CK::now(); if (turned) S1 = blocksFlow(sm2, cor2, hg2, gut2, f35); else S0 = blocksFlow(sm, cor, BC.found && BC.hasGutter, BC.gutter, f35); tBlk = since(t1);
+      t1 = CK::now(); if (turned) S1 = blocksFlow(sm2, cor2, hg2, gut2, f35, whole); else S0 = blocksFlow(sm, cor, BC.found && BC.hasGutter, BC.gutter, f35, whole); tBlk = since(t1);
       const BkFlow& SL = turned ? S1 : S0; corNow = SL.corners;
       if (!SL.anyUp && wantOr) { t1 = CK::now(); orOq = orderQuad(corNow); OR = orient(turned ? sm2 : sm, orOq, true); hasOr = true; orSt = turned ? 1 : 0; tOr = since(t1);   // (웹 orientNow: 거꾸로 점수를 낸 글 쪽이 없을 때만)
-        if (OR.deg == 90 && !turned) { t1 = CK::now(); if (!turn()) return "decode"; turned = 2; S1 = blocksFlow(sm2, cor2, hg2, gut2, f35); tBlk += since(t1); } }
+        if (OR.deg == 90 && !turned) { t1 = CK::now(); if (!turn()) return "decode"; turned = 2; S1 = blocksFlow(sm2, cor2, hg2, gut2, f35, whole); tBlk += since(t1); } }
     } catch (...) { return "blocks"; }
-    auto qj = [](std::string& js, const P2* q, int n) { js += "["; for (int i = 0; i < n; i++) { if (i) js += ','; js += "["; jn(js, q[i][0]); js += ","; jn(js, q[i][1]); js += "]"; } js += "]"; };
-    auto oj = [&](std::string& js, const BkFlow& S) { js += ",\"out\":"; if (!S.hasOut) { js += "null,\"up180\":null"; return; } js += "{\"oq\":"; qj(js, S.oq.data(), 4); js += ",\"q2\":"; if (S.outOk) qj(js, S.q2.data(), 4); else js += "null"; js += ",\"moved\":"; js += S.moved ? "true" : "false"; js += ",\"keep\":["; for (size_t i = 0; i < S.keep.size(); i++) { if (i) js += ','; js += S.keep[i] ? "1" : "0"; } js += "]}"; js += ",\"up180\":{\"n\":"; jn(js, S.upN); js += ",\"zm\":"; jn(js, S.upN ? S.upZm : NAN); js += ",\"deg\":"; jn(js, S.upDeg); js += "}"; };   // 테두리 다시 잡기: 그때의 테두리 → 새 테두리(없으면 null)
-    auto pj = [&](std::string& js, const BkFlow& S) { js += "["; for (size_t i = 0; i < S.pages.size(); i++) { const BkPage& p = S.pages[i]; if (i) js += ','; js += "{\"q\":"; qj(js, p.q.data(), 4); js += ",\"hint\":"; if (p.h.has) { js += "{\"xh\":"; jn(js, p.h.xh); js += ",\"sp\":"; jn(js, p.h.sp); js += "}"; } else js += "null"; js += ",\"f\":" + p.f.json + "}"; } js += "]"; };
+    auto qj = bkQ;
     std::string js = "{\"found\":"; js += BC.found ? "true" : "false"; js += ",\"unc\":"; js += (!BC.found || BC.uncertain) ? "true" : "false"; js += ",\"W\":"; jn(js, W); js += ",\"H\":"; jn(js, H); js += ",\"corners\":"; qj(js, cor.data(), 4); js += ",\"gutter\":"; if (BC.found && BC.hasGutter) qj(js, BC.gutter, 2); else js += "null";
-    js += ",\"axis\":"; jn(js, axis); js += ",\"turned\":"; jn(js, turned); js += ",\"pages\":"; pj(js, S0); oj(js, S0);
-    js += ",\"t\":"; if (turned) { js += "{\"W\":"; jn(js, W2); js += ",\"H\":"; jn(js, H2); js += ",\"corners\":"; qj(js, cor2.data(), 4); js += ",\"gutter\":"; if (hg2) qj(js, gut2, 2); else js += "null"; js += ",\"pages\":"; pj(js, S1); oj(js, S1); js += "}"; } else js += "null";
+    js += ",\"axis\":"; jn(js, axis); js += ",\"turned\":"; jn(js, turned); js += ","; bkFlowJson(js, S0);
+    js += ",\"t\":"; if (turned) { js += "{\"W\":"; jn(js, W2); js += ",\"H\":"; jn(js, H2); js += ",\"corners\":"; qj(js, cor2.data(), 4); js += ",\"gutter\":"; if (hg2) qj(js, gut2, 2); else js += "null"; js += ","; bkFlowJson(js, S1); js += "}"; } else js += "null";
     js += ",\"orient\":"; if (hasOr) { js += "{\"st\":"; jn(js, orSt); js += ",\"oq\":"; qj(js, orOq.data(), 4); js += ",\"deg\":"; jn(js, OR.deg); js += ",\"across\":"; jn(js, OR.across); js += ",\"down\":"; jn(js, OR.down); js += "}"; } else js += "null";
     js += ",\"ms\":{\"cor\":"; jn(js, jsRound(tCor)); js += ",\"ax\":"; jn(js, jsRound(tAx)); js += ",\"blk\":"; jn(js, jsRound(tBlk)); js += ",\"or\":"; jn(js, jsRound(tOr)); js += "}}";
     if (!dump(std::string(outDir) + "/ba" + std::to_string(tag) + ".json", js.data(), js.size())) return "write"; const BkFlow& SF = turned ? S1 : S0;
     return "ok " + std::to_string(SF.nPq) + " " + std::to_string(SF.nText) + " " + std::to_string(turned) + " " + std::to_string((int)jsRound(tCor)) + " " + std::to_string((int)jsRound(tBlk)) + " " + ms(); }
+  if (o == "bblocks") {   // (4c) 주어진 모서리 · 가운데 줄로 책 글 상자 흐름만(수정 화면에서 테두리 · 가운데 줄을 옮긴 뒤, 글 상자가 없을 때): a = [이름표, sw, sh, f35, 쪽 전체(0·1), 테두리 다시 잡기(0·1), 가운데 줄 있음(0·1), 모서리 8, 가운데 줄 4] → bb<이름표>.json
+    if (na < 19) return "args"; const int tag = (int)a[0]; if (!sameShape(rgb0, a[1], a[2])) return "aspect"; const int W = (int)jsRound(a[1]), H = (int)jsRound(a[2]); Mat sm; if (rgb.cols == W && rgb.rows == H) sm = rgb; else if (rgb0.cols == W && rgb0.rows == H) sm = rgb0; else resize(rgb0, sm, Size(W, H), 0, 0, W < rgb0.cols ? INTER_AREA : INTER_LINEAR);
+    const double f35 = a[3] > 0 ? a[3] : NAN; Quad cor; for (int i = 0; i < 4; i++) cor[i] = {a[7 + 2 * i], a[8 + 2 * i]}; const P2 g[2] = {P2{a[15], a[16]}, P2{a[17], a[18]}}; const auto tB = CK::now(); BkFlow S;
+    try { S = blocksFlow(sm, cor, a[6] > 0, g, f35, a[4] > 0, a[5] > 0); } catch (...) { return "blocks"; } const double tBlk = std::chrono::duration<double, std::milli>(CK::now() - tB).count();
+    std::string js = "{\"W\":"; jn(js, W); js += ",\"H\":"; jn(js, H); js += ",\"ms\":{\"blk\":"; jn(js, jsRound(tBlk)); js += "},"; bkFlowJson(js, S); js += "}";
+    if (!dump(std::string(outDir) + "/bb" + std::to_string(tag) + ".json", js.data(), js.size())) return "write"; return "ok " + std::to_string(S.nPq) + " " + std::to_string(S.nText) + " " + std::to_string((int)jsRound(tBlk)) + " " + ms(); }
   if (o == "crop") { if (na < 5) return "args"; Mat c = cropOf(rgb, a, a[4]); if (!dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return "write";
     return "ok " + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }
   if (o == "near") { if (na < 12) return "args"; Mat c = cropOf(rgb, a, 640); Quad sd; for (int i = 0; i < 4; i++) sd[i] = {a[4 + 2 * i], a[5 + 2 * i]};
