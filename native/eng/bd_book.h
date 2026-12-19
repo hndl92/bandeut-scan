@@ -24,7 +24,11 @@ BlkBands blkBands(const VF& ng, int W, int H, double xh);
 Page2dOut page2d(const cv::Mat& photoS, const cv::Mat& photoF, const Quad& quad, double longSide, double f35, const Page2dOpts& opts);
 // (4c ②) 책의 글 상자 찾기 - 웹 D3.findBlock2d 를 1:1 로. 결과는 웹의 것과 같은 모양의 JSON 글(화면 쪽이 그대로 씀): 글 쪽이면 kind "text"(상자 q · 휨 bow · 자석선 mag/lv · 쪽 번호 · 남길 조각 keep · 글줄 lines · 거꾸로 점수 up), 글이 없으면 "ink"/"page", 빈 쪽이면 q 없음
 struct FbHint { bool has = false; double xh = 0, sp = 0; };                    // 짝 쪽의 글자 높이 · 줄 간격(사진 좌표) - 느슨한 기준으로 다시 볼 때
-struct FbOut { bool hasQ = false; std::string kind, json; double xhP = 0, spP = 0; };
+struct FbInfo { bool has = false; double w = 0, xc = 0, gap = 0; };                // 쪽 번호의 모양(폭 · 가로 자리 · 상자와의 틈) - 두 쪽의 번호가 닮았는지 볼 때
+struct FbOut { bool hasQ = false; std::string kind, json; double xhP = 0, spP = 0;
+  // (글 상자를 찾은 뒤의 손보기 - 옆선 당기기 · 쪽 번호 맞추기 · 테두리 다시 잡기 - 가 쓰는 값들. JSON 에 적힌 것과 같은 수)
+  Quad q{}; bool inv = false; int pno = 0; FbInfo pinfo; bool hasAlt = false; Quad altQ{}; int altPno = 0; FbInfo altInfo; double lxh = 0;
+  std::vector<std::array<P2, 2>> tlE, rhE, ix; std::vector<std::vector<P2>> ar; };   // 글줄 · 가로선의 두 끝, 잉크 덩어리의 왼 · 오른 끝, 본문 밖 줄(세 점)
 FbOut findBlock2d(const cv::Mat& photoS, const Quad& quad, const FbHint& hint, double f35);
 void blockRegion(const Quad& q, double eL, double eR, double eT, double eB, Quad& quad, double* blk);   // 웹 D3.blockRegion (blk: x0 y0 x1 y1, 없으면 nullptr)
 double textAxis(const cv::Mat& rgb, const Quad& quad);   // 웹 D3.textAxis (0.8 밑이면 사진이 누워 있음)

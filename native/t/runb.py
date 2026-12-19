@@ -6,8 +6,8 @@ import asyncio, json, sys, subprocess, shutil, os, glob
 from playwright.async_api import async_playwright
 T='/home/claude/work/native/t'; A='/home/claude/bandeut-scan/android/app/src/main/assets/theme'; name=sys.argv[1]; pngs=['/home/claude/work/native/eq/in.png', T+'/in2.png', T+'/in3.png', T+'/in4.png', T+'/in5.png', T+'/in6.png']+sys.argv[2:]
 if os.environ.get('BD_DIR'): pngs=sorted(glob.glob(os.environ['BD_DIR']+'/*.png'))   # 시험 그림 골라 쓰기
-CMP='''const cmp = async (name, arr) => { const b = await (await fetch("theme/zz_n_" + name + ".bin")).arrayBuffer(); const F = arr instanceof Float32Array || arr instanceof Float64Array, p = new arr.constructor(b), L = Math.min(arr.length, p.length); let n = arr.length === p.length ? 0 : Math.abs(arr.length - p.length), mx = 0, first = -1;
-  for (let i = 0; i < L; i++) if (arr[i] !== p[i] && !(arr[i] !== arr[i] && p[i] !== p[i])) { n++; const d = Math.abs(arr[i] - p[i]); if (d > mx) mx = d; if (first < 0) first = i; } return { len: arr.length, plen: p.length, n, max: mx, first, f: F ? 1 : 0 }; };'''
+CMP='''const cmp = async (name, arr) => { const b = await (await fetch("theme/zz_n_" + name + ".bin")).arrayBuffer(); const F = arr instanceof Float32Array || arr instanceof Float64Array, p = new arr.constructor(b), L = Math.min(arr.length, p.length); let n = arr.length === p.length ? 0 : Math.abs(arr.length - p.length), mx = 0, first = -1; const ix = [];
+  for (let i = 0; i < L; i++) if (arr[i] !== p[i] && !(arr[i] !== arr[i] && p[i] !== p[i])) { n++; const d = Math.abs(arr[i] - p[i]); if (d > mx) mx = d; if (first < 0) first = i; if (ix.length < 40) ix.push([i, arr[i], p[i]]); } return { len: arr.length, plen: p.length, n, max: mx, first, f: F ? 1 : 0, ix: n && n < 200 ? ix : undefined }; };'''
 async def main():
     for f in glob.glob(A+'/zz_n_*.bin'): os.remove(f)
     try:

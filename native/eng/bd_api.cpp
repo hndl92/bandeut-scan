@@ -158,33 +158,28 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     const double f35 = a[3] > 0 ? a[3] : NAN; const bool wantAx = na >= 5 && a[4] > 0, wantOr = na >= 6 && a[5] > 0; double tCor = 0, tAx = 0, tBlk = 0, tOr = 0; auto since = [](CK::time_point t) { return std::chrono::duration<double, std::milli>(CK::now() - t).count(); };
     auto t1 = CK::now(); BookCorners BC; try { BC = bookCorners(sm); } catch (...) { return "corners"; } tCor = since(t1);
     const Quad cor = BC.found ? BC.corners : Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}};   // (웹 cornersSet: 못 찾으면 사진 전체)
-    struct Pg { Quad q; FbHint h; FbOut f; }; struct St { std::vector<Pg> pages; bool anyUp = false; int nText = 0, nPq = 0; };
-    auto blocksOf = [&](const Mat& img, const Quad& c, bool hasG, const P2* gt) {   // 웹 blocks2dNow 의 앞부분: 쪽 나누기 → 쪽마다 글 상자 → 한 쪽만 글이면 짝 쪽 다시
-      St S; const Quad oq = orderQuad(c); P2 g[2]; const bool hg = hasG && gutOk(oq, gt); if (hg) { g[0] = gt[0]; g[1] = gt[1]; if (g[1][1] - g[0][1] < 0) std::swap(g[0], g[1]); }
-      const std::vector<Quad> pq = pageQuads(oq, hg ? g : nullptr); std::vector<FbOut> cur; S.nPq = (int)pq.size();
-      for (auto& q : pq) { Pg p; p.q = q; p.f = findBlock2d(img, q, FbHint(), f35); S.pages.push_back(p); cur.push_back(p.f); }
-      if (pq.size() == 2) for (int k = 0; k < 2; k++) { const int x = k, y = 1 - k; if (cur[x].kind == "text" && cur[x].xhP && (cur[y].kind == "ink" || cur[y].kind == "page")) { Pg p; p.q = pq[y]; p.h.has = true; p.h.xh = cur[x].xhP; p.h.sp = cur[x].spP; p.f = findBlock2d(img, pq[y], p.h, f35); S.pages.push_back(p); if (p.f.hasQ && p.f.kind == "text") cur[y] = p.f; } }
-      for (auto& c2 : cur) if (c2.kind == "text") { S.nText++; if (c2.json.find("\"up\":{") != std::string::npos) S.anyUp = true; } return S; };
     Mat sm2; Quad cor2{}; P2 gut2[2]; bool hg2 = false; int W2 = 0, H2 = 0;
+    Quad corNow = cor;   // 화면의 ST.corners 가 지금 가진 값(테두리 다시 잡기가 바꿈)
     auto turn = [&]() {   // 웹 turnFound(90): 시계 방향으로 90도 돌린 작업본 - 모서리는 옮겨 적고, 가운데 줄은 돌린 사진에서 다시 찾음
       const Mat r0b = loadPhoto(inPath, rot + 90); if (r0b.empty()) return false; const Mat rb = midPhoto(inPath, rot + 90, r0b); W2 = H; H2 = W; if (rb.cols == W2 && rb.rows == H2) sm2 = rb; else if (r0b.cols == W2 && r0b.rows == H2) sm2 = r0b; else resize(r0b, sm2, Size(W2, H2), 0, 0, W2 < r0b.cols ? INTER_AREA : INTER_LINEAR);
-      Quad m; for (int i = 0; i < 4; i++) m[i] = {H - 1 - cor[i][1], cor[i][0]}; cor2 = orderQuad(m); try { hg2 = findGutter(sm2, orderQuad(cor2), gut2); } catch (...) { hg2 = false; } return true; };
-    double axis = NAN; int turned = 0; St S0, S1; bool hasOr = false; OrientOut OR; int orSt = 0;   // turned: 0 안 돌림 · 1 누웠는지 보기로 돌림 · 2 글 없는 쪽 방향 보기로 돌림
+      Quad m; for (int i = 0; i < 4; i++) m[i] = {H - 1 - corNow[i][1], corNow[i][0]}; cor2 = orderQuad(m); try { hg2 = findGutter(sm2, orderQuad(cor2), gut2); } catch (...) { hg2 = false; } return true; };
+    double axis = NAN; int turned = 0; BkFlow S0, S1; bool hasOr = false; OrientOut OR; int orSt = 0; Quad orOq{};   // turned: 0 안 돌림 · 1 누웠는지 보기로 돌림 · 2 글 없는 쪽 방향 보기로 돌림
     try {
       t1 = CK::now(); if (wantAx) { axis = textAxis(sm, orderQuad(cor)); if (axis < 0.8) { if (!turn()) return "decode"; turned = 1; } } tAx = since(t1);
-      t1 = CK::now(); if (turned) S1 = blocksOf(sm2, cor2, hg2, gut2); else S0 = blocksOf(sm, cor, BC.found && BC.hasGutter, BC.gutter); tBlk = since(t1);
-      const St& SL = turned ? S1 : S0;
-      if (!SL.anyUp && wantOr) { t1 = CK::now(); OR = orient(turned ? sm2 : sm, orderQuad(turned ? cor2 : cor), true); hasOr = true; orSt = turned ? 1 : 0; tOr = since(t1);   // (웹 orientNow: 거꾸로 점수를 낸 글 쪽이 없을 때만)
-        if (OR.deg == 90 && !turned) { t1 = CK::now(); if (!turn()) return "decode"; turned = 2; S1 = blocksOf(sm2, cor2, hg2, gut2); tBlk += since(t1); } }
+      t1 = CK::now(); if (turned) S1 = blocksFlow(sm2, cor2, hg2, gut2, f35); else S0 = blocksFlow(sm, cor, BC.found && BC.hasGutter, BC.gutter, f35); tBlk = since(t1);
+      const BkFlow& SL = turned ? S1 : S0; corNow = SL.corners;
+      if (!SL.anyUp && wantOr) { t1 = CK::now(); orOq = orderQuad(corNow); OR = orient(turned ? sm2 : sm, orOq, true); hasOr = true; orSt = turned ? 1 : 0; tOr = since(t1);   // (웹 orientNow: 거꾸로 점수를 낸 글 쪽이 없을 때만)
+        if (OR.deg == 90 && !turned) { t1 = CK::now(); if (!turn()) return "decode"; turned = 2; S1 = blocksFlow(sm2, cor2, hg2, gut2, f35); tBlk += since(t1); } }
     } catch (...) { return "blocks"; }
     auto qj = [](std::string& js, const P2* q, int n) { js += "["; for (int i = 0; i < n; i++) { if (i) js += ','; js += "["; jn(js, q[i][0]); js += ","; jn(js, q[i][1]); js += "]"; } js += "]"; };
-    auto pj = [&](std::string& js, const St& S) { js += "["; for (size_t i = 0; i < S.pages.size(); i++) { const Pg& p = S.pages[i]; if (i) js += ','; js += "{\"q\":"; qj(js, p.q.data(), 4); js += ",\"hint\":"; if (p.h.has) { js += "{\"xh\":"; jn(js, p.h.xh); js += ",\"sp\":"; jn(js, p.h.sp); js += "}"; } else js += "null"; js += ",\"f\":" + p.f.json + "}"; } js += "]"; };
+    auto oj = [&](std::string& js, const BkFlow& S) { js += ",\"out\":"; if (!S.hasOut) { js += "null"; return; } js += "{\"oq\":"; qj(js, S.oq.data(), 4); js += ",\"q2\":"; if (S.outOk) qj(js, S.q2.data(), 4); else js += "null"; js += ",\"moved\":"; js += S.moved ? "true" : "false"; js += ",\"keep\":["; for (size_t i = 0; i < S.keep.size(); i++) { if (i) js += ','; js += S.keep[i] ? "1" : "0"; } js += "]}"; };   // 테두리 다시 잡기: 그때의 테두리 → 새 테두리(없으면 null)
+    auto pj = [&](std::string& js, const BkFlow& S) { js += "["; for (size_t i = 0; i < S.pages.size(); i++) { const BkPage& p = S.pages[i]; if (i) js += ','; js += "{\"q\":"; qj(js, p.q.data(), 4); js += ",\"hint\":"; if (p.h.has) { js += "{\"xh\":"; jn(js, p.h.xh); js += ",\"sp\":"; jn(js, p.h.sp); js += "}"; } else js += "null"; js += ",\"f\":" + p.f.json + "}"; } js += "]"; };
     std::string js = "{\"found\":"; js += BC.found ? "true" : "false"; js += ",\"unc\":"; js += (!BC.found || BC.uncertain) ? "true" : "false"; js += ",\"W\":"; jn(js, W); js += ",\"H\":"; jn(js, H); js += ",\"corners\":"; qj(js, cor.data(), 4); js += ",\"gutter\":"; if (BC.found && BC.hasGutter) qj(js, BC.gutter, 2); else js += "null";
-    js += ",\"axis\":"; jn(js, axis); js += ",\"turned\":"; jn(js, turned); js += ",\"pages\":"; pj(js, S0);
-    js += ",\"t\":"; if (turned) { js += "{\"W\":"; jn(js, W2); js += ",\"H\":"; jn(js, H2); js += ",\"corners\":"; qj(js, cor2.data(), 4); js += ",\"gutter\":"; if (hg2) qj(js, gut2, 2); else js += "null"; js += ",\"pages\":"; pj(js, S1); js += "}"; } else js += "null";
-    js += ",\"orient\":"; if (hasOr) { js += "{\"st\":"; jn(js, orSt); js += ",\"deg\":"; jn(js, OR.deg); js += ",\"across\":"; jn(js, OR.across); js += ",\"down\":"; jn(js, OR.down); js += "}"; } else js += "null";
+    js += ",\"axis\":"; jn(js, axis); js += ",\"turned\":"; jn(js, turned); js += ",\"pages\":"; pj(js, S0); oj(js, S0);
+    js += ",\"t\":"; if (turned) { js += "{\"W\":"; jn(js, W2); js += ",\"H\":"; jn(js, H2); js += ",\"corners\":"; qj(js, cor2.data(), 4); js += ",\"gutter\":"; if (hg2) qj(js, gut2, 2); else js += "null"; js += ",\"pages\":"; pj(js, S1); oj(js, S1); js += "}"; } else js += "null";
+    js += ",\"orient\":"; if (hasOr) { js += "{\"st\":"; jn(js, orSt); js += ",\"oq\":"; qj(js, orOq.data(), 4); js += ",\"deg\":"; jn(js, OR.deg); js += ",\"across\":"; jn(js, OR.across); js += ",\"down\":"; jn(js, OR.down); js += "}"; } else js += "null";
     js += ",\"ms\":{\"cor\":"; jn(js, jsRound(tCor)); js += ",\"ax\":"; jn(js, jsRound(tAx)); js += ",\"blk\":"; jn(js, jsRound(tBlk)); js += ",\"or\":"; jn(js, jsRound(tOr)); js += "}}";
-    if (!dump(std::string(outDir) + "/ba" + std::to_string(tag) + ".json", js.data(), js.size())) return "write"; const St& SF = turned ? S1 : S0;
+    if (!dump(std::string(outDir) + "/ba" + std::to_string(tag) + ".json", js.data(), js.size())) return "write"; const BkFlow& SF = turned ? S1 : S0;
     return "ok " + std::to_string(SF.nPq) + " " + std::to_string(SF.nText) + " " + std::to_string(turned) + " " + std::to_string((int)jsRound(tCor)) + " " + std::to_string((int)jsRound(tBlk)) + " " + ms(); }
   if (o == "crop") { if (na < 5) return "args"; Mat c = cropOf(rgb, a, a[4]); if (!dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return "write";
     return "ok " + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }

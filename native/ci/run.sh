@@ -37,6 +37,7 @@ for M in scalar neon2; do O=$HOME/ocv_$M; mkdir -p bf_$M bc_$M; rm -f bf_$M/* bc
   LIBS="-I$O/include/opencv4 -L$O/lib -L$O/lib/opencv4/3rdparty -lopencv_imgcodecs -lopencv_imgproc -lopencv_core -llibjpeg-turbo -llibpng -lzlib -lpthread -ldl"
   g++ -O2 -std=c++17 -ffp-contract=off $INC t/t_bf.cpp eng/*.cpp $LIBS -o bin_$M/t_bf; /usr/bin/time -f "$M t_bf (책 3장 글 상자) %es" env BD_OUT=$ROOT/bf_$M bin_$M/t_bf $BF 2>&1 > /dev/null | tail -4
   g++ -O2 -std=c++17 -ffp-contract=off $INC t/t_bc.cpp eng/*.cpp $LIBS -o bin_$M/t_bc; /usr/bin/time -f "$M t_bc (책 3장 모서리 묶음) %es" env BD_OUT=$ROOT/bc_$M bin_$M/t_bc $BF 2>&1 > /dev/null | tail -4
+  mkdir -p bo_$M; rm -f bo_$M/*; g++ -O2 -std=c++17 -ffp-contract=off $INC t/t_bo.cpp eng/*.cpp $LIBS -o bin_$M/t_bo; /usr/bin/time -f "$M t_bo (책 3장 글 상자 흐름 x 변형 3) %es" env BD_OUT=$ROOT/bo_$M bin_$M/t_bo $BF 2>&1 > /dev/null | tail -4
 done
 echo "=== OpenCV 함수 52가지: PC(x86) vs 이 러너 스칼라"; diff expected/eq_x86.txt out_scalar/eq.txt && echo "모두 같음" || true
 echo "=== 엔진: PC(x86) 해시 vs 이 러너 스칼라 ($(wc -l < expected/x86.txt)개)"; diff <(sort expected/x86.txt) <(sort out_scalar/manifest.txt) > /tmp/d.txt && echo "모두 같음" || { echo "다름 $(grep -c '^>' /tmp/d.txt)개"; grep '^>' /tmp/d.txt | head -20; }
@@ -51,3 +52,4 @@ echo "=== 엔진(많이 휜 문서 3D, 만든 그림 7장): 스칼라 vs neon2 (
 echo "=== 엔진(책 쪽 펴기, 합성 2장 4쪽): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py bk_scalar bk_neon2
 echo "=== 엔진(책 글 상자 찾기, 합성 3장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py bf_scalar bf_neon2
 echo "=== 엔진(책 모서리 묶음 · 방향, 합성 3장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py bc_scalar bc_neon2
+echo "=== 엔진(책 글 상자 흐름 - 옆선 당기기 · 쪽 번호 맞추기 · 테두리 다시 잡기, 합성 3장 x 3): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py bo_scalar bo_neon2

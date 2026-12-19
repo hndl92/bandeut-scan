@@ -172,4 +172,119 @@ BookCorners bookCorners(const Mat& rgb) {   // (웹은 단계마다 실패를 �
   if (hg) { R.hasGutter = true; for (int i = 0; i < 2; i++) R.gutter[i] = {clampd(g[i][0], 0, W - 1), clampd(g[i][1], 0, H - 1)}; }
   return R;
 }
+// ---- (4c 뒤 손보기) bandeut-scan.html 의 boxW · sideClamp2 · sideClampAll · blocks2dNow(쪽 번호 맞추기 · 테두리 다시 잡기 · 쪽마다 다시 찾을지) · bookOutline 을 1:1 로
+namespace {
+double boxW(const Quad& q) { return (jsHypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) + jsHypot(q[2][0] - q[3][0], q[2][1] - q[3][1])) / 2; }
+double sdOf(const P2& A, const P2& B, const P2& inside, const P2& p) { double L = jsHypot(B[0] - A[0], B[1] - A[1]); if (!L) L = 1; double nx = (B[1] - A[1]) / L, ny = -(B[0] - A[0]) / L; if ((inside[0] - A[0]) * nx + (inside[1] - A[1]) * ny < 0) { nx = -nx; ny = -ny; } return (p[0] - A[0]) * nx + (p[1] - A[1]) * ny; }
+P2 cenOf(const Quad& q) { double sx = 0, sy = 0; for (auto& p : q) sx += p[0]; for (auto& p : q) sy += p[1]; return {sx / 4, sy / 4}; }
+struct Blk { const FbOut* f = nullptr; Quad q{}; bool text = false, hasQ = false, inv = false, clamp = false; int pno = 0; FbInfo pinfo; bool hasAlt = false; Quad altQ{}; int altPno = 0; FbInfo altInfo; std::string kind;
+  void take(const FbOut* o) { f = o; q = o->q; kind = o->hasQ ? o->kind : "blank"; hasQ = true; text = o->hasQ && o->kind == "text"; inv = o->hasQ && o->inv; clamp = false; pno = o->pno; pinfo = o->pinfo; hasAlt = o->hasAlt; altQ = o->altQ; altPno = o->altPno; altInfo = o->altInfo; } };   // (웹 blk(): 빈 쪽도 q 를 가짐 - 쪽을 0.8배로 줄인 네모. 여기서는 글 쪽만 q 를 씀)
+// 옆선 당기기: 옆선이 글줄 끝보다 바깥(그림자 · 빈 곳)에 서 있으면, 그 모서리 쪽 절반의 긴 줄 끝들 가운데 가장 바깥에서 글자 높이만큼만 띄운 자리까지 윗변(아랫변)을 따라 당김
+bool sideClamp2(Blk& b) {
+  if (!b.text || b.inv) return false; const FbOut& F = *b.f; const double xh = F.lxh; if (!(xh > 0)) return false; Quad& q = b.q; const double pad = 1.0 * xh, W0 = boxW(q); const P2 cen = cenOf(q);
+  typedef std::array<P2, 2> E2; auto len = [](const E2& e) { return jsHypot(e[1][0] - e[0][0], e[1][1] - e[0][1]); };
+  std::vector<E2> ends; for (auto& e : F.tlE) if (len(e) > 0.6 * W0) ends.push_back(e); for (auto& e : F.rhE) if (len(e) > 0.3 * W0) ends.push_back(e);
+  if (ends.size() < 3) return false; double tH = sdOf(q[0], q[1], cen, q[3]); if (!tH || tH != tH) tH = 1; bool any = false;
+  const int sides[2][4] = {{3, 0, 3, 0}, {1, 1, 2, 1}};   // side, top, bot, key(0 = 왼 끝 L, 1 = 오른 끝 R)
+  for (auto& sdn : sides) { const int side = sdn[0], key = sdn[3]; const int ks[2][3] = {{sdn[1], side == 3 ? 1 : 0, 1}, {sdn[2], side == 3 ? 2 : 3, 0}};
+    for (auto& kk : ks) { const int k = kk[0], other = kk[1]; const bool upper = kk[2] == 1; auto half = [&](const P2& p) { const double f = sdOf(q[0], q[1], cen, p) / tH; return upper ? f < 0.5 : f > 0.5; };
+      std::vector<P2> near; for (auto& e : ends) if (half(e[key])) near.push_back(e[key]); if (near.size() < 3) continue;
+      const P2 A = q[side == 3 ? 0 : 1], B = q[side == 3 ? 3 : 2]; double d = INFINITY; for (auto& p : near) d = jsMin(d, sdOf(A, B, cen, p));
+      std::vector<P2> allE; for (auto& e : F.tlE) if (half(e[key])) allE.push_back(e[key]); for (auto& e : F.rhE) if (half(e[key])) allE.push_back(e[key]);
+      for (auto& pr : F.ix) { const P2& p = pr[side == 3 ? 0 : 1]; const double f = sdOf(q[0], q[1], cen, p) / tH; if (f > 0.02 && f < 0.98 && (upper ? f < 0.5 : f > 0.5) && sdOf(A, B, cen, p) > -0.5 * xh) allE.push_back(p); }
+      double dAll = d; if (allE.size()) { dAll = INFINITY; for (auto& p : allE) dAll = jsMin(dAll, sdOf(A, B, cen, p)); }
+      const double mv = jsMin(d - pad, dAll - 0.3 * xh); if (!(mv > 0.4 * xh)) continue;
+      const P2 o = q[other]; double L = jsHypot(o[0] - q[k][0], o[1] - q[k][1]); if (!L) L = 1; if (mv > 0.1 * L) continue;
+      const double ux = (o[0] - q[k][0]) / L, uy = (o[1] - q[k][1]) / L; double per = sdOf(A, B, cen, P2{q[k][0] + ux, q[k][1] + uy}) - sdOf(A, B, cen, q[k]); if (!per || per != per) per = 1; const double t = mv / per;
+      q[k] = {q[k][0] + ux * t, q[k][1] + uy * t}; any = true; } }
+  if (any) b.clamp = true; return any;
+}
+bool pnoAlike(const FbInfo& a, const FbInfo& b) { return !a.has || !b.has || (std::fabs(a.xc - 0.5) < 0.15 && std::fabs(b.xc - 0.5) < 0.15) || (std::fabs(a.xc + b.xc - 1) < 0.25 && std::fabs(a.xc - 0.5) >= 0.1); }
+int sgn(int v) { return v > 0 ? 1 : v < 0 ? -1 : 0; }
+}
+bool bookOutline(const Mat& img, const Quad& oq, const std::vector<const FbOut*>& blocks, const std::vector<Quad>& qs, Quad& q2out) {
+  struct TB { const FbOut* b; Quad q; P2 c; C3 p; double tol, tc; size_t idx; }; std::vector<size_t> tbi; for (size_t i = 0; i < blocks.size(); i++) if (blocks[i] && blocks[i]->hasQ && blocks[i]->kind == "text" && !blocks[i]->inv) tbi.push_back(i); if (tbi.empty()) return false;
+  auto isTextQ = [&](size_t i) { return blocks[i] && blocks[i]->hasQ && blocks[i]->kind == "text"; }; const long ownL = isTextQ(0) ? 0 : -1, ownR = isTextQ(blocks.size() - 1) ? (long)blocks.size() - 1 : -1;   // 바깥 옆 변은 그쪽 쪽의 글 상자가 있을 때만
+  const int D0 = std::max(img.cols, img.rows); const double sc = jsMin(1, 1000.0 / D0); Mat sm, bl, lab; resize(img, sm, Size(0, 0), sc, sc, INTER_AREA); GaussianBlur(sm, bl, Size(5, 5), 0); cvtColor(bl, lab, COLOR_RGB2Lab);
+  const int W = lab.cols, H = lab.rows; const uchar* Lb = lab.data; const double D = std::max(W, H);
+  auto at = [&](double x, double y) { const size_t i = 3 * ((size_t)jsRound(clampd(y, 0, H - 1)) * W + (size_t)jsRound(clampd(x, 0, W - 1))); return C3{Lb[i] * 0.6, (double)Lb[i + 1], (double)Lb[i + 2]}; };
+  auto dist = [](const C3& a, const C3& b) { return jsHypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }; auto Q = [&](const Quad& q) { Quad o; for (int i = 0; i < 4; i++) o[i] = {q[i][0] * sc, q[i][1] * sc}; return o; };
+  const double mOff = jsMax(4, jsRound(0.006 * D));
+  std::vector<TB> B; for (size_t i : tbi) { TB t; t.b = blocks[i]; t.idx = i; t.q = Q(qs[i]); t.c = cenOf(t.q); const Quad& q = t.q; std::vector<C3> S;   // 쪽마다 종이 색: 글 상자 안의 밝은 쪽 40 %
+    for (double u = 0.06; u < 0.96; u += 0.06) for (double v = 0.04; v < 0.98; v += 0.025) S.push_back(at((q[0][0] * (1 - u) + q[1][0] * u) * (1 - v) + (q[3][0] * (1 - u) + q[2][0] * u) * v, (q[0][1] * (1 - u) + q[1][1] * u) * (1 - v) + (q[3][1] * (1 - u) + q[2][1] * u) * v));
+    VD Ls; for (auto& s2 : S) Ls.push_back(s2[0]); std::stable_sort(Ls.begin(), Ls.end()); const double cut = Ls[(size_t)std::floor(0.6 * Ls.size())]; std::vector<C3> br; for (auto& s2 : S) if (s2[0] >= cut) br.push_back(s2);
+    t.p = {med3(br, 0), med3(br, 1), med3(br, 2)}; VD d1, d2; for (auto& s2 : br) { d1.push_back(dist(s2, t.p)); d2.push_back(jsHypot(s2[1] - t.p[1], s2[2] - t.p[2])); } t.tol = jsMax(9, 2.5 * percentile(d1, 80)); t.tc = jsMax(4, 2.5 * percentile(d2, 80)); B.push_back(t); }
+  struct Wk { bool ok = false; P2 p{}; bool edge = false; };
+  auto walk = [&](const TB& b, const P2& p0, const P2& n) { Wk R; bool has0 = false; double o0 = 0; const double lim = 0.12 * jsHypot(b.q[2][0] - b.q[0][0], b.q[2][1] - b.q[0][1]), xS = jsMax(4, (b.b->lxh ? b.b->lxh : 0.012 * D / sc) * sc); const C3 P0 = b.p;
+    auto oob = [&](double x, double y) { return x < 1 || y < 1 || x > W - 2 || y > H - 2; }; auto atO = [&](double o) { return at(p0[0] + n[0] * o, p0[1] + n[1] * o); };
+    for (double o = 0; o <= 1.5 * xS; o++) { const double x = p0[0] + n[0] * o, y = p0[1] + n[1] * o; if (oob(x, y)) break; if (dist(at(x, y), P0) < b.tol) { o0 = o; has0 = true; break; } }
+    if (!has0) for (double o = 0; o >= -lim; o--) if (dist(atO(o), P0) < 2 * b.tol) { o0 = o; has0 = true; break; }
+    if (!has0) return R;
+    { double bo = o0, bd = dist(atO(o0), P0); for (double o = o0 + 1; o <= o0 + xS; o++) { const double dd = dist(atO(o), P0); if (dd < bd) { bd = dd; bo = o; } } o0 = bo; }
+    auto onRow = [&](double x, double y) { for (auto& r : b.b->ar) for (size_t i = 0; i + 1 < r.size(); i++) { const double ax = r[i][0] * sc, ay = r[i][1] * sc, bx = r[i + 1][0] * sc, by = r[i + 1][1] * sc; double L2 = jsPow(bx - ax, 2) + jsPow(by - ay, 2); if (!L2) L2 = 1; const double t = clampd(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2, 0, 1); if (jsHypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) < 1.3 * xS) return true; } return false; };
+    C3 ref = atO(o0); double last = o0, off = 0; bool edge = false; int jumps = 0;
+    for (double o = o0 + 1;; o++) { const double x = p0[0] + n[0] * o, y = p0[1] + n[1] * o; if (oob(x, y)) { edge = true; last = o; break; }
+      const C3 c = at(x, y); if (dist(c, ref) < b.tol) { last = o; off = 0; for (int k = 0; k < 3; k++) ref[k] = 0.92 * ref[k] + 0.08 * c[k]; }
+      else if (++off >= mOff) { if (jumps >= 3 || !onRow(x, y)) break; const double need = jsMax(3, jsRound(0.5 * xS)); double run = 0, at0 = -1;   // (본문 밖 줄 - 머리말 따위 - 위에서 멈췄으면 그 줄을 건너 종이가 다시 나오는지 봄)
+        for (double o2 = o + 1; o2 <= last + 3 * xS + need; o2++) { const double x2 = p0[0] + n[0] * o2, y2 = p0[1] + n[1] * o2; if (oob(x2, y2)) break; if (dist(at(x2, y2), P0) < b.tol) { if (++run >= need) { at0 = o2 - run + 1; break; } } else run = 0; }
+        if (at0 < 0) break; jumps++; o = at0 - 1; off = 0; ref = P0; } }
+    R.ok = true; R.p = {p0[0] + n[0] * last, p0[1] + n[1] * last}; R.edge = edge; return R; };
+  // 변마다: 그 변을 가진 글 상자(위 · 아래 = 모든 쪽, 왼쪽 = 맨 왼쪽 쪽, 오른쪽 = 맨 오른쪽 쪽)의 그 변에서 14곳씩 → 직선
+  const int E[4][2] = {{0, 1}, {1, 2}, {3, 2}, {0, 3}}; struct Ln { bool has = false, hor = false; double a = 0, b = 0; }; Ln lines[4]; bool anyLine = false;
+  for (int s = 0; s < 4; s++) { std::vector<Wk> pts;
+    for (auto& b : B) { if (s == 3 && (long)b.idx != ownL) continue; if (s == 1 && (long)b.idx != ownR) continue; const P2 a = b.q[E[s][0]], e = b.q[E[s][1]]; double L = jsHypot(e[0] - a[0], e[1] - a[1]); if (!L) L = 1; P2 n = {-(e[1] - a[1]) / L, (e[0] - a[0]) / L};
+      const P2 m = {(a[0] + e[0]) / 2, (a[1] + e[1]) / 2}; if ((m[0] - b.c[0]) * n[0] + (m[1] - b.c[1]) * n[1] < 0) n = {-n[0], -n[1]};
+      for (int k = 0; k < 14; k++) { const double t = 0.06 + 0.88 * k / 13; const Wk r = walk(b, P2{a[0] + (e[0] - a[0]) * t, a[1] + (e[1] - a[1]) * t}, n); if (r.ok) pts.push_back(r); } }
+    const bool hor = s % 2 == 0; std::vector<P2> U; size_t nEdge = 0; for (auto& r : pts) { if (r.edge) nEdge++; else U.push_back(hor ? P2{r.p[0], r.p[1]} : P2{r.p[1], r.p[0]}); } const double tol = 0.006 * D, out = (s == 0 || s == 3) ? -1 : 1;
+    if (pts.size() >= 6 && nEdge > 0.5 * pts.size()) { lines[s].has = true; lines[s].hor = hor; lines[s].a = out < 0 ? 0 : (hor ? H - 1 : W - 1); lines[s].b = 0; anyLine = true; continue; }   // 종이가 사진 밖까지
+    bool hb = false; std::vector<P2> best;
+    for (size_t i = 0; i < U.size(); i++) for (size_t j = i + 1; j < U.size(); j++) { const double du = U[j][0] - U[i][0]; if (std::fabs(du) < 0.08 * D) continue; const double bb = (U[j][1] - U[i][1]) / du; if (std::fabs(bb) > 0.35) continue; const double aa = U[i][1] - bb * U[i][0];
+      std::vector<P2> inl; for (auto& u : U) if (std::fabs(u[1] - aa - bb * u[0]) < tol) inl.push_back(u); if (!hb || inl.size() > best.size()) { hb = true; best = inl; } }
+    if (!hb || best.size() < jsMax(5, 0.45 * U.size())) continue;
+    const double n = best.size(); double mu = 0, mv = 0; for (auto& u : best) mu += u[0]; mu = mu / n; for (auto& u : best) mv += u[1]; mv = mv / n; double suv = 0, suu = 0; for (auto& u : best) { suv += (u[0] - mu) * (u[1] - mv); suu += jsPow(u[0] - mu, 2); }
+    const double bb = suu ? suv / suu : 0; VD res; for (auto& u : best) res.push_back(out * (u[1] - mv - bb * (u[0] - mu))); std::stable_sort(res.begin(), res.end()); const double sh = jsMax(0, res[(size_t)jsMin(n - 1, std::floor(0.9 * n))]);
+    lines[s].has = true; lines[s].hor = hor; lines[s].a = mv - bb * mu + out * sh; lines[s].b = bb; anyLine = true; }
+  if (!anyLine) return false;
+  const Quad q0 = Q(oq); for (int s = 0; s < 4; s++) if (!lines[s].has) { const P2 a = q0[E[s][0]], e = q0[E[s][1]]; const bool hor = s % 2 == 0; lines[s].hor = hor;   // 못 잡은 변은 처음 테두리의 그 변 그대로
+    if (hor) { const double dx = e[0] - a[0], bb = (e[1] - a[1]) / (dx ? dx : 1e-9); lines[s].a = a[1] - bb * a[0]; lines[s].b = bb; } else { const double dy = e[1] - a[1], bb = (e[0] - a[0]) / (dy ? dy : 1e-9); lines[s].a = a[0] - bb * a[1]; lines[s].b = bb; } }
+  auto meet = [](const Ln& h, const Ln& v) { const double y = (h.a + h.b * v.a) / (1 - h.b * v.b); return P2{v.a + v.b * y, y}; };
+  const P2 m4[4] = {meet(lines[0], lines[3]), meet(lines[0], lines[1]), meet(lines[2], lines[1]), meet(lines[2], lines[3])}; Quad q2; for (int i = 0; i < 4; i++) q2[i] = {clampd(m4[i][0], 0, W - 1) / sc, clampd(m4[i][1], 0, H - 1) / sc};
+  auto area = [](const Quad& q) { double a = 0; for (int i = 0; i < 4; i++) { const P2 &p = q[i], &r = q[(i + 1) % 4]; a = a + p[0] * r[1] - r[0] * p[1]; } return std::fabs(a) / 2; };
+  auto inQ = [](const Quad& q, const P2& p) { double sg = 0; for (int i = 0; i < 4; i++) { const P2 &a = q[i], &e = q[(i + 1) % 4]; const double c = (e[0] - a[0]) * (p[1] - a[1]) - (e[1] - a[1]) * (p[0] - a[0]); if (std::fabs(c) < 1e-6) continue; const double sc2 = c > 0 ? 1 : -1; if (sg && sc2 != sg) return false; sg = sc2; } return true; };
+  const double ar = area(q2) / jsMax(1, area(oq)); if (!(ar > 0.45 && ar < 2.2)) return false; for (size_t i : tbi) if (!inQ(q2, cenOf(qs[i]))) return false;   // 믿을 만한가: 글 상자의 가운데가 모두 안에 있고, 넓이가 처음의 0.45~2.2배
+  q2out = q2; return true;
+}
+BkFlow blocksFlow(const Mat& img, const Quad& corners, bool hasG, const P2* gut, double f35) {
+  BkFlow R; R.corners = corners; const int Wd = img.cols, Hd = img.rows; const Quad oq = orderQuad(corners); P2 g[2]; const bool hg = hasG && gutOk(oq, gut); if (hg) { g[0] = gut[0]; g[1] = gut[1]; if (g[1][1] - g[0][1] < 0) std::swap(g[0], g[1]); }
+  const std::vector<Quad> pq = pageQuads(oq, hg ? g : nullptr); R.nPq = (int)pq.size(); R.pages.reserve(12);   // (pages 의 주소를 Blk 가 들고 있음 - 다시 잡히지 않게 넉넉히. 한 흐름에 많아야 2 + 1 + 2 + 1)
+  auto call = [&](const Quad& q, const FbHint& h) { BkPage p; p.q = q; p.h = h; p.f = findBlock2d(img, q, h, f35); R.pages.push_back(p); return (const FbOut*)&R.pages.back().f; };
+  auto partner = [&](std::vector<Blk>& bl, const std::vector<Quad>& pgs) { if (bl.size() != 2) return; for (int k = 0; k < 2; k++) { Blk &x = bl[k], &y = bl[1 - k]; if (x.text && x.f->xhP && (y.kind == "ink" || y.kind == "page")) { FbHint h; h.has = true; h.xh = x.f->xhP; h.sp = x.f->spP; const FbOut* f = call(pgs[1 - k], h); if (f->hasQ && f->kind == "text") y.take(f); } } };
+  auto pnoFix = [&](std::vector<Blk>& bl) { if (bl.size() != 2) return;   // 마주 보는 쪽은 같은 모양: 한 쪽에만 번호가 잡혔으면 다른 쪽은 더 멀리 · 가장자리 가까이에서 찾아 둔 것(alt)을 씀
+    for (int k = 0; k < 2; k++) { Blk &x = bl[k], &y = bl[1 - k]; if (x.text && y.text && x.pno && !y.pno && y.hasAlt && sgn(y.altPno) == sgn(x.pno) && pnoAlike(x.pinfo, y.altInfo)) { y.q = y.altQ; y.pno = y.altPno; } }
+    { Blk &x = bl[0], &y = bl[1]; const FbInfo &a = x.altInfo, &b = y.altInfo; if (x.text && y.text && !x.pno && !y.pno && x.hasAlt && y.hasAlt && a.has && b.has && sgn(x.altPno) == sgn(y.altPno) && std::fabs(a.gap - b.gap) < 1.5 && a.w <= 8 && b.w <= 8 && a.xc > -0.08 && a.xc < 1.08 && b.xc > -0.08 && b.xc < 1.08 && pnoAlike(a, b)) { x.q = x.altQ; x.pno = x.altPno; y.q = y.altQ; y.pno = y.altPno; } } };
+  auto clampAll = [&](std::vector<Blk>& bl, std::vector<Quad>* rawQ) { std::vector<Blk*> T; for (auto& b : bl) if (b.text && b.hasQ && !b.inv) T.push_back(&b); std::vector<Quad> before; for (Blk* b : T) before.push_back(b->q); for (Blk* b : T) sideClamp2(*b);
+    if (rawQ) for (size_t i = 0; i < bl.size(); i++) (*rawQ)[i] = bl[i].q;   // (웹: 당긴 상자는 처음 찾은 물건의 q 와 같은 배열 - 되돌려도 그쪽은 당긴 채로 남음)
+    if (T.size() == 2) for (int k = 0; k < 2; k++) { Blk* b = T[k]; Blk* o = T[1 - k]; if (!b->clamp) continue; const double wp = boxW(o->q), w0 = boxW(before[k]), w1 = boxW(b->q); if (std::fabs(w1 - wp) > std::fabs(w0 - wp) + 0.01 * wp && std::fabs(w1 - wp) > 0.03 * wp) b->q = before[k]; } };
+  auto finish = [&](const std::vector<Blk>& bl) { for (auto& b : bl) if (b.text) { R.nText++; if (b.f->json.find("\"up\":{") != std::string::npos) R.anyUp = true; } };
+  // 첫 바퀴
+  std::vector<Blk> bl(pq.size()); std::vector<const FbOut*> raw(pq.size()); std::vector<Quad> rawQ(pq.size()); for (size_t i = 0; i < pq.size(); i++) { raw[i] = call(pq[i], FbHint()); bl[i].take(raw[i]); }
+  clampAll(bl, &rawQ); partner(bl, pq); pnoFix(bl);
+  // 테두리 다시 잡기
+  { std::vector<const FbOut*> fs; std::vector<Quad> qs; for (auto& b : bl) { fs.push_back(b.f); qs.push_back(b.q); } R.hasOut = true; R.oq = oq; Quad q2; R.outOk = bookOutline(img, oq, fs, qs, q2); if (R.outOk) R.q2 = q2; }
+  if (!R.outOk) { finish(bl); return R; }
+  double mv = -INFINITY; for (int i = 0; i < 4; i++) mv = jsMax(mv, jsHypot(R.q2[i][0] - oq[i][0], R.q2[i][1] - oq[i][1])); for (int i = 0; i < 4; i++) R.corners[i] = {clampd(R.q2[i][0], 0, Wd - 1), clampd(R.q2[i][1], 0, Hd - 1)};
+  if (!(mv > 0.012 * std::max(Wd, Hd))) { finish(bl); return R; }
+  // 많이 옮겨짐: 쪽마다 다시 찾을지(처음 찾은 글 상자가 예전 · 새 쪽 네모의 변에서 1.5 % 넘게 안쪽이고, 위 · 아래가 2.5 % 넘게 넓어지지 않았으면 그대로 둠)
+  R.moved = true; const double D = std::max(Wd, Hd); const Quad oq2 = orderQuad(R.corners); P2 g2[2]; const bool hg2 = hasG && gutOk(oq2, gut); if (hg2) { g2[0] = gut[0]; g2[1] = gut[1]; if (g2[1][1] - g2[0][1] < 0) std::swap(g2[0], g2[1]); }
+  const std::vector<Quad> P2s = pageQuads(oq2, hg2 ? g2 : nullptr); std::vector<int> keep(P2s.size(), 0);
+  auto sdP = [](const Quad& pqd, int s, const P2& p) { const P2 &a = pqd[s], &b = pqd[(s + 1) % 4]; const P2 c = cenOf(pqd); double L = jsHypot(b[0] - a[0], b[1] - a[1]); if (!L) L = 1; double nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L; if ((c[0] - a[0]) * nx + (c[1] - a[1]) * ny < 0) { nx = -nx; ny = -ny; } return (p[0] - a[0]) * nx + (p[1] - a[1]) * ny; };
+  if (pq.size() == P2s.size()) for (size_t i = 0; i < pq.size(); i++) { const FbOut* f = raw[i]; if (!f->hasQ || f->kind != "text" || f->inv) continue; bool ok = true;
+    for (int s = 0; s < 4 && ok; s++) { double m1 = INFINITY, m2 = INFINITY; for (auto& p : rawQ[i]) { m1 = jsMin(m1, sdP(pq[i], s, p)); m2 = jsMin(m2, sdP(P2s[i], s, p)); } if (m1 < 0.015 * D || m2 < 0.015 * D) { ok = false; break; }
+      if (s == 0 || s == 2) { const double w = jsMax(-sdP(pq[i], s, P2s[i][s]), -sdP(pq[i], s, P2s[i][(s + 1) % 4])); if (w > 0.025 * D) ok = false; } }
+    keep[i] = ok ? 1 : 0; }
+  R.keep = keep; R.nPq = (int)P2s.size();
+  // 둘째 바퀴(테두리 다시 잡기 없이): 그대로 둔 쪽은 처음 것, 나머지는 새 쪽 네모에서 다시
+  std::vector<Blk> b2(P2s.size()); for (size_t i = 0; i < P2s.size(); i++) { if (keep[i]) { b2[i].take(raw[i]); b2[i].q = rawQ[i]; } else b2[i].take(call(P2s[i], FbHint())); }
+  clampAll(b2, nullptr); partner(b2, P2s); finish(b2); return R;
+}
 }
