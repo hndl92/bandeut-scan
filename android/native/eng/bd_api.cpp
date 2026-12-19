@@ -1,5 +1,6 @@
 #include "bd_api.h"
 #include "bd_near.h"
+#include "bd_icc.h"
 #include "bd_scan.h"
 #include "bd_corner.h"
 #include "bd_util.h"
@@ -22,7 +23,9 @@ static void jcurves(std::string& s, const char* name, const std::vector<Curve>& 
 }
 static bool dump(const std::string& path, const void* p, size_t n) { FILE* f = fopen(path.c_str(), "wb"); if (!f) return false; const size_t w = fwrite(p, 1, n, f); return fclose(f) == 0 && w == n; }
 // 한 장의 사진은 모서리 찾기와 펴기에서 두 번 쓰이므로 푼 것을 잠깐 들고 있음 (열쇠 = 파일 자리 | 돌림). forgetPhoto 로 지움.
-static std::mutex g_mu; static std::map<std::string, Mat> g_photo, g_mid;   // g_mid: 작업본(긴 변 2600) - 종류 살피기 · 모델 조각 · 다듬기 · 미리보기가 같이 씀(v2.9.4: 원본에서 매번 줄이지 않게)
+static std::mutex g_mu; static std::map<std::string, Mat> g_photo, g_mid;
+static std::map<std::string, int> g_iccOf; std::atomic<bool> g_noIcc{false};   // 색 프로필을 바꿨는지(사진마다) · 끄기(견주기용, flags 32)
+static int iccOf(const char* inPath) { std::lock_guard<std::mutex> lk(g_mu); auto it = g_iccOf.find(inPath); return it == g_iccOf.end() ? 0 : it->second; }   // g_mid: 작업본(긴 변 2600) - 종류 살피기 · 모델 조각 · 다듬기 · 미리보기가 같이 씀(v2.9.4: 원본에서 매번 줄이지 않게)
 static Mat loadPhoto(const char* inPath, int rot, double* decMs = nullptr) {
   typedef std::chrono::steady_clock CKL; const auto tL = CKL::now(); if (decMs) *decMs = 0;
   const int r = ((rot % 360) + 360) % 360; const std::string key = std::string(inPath) + "|" + std::to_string(r);
@@ -30,12 +33,14 @@ static Mat loadPhoto(const char* inPath, int rot, double* decMs = nullptr) {
   Mat bgr = imread(inPath, IMREAD_COLOR); if (bgr.empty()) return Mat();                          // (JPEG 의 방향 표시는 imread 가 브라우저처럼 반영)
   { const double f = jsMin(1, 4096.0 / std::max(bgr.cols, bgr.rows)); if (f < 1) { Mat s; resize(bgr, s, Size((int)jsRound(bgr.cols * f), (int)jsRound(bgr.rows * f)), 0, 0, INTER_AREA); bgr = s; } }   // JS fullCanvas: 긴 변 4096 까지
   Mat rgb; cvtColor(bgr, rgb, COLOR_BGR2RGB); bgr.release();
+  const int icc = g_noIcc.load() ? 0 : iccToSrgb(inPath, rgb);   // (v2.9.5) 사진의 색 프로필(Display P3 등) → sRGB: 브라우저(웹 엔진)가 사진을 열 때 하는 변환과 같게
+  { std::lock_guard<std::mutex> lk(g_mu); g_iccOf[std::string(inPath)] = icc; }
   if (r == 90) { Mat o; rotate(rgb, o, ROTATE_90_CLOCKWISE); rgb = o; } else if (r == 180) { Mat o; rotate(rgb, o, ROTATE_180); rgb = o; } else if (r == 270) { Mat o; rotate(rgb, o, ROTATE_90_COUNTERCLOCKWISE); rgb = o; }
   { std::lock_guard<std::mutex> lk(g_mu); if (g_photo.size() >= 6) { g_photo.clear(); g_mid.clear(); } g_photo[key] = rgb; }
   if (decMs) *decMs = std::chrono::duration<double, std::milli>(CKL::now() - tL).count();   // (혹시 안 지워진 것이 쌓이지 않게 6장까지만)
   return rgb;
 }
-void forgetPhoto(const char* inPath) { const std::string pre = std::string(inPath) + "|"; std::lock_guard<std::mutex> lk(g_mu); for (auto* m : {&g_photo, &g_mid}) for (auto it = m->begin(); it != m->end();) { if (it->first.compare(0, pre.size(), pre) == 0) it = m->erase(it); else ++it; } }
+void forgetPhoto(const char* inPath) { const std::string pre = std::string(inPath) + "|"; std::lock_guard<std::mutex> lk(g_mu); g_iccOf.erase(std::string(inPath)); for (auto* m : {&g_photo, &g_mid}) for (auto it = m->begin(); it != m->end();) { if (it->first.compare(0, pre.size(), pre) == 0) it = m->erase(it); else ++it; } }
 // 작업본: 웹의 작업 사본과 같은 크기 규칙(긴 변 2600 까지, INTER_AREA). 한 장에 한 번만 만듦.
 static Mat midPhoto(const char* inPath, int rot, const Mat& rgb, double* madeMs = nullptr) {
   typedef std::chrono::steady_clock CKM; const auto tM = CKM::now(); if (madeMs) *madeMs = 0; const int r = ((rot % 360) + 360) % 360; const std::string key = std::string(inPath) + "|" + std::to_string(r);
@@ -58,7 +63,7 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   Mat rgb = loadPhoto(inPath, rot); if (rgb.empty()) return "decode";
   if (!sameShape(rgb, sw, sh)) return "aspect";
   const double k = rgb.cols / sw; double cs[4][2]; for (int i = 0; i < 4; i++) { cs[i][0] = q[2 * i] * k; cs[i][1] = q[2 * i + 1] * k; }
-  g_par.store(!(flags & 8)); g_fuse.store(!(flags & 16));   /* (v2.9.3) flags 8 = 한 코어로(견주기용) */
+  g_par.store(!(flags & 8)); g_fuse.store(!(flags & 16)); g_noIcc.store((flags & 32) != 0);   /* (v2.9.3) flags 8 = 한 코어로(견주기용) */
   const auto t1 = CK::now(); ScanOpts o; o.noOrient = flags & 1; o.picTone = (flags & 2) != 0; o.f35 = f35 > 0 ? f35 : NAN;
   ScanOut R = runScan(rgb, cs, longSide, o); const auto t2 = CK::now();
   if (R.status == 1) return "3d"; if (R.status == 2) return "flat"; if (R.status != 0 || R.tru.empty() || R.W <= 0 || R.H <= 0) return "empty";
@@ -67,7 +72,7 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   if (R.tru.size() != N * 4 || !dump(d + "tru.bin", R.tru.data(), R.tru.size())) return "write";
   if (R.photo || fin) { if (R.bw8.size() != N || !dump(d + "bw8.bin", R.bw8.data(), N)) return "write"; }
   else { if (R.ng.size() != N || !dump(d + "ng.bin", R.ng.data(), N * 4)) return "write"; }
-  const auto t3 = CK::now(); std::string s = "{\"thr\":"; jn(s, cv::getNumThreads()); s += ",\"par\":"; s += g_par.load() ? "true" : "false"; s += ",\"fuse\":"; s += g_fuse.load() ? "true" : "false"; s += ",\"W\":"; jn(s, R.W); s += ",\"H\":"; jn(s, R.H); s += ",\"orient\":"; jn(s, R.orient); s += ",\"black\":"; jn(s, R.black); s += ",\"xh\":"; jn(s, R.xh); s += ",\"photo\":"; s += R.photo ? "true" : "false"; s += ",\"fin\":"; s += fin ? "true" : "false";
+  const auto t3 = CK::now(); std::string s = "{\"thr\":"; jn(s, cv::getNumThreads()); s += ",\"par\":"; s += g_par.load() ? "true" : "false"; s += ",\"fuse\":"; s += g_fuse.load() ? "true" : "false"; s += ",\"icc\":"; jn(s, iccOf(inPath)); s += ",\"W\":"; jn(s, R.W); s += ",\"H\":"; jn(s, R.H); s += ",\"orient\":"; jn(s, R.orient); s += ",\"black\":"; jn(s, R.black); s += ",\"xh\":"; jn(s, R.xh); s += ",\"photo\":"; s += R.photo ? "true" : "false"; s += ",\"fin\":"; s += fin ? "true" : "false";
   s += ",\"w0\":"; jn(s, R.w0rel); s += ",\"stiff\":"; jn(s, R.stiffMode); s += ",\"kept\":"; s += R.flatKept ? "true" : "false"; s += ",\"pw\":"; jn(s, rgb.cols); s += ",\"ph\":"; jn(s, rgb.rows);
   s += ",\"ms\":{\"open\":"; jn(s, jsRound(ms(t0, t1))); s += ",\"scan\":"; jn(s, jsRound(ms(t1, t2))); s += ",\"tone\":"; jn(s, jsRound(tTone)); s += ",\"write\":"; jn(s, jsRound(ms(t2, t3) - tTone)); s += "},\"rs\":{"; for (size_t i = 0; i < R.tms.size(); i++) { if (i) s += ','; s += '"'; s += R.tms[i].first; s += "\":"; jn(s, jsRound(R.tms[i].second * 10) / 10); } s += "},\"rows\":[";
   for (size_t i = 0; i < R.rows.size(); i++) { if (i) s += ','; s += '{'; const RowK* K[3] = {&R.rows[i].h, &R.rows[i].v, &R.rows[i].t}; const char* nm[3] = {"h", "v", "t"}; bool any = false;
