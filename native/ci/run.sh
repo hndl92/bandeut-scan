@@ -18,6 +18,13 @@ for M in scalar neon2; do O=$HOME/ocv_$M; mkdir -p pic_$M; rm -f pic_$M/*
   LIBS="-I$O/include/opencv4 -L$O/lib -L$O/lib/opencv4/3rdparty -lopencv_imgcodecs -lopencv_imgproc -lopencv_core -llibjpeg-turbo -llibpng -lzlib -lpthread -ldl"
   for t in t_pic t_cov; do g++ -O2 -std=c++17 -ffp-contract=off $INC t/$t.cpp eng/*.cpp $LIBS -o bin_$M/$t; /usr/bin/time -f "$M $t (그림 11장) %es" env BD_OUT=$ROOT/pic_$M bin_$M/$t $PIC 2>&1 > /dev/null | grep -v "^QD" | tail -4; done
 done
+# (4단계 4b) 많이 휜 문서: 3D 종이 면 길(t_hyb) - 표 · 줄 공책 · 칸 서식을 3D 로 휘어 찍은 그림 6장(눕힌 것 · 거꾸로 · 1200만 화소 포함) + 휜 표 1장
+(cd gen && python3 ../t/gen_hyb.py . > /dev/null)
+HYB="$ROOT/gen/inh1.png $ROOT/gen/inh2.png $ROOT/gen/inh3.png $ROOT/gen/inh4.png $ROOT/gen/inh5.png $ROOT/gen/inh6.png $ROOT/gen/in6.png"
+for M in scalar neon2; do O=$HOME/ocv_$M; mkdir -p hyb_$M; rm -f hyb_$M/*
+  LIBS="-I$O/include/opencv4 -L$O/lib -L$O/lib/opencv4/3rdparty -lopencv_imgcodecs -lopencv_imgproc -lopencv_core -llibjpeg-turbo -llibpng -lzlib -lpthread -ldl"
+  g++ -O2 -std=c++17 -ffp-contract=off $INC t/t_hyb.cpp eng/*.cpp $LIBS -o bin_$M/t_hyb; /usr/bin/time -f "$M t_hyb (휜 문서 7장) %es" env BD_OUT=$ROOT/hyb_$M bin_$M/t_hyb $HYB 2>&1 > /dev/null | tail -12
+done
 echo "=== OpenCV 함수 52가지: PC(x86) vs 이 러너 스칼라"; diff expected/eq_x86.txt out_scalar/eq.txt && echo "모두 같음" || true
 echo "=== 엔진: PC(x86) 해시 vs 이 러너 스칼라 ($(wc -l < expected/x86.txt)개)"; diff <(sort expected/x86.txt) <(sort out_scalar/manifest.txt) > /tmp/d.txt && echo "모두 같음" || { echo "다름 $(grep -c '^>' /tmp/d.txt)개"; grep '^>' /tmp/d.txt | head -20; }
 for M in neon neon2; do
@@ -27,3 +34,4 @@ done
 echo "=== 엔진(만든 그림 6장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py gen_scalar gen_neon2
 echo "=== 엔진(모서리 찾기, 만든 그림 3장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py cor_scalar cor_neon2
 echo "=== 엔진(그림·표지, 만든 그림 11장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py pic_scalar pic_neon2
+echo "=== 엔진(많이 휜 문서 3D, 만든 그림 7장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py hyb_scalar hyb_neon2

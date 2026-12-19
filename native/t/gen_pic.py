@@ -34,4 +34,5 @@ def make(path,W,H,seed,a=0.0,b=0.0,along='x',tilt=(8,5,2),fill=0.78):
     warped=cv2.remap(tex,mapx,mapy,cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE); out=desk(W,H,seed)
     sh=cv2.GaussianBlur(inside.astype(np.float32),(0,0),9); out=(out*(1-0.35*np.clip(sh*1.3,0,1))[...,None]).astype(np.uint8); m=cv2.GaussianBlur(inside.astype(np.float32),(0,0),0.7)[...,None]
     out=(out*(1-m)+warped*m).astype(np.uint8); cv2.imwrite(path,cv2.cvtColor(out,cv2.COLOR_RGB2BGR)); open(path[:-4]+'.txt','w').write(' '.join(repr(float(v)) for v in c.flatten())); print(path,W,H,np.round(c).tolist())
-make('inp1.png',1500,2000,1,a=0.12); make('inp2.png',1500,2000,2,a=0.09,along='y'); make('inp3.png',1500,2000,3); make('inp4.png',2000,1500,4,a=-0.08,b=0.03,tilt=(5,-7,88),fill=1.05); make('inp5.png',1200,1600,5,a=0.05,b=-0.02,tilt=(12,3,-3))
+import os
+if not os.environ.get('GEN_PIC_SKIP'): make('inp1.png',1500,2000,1,a=0.12); make('inp2.png',1500,2000,2,a=0.09,along='y'); make('inp3.png',1500,2000,3); make('inp4.png',2000,1500,4,a=-0.08,b=0.03,tilt=(5,-7,88),fill=1.05); make('inp5.png',1200,1600,5,a=0.05,b=-0.02,tilt=(12,3,-3))

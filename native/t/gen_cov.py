@@ -3,6 +3,7 @@ import numpy as np, cv2, sys
 import os
 T=(sys.argv[1].rstrip('/')+'/') if len(sys.argv)>1 else './'   # 내놓을 폴더(기본: 지금 폴더). gen_pic 을 불러 쓰므로 inp1~5 도 지금 폴더에 다시 만들어짐
 sys.argv=[sys.argv[0]]; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+if os.path.exists('inp1.png'): os.environ['GEN_PIC_SKIP']='1'   # 이미 있으면 다시 안 만듦
 import gen_pic as G
 def post(path,fn):
     im=cv2.imread(path); cs=np.loadtxt(path[:-4]+'.txt').reshape(4,2); im=fn(im,cs); cv2.imwrite(path,im)

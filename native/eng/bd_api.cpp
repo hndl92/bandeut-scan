@@ -65,7 +65,7 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   if (!sameShape(rgb, sw, sh)) return "aspect";
   const double k = rgb.cols / sw; double cs[4][2]; for (int i = 0; i < 4; i++) { cs[i][0] = q[2 * i] * k; cs[i][1] = q[2 * i + 1] * k; }
   g_par.store(!(flags & 8)); g_fuse.store(!(flags & 16)); g_noIcc.store((flags & 32) != 0);   /* (v2.9.3) flags 8 = 한 코어로(견주기용) */
-  const auto t1 = CK::now(); ScanOpts o; o.noOrient = flags & 1; o.picTone = (flags & 2) != 0; o.flat = (flags & 64) != 0;   /* (4단계) flags 64 = 그림(표지) */ o.f35 = f35 > 0 ? f35 : NAN;
+  const auto t1 = CK::now(); ScanOpts o; o.noOrient = flags & 1; o.picTone = (flags & 2) != 0; o.flat = (flags & 64) != 0; o.hybWeb = (flags & 128) != 0;   /* (4단계 4b) flags 128 = 많이 휜 장을 전처럼 웹에 넘김(견주기용) */   /* (4단계) flags 64 = 그림(표지) */ o.f35 = f35 > 0 ? f35 : NAN;
   ScanOut R = runScan(rgb, cs, longSide, o); const auto t2 = CK::now();
   if (R.status == 1) return "3d"; if (R.status == 2) return "flat"; if (R.status != 0 || R.tru.empty() || R.W <= 0 || R.H <= 0) return "empty";
   const std::string d = std::string(outDir) + "/"; const size_t N = (size_t)R.W * R.H; const bool fin = (flags & 4) && !R.photo; double tTone = 0;
@@ -75,6 +75,10 @@ std::string scanFile(const char* inPath, const char* outDir, const double q[8], 
   else { if (R.ng.size() != N || !dump(d + "ng.bin", R.ng.data(), N * 4)) return "write"; }
   const auto t3 = CK::now(); std::string s = "{\"thr\":"; jn(s, cv::getNumThreads()); s += ",\"par\":"; s += g_par.load() ? "true" : "false"; s += ",\"fuse\":"; s += g_fuse.load() ? "true" : "false"; s += ",\"icc\":"; jn(s, iccOf(inPath)); s += ",\"W\":"; jn(s, R.W); s += ",\"H\":"; jn(s, R.H); s += ",\"orient\":"; jn(s, R.orient); s += ",\"black\":"; jn(s, R.black); s += ",\"xh\":"; jn(s, R.xh); s += ",\"photo\":"; s += R.photo ? "true" : "false"; s += ",\"fin\":"; s += fin ? "true" : "false";
   s += ",\"w0\":"; jn(s, R.w0rel); s += ",\"stiff\":"; jn(s, R.stiffMode); s += ",\"kept\":"; s += R.flatKept ? "true" : "false"; s += ",\"pw\":"; jn(s, rgb.cols); s += ",\"ph\":"; jn(s, rgb.rows);
+  if (R.hyb) {   // (4단계 4b) 3D 종이 면 길로 편 장: 단계 시간(웹 HYB_T3 와 같은 이름) · 면 맞춤 반복 수 · [수정] 화면의 면 그물(받은 작업본 sw 화소 기준, 소수 한 자리)
+    s += ",\"engine\":\"3d\",\"hyb\":{"; for (size_t i = 0; i < R.hybT.size(); i++) { if (i) s += ','; s += '"'; s += R.hybT[i].first; s += "\":"; jn(s, jsRound(R.hybT[i].second)); } s += "},\"hits\":["; jn(s, R.hybIts[0]); s += ','; jn(s, R.hybIts[1]); s += ']';
+    if (R.hasNet) { const double kn = sw / rgb.cols / R.netK; s += ",\"net\":{\"L\":["; for (size_t i = 0; i < R.net.size(); i++) { if (i) s += ','; s += '['; for (size_t j = 0; j < R.net[i].size(); j++) { if (j) s += ','; s += '['; jn(s, jsToFixed(R.net[i][j][0] * kn, 1)); s += ','; jn(s, jsToFixed(R.net[i][j][1] * kn, 1)); s += ']'; } s += ']'; }
+      s += "],\"M\":["; for (size_t i = 0; i < R.netMj.size(); i++) { if (i) s += ','; s += R.netMj[i] ? "true" : "false"; } s += "]}"; } }
   s += ",\"ms\":{\"open\":"; jn(s, jsRound(ms(t0, t1))); s += ",\"scan\":"; jn(s, jsRound(ms(t1, t2))); s += ",\"tone\":"; jn(s, jsRound(tTone)); s += ",\"write\":"; jn(s, jsRound(ms(t2, t3) - tTone)); s += "},\"rs\":{"; for (size_t i = 0; i < R.tms.size(); i++) { if (i) s += ','; s += '"'; s += R.tms[i].first; s += "\":"; jn(s, jsRound(R.tms[i].second * 10) / 10); } s += "},\"rows\":[";
   for (size_t i = 0; i < R.rows.size(); i++) { if (i) s += ','; s += '{'; const RowK* K[3] = {&R.rows[i].h, &R.rows[i].v, &R.rows[i].t}; const char* nm[3] = {"h", "v", "t"}; bool any = false;
     for (int e = 0; e < 3; e++) { if (R.photo && !K[e]->has) continue; if (any) s += ','; any = true; s += '"'; s += nm[e]; s += "\":"; if (!K[e]->has) { s += "null"; continue; } s += "{\"n\":"; jn(s, K[e]->n); s += ",\"med\":"; jn(s, K[e]->med); s += ",\"max\":"; jn(s, K[e]->max); s += '}'; } s += '}'; }

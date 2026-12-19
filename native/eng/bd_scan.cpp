@@ -1,4 +1,5 @@
 #include "bd_scan.h"
+#include "bd_hyb.h"
 #include "bd_pic.h"
 #include "bd_js.h"
 #include "bd_util.h"
@@ -92,7 +93,15 @@ ScanOut runScan(const Mat& rgb, const double corners[4][2], double longSide, con
   const double xh = d.xh;
   RSL("stiff");
   { const Row& r0 = rows[0]; const double ww = jsMax(r0.h.has ? r0.h.max : 0, r0.v.has ? r0.v.max : 0); R.w0rel = ww / std::max(WF0, HF0);
-    if (!opts.noHyb && ww > 0.012 * std::max(WF0, HF0)) { R.status = 1; R.orient = orientDeg; return R; } }
+    if (!opts.noHyb && ww > 0.012 * std::max(WF0, HF0)) { if (opts.hybWeb) { R.status = 1; R.orient = orientDeg; return R; }
+      // (4단계 4b) 많이 휜 장: 3D 종이 면 길(runScanHyb). 이미 읽은 사진을 넘김(긴 변 3400 까지) + 여기서 찾은 줄(d0)
+      base.release(); baseF.release(); const int k3 = orientDeg / 90; const double k3s = jsMin(1, 3400.0 / std::max(photo.cols, photo.rows)); Mat ph3 = photo;
+      if (k3s < 1) resize(photo, ph3, Size((int)jsRound(photo.cols * k3s), (int)jsRound(photo.rows * k3s)), 0, 0, INTER_AREA);
+      const double kq = (double)ph3.cols / photo.cols; HybPre pre; pre.d = &d0; pre.W = WF0; pre.k = kq; pre.h = HiA; pre.trim = trim;
+      double cq[4][2]; for (int i = 0; i < 4; i++) { const int j = (i - k3 + 4) % 4; cq[i][0] = corners[j][0] * kq; cq[i][1] = corners[j][1] * kq; }
+      HybOut ho = runScanHyb(ph3, cq, longSide, &pre, opts.f35); RSL("hyb");
+      R.hyb = true; R.orient = orientDeg; R.W = ho.W; R.H = ho.H; R.ng = std::move(ho.ng); R.black = ho.black; R.xh = ho.xh; R.rows = std::move(ho.rows); R.guides = std::move(ho.guides); R.tru = std::move(ho.tru);
+      R.hasNet = ho.hasNet; R.net = std::move(ho.net); R.netMj = std::move(ho.netMj); R.netK = kq; R.hybT = std::move(ho.tms); R.hybIts[0] = ho.its[0]; R.hybIts[1] = ho.its[1]; return R; } }
   const bool isCard = W > H && (double)W / H >= 1.55 && (double)W / H <= 1.63;
   Stiff stiff; if (isCard) stiff.mode = 0; else stiff = surfaceStiffness(cat(d0.rulesH, d0.tlines), d0.xh, WF0, HF0);
   R.stiffMode = stiff.mode;
