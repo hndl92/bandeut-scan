@@ -91,6 +91,17 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     if (!r.ok) return "none";
     snprintf(b, sizeof b, "ok %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %s %.17g %d ", r.q[0][0], r.q[0][1], r.q[1][0], r.q[1][1], r.q[2][0], r.q[2][1], r.q[3][0], r.q[3][1], r.sup[0], r.sup[1], r.src.c_str(), r.ls, (int)jsRound(r.ms));
     return std::string(b) + ms(); }
+  if (o == "pv") {   // (v2.9.2) 진행 중 미리보기: a = [작업본 sw sh, 네 모서리 8개(작업본 화소)] → 웹 preview 와 같은 크기(긴 변 900)로 바로 편 JPEG(pv.bin). 긴 변 1800 으로 줄인 사진에서
+    if (na < 10) return "args"; if (!sameShape(rgb, a[0], a[1])) return "aspect";
+    const double f0 = (double)rgb.cols / a[0]; Quad q; for (int i = 0; i < 4; i++) q[i] = {a[2 + 2 * i], a[3 + 2 * i]};
+    auto dd = [](const P2& u, const P2& v) { return jsHypot(u[0] - v[0], u[1] - v[1]); };
+    const double w0 = (dd(q[0], q[1]) + dd(q[3], q[2])) / 2, h0 = (dd(q[0], q[3]) + dd(q[1], q[2])) / 2, k = 900 / jsMax(w0, h0); const int W = (int)jsRound(w0 * k), H = (int)jsRound(h0 * k); if (W < 2 || H < 2) return "size";
+    const double g = jsMin(1, 1800.0 / std::max(rgb.cols, rgb.rows)); Mat sm; if (g < 1) resize(rgb, sm, Size((int)jsRound(rgb.cols * g), (int)jsRound(rgb.rows * g)), 0, 0, INTER_AREA); else sm = rgb;
+    const double fx = f0 * sm.cols / rgb.cols, fy = f0 * sm.rows / rgb.rows; Point2f sp[4], dp[4] = {Point2f(0, 0), Point2f((float)(W - 1), 0), Point2f((float)(W - 1), (float)(H - 1)), Point2f(0, (float)(H - 1))};
+    for (int i = 0; i < 4; i++) sp[i] = Point2f((float)(q[i][0] * fx), (float)(q[i][1] * fy));
+    Mat out; warpPerspective(sm, out, getPerspectiveTransform(sp, dp), Size(W, H), INTER_LINEAR, BORDER_REPLICATE); Mat bgr; cvtColor(out, bgr, COLOR_RGB2BGR);
+    std::vector<uchar> buf; if (!imencode(".jpg", bgr, buf, {IMWRITE_JPEG_QUALITY, 80})) return "enc"; if (!dump(std::string(outDir) + "/pv.bin", buf.data(), buf.size())) return "write";
+    return "ok " + std::to_string(W) + " " + std::to_string(H) + " " + ms(); }
   return "op";
 }
 }
