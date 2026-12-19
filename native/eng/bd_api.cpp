@@ -1,7 +1,10 @@
 #include "bd_api.h"
+#include <cstdlib>
 #include "bd_near.h"
 #include "bd_cover.h"
 #include "bd_book.h"
+#include "bd_skdown.h"
+#include "bd_spread.h"
 #include "bd_icc.h"
 #include "bd_scan.h"
 #include "bd_corner.h"
@@ -31,7 +34,9 @@ static int iccOf(const char* inPath) { std::lock_guard<std::mutex> lk(g_mu); aut
 static Mat loadPhoto(const char* inPath, int rot, double* decMs = nullptr) {
   typedef std::chrono::steady_clock CKL; const auto tL = CKL::now(); if (decMs) *decMs = 0;
   const int r = ((rot % 360) + 360) % 360; const std::string key = std::string(inPath) + "|" + std::to_string(r);
-  { std::lock_guard<std::mutex> lk(g_mu); auto it = g_photo.find(key); if (it != g_photo.end()) return it->second; }
+  { std::lock_guard<std::mutex> lk(g_mu); auto it = g_photo.find(key); if (it != g_photo.end()) return it->second;
+    for (int r2 = 0; r2 < 360; r2 += 90) { auto i2 = g_photo.find(std::string(inPath) + "|" + std::to_string(r2)); if (i2 == g_photo.end()) continue;   // (4단계 4c) 같은 사진을 다르게 돌린 것이 이미 있으면 다시 풀지 않고 그것을 돌려 씀(책이 누워 있어 돌릴 때) - 화소는 풀어서 돌린 것과 같음
+      const int d = ((r - r2) % 360 + 360) % 360; Mat o; rotate(i2->second, o, d == 90 ? ROTATE_90_CLOCKWISE : d == 180 ? ROTATE_180 : ROTATE_90_COUNTERCLOCKWISE); if (g_photo.size() >= 6) { g_photo.clear(); g_mid.clear(); } g_photo[key] = o; return o; } }
   Mat bgr = imread(inPath, IMREAD_COLOR); if (bgr.empty()) return Mat();                          // (JPEG 의 방향 표시는 imread 가 브라우저처럼 반영)
   { const double f = jsMin(1, 4096.0 / std::max(bgr.cols, bgr.rows)); if (f < 1) { Mat s; resize(bgr, s, Size((int)jsRound(bgr.cols * f), (int)jsRound(bgr.rows * f)), 0, 0, INTER_AREA); bgr = s; } }   // JS fullCanvas: 긴 변 4096 까지
   Mat rgb; cvtColor(bgr, rgb, COLOR_BGR2RGB); bgr.release();
@@ -48,7 +53,8 @@ static Mat midPhoto(const char* inPath, int rot, const Mat& rgb, double* madeMs 
   typedef std::chrono::steady_clock CKM; const auto tM = CKM::now(); if (madeMs) *madeMs = 0; const int r = ((rot % 360) + 360) % 360; const std::string key = std::string(inPath) + "|" + std::to_string(r);
   { std::lock_guard<std::mutex> lk(g_mu); auto it = g_mid.find(key); if (it != g_mid.end()) return it->second; }
   const double s = jsMin(1, 2600.0 / std::max(rgb.cols, rgb.rows)); const int W = (int)jsRound(rgb.cols * s), H = (int)jsRound(rgb.rows * s);
-  Mat sm; if (W == rgb.cols && H == rgb.rows) sm = rgb; else resize(rgb, sm, Size(W, H), 0, 0, INTER_AREA); if (!sm.isContinuous()) sm = sm.clone();
+  Mat sm; if (W == rgb.cols && H == rgb.rows) sm = rgb; else { const char* e = getenv("BD_MID");   // (4단계 4c) 작업본은 두 줄 보간으로 줄임 - 브라우저가 작업본을 만드는 그리기(캔버스 기본 품질)와 같은 방식. 넓이 평균(INTER_AREA, v2.9.4~v2.9.5)은 브라우저 것과 화소가 2배쯤 더 달라, 아슬아슬한 책 사진에서 종이 찾기가 갈렸음. 견주기용: BD_MID=area(예전) · low(Skia 의 소수 셈) · pc(PC 크롬이 색 프로필 없는 사진을 줄이는 방식 그대로 - 웹 엔진과 끝까지 똑같이 견줄 때)
+    if (e && e[0] == 'a') resize(rgb, sm, Size(W, H), 0, 0, INTER_AREA); else if (e && e[0] == 'p') sm = skLow4(rgb, W, H); else if (e && e[0] == 'l' && e[1] == 'o') sm = skDown(rgb, W, H, true); else resize(rgb, sm, Size(W, H), 0, 0, INTER_LINEAR); } if (!sm.isContinuous()) sm = sm.clone();
   { std::lock_guard<std::mutex> lk(g_mu); g_mid[key] = sm; }
   if (madeMs) *madeMs = std::chrono::duration<double, std::milli>(CKM::now() - tM).count(); return sm;
 }
@@ -145,6 +151,41 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     js += "],\"bands\":"; if (!bb.ok) js += "null"; else { js += "{\"bl\":"; jn(js, bb.bl); js += ",\"ft\":"; jn(js, bb.ft); js += ",\"ls\":"; if (bb.hasLs) jn(js, bb.ls); else js += "null"; js += ",\"cl\":"; if (bb.hasCl) jn(js, bb.cl); else js += "null"; js += "}"; }
     js += "}"; if (!dump(base + ".json", js.data(), js.size())) return "write";
     return "ok " + std::to_string(R.W) + " " + std::to_string(R.H) + " " + ms(); }
+  if (o == "bauto") {   // (4단계 4c ②③) 책 사진의 자동 맞춤 한 묶음(웹 autoCorners 의 책 길 + sideNow + blocks2dNow 의 글 상자 찾기 + orientNow 의 글 없는 쪽 방향 보기): a = [이름표, 작업본 sw, sh, f35(없으면 0), 누웠는지 보기(0·1), 글 없는 쪽 방향 보기(0·1)]
+    // 종이 찾기 → 펼침면 → 모서리 끝 → 가운데 줄 → (누웠으면 90도 돌린 작업본에서 가운데 줄 다시) → 쪽 나누기 → 쪽마다 글 상자 찾기(+ 한 쪽만 글이면 짝 쪽을 느슨한 기준으로 다시) → (글 쪽이 없으면 글줄로 누웠는지 한 번 더, 누웠으면 돌려서 다시).
+    // 결과는 ba<이름표>.json. 돌려줌: "ok 쪽수 글 쪽 수 돌림(0·1·2) 모서리ms 상자ms 모두ms"
+    if (na < 4) return "args"; const int tag = (int)a[0]; if (!sameShape(rgb0, a[1], a[2])) return "aspect"; const int W = (int)jsRound(a[1]), H = (int)jsRound(a[2]); Mat sm; if (rgb.cols == W && rgb.rows == H) sm = rgb; else if (rgb0.cols == W && rgb0.rows == H) sm = rgb0; else resize(rgb0, sm, Size(W, H), 0, 0, W < rgb0.cols ? INTER_AREA : INTER_LINEAR);
+    const double f35 = a[3] > 0 ? a[3] : NAN; const bool wantAx = na >= 5 && a[4] > 0, wantOr = na >= 6 && a[5] > 0; double tCor = 0, tAx = 0, tBlk = 0, tOr = 0; auto since = [](CK::time_point t) { return std::chrono::duration<double, std::milli>(CK::now() - t).count(); };
+    auto t1 = CK::now(); BookCorners BC; try { BC = bookCorners(sm); } catch (...) { return "corners"; } tCor = since(t1);
+    const Quad cor = BC.found ? BC.corners : Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}};   // (웹 cornersSet: 못 찾으면 사진 전체)
+    struct Pg { Quad q; FbHint h; FbOut f; }; struct St { std::vector<Pg> pages; bool anyUp = false; int nText = 0, nPq = 0; };
+    auto blocksOf = [&](const Mat& img, const Quad& c, bool hasG, const P2* gt) {   // 웹 blocks2dNow 의 앞부분: 쪽 나누기 → 쪽마다 글 상자 → 한 쪽만 글이면 짝 쪽 다시
+      St S; const Quad oq = orderQuad(c); P2 g[2]; const bool hg = hasG && gutOk(oq, gt); if (hg) { g[0] = gt[0]; g[1] = gt[1]; if (g[1][1] - g[0][1] < 0) std::swap(g[0], g[1]); }
+      const std::vector<Quad> pq = pageQuads(oq, hg ? g : nullptr); std::vector<FbOut> cur; S.nPq = (int)pq.size();
+      for (auto& q : pq) { Pg p; p.q = q; p.f = findBlock2d(img, q, FbHint(), f35); S.pages.push_back(p); cur.push_back(p.f); }
+      if (pq.size() == 2) for (int k = 0; k < 2; k++) { const int x = k, y = 1 - k; if (cur[x].kind == "text" && cur[x].xhP && (cur[y].kind == "ink" || cur[y].kind == "page")) { Pg p; p.q = pq[y]; p.h.has = true; p.h.xh = cur[x].xhP; p.h.sp = cur[x].spP; p.f = findBlock2d(img, pq[y], p.h, f35); S.pages.push_back(p); if (p.f.hasQ && p.f.kind == "text") cur[y] = p.f; } }
+      for (auto& c2 : cur) if (c2.kind == "text") { S.nText++; if (c2.json.find("\"up\":{") != std::string::npos) S.anyUp = true; } return S; };
+    Mat sm2; Quad cor2{}; P2 gut2[2]; bool hg2 = false; int W2 = 0, H2 = 0;
+    auto turn = [&]() {   // 웹 turnFound(90): 시계 방향으로 90도 돌린 작업본 - 모서리는 옮겨 적고, 가운데 줄은 돌린 사진에서 다시 찾음
+      const Mat r0b = loadPhoto(inPath, rot + 90); if (r0b.empty()) return false; const Mat rb = midPhoto(inPath, rot + 90, r0b); W2 = H; H2 = W; if (rb.cols == W2 && rb.rows == H2) sm2 = rb; else if (r0b.cols == W2 && r0b.rows == H2) sm2 = r0b; else resize(r0b, sm2, Size(W2, H2), 0, 0, W2 < r0b.cols ? INTER_AREA : INTER_LINEAR);
+      Quad m; for (int i = 0; i < 4; i++) m[i] = {H - 1 - cor[i][1], cor[i][0]}; cor2 = orderQuad(m); try { hg2 = findGutter(sm2, orderQuad(cor2), gut2); } catch (...) { hg2 = false; } return true; };
+    double axis = NAN; int turned = 0; St S0, S1; bool hasOr = false; OrientOut OR; int orSt = 0;   // turned: 0 안 돌림 · 1 누웠는지 보기로 돌림 · 2 글 없는 쪽 방향 보기로 돌림
+    try {
+      t1 = CK::now(); if (wantAx) { axis = textAxis(sm, orderQuad(cor)); if (axis < 0.8) { if (!turn()) return "decode"; turned = 1; } } tAx = since(t1);
+      t1 = CK::now(); if (turned) S1 = blocksOf(sm2, cor2, hg2, gut2); else S0 = blocksOf(sm, cor, BC.found && BC.hasGutter, BC.gutter); tBlk = since(t1);
+      const St& SL = turned ? S1 : S0;
+      if (!SL.anyUp && wantOr) { t1 = CK::now(); OR = orient(turned ? sm2 : sm, orderQuad(turned ? cor2 : cor), true); hasOr = true; orSt = turned ? 1 : 0; tOr = since(t1);   // (웹 orientNow: 거꾸로 점수를 낸 글 쪽이 없을 때만)
+        if (OR.deg == 90 && !turned) { t1 = CK::now(); if (!turn()) return "decode"; turned = 2; S1 = blocksOf(sm2, cor2, hg2, gut2); tBlk += since(t1); } }
+    } catch (...) { return "blocks"; }
+    auto qj = [](std::string& js, const P2* q, int n) { js += "["; for (int i = 0; i < n; i++) { if (i) js += ','; js += "["; jn(js, q[i][0]); js += ","; jn(js, q[i][1]); js += "]"; } js += "]"; };
+    auto pj = [&](std::string& js, const St& S) { js += "["; for (size_t i = 0; i < S.pages.size(); i++) { const Pg& p = S.pages[i]; if (i) js += ','; js += "{\"q\":"; qj(js, p.q.data(), 4); js += ",\"hint\":"; if (p.h.has) { js += "{\"xh\":"; jn(js, p.h.xh); js += ",\"sp\":"; jn(js, p.h.sp); js += "}"; } else js += "null"; js += ",\"f\":" + p.f.json + "}"; } js += "]"; };
+    std::string js = "{\"found\":"; js += BC.found ? "true" : "false"; js += ",\"unc\":"; js += (!BC.found || BC.uncertain) ? "true" : "false"; js += ",\"W\":"; jn(js, W); js += ",\"H\":"; jn(js, H); js += ",\"corners\":"; qj(js, cor.data(), 4); js += ",\"gutter\":"; if (BC.found && BC.hasGutter) qj(js, BC.gutter, 2); else js += "null";
+    js += ",\"axis\":"; jn(js, axis); js += ",\"turned\":"; jn(js, turned); js += ",\"pages\":"; pj(js, S0);
+    js += ",\"t\":"; if (turned) { js += "{\"W\":"; jn(js, W2); js += ",\"H\":"; jn(js, H2); js += ",\"corners\":"; qj(js, cor2.data(), 4); js += ",\"gutter\":"; if (hg2) qj(js, gut2, 2); else js += "null"; js += ",\"pages\":"; pj(js, S1); js += "}"; } else js += "null";
+    js += ",\"orient\":"; if (hasOr) { js += "{\"st\":"; jn(js, orSt); js += ",\"deg\":"; jn(js, OR.deg); js += ",\"across\":"; jn(js, OR.across); js += ",\"down\":"; jn(js, OR.down); js += "}"; } else js += "null";
+    js += ",\"ms\":{\"cor\":"; jn(js, jsRound(tCor)); js += ",\"ax\":"; jn(js, jsRound(tAx)); js += ",\"blk\":"; jn(js, jsRound(tBlk)); js += ",\"or\":"; jn(js, jsRound(tOr)); js += "}}";
+    if (!dump(std::string(outDir) + "/ba" + std::to_string(tag) + ".json", js.data(), js.size())) return "write"; const St& SF = turned ? S1 : S0;
+    return "ok " + std::to_string(SF.nPq) + " " + std::to_string(SF.nText) + " " + std::to_string(turned) + " " + std::to_string((int)jsRound(tCor)) + " " + std::to_string((int)jsRound(tBlk)) + " " + ms(); }
   if (o == "crop") { if (na < 5) return "args"; Mat c = cropOf(rgb, a, a[4]); if (!dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return "write";
     return "ok " + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }
   if (o == "near") { if (na < 12) return "args"; Mat c = cropOf(rgb, a, 640); Quad sd; for (int i = 0; i < 4; i++) sd[i] = {a[4 + 2 * i], a[5 + 2 * i]};

@@ -22,4 +22,12 @@ bool parsePage2d(const double* a, size_t n, Quad& quad, double& lng, double& f35
 struct BlkBands { bool ok = false; double bl = 0; int ft = 0; bool hasLs = false, hasCl = false; double ls = 0, cl = 0; };   // JS blkOf 의 bands(): 편 쪽의 글줄 띠(맨 아랫줄 밑선 · 꼬리말 여부 · 줄 간격 · 글 기둥 왼쪽 끝)
 BlkBands blkBands(const VF& ng, int W, int H, double xh);
 Page2dOut page2d(const cv::Mat& photoS, const cv::Mat& photoF, const Quad& quad, double longSide, double f35, const Page2dOpts& opts);
+// (4c ②) 책의 글 상자 찾기 - 웹 D3.findBlock2d 를 1:1 로. 결과는 웹의 것과 같은 모양의 JSON 글(화면 쪽이 그대로 씀): 글 쪽이면 kind "text"(상자 q · 휨 bow · 자석선 mag/lv · 쪽 번호 · 남길 조각 keep · 글줄 lines · 거꾸로 점수 up), 글이 없으면 "ink"/"page", 빈 쪽이면 q 없음
+struct FbHint { bool has = false; double xh = 0, sp = 0; };                    // 짝 쪽의 글자 높이 · 줄 간격(사진 좌표) - 느슨한 기준으로 다시 볼 때
+struct FbOut { bool hasQ = false; std::string kind, json; double xhP = 0, spP = 0; };
+FbOut findBlock2d(const cv::Mat& photoS, const Quad& quad, const FbHint& hint, double f35);
+void blockRegion(const Quad& q, double eL, double eR, double eT, double eB, Quad& quad, double* blk);   // 웹 D3.blockRegion (blk: x0 y0 x1 y1, 없으면 nullptr)
+double textAxis(const cv::Mat& rgb, const Quad& quad);   // 웹 D3.textAxis (0.8 밑이면 사진이 누워 있음)
+struct OrientOut { int deg = 0; bool sure = false, few = false; int base = 0, across = 0, down = -1, gR = 0, gL = 0, lo = 0, hi = 0; double para = 0, punct = 0, asc = 0, score = 0; };
+OrientOut orient(const cv::Mat& photoS, const Quad& quad, bool sideOnly);   // 웹 D3.orient (sideOnly: 누웠는지만 - deg 0 · 90)
 }

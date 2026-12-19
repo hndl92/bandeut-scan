@@ -15,9 +15,9 @@ static Mat halfLevel(const Mat& s) {
         const int v = ty == 1 ? hx(r0) : ty == 2 ? hx(r0) + hx(r1) : hx(r0) + 2 * hx(r1) + hx(r2); o[C * x + k] = (uint8_t)(v >> sh); } } } });
   return d;
 }
-Mat skDown(SkPyr& P, int w, int h) {
+Mat skDown(SkPyr& P, int w, int h, bool low) {
   const Mat src = P.lv[0]; /* (머리만 복사 - 아래에서 lv 가 늘면 참조가 깨짐) */ if (w == src.cols && h == src.rows) return src; const int C = src.channels(); const float sx = (float)w / (float)src.cols, sy = (float)h / (float)src.rows, sc = std::min(sx, sy);
-  float L = sc < 1 && sc > 0 ? -(float)jsLog2((double)sc) - 0.5f : 0; if (L < 0) L = 0; int lo = (int)std::floor(L); float t = L - lo;
+  float L = sc < 1 && sc > 0 ? -(float)jsLog2((double)sc) - 0.5f : 0; if (L < 0 || low) L = 0; int lo = (int)std::floor(L); float t = L - lo;
   std::vector<Mat>& lv = P.lv; while ((int)lv.size() <= lo + 1 && (lv.back().cols > 1 || lv.back().rows > 1)) lv.push_back(halfLevel(lv.back()));
   if (lo >= (int)lv.size()) { lo = (int)lv.size() - 1; t = 0; } const Mat& A = lv[lo]; const bool two = t > 0 && lo + 1 < (int)lv.size(); const Mat& B = two ? lv[lo + 1] : A;
   // 좌표: Skia 와 같은 차례의 float 셈 - 거꾸로 행렬 = 1 / (줄인 폭 / 원본 폭), 단계 사본은 거기에 (사본 폭 / 원본 폭)을 곱함. 점 = (i + 0.5) × 그 값, 무게 = fract(점 + 0.5), 두 칸 = trunc(점 ∓ 0.5) (가장자리는 붙임)
@@ -32,6 +32,18 @@ Mat skDown(SkPyr& P, int w, int h) {
         float v = 0; v = std::fmaf(wa00, a0[xa0 + k] * K, v); v = std::fmaf(wa10, a0[xa1 + k] * K, v); v = std::fmaf(wa01, a1[xa0 + k] * K, v); v = std::fmaf(wa11, a1[xa1 + k] * K, v);
         if (two) { const float wb00 = (1 - gb) * (1 - fb), wb10 = gb * (1 - fb), wb01 = (1 - gb) * fb, wb11 = gb * fb; float vb = 0; vb = std::fmaf(wb00, b0[xb0 + k] * K, vb); vb = std::fmaf(wb10, b0[xb1 + k] * K, vb); vb = std::fmaf(wb01, b1[xb0 + k] * K, vb); vb = std::fmaf(wb11, b1[xb1 + k] * K, vb); v = std::fmaf(vb - v, (float)t, v); }
         const float r = std::nearbyintf(v * 255.0f); o[C * x + k] = (uint8_t)(r < 0 ? 0 : r > 255 ? 255 : (int)r); } } } });
+  return out;
+}
+Mat skLow4(const Mat& src, int w, int h) {
+  if (w == src.cols && h == src.rows) return src; const int C = src.channels(), mxX = src.cols - 1, mxY = src.rows - 1; Mat out(h, w, src.type());
+  const float invX = 1.0f / ((float)w / (float)src.cols), invY = 1.0f / ((float)h / (float)src.rows); const int64_t bias = (int64_t)0x8000 << 16, dx = (int64_t)(invX * 4294967296.f);
+  auto cl = [](int v, int mx) { return v < 0 ? 0 : v > mx ? mx : v; };
+  std::vector<int> X0(w), X1(w), FX(w); for (int i0 = 0; i0 < w; i0 += 127) {   // Skia 는 한 줄을 127칸씩 끊어 그리고, 토막마다 첫 자리를 float 로 다시 셈한 뒤 그 안에서만 32.32 로 더해 감
+    int64_t fx = (int64_t)((((float)i0 + 0.5f) * invX) * 4294967296.f) - bias; for (int i = i0; i < std::min(w, i0 + 127); i++) { const int32_t f = (int32_t)(fx >> 16); X0[i] = C * cl(f >> 16, mxX); X1[i] = C * cl((f + 0x10000) >> 16, mxX); FX[i] = (f >> 12) & 0xF; fx += dx; } }
+  parRange(h, [&](int ya, int yb) { for (int y = ya; y < yb; y++) { const float py = ((float)y + 0.5f) * invY; const int32_t f = (int32_t)(((int64_t)(py * 4294967296.f) - bias) >> 16); const int y0 = cl(f >> 16, mxY), y1 = cl((f + 0x10000) >> 16, mxY), fy = (f >> 12) & 0xF;
+    const uint8_t* r0 = src.ptr<uint8_t>(y0); const uint8_t* r1 = src.ptr<uint8_t>(y1); uint8_t* o = out.ptr<uint8_t>(y);
+    for (int x = 0; x < w; x++) { const int fx = FX[x], xy = fx * fy, s00 = 256 - 16 * fy - 16 * fx + xy, s01 = 16 * fx - xy, s10 = 16 * fy - xy; const uint8_t *a = r0 + X0[x], *b = r0 + X1[x], *c = r1 + X0[x], *d = r1 + X1[x];
+      for (int k = 0; k < C; k++) o[C * x + k] = (uint8_t)((a[k] * s00 + b[k] * s01 + c[k] * s10 + d[k] * xy) >> 8); } } });
   return out;
 }
 }

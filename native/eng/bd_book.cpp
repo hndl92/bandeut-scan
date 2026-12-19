@@ -10,6 +10,8 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
+#include <cstdlib>
 namespace bd {
 using namespace cv;
 #include "bk/p1_helpers.inc"
@@ -66,4 +68,5 @@ BlkBands blkBands(const VF& N, int W, int H, double xh0) { BlkBands R; const dou
   R.hasLs = d.size() >= 2; const double ls = R.hasLs ? median(d) : 0; const Bd B = bs.back(), A = bs[bs.size() - 2]; R.ft = R.hasLs && ls ? (B.y0 - A.y0 > 1.6 * ls ? 1 : 0) : 0;
   VD lefts; for (auto& b : ln) { int xl = -1; for (int x = 0; x < W && xl < 0; x += 2) for (int y = b.y0; y <= b.y1; y += 2) if ((double)N[(size_t)y * W + x] < 0.55) { xl = x; break; } int xr = -1; for (int x = W - 1; x >= 0 && xr < 0; x -= 2) for (int y = b.y0; y <= b.y1; y += 2) if ((double)N[(size_t)y * W + x] < 0.55) { xr = x; break; } if (xl >= 0 && xr - xl > 0.6 * W) lefts.push_back(xl); }
   R.ok = true; R.bl = B.y1; if (R.hasLs && ls) R.ls = jsRound(ls); else R.hasLs = false; R.hasCl = lefts.size() >= 3; if (R.hasCl) R.cl = jsRound(median(lefts)); return R; }
+#include "bk/p4_find.inc"
 }

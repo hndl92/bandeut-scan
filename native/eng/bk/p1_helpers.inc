@@ -6,7 +6,7 @@ struct BRow {
   double ey0 = 0, ey1 = 0, tx0 = 0, tx1 = 0; std::vector<P2> add; bool rule = false, weak = false; int joined = 0;
   double v = 0, lw = 0; VD w; std::vector<float> cv, cvS; bool hasCv = false;
   // (page2d 가 뒤에서 더 붙이는 값들은 p3 에서)
-  bool full = false, tall = false, sm = false, isRule = false; double h = 0, xs0 = 0, xs1 = 0; int id = 0;
+  int id = -1; bool hasV = false, hasRaw = false; double hraw = 0, raw0 = 0, raw1 = 0;   // (글 상자 찾기) 줄 번호 · 면 맞춤에서 v 를 받았는지 · 줄 찾기가 준 처음 끝
 };
 static bool solveN(std::vector<VD> M, const VD& B, VD& out) {   // JS solveN (null → false). M: n x n
   const int n = (int)B.size(); for (int i = 0; i < n; i++) M[i].push_back(B[i]);
@@ -99,13 +99,13 @@ static int figWeak(const std::vector<std::array<double, 4>>& F, std::vector<BRow
   for (auto& f : F) { std::vector<BRow*> ins; for (auto& r : body) if (!r.rule && inFig({f}, (r.x0 + r.x1) / 2, r.ym, -0.5 * xh)) ins.push_back(&r); if (ins.empty()) continue; for (BRow* r : ins) { r->weak = true; n++; } } return n; }
 // 쪽 전체의 글줄 모양을 매끈한 한 면으로: y = v + g(x, v)
 struct SurfB { bool ok = false; GFn g, gC; double v0 = 0, v1 = 0; };
-static SurfB fitSurfaceB(std::vector<BRow>& body, int W, int H, double xh) {
+static SurfB fitSurfaceB(std::vector<BRow>& body, int W, int H, double xh, std::vector<BRow>* dropped = nullptr) {   // dropped: 여기서 빠진 줄(그때의 모습 그대로 - JS 는 같은 물건이 남아 있음)
   SurfB R; const double xc = W / 2.0, yc = H / 2.0; const int NV = 1, NK = 12;
   for (long i = (long)body.size() - 1; i >= 0 && body.size() > 6; i--) { const auto& P2v = body[i].pts; if (P2v.size() < 5) continue;
     std::vector<VD> A(3, VD(3, 0.0)); VD B3(3, 0.0); const double xm = (body[i].x0 + body[i].x1) / 2, sx = jsMax(1, (body[i].x1 - body[i].x0) / 2);
     for (auto& q : P2v) { const double u = (q[0] - xm) / sx, f[3] = {1, u, u * u}; for (int a = 0; a < 3; a++) { B3[a] += f[a] * q[1]; for (int b2 = 0; b2 < 3; b2++) A[a][b2] += f[a] * f[b2]; } }
     VD c3; if (!solveN(A, B3, c3)) continue; VD es; for (auto& q : P2v) { const double u = (q[0] - xm) / sx; es.push_back(std::fabs(q[1] - c3[0] - c3[1] * u - c3[2] * u * u)); }
-    if (median(es) > 0.3 * xh) body.erase(body.begin() + i); }
+    if (median(es) > 0.3 * xh) { if (dropped) dropped->push_back(body[i]); body.erase(body.begin() + i); } }
   if (body.size() < 3) return R;
   VD xsAll; for (auto& r : body) for (auto& q : r.pts) xsAll.push_back(q[0]); double mn = INFINITY, mx = -INFINITY; for (double v : xsAll) { mn = jsMin(mn, v); mx = jsMax(mx, v); } const double kxa = mn - 1, kxb = mx + 1;
   auto knots = std::make_shared<VD>(NK + 1); for (int i = 0; i <= NK; i++) (*knots)[i] = kxa + (kxb - kxa) * (0.5 - 0.5 * jsCos(3.141592653589793 * i / NK));
@@ -123,7 +123,7 @@ static SurfB fitSurfaceB(std::vector<BRow>& body, int W, int H, double xh) {
     for (int i = lo; i <= hi; i++) { const double bi = i >= s0 && i <= s0 + 3 ? c[i - s0] : 0, f = bi - (*b0)[i]; F.K[F.N] = 2 * i; F.V[F.N++] = f; F.K[F.N] = 2 * i + 1; F.V[F.N++] = f * V; } };
   GFn g = [=](double x, double v) { if (*coefOK) { FB F; basisF(x, v, F); double s2 = 0; for (int n = 0; n < F.N; n++) s2 += (*coef)[F.K[n]] * F.V[n]; return s2; }
     VD bb; bsp(x, bb); const double V = (v - yc) / (H / 2.0); double s2 = 0; for (int i = 0; i < nB; i++) { const double f = bb[i] - (*b0)[i]; s2 += (*coef)[2 * i] * f; s2 += (*coef)[2 * i + 1] * (f * V); } return s2; };
-  for (auto& r : body) { r.v = ymOf(r.pts); r.lw = jsPow(clampd((r.x1 - r.x0) / (0.6 * W), 0.1, 1), 2) / jsMax(1, r.pts.size() / 40.0) * (r.weak ? 0.1 : 1); r.w.assign(r.pts.size(), 1.0); }
+  for (auto& r : body) { r.v = ymOf(r.pts); r.hasV = true; r.lw = jsPow(clampd((r.x1 - r.x0) / (0.6 * W), 0.1, 1), 2) / jsMax(1, r.pts.size() / 40.0) * (r.weak ? 0.1 : 1); r.w.assign(r.pts.size(), 1.0); }
   for (int it = 0; it < 6; it++) {
     std::vector<VD> A(nT, VD(nT, 0.0)); VD Bv(nT, 0.0); double wsum = 0; FB F;
     for (auto& r : body) for (size_t i = 0; i < r.pts.size(); i++) { const double w = r.w[i] * r.lw; if (!w) continue; wsum += w; basisF(r.pts[i][0], r.v, F); const double t = r.pts[i][1] - r.v;
@@ -134,7 +134,7 @@ static SurfB fitSurfaceB(std::vector<BRow>& body, int W, int H, double xh) {
     for (int a = 0; a < nT; a++) A[a][a] += 1e-4 * wsum / nT;
     VD c2; if (!solveN(A, Bv, c2)) return R; *coef = c2; bool ok = true; for (double v : c2) if (!std::isfinite(v)) ok = false; *coefOK = ok;
     for (auto& r : body) { VD t; for (auto& q : r.pts) t.push_back(q[1] - g(q[0], r.v)); r.v = median(t); for (size_t i = 0; i < r.pts.size(); i++) { const double e = std::fabs(r.pts[i][1] - r.v - g(r.pts[i][0], r.v)); r.w[i] = e < 0.3 * xh ? 1 : e > 1.2 * xh ? 0 : 0.3 * xh / e; } }
-    if (it == 2) for (long i = (long)body.size() - 1; i >= 0; i--) { BRow& r = body[i]; VD es; for (auto& q : r.pts) es.push_back(std::fabs(q[1] - r.v - g(q[0], r.v))); if (median(es) > 0.25 * xh && body.size() > 6) body.erase(body.begin() + i); }
+    if (it == 2) for (long i = (long)body.size() - 1; i >= 0; i--) { BRow& r = body[i]; VD es; for (auto& q : r.pts) es.push_back(std::fabs(q[1] - r.v - g(q[0], r.v))); if (median(es) > 0.25 * xh && body.size() > 6) { if (dropped) dropped->push_back(r); body.erase(body.begin() + i); } }
   }
   double v0 = INFINITY, v1 = -INFINITY; for (auto& r : body) { v0 = jsMin(v0, r.v); v1 = jsMax(v1, r.v); } const double sp0 = (v1 - v0) / jsMax(1, (double)body.size() - 1);
   const double xa = percentile(xsAll, 0.5), xb = percentile(xsAll, 99.5), dx = 0.06 * W;
