@@ -14,5 +14,6 @@ int main(int ac, char** av) {
       VD c; for (auto& p : F.pages) { for (auto& q : p.q) { c.push_back(q[0]); c.push_back(q[1]); } c.push_back(p.h.has); c.push_back(p.h.has ? p.h.xh : 0); c.push_back(p.h.has ? p.h.sp : 0); } putD(A + "calls", c);
       VD o = {(double)F.hasOut, (double)F.outOk}; for (auto& q : F.oq) { o.push_back(q[0]); o.push_back(q[1]); } for (auto& q : F.q2) { o.push_back(F.outOk ? q[0] : 0); o.push_back(F.outOk ? q[1] : 0); } putD(A + "out", o);
       VD e = {(double)F.moved}; for (int k : F.keep) e.push_back(k); for (auto& q : F.corners) { e.push_back(q[0]); e.push_back(q[1]); } putD(A + "end", e);
+      putD(A + "up", {(double)F.upN, (double)F.upDeg, F.upZm});   // 책 방향의 마지막 판정(거꾸로 점수를 낸 쪽 수 · 0/180 · 무게 평균)
       fprintf(stderr, "%s 부름 %zu 테두리 %d/%d 옮김 %d %.0f ms\n", A.c_str(), F.pages.size(), F.hasOut, F.outOk, F.moved, ms); } }
 }

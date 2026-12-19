@@ -16,7 +16,9 @@ async (urls, cmp) => {
       blocks2dNow(true, true); const ms = Math.round(performance.now() - t0), n2 = ST.blocks ? ST.blocks.length : 0, moved = self.OUTREF_KEEP !== undefined;
       out[A + "calls"] = await cmp(A + "calls", D(calls.flat())); out[A + "out"] = await cmp(A + "out", D(outs.length ? outs[0] : [0, 0, ...orderQuad(cor).flat(), 0, 0, 0, 0, 0, 0, 0, 0]));
       out[A + "end"] = await cmp(A + "end", D([moved ? 1 : 0, ...(moved ? (self.OUTREF_KEEP || Array(n2).fill(0)) : []), ...ST.corners.flat()]));
-      out["_" + A] = "부름 " + calls.length + " (짝 " + calls.filter((c) => c[8]).length + ") 테두리 " + (outs.length ? (outs[0][1] ? "잡힘" : "안 잡힘") : "안 함") + (moved ? " 옮김 → 그대로 둠 " + JSON.stringify(self.OUTREF_KEEP) : "") + " 쪽 " + (ST.blocks || []).map((b) => b.kind + (b.pno || 0) + (b.clamp ? "c" : "") + (/partner|both/.test(b.why || "") ? "*" : "")).join("/") + " " + ms + "ms"; } }
+      { const ubs = (ST.blocks || []).filter((b) => b.kind === "text" && b.up); let zm = 0, deg = 0; if (ubs.length) { const zcs = ubs.map((b) => +(b.up.z + 1.5 * (b.up.gL - b.up.gR) / Math.sqrt(b.up.gL + b.up.gR + 1)).toFixed(2)), ws = ubs.map((b) => Math.max(1, b.up.nb || 1)); zm = zcs.reduce((u, z, i) => u + z * ws[i], 0) / ws.reduce((u, w) => u + w, 0); if (zm > 0.5) deg = 180; }
+        out[A + "up"] = await cmp(A + "up", D([ubs.length, deg, zm])); var upTxt = " 방향 " + deg + " (" + zm.toFixed(2) + ")"; }
+      out["_" + A] = "부름 " + calls.length + " (짝 " + calls.filter((c) => c[8]).length + ") 테두리 " + (outs.length ? (outs[0][1] ? "잡힘" : "안 잡힘") : "안 함") + (moved ? " 옮김 → 그대로 둠 " + JSON.stringify(self.OUTREF_KEEP) : "") + " 쪽 " + (ST.blocks || []).map((b) => b.kind + (b.pno || 0) + (b.clamp ? "c" : "") + (/partner|both/.test(b.why || "") ? "*" : "")).join("/") + upTxt + " " + ms + "ms"; } }
   } finally { D3.findBlock2d = fb0; bookOutline = bo0; }
   return out;
 }

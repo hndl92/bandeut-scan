@@ -265,7 +265,9 @@ BkFlow blocksFlow(const Mat& img, const Quad& corners, bool hasG, const P2* gut,
   auto clampAll = [&](std::vector<Blk>& bl, std::vector<Quad>* rawQ) { std::vector<Blk*> T; for (auto& b : bl) if (b.text && b.hasQ && !b.inv) T.push_back(&b); std::vector<Quad> before; for (Blk* b : T) before.push_back(b->q); for (Blk* b : T) sideClamp2(*b);
     if (rawQ) for (size_t i = 0; i < bl.size(); i++) (*rawQ)[i] = bl[i].q;   // (웹: 당긴 상자는 처음 찾은 물건의 q 와 같은 배열 - 되돌려도 그쪽은 당긴 채로 남음)
     if (T.size() == 2) for (int k = 0; k < 2; k++) { Blk* b = T[k]; Blk* o = T[1 - k]; if (!b->clamp) continue; const double wp = boxW(o->q), w0 = boxW(before[k]), w1 = boxW(b->q); if (std::fabs(w1 - wp) > std::fabs(w0 - wp) + 0.01 * wp && std::fabs(w1 - wp) > 0.03 * wp) b->q = before[k]; } };
-  auto finish = [&](const std::vector<Blk>& bl) { for (auto& b : bl) if (b.text) { R.nText++; if (b.f->json.find("\"up\":{") != std::string::npos) R.anyUp = true; } };
+  auto finish = [&](const std::vector<Blk>& bl) { double sz = 0, sw = 0; for (auto& b : bl) if (b.text) { R.nText++; if (!b.f->hasUp) continue; R.anyUp = true; R.upN++;   // 거꾸로: 쪽마다 점수 + 문단 끝 빈 곳(왼쪽에 많으면 거꾸로)을 줄 수 무게로 평균
+      const double zc = jsToFixed(b.f->upZ + 1.5 * (b.f->upGL - b.f->upGR) / std::sqrt((double)b.f->upGL + b.f->upGR + 1), 2), w = jsMax(1, b.f->upNb ? b.f->upNb : 1); sz = sz + zc * w; sw = sw + w; }
+    if (R.upN) { R.upZm = sz / sw; R.upDeg = R.upZm > 0.5 ? 180 : 0; } };
   // 첫 바퀴
   std::vector<Blk> bl(pq.size()); std::vector<const FbOut*> raw(pq.size()); std::vector<Quad> rawQ(pq.size()); for (size_t i = 0; i < pq.size(); i++) { raw[i] = call(pq[i], FbHint()); bl[i].take(raw[i]); }
   clampAll(bl, &rawQ); partner(bl, pq); pnoFix(bl);

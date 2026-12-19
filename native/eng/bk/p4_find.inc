@@ -285,6 +285,7 @@ static FbOut findBlock2dI(const Mat& photoS, const Quad& quad, bool again, const
   lines += "],\"xh\":" + JW::n(xh / sc) + ",\"n\":" + JW::n((double)body.size()) + ",\"rh\":["; for (size_t i = 0; i < ruleRows.size(); i++) { const auto& P = ruleRows[i].pts; std::vector<P2> q; for (size_t k = 0; k < P.size(); k++) if (k % 2 == 0 || k == P.size() - 1) q.push_back(toPh(P[k][0], P[k][1])); if (i) lines += ','; lines += curveJ(q, OUT.rhE); } lines += "]}";
   // 거꾸로 점수(판정은 웹의 orientNow)
   std::string up = "null"; { const UpS u = upsideScore(body, inkA, W, H, xh); if (u.ok) { double mh = hxs.size() ? median(hxs) : NAN; if (!(mh == mh) || !mh) mh = xh; const double xsU = jsMax(xh, mh); int gR = 0, gL = 0, nb = 0; for (auto& r : body) { if (apart.count(r.id) || !(r.tx1 - r.tx0 > 0.15 * W)) continue; nb++; if (sr[0] + sr[1] * r.ym - r.tx1 > 3 * xsU) gR++; if (r.tx0 - sl[0] - sl[1] * r.ym > 3 * xsU) gL++; }
+      OUT.hasUp = true; OUT.upZ = u.z; OUT.upGR = gR; OUT.upGL = gL; OUT.upNb = nb;
       up = "{\"ratio\":" + JW::n(u.ratio) + ",\"upDn\":" + JW::n(u.upDn) + ",\"z\":" + JW::n(u.z) + ",\"n\":" + JW::n(u.n) + ",\"gR\":" + JW::n(gR) + ",\"gL\":" + JW::n(gL) + ",\"nb\":" + JW::n(nb) + ",\"ms\":0}"; } }
   int big = 0; for (double v : hxs) if (v > xh) big++;
   OUT.hasQ = true; OUT.kind = "text"; OUT.xhP = xh / sc; OUT.spP = sp / sc; OUT.q = Quad{T[0], T[NSB], B[NSB], B[0]}; OUT.inv = inv; OUT.pno = pno; if (pno) OUT.pinfo = FbInfo{hasPn, pnW, pnXc, pnGap}; OUT.lxh = xh / sc;
@@ -331,4 +332,25 @@ OrientOut orient(const Mat& photoS, const Quad& quad, bool sideOnly) {   // JS D
     for (double y = jsRound(c + 0.55 * xh); y < c + 1.1 * xh; y++) { const double ix = y * Wd + x; if (y < Hd && ix >= 0 && ix < NN && ink[(size_t)ix]) dn++; } }
   const double asc = (up - dn) / jsMax(1, up + dn), score = para + punct + (std::fabs(asc) > 0.15 ? asc : 0);
   R.para = para; R.punct = punct; R.asc = asc; R.score = score; R.gR = (int)gR; R.gL = (int)gL; R.lo = (int)lo; R.hi = (int)hi; R.deg = (base + (score < -0.35 ? 180 : 0)) % 360; R.sure = std::fabs(score) > 0.35; return R;
+}
+WipeLog wipeEdge(uint8_t* T, float* NG, int W, int H, bool textMode) {
+  WipeLog R; R.ran = true; const int cs = (int)jsMax(4, jsRound(std::max(W, H) / 350.0)), cw = (int)std::ceil((double)W / cs), ch = (int)std::ceil((double)H / cs), NC = cw * ch;
+  std::vector<uint32_t> nS(NC, 0), nW(NC, 0), nK(NC, 0), nN(NC, 0), nC(NC, 0);
+  for (int y = 0; y < H; y++) { const int cy = (y / cs) * cw; const uint8_t* t = T + (size_t)4 * y * W; for (int x = 0; x < W; x++, t += 4) { const int Rr = t[0], G = t[1], B = t[2], L = (77 * Rr + 150 * G + 29 * B) >> 8, C = std::max(Rr, std::max(G, B)) - std::min(Rr, std::min(G, B)), c = cy + x / cs;
+      nN[c]++; if (C > 40 && Rr > G && G > B && Rr - B > 40 && L > 60 && L < 235) nC[c]++; if (L < 200 || C > 40) nS[c]++; if (L < 240 || C > 14) nW[c]++; if (L < 150 && C < 35) nK[c]++; } }
+  auto strong = [&](int c) { return textMode ? (nC[c] > 0.3 * nN[c] || nK[c] > 0.6 * nN[c] || nS[c] > 0.6 * nN[c]) : nS[c] > 0.3 * nN[c]; }; auto soft = [&](int c) { return nW[c] > 0.12 * nN[c] && nK[c] < 0.35 * nW[c]; }; auto ink = [&](int c) { return nK[c] > 0.03 * nN[c]; };
+  std::vector<uint8_t> off(NC, 0); std::vector<int> st;
+  for (int j = 0; j < ch; j++) for (int i = 0; i < cw; i++) { const int d = std::min(std::min(i, j), std::min(cw - 1 - i, ch - 1 - j)); if (d > 1) continue; const int c = j * cw + i;
+    if ((textMode ? nC[c] > 0.4 * nN[c] : strong(c)) || (!textMode && soft(c) && nW[c] > 0.3 * nN[c]) || (!textMode && d == 0 && nW[c] > 0.15 * nN[c] && !ink(c))) { off[c] = 1; st.push_back(c); } }
+  const int DI[4] = {1, -1, 0, 0}, DJ[4] = {0, 0, 1, -1};
+  while (st.size()) { const int c = st.back(); st.pop_back(); const int i = c % cw, j = c / cw; for (int k = 0; k < 4; k++) { const int a = i + DI[k], b = j + DJ[k]; if (a < 0 || b < 0 || a >= cw || b >= ch) continue; const int c2 = b * cw + a; if (!off[c2] && (strong(c2) || soft(c2))) { off[c2] = 1; st.push_back(c2); } } }
+  int n = 0; for (int c = 0; c < NC; c++) if (off[c]) n++; R.cells = n; R.pct = jsToFixed((double)n / NC * 100, 2);
+  if (n > 0.15 * NC) { R.skip = true; return R; }
+  if (n) { std::vector<uint8_t> ring(NC, 0); const int RR = 5;   // 지운 칸 둘레: 바로 옆 한 칸은 검은 글씨만 빼고 다, 그 밖 RR칸까지는 글자 잉크가 없는 칸의 옅은 점
+    for (int c = 0; c < NC; c++) if (off[c]) { const int i = c % cw, j = c / cw; for (int b = std::max(0, j - RR); b <= std::min(ch - 1, j + RR); b++) for (int a = std::max(0, i - RR); a <= std::min(cw - 1, i + RR); a++) { const int c2 = b * cw + a; if (off[c2]) continue; const bool near = std::abs(a - i) <= 1 && std::abs(b - j) <= 1; if (near) ring[c2] = 1; else if (!ring[c2] && !ink(c2)) ring[c2] = 2; } }
+    for (int c = 0; c < NC; c++) { if (!off[c] && !ring[c]) continue; const int x0 = (c % cw) * cs, y0 = (c / cw) * cs;
+      for (int y = y0; y < std::min(H, y0 + cs); y++) for (int x = x0; x < std::min(W, x0 + cs); x++) { const size_t p = (size_t)y * W + x, i = 4 * p;
+        if (ring[c]) { const int Rr = T[i], G = T[i + 1], B = T[i + 2], L = (77 * Rr + 150 * G + 29 * B) >> 8, C = std::max(Rr, std::max(G, B)) - std::min(Rr, std::min(G, B)); if (L < 150 && C < 35) continue; if (ring[c] == 2 && !(L >= 150 && L < 245)) continue; }
+        T[i] = T[i + 1] = T[i + 2] = 255; if (NG) NG[p] = 1; } } }
+  return R;
 }

@@ -28,10 +28,14 @@ struct FbInfo { bool has = false; double w = 0, xc = 0, gap = 0; };             
 struct FbOut { bool hasQ = false; std::string kind, json; double xhP = 0, spP = 0;
   // (글 상자를 찾은 뒤의 손보기 - 옆선 당기기 · 쪽 번호 맞추기 · 테두리 다시 잡기 - 가 쓰는 값들. JSON 에 적힌 것과 같은 수)
   Quad q{}; bool inv = false; int pno = 0; FbInfo pinfo; bool hasAlt = false; Quad altQ{}; int altPno = 0; FbInfo altInfo; double lxh = 0;
-  std::vector<std::array<P2, 2>> tlE, rhE, ix; std::vector<std::vector<P2>> ar; };   // 글줄 · 가로선의 두 끝, 잉크 덩어리의 왼 · 오른 끝, 본문 밖 줄(세 점)
+  std::vector<std::array<P2, 2>> tlE, rhE, ix; std::vector<std::vector<P2>> ar;
+  bool hasUp = false; double upZ = 0; int upGR = 0, upGL = 0, upNb = 0; };   // 거꾸로 점수(z > 0 거꾸로) · 문단 끝 빈 곳이 오른쪽/왼쪽인 줄 수 · 본문 줄 수 - 책 방향의 마지막 판정이 씀   // 글줄 · 가로선의 두 끝, 잉크 덩어리의 왼 · 오른 끝, 본문 밖 줄(세 점)
 FbOut findBlock2d(const cv::Mat& photoS, const Quad& quad, const FbHint& hint, double f35);
 void blockRegion(const Quad& q, double eL, double eR, double eT, double eB, Quad& quad, double* blk);   // 웹 D3.blockRegion (blk: x0 y0 x1 y1, 없으면 nullptr)
 double textAxis(const cv::Mat& rgb, const Quad& quad);   // 웹 D3.textAxis (0.8 밑이면 사진이 누워 있음)
 struct OrientOut { int deg = 0; bool sure = false, few = false; int base = 0, across = 0, down = -1, gR = 0, gL = 0, lo = 0, hi = 0; double para = 0, punct = 0, asc = 0, score = 0; };
 OrientOut orient(const cv::Mat& photoS, const Quad& quad, bool sideOnly);   // 웹 D3.orient (sideOnly: 누웠는지만 - deg 0 · 90)
+// 가장자리 지우기(웹 wipeEdge): 편 결과의 가장자리에 닿은 손가락 · 그림자 · 물체를 칸(긴 변의 1/350) 단위로 번져 가며 희게. tru = RGBA, ng = 없으면 nullptr. textMode: 글 있는 쪽(색 있는 것 · 꽉 찬 검은 덩어리에서만 시작)
+struct WipeLog { bool ran = false, skip = false; double pct = 0; int cells = 0; };
+WipeLog wipeEdge(uint8_t* tru, float* ng, int W, int H, bool textMode);
 }

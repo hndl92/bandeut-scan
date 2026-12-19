@@ -17,7 +17,8 @@ BookCorners bookCorners(const cv::Mat& rgb);                                    
 struct BkPage { Quad q; FbHint h; FbOut f; };
 struct BkFlow { std::vector<BkPage> pages; int nPq = 0, nText = 0; bool anyUp = false;
   bool hasOut = false, outOk = false; Quad oq{}, q2{};   // 테두리 다시 잡기를 했는지 · 잡혔는지 · 그때의 테두리(차례 맞춘 것) · 새 테두리
-  bool moved = false; std::vector<int> keep; Quad corners{}; };   // 많이 옮겨져 다시 찾았는지 · 쪽마다 처음 것을 그대로 둠(1)/다시 찾음(0) · 끝난 뒤의 모서리(화면의 ST.corners)
+  bool moved = false; std::vector<int> keep; Quad corners{};
+  int upN = 0, upDeg = 0; double upZm = 0; };   // (웹 orientNow 의 판정) 거꾸로 점수를 낸 글 쪽 수 · 180도 돌릴지(0 · 180) · 줄 수 무게를 둔 평균 점수(0.5 넘으면 거꾸로)   // 많이 옮겨져 다시 찾았는지 · 쪽마다 처음 것을 그대로 둠(1)/다시 찾음(0) · 끝난 뒤의 모서리(화면의 ST.corners)
 BkFlow blocksFlow(const cv::Mat& img, const Quad& corners, bool hasGutter, const P2* gutter, double f35);
 bool bookOutline(const cv::Mat& img, const Quad& oq, const std::vector<const FbOut*>& blocks, const std::vector<Quad>& qs, Quad& q2);   // 웹 bookOutline (null → false). qs: 블록마다 지금의 상자(손본 뒤)
 }
