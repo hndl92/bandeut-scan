@@ -11,7 +11,7 @@ void picLab(const cv::Mat& rgb, PicLab* lab, PicLab* labW);                     
 struct EpCand { int k; double sv, px, py, w; };
 std::vector<std::vector<EpCand>> epCands(const PicLab& lab, const Quad& corners);
 struct EpPt { int k; double s, o, w; };
-struct EpSide { bool ok = false; std::string why; double c[3] = {0, 0, 0}; double frac = 0, span = 0, sag = 0; bool hasInfo = false; };
+struct EpSide { bool ok = false; int whyCode = 0; /* 1 변이 안 보임 · 2 한쪽만 · 3 맞춤 실패 · 4 계단·물결 · 5 너무 큼 */ std::string why; double c[3] = {0, 0, 0}; double frac = 0, span = 0, sag = 0; bool hasInfo = false; };
 bool epQuad2(const std::vector<std::array<double, 2>>& pts, double c[3]);
 EpSide epSmooth(const std::vector<EpPt>& cands, double D, double Ls);
 std::vector<EpSide> epSides(const PicLab& lab, const Quad& Q, int W0, int H0);

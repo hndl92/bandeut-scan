@@ -48,19 +48,24 @@ LabB labBlur(const Mat& rgba, double L) {
   Mat b7; GaussianBlur(rgb, b7, Size(7, 7), 0); cvtColor(b7, R.L7, COLOR_RGB2Lab); if (!R.L7.isContinuous()) R.L7 = R.L7.clone(); return R;
 }
 
-static int edgeHit(const uint8_t* L7, int W, int H, double px, double py, double nx, double ny, double off, double thr) {
+static int edgeHit(const uint8_t* L7, int W, int H, double px, double py, double nx, double ny, double off, double thr, double shR) {
   const double xi = jsRound(px - nx * off), yi = jsRound(py - ny * off), xo = jsRound(px + nx * off), yo = jsRound(py + ny * off);
   if (xi < 0 || yi < 0 || xo < 0 || yo < 0 || xi >= W || xo >= W || yi >= H || yo >= H) return -1; const size_t I = 3 * ((size_t)yi * W + (size_t)xi), O = 3 * ((size_t)yo * W + (size_t)xo);
   const double d = jsHypot3((double)L7[I] - L7[O], (double)L7[I + 1] - L7[O + 1], (double)L7[I + 2] - L7[O + 2]);
   const double te = thr * jsMax(0.55, jsMin(1, 0.45 + 0.55 * ((double)L7[I] + L7[O]) / 2 / 110)); if (d <= te) return 0;
-  return 1;   // (그림자 경계 빼기 SH_R 기본 0: 꺼짐)
+  if (shR > 0) {   // (JS self.SH_R: 그림자 경계 빼기 - 덩어리 후보(blobQuads)만 6 으로 켬) 밝기만 다르고 흐릿하면 변으로 안 침
+    const double a[3] = {L7[I] * 0.392 + 16, (double)L7[I + 1] - 128, (double)L7[I + 2] - 128}, b[3] = {L7[O] * 0.392 + 16, (double)L7[O + 1] - 128, (double)L7[O + 2] - 128}, na = jsHypot3(a[0], a[1], a[2]), nb = jsHypot3(b[0], b[1], b[2]);
+    const double* hi = na >= nb ? a : b; const double* lo = na >= nb ? b : a; const double mxn = jsMax(na, nb), sc = jsMin(na, nb) / (mxn != 0 ? mxn : 1), r = jsHypot3(lo[0] - hi[0] * sc, lo[1] - hi[1] * sc, lo[2] - hi[2] * sc);
+    if (r < shR) { const double g = 2, x1 = jsRound(px - nx * g), y1 = jsRound(py - ny * g), x2 = jsRound(px + nx * g), y2 = jsRound(py + ny * g); const size_t I2 = 3 * ((size_t)y1 * W + (size_t)x1), O2 = 3 * ((size_t)y2 * W + (size_t)x2);
+      const double dn = jsHypot3((double)L7[I2] - L7[O2], (double)L7[I2 + 1] - L7[O2 + 1], (double)L7[I2 + 2] - L7[O2 + 2]); if (dn < 0.5 * d) return 0; } }
+  return 1;
 }
 
-std::array<double, 4> sideSupport(const uint8_t* L7, int W, int H, const Quad& q, int off, double thr) {
+std::array<double, 4> sideSupport(const uint8_t* L7, int W, int H, const Quad& q, int off, double thr, double shR) {
   const P2 c0 = cen(q); const double cx = c0[0] / 4, cy = c0[1] / 4; std::array<double, 4> out{};
   for (int i = 0; i < 4; i++) { const P2 a = q[i], b = q[(i + 1) % 4]; const double dx = b[0] - a[0], dy = b[1] - a[1]; double Ln = jsHypot(dx, dy); if (!Ln) Ln = 1; double nx = dy / Ln, ny = -dx / Ln;
     if (((a[0] + b[0]) / 2 - cx) * nx + ((a[1] + b[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }
-    double k = 0, t = 0; for (int j = 0; j < 16; j++) { const double u = 0.1 + 0.8 * j / 15; const int e = edgeHit(L7, W, H, a[0] + dx * u, a[1] + dy * u, nx, ny, off, thr); if (e < 0) continue; t++; k += e; }
+    double k = 0, t = 0; for (int j = 0; j < 16; j++) { const double u = 0.1 + 0.8 * j / 15; const int e = edgeHit(L7, W, H, a[0] + dx * u, a[1] + dy * u, nx, ny, off, thr, shR); if (e < 0) continue; t++; k += e; }
     out[i] = t >= 6 ? k / t : 0; }
   return out;
 }

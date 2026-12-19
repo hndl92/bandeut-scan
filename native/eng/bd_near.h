@@ -9,7 +9,7 @@ namespace bd {
 double lightShare(const uint8_t* px, int SW, int SH, int ch, const Quad* q);   // JS lightShare(null, q, px) - px 길 (ch: 한 화소 바이트 수 3·4)
 struct LabB { cv::Mat L7; int W = 0, H = 0; double s = 1; };
 LabB labBlur(const cv::Mat& rgba, double L);                                     // JS labBlur 의 L7 쪽 (rgba: CV_8UC4)
-std::array<double, 4> sideSupport(const uint8_t* L7, int W, int H, const Quad& q, int off, double thr);
+std::array<double, 4> sideSupport(const uint8_t* L7, int W, int H, const Quad& q, int off, double thr, double shR = 0);   // shR: JS self.SH_R (그림자 경계 빼기, 기본 끔)
 bool quadShapeOk(const Quad& q);
 Quad refineQuad(const uint8_t* L7, int W, int H, const Quad& q, int R, int gap);
 struct NearOut { bool ok = false, pic = false; Quad q; double sup[2] = {0, 0}; std::string src; double ls = 0, ms = 0; };

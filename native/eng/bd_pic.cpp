@@ -55,23 +55,23 @@ bool epQuad2(const std::vector<std::array<double, 2>>& pts, double out[3]) {
 EpSide epSmooth(const std::vector<EpPt>& cands, double D, double Ls) {
   EpSide R; std::vector<EpPt> use; for (auto& p : cands) if (p.s >= 0.12 && p.s <= 0.88) use.push_back(p);
   std::vector<int> ks; std::vector<std::vector<const EpPt*>> byK; { std::map<int, int> idx; for (auto& p : use) { auto it = idx.find(p.k); if (it == idx.end()) { idx[p.k] = (int)byK.size(); ks.push_back(p.k); byK.push_back({}); it = idx.find(p.k); } byK[it->second].push_back(&p); } }
-  const int nK = 45; if ((int)ks.size() < 20) { R.why = "edge not seen"; return R; }
+  const int nK = 45; if ((int)ks.size() < 20) { R.why = "edge not seen"; R.whyCode = 1; return R; }
   const double tol = 0.0015 * D; auto at = [](const double* c, double s) { return c[0] + c[1] * s + c[2] * s * s; };
   struct Pick { std::vector<const EpPt*> inl; double score = 0; };
   auto pick = [&](const double* c) { Pick P; for (auto& ps : byK) { const EpPt* best = nullptr; double bd = tol; for (const EpPt* p : ps) { const double dd = std::fabs(p->o - at(c, p->s)); if (dd <= bd) { bd = dd; best = p; } } if (best) { P.inl.push_back(best); P.score += jsMin(best->w, 30); } } return P; };
   int32_t seed = 12345; auto rnd = [&]() { seed = toInt32((double)seed * 1103515245.0 + 12345.0) & 0x7fffffff; return seed / (double)0x7fffffff; };
   std::vector<const EpPt*> third[3]; for (auto& p : use) { if (p.s < 0.37) third[0].push_back(&p); if (p.s >= 0.37 && p.s <= 0.63) third[1].push_back(&p); if (p.s > 0.63) third[2].push_back(&p); }
-  if (third[0].empty() || third[1].empty() || third[2].empty()) { R.why = "one side"; return R; }
+  if (third[0].empty() || third[1].empty() || third[2].empty()) { R.why = "one side"; R.whyCode = 2; return R; }
   bool has = false; double bc[3] = {0, 0, 0}; Pick bp;
   for (int it = 0; it < 400; it++) { std::vector<std::array<double, 2>> tri; for (int t = 0; t < 3; t++) { const EpPt* p = third[t][(size_t)std::floor(rnd() * third[t].size())]; tri.push_back({p->s, p->o}); }
     double c[3]; if (!epQuad2(tri, c)) continue; if (std::fabs(c[2]) / 4 > 0.06 * Ls) continue; Pick r = pick(c); if (!has || r.score > bp.score) { has = true; bc[0] = c[0]; bc[1] = c[1]; bc[2] = c[2]; bp = std::move(r); } }
-  if (!has) { R.why = "fit failed"; return R; }
+  if (!has) { R.why = "fit failed"; R.whyCode = 3; return R; }
   double c[3] = {bc[0], bc[1], bc[2]}; std::vector<const EpPt*> inl = bp.inl;
   for (int it = 0; it < 3; it++) { std::vector<std::array<double, 2>> pts; for (const EpPt* p : inl) pts.push_back({p->s, p->o}); double c2[3]; if (!epQuad2(pts, c2)) break; c[0] = c2[0]; c[1] = c2[1]; c[2] = c2[2]; inl = pick(c).inl; if (inl.size() < 12) break; }
   const double frac = (double)inl.size() / nK; double span = 0; if (!inl.empty()) { double mx = -INFINITY, mn = INFINITY; for (const EpPt* p : inl) { mx = jsMax(mx, p->s); mn = jsMin(mn, p->s); } span = mx - mn; }
   const double ends = jsMax(std::fabs(at(c, 0)), std::fabs(at(c, 1)));
   R.hasInfo = true; R.frac = jsToFixed(frac, 2); R.span = jsToFixed(span, 2); R.sag = jsToFixed(-c[2] / 4 / Ls * 100, 2);
-  if (frac < 0.75) { R.why = "steps"; return R; } if (span < 0.6) { R.why = "one side"; return R; } if (ends > 0.045 * D) { R.why = "too big"; return R; }
+  if (frac < 0.75) { R.why = "steps"; R.whyCode = 4; return R; } if (span < 0.6) { R.why = "one side"; R.whyCode = 2; return R; } if (ends > 0.045 * D) { R.why = "too big"; R.whyCode = 5; return R; }
   R.ok = true; R.c[0] = c[0]; R.c[1] = c[1]; R.c[2] = c[2]; return R;
 }
 

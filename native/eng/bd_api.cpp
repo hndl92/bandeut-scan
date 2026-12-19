@@ -1,5 +1,6 @@
 #include "bd_api.h"
 #include "bd_near.h"
+#include "bd_cover.h"
 #include "bd_icc.h"
 #include "bd_scan.h"
 #include "bd_corner.h"
@@ -101,6 +102,26 @@ std::string opFile(const char* op, const char* inPath, const char* outDir, const
     if (na >= 1 && a[0] > 0) { const double B[4] = {0, 0, 1, 1}; Mat c = cropOf(rgb, B, a[0]); if (dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return std::string(b) + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + tb + ms(); }   // (v2.9.3) 모델 첫 조각(사진 전체, 긴 변 a[0])도 같이 - 다리 한 번 덜
     return std::string(b) + tb + ms();   // "ok c0 W H [cw ch] 풀기ms 줄이기ms 모두ms"
   }
+  if (o == "kindp") {   // (4단계 4a ②) 종류 살피기 전체를 앱 엔진에서: a = [기준(th), 모델 첫 조각 긴 변(0 = 안 만듦)]. 웹 일꾼의 "kind" 일과 같은 차례 -
+    // 가운데가 밝은 종이 바탕(c0 ≥ th)이면 문서. 아니면 그림 네모 찾기(picQuad) → 찾은 네모 안(s1)도 종이 바탕이 아니면 그림(모서리는 테두리 따라가기로 다듬음). 못 찾으면 문서 모서리로 같은 판단.
+    // 돌려줌: "okp c0 W H cw ch pic s1 how found unc x1 y1 x2 y2 x3 y3 x4 y4 kind walked 네모ms 다듬기ms 풀기ms 줄이기ms 모두ms" (s1 없음 = -1, how: paper · cover · doc)
+    if (na < 1) return "args"; const int W = rgb.cols, H = rgb.rows; const double TH = a[0] > 0 ? a[0] : 0.55, c0 = lightShare(rgb.data, W, H, 3, nullptr);
+    bool pic = false, found = false, unc = false, walked = false; double s1 = -1, qms = 0, wms = 0; std::string how = "paper", kind = "-"; Quad cq{}; auto now = []() { return CK::now(); }; auto since = [](CK::time_point t) { return std::chrono::duration<double, std::milli>(CK::now() - t).count(); };
+    if (c0 < TH) { auto t1 = now(); bool hc = false; try { hc = picQuadSrc(rgb, cq, &kind); } catch (...) { hc = false; kind = "err"; } qms = since(t1);
+      if (hc) { s1 = lightShare(rgb.data, W, H, 3, &cq); how = "cover"; if (s1 < TH) { pic = true; found = true; auto t2 = now(); try { cq = picWalk(rgb, cq, &walked); } catch (...) {} wms = since(t2); } }
+      else { how = "doc"; Paper P = autoCornersDoc(rgb); Quad q = P.corners; if (!P.found) q = Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}}; for (auto& p : q) { p[0] = clampd(p[0], 0, W - 1); p[1] = clampd(p[1], 0, H - 1); }
+        s1 = lightShare(rgb.data, W, H, 3, &q); cq = q; if (s1 < TH) { pic = true; found = P.found; unc = !P.found || P.uncertain; if (P.found) { auto t2 = now(); try { cq = picWalk(rgb, q, &walked); } catch (...) {} wms = since(t2); } } } }
+    int cw = 0, ch = 0; if (!pic && na >= 2 && a[1] > 0) { const double B[4] = {0, 0, 1, 1}; Mat c = cropOf(rgb, B, a[1]); if (dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) { cw = c.cols; ch = c.rows; } }
+    char b[640]; snprintf(b, sizeof b, "okp %.17g %d %d %d %d %d %.17g %s %d %d %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %s %d %d %d %d %d ", c0, W, H, cw, ch, pic ? 1 : 0, s1, how.c_str(), found ? 1 : 0, unc ? 1 : 0, cq[0][0], cq[0][1], cq[1][0], cq[1][1], cq[2][0], cq[2][1], cq[3][0], cq[3][1], kind.c_str(), walked ? 1 : 0, (int)jsRound(qms), (int)jsRound(wms), (int)jsRound(decMs), (int)jsRound(midMs));
+    return std::string(b) + ms(); }
+  if (o == "pcorn") {   // (4단계 4a ②) 그림(표지) 모서리: a = [일꾼 작업본 sw sh]. 웹 일꾼의 corners(…, cover) 와 같은 차례 - 그림 네모 찾기 → 테두리 따라가기. 못 찾으면 문서 모서리(종이 찾기 → 끝 다듬기) → 테두리 따라가기
+    // 돌려줌: "ok x1 y1 x2 y2 x3 y3 x4 y4 unc found kind walked 모두ms" (sw x sh 화소 기준)
+    if (na < 2) return "args"; if (!sameShape(rgb0, a[0], a[1])) return "aspect"; const int W = (int)jsRound(a[0]), H = (int)jsRound(a[1]); Mat sm; if (rgb.cols == W && rgb.rows == H) sm = rgb; else if (rgb0.cols == W && rgb0.rows == H) sm = rgb0; else resize(rgb0, sm, Size(W, H), 0, 0, W < rgb0.cols ? INTER_AREA : INTER_LINEAR);
+    Quad q{}; std::string kind = "-"; bool walked = false, found = false, unc = false, hc = false; try { hc = picQuadSrc(sm, q, &kind); } catch (...) { hc = false; kind = "err"; }
+    if (hc) { found = true; try { q = picWalk(sm, q, &walked); } catch (...) {} }
+    else { Paper P = autoCornersDoc(sm); found = P.found; unc = !P.found || P.uncertain; if (P.found) { q = P.corners; try { q = picWalk(sm, orderQuad(q), &walked); } catch (...) {} } else q = Quad{P2{0, 0}, P2{W - 1.0, 0}, P2{W - 1.0, H - 1.0}, P2{0, H - 1.0}}; }
+    std::string r = "ok"; char b[48]; for (auto& p : q) { snprintf(b, sizeof b, " %.17g", clampd(p[0], 0, W - 1)); r += b; snprintf(b, sizeof b, " %.17g", clampd(p[1], 0, H - 1)); r += b; }
+    return r + (unc ? " 1" : " 0") + (found ? " 1 " : " 0 ") + kind + (walked ? " 1 " : " 0 ") + ms(); }
   if (o == "crop") { if (na < 5) return "args"; Mat c = cropOf(rgb, a, a[4]); if (!dump(std::string(outDir) + "/crop.bin", c.data, c.total() * 4)) return "write";
     return "ok " + std::to_string(c.cols) + " " + std::to_string(c.rows) + " " + ms(); }
   if (o == "near") { if (na < 12) return "args"; Mat c = cropOf(rgb, a, 640); Quad sd; for (int i = 0; i < 4; i++) sd[i] = {a[4 + 2 * i], a[5 + 2 * i]};

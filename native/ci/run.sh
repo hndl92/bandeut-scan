@@ -11,6 +11,13 @@ for M in scalar neon neon2; do O=$HOME/ocv_$M; mkdir -p bin_$M out_$M gen_$M cor
   for t in $TESTS; do g++ -O2 -std=c++17 -ffp-contract=off $INC t/$t.cpp eng/*.cpp $LIBS -o bin_$M/$t; /usr/bin/time -f "$M $t %es" env BD_OUT=$ROOT/out_$M bin_$M/$t $IMGS > /dev/null 2>&1; done
   if [ $M != neon ]; then for t in t_det3 t_shape t_ori t_scan; do /usr/bin/time -f "$M $t (만든 그림 6장) %es" env BD_OUT=$ROOT/gen_$M bin_$M/$t $GEN > /dev/null 2>&1; done; for t in t_cor1 t_cor2; do /usr/bin/time -f "$M $t (모서리 그림 3장) %es" env BD_OUT=$ROOT/cor_$M bin_$M/$t $COR > /dev/null 2>&1; done; fi
 done
+# (4단계) 그림·표지: 그림 펴기(t_pic) · 표지 찾기와 모서리 다듬기(t_cov) - 휜 표지 5장 + 조건을 더한 6장(그림자 띠 · 탁자 띠 · 작은 것 · 많이 기운 것 · 흰 띠), 스칼라 대 앱 설정
+(cd gen && python3 ../t/gen_cov.py . > /dev/null)
+PIC="$ROOT/gen/inp1.png $ROOT/gen/inp2.png $ROOT/gen/inp3.png $ROOT/gen/inp4.png $ROOT/gen/inp5.png $ROOT/gen/inc1.png $ROOT/gen/inc2.png $ROOT/gen/inc3.png $ROOT/gen/inc4.png $ROOT/gen/inc5.png $ROOT/gen/inc6.png"
+for M in scalar neon2; do O=$HOME/ocv_$M; mkdir -p pic_$M; rm -f pic_$M/*
+  LIBS="-I$O/include/opencv4 -L$O/lib -L$O/lib/opencv4/3rdparty -lopencv_imgcodecs -lopencv_imgproc -lopencv_core -llibjpeg-turbo -llibpng -lzlib -lpthread -ldl"
+  for t in t_pic t_cov; do g++ -O2 -std=c++17 -ffp-contract=off $INC t/$t.cpp eng/*.cpp $LIBS -o bin_$M/$t; /usr/bin/time -f "$M $t (그림 11장) %es" env BD_OUT=$ROOT/pic_$M bin_$M/$t $PIC 2>&1 > /dev/null | grep -v "^QD" | tail -4; done
+done
 echo "=== OpenCV 함수 52가지: PC(x86) vs 이 러너 스칼라"; diff expected/eq_x86.txt out_scalar/eq.txt && echo "모두 같음" || true
 echo "=== 엔진: PC(x86) 해시 vs 이 러너 스칼라 ($(wc -l < expected/x86.txt)개)"; diff <(sort expected/x86.txt) <(sort out_scalar/manifest.txt) > /tmp/d.txt && echo "모두 같음" || { echo "다름 $(grep -c '^>' /tmp/d.txt)개"; grep '^>' /tmp/d.txt | head -20; }
 for M in neon neon2; do
@@ -19,3 +26,4 @@ for M in neon neon2; do
 done
 echo "=== 엔진(만든 그림 6장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py gen_scalar gen_neon2
 echo "=== 엔진(모서리 찾기, 만든 그림 3장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py cor_scalar cor_neon2
+echo "=== 엔진(그림·표지, 만든 그림 11장): 스칼라 vs neon2 (값마다)"; python3 ci/cmp.py pic_scalar pic_neon2
