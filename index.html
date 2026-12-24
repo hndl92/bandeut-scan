@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.10.0";</script>
+<script>self.WEB_VER = "2.10.1";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -94,6 +94,7 @@ body:not(.hdrold) .engine .dot { width: 9px; height: 9px; box-shadow: 0 0 0 3px 
 body:not(.hdrold) .engine .dot.ok { box-shadow: 0 0 0 3px rgba(127, 240, 184, .18); }
 body:not(.hdrold) .engine .dot:not(.ok):not(.err), body:not(.hdrold) .engine .dot.busy { background: #ffd37a; animation: dotp 1.1s ease-in-out infinite; }
 body:not(.hdrold):not(.dotshow) .engine .dot.ok:not(.busy) { visibility: hidden; }   /* (v2.7.29) 준비됨이면 점 없음 */
+body:not(.hdrold) .engine .dot.prep:not(.busy):not(.err) { visibility: visible !important; background: #5fb4ff; box-shadow: 0 0 0 3px rgba(150, 205, 255, .45); animation: dotp 1.8s ease-in-out infinite; }   /* (v2.10.1) 켠 뒤 준비 중 */
 @keyframes dotp { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 body:not(.hdrold) .iconbtn { width: 44px; height: 44px; margin-right: -2px; }
 @media (max-width: 360px) { .engine #engineTxt { display: none; } }
@@ -1482,6 +1483,7 @@ html:root:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_rivet"],[data-ma
       <button type="button" id="mCov" aria-pressed="false" hidden>그림</button>
       <button type="button" id="mAuto" aria-pressed="true">문서·그림</button>
       <button type="button" id="m3D" aria-pressed="false">책</button>
+      <button type="button" id="mCard" aria-pressed="false" aria-disabled="true" style="opacity:.45">명함</button><!-- (12-24 18:40 사용자) 자리만. 만들면 aria-disabled · style 을 빼고 누르기를 바꿈 -->
     </div>
     <div class="bk-title" id="bkTitle" hidden>
       <div class="bk-row" id="bkRow">
@@ -4997,7 +4999,7 @@ async function runScanNat(srcCanvas, corners, longSide, progress, opts) {   // �
   if (!r || r.fail || !r.info) { self.NAT_FAIL = { why: String((r && r.fail) || "?").slice(0, 40), ms: Math.round(performance.now() - tN) }; return null; }   /* (웹 엔진으로 넘어감: 까닭과 여기서 쓴 시간) */
   const I = r.info, N = I.W * I.H, tru = new Uint8ClampedArray(r.tru); if (!(N > 0) || tru.length !== 4 * N) return null;
   self.RS_T = I.rs || {}; self.NAT_T = { put: r.ms.put, pick: r.ms.pick, open: r.ms.eng.open, scan: r.ms.eng.scan, tone: r.ms.eng.tone, write: r.ms.eng.write, get: r.ms.get, run: r.ms.run, thr: I.thr, par: I.par, fuse: I.fuse, icc: I.icc }; self.LAST_W0 = I.w0; self.CV_LOG = { mode: ["flat", "smooth", "free"][I.stiff] || null, native: true }; self.FLAT_LOG = { kept: I.kept, native: true }; self.ORIENT_LOG = { deg: I.orient, native: true };
-  const x3 = I.engine === "3d" ? { engine: "3d", net: I.net && I.net.L ? { q: corners.map((p) => [Math.round(p[0]), Math.round(p[1])]), L: I.net.L, M: I.net.M } : null } : null; self.HYB_T3 = x3 ? Object.assign({ native: true, its: I.hits || null }, I.hyb || {}) : null;   /* (4단계 4b) 많이 휜 장: 앱 엔진의 3D 종이 면 길 - 웹 runScanHyb 와 같은 결과 모양 */
+  const x3 = I.engine === "3d" ? { engine: "3d", net: I.net && I.net.L ? { q: corners.map((p) => [Math.round(p[0]), Math.round(p[1])]), L: I.net.L, M: I.net.M } : null, cx: !!(I.cx && I.cx.on) } : null; if (I.hyb && I.hyb.late && I.rows && I.rows.length) I.rows[I.rows.length - 1].late = 1; self.HYB_T3 = x3 ? Object.assign({ native: true, cx: x3.cx ? 1 : 0, its: I.hits || null }, I.hyb || {}) : null;   /* (4단계 4b) 많이 휜 장: 앱 엔진의 3D 종이 면 길 - 웹 runScanHyb 와 같은 결과 모양 */
   if (I.photo) { const bw8 = new Uint8Array(r.bw8); if (bw8.length !== N) return null;
     return { W: I.W, H: I.H, ng: null, nc: null, black: 0, xh: I.xh, rows: I.rows, guides: { rulesH: [], tlines: [], rulesV: [] }, tru, bw8, photo: true, orient: I.orient, native: true }; }
   if (I.fin) { const bw8n = new Uint8Array(r.bw8); if (bw8n.length !== N) return null;                // 흑백 판까지 앱 엔진이 만듦(웹의 renderToneFull(r, 1) → bw8 과 같은 계산)
@@ -5006,6 +5008,8 @@ async function runScanNat(srcCanvas, corners, longSide, progress, opts) {   // �
   if (opts.split) opts.split(ng, I.black, I.xh, I.W, I.H);
   return Object.assign({ W: I.W, H: I.H, ng, nc: null, black: I.black, xh: I.xh, rows: I.rows, guides: I.guides, tru, orient: I.orient, native: true, wipe: I.wipe ? Object.assign({ native: true }, I.wipe) : undefined }, x3);
 }
+/* 잘라 낸 사본. (12-24) 잘라 보는 틀(roi)을 지우지 않으면 원래 큰 그림이 메모리에 남아 한 장에 약 15MB 씩 쌓였음 */
+function matCut(m, r) { const v = m.roi(r), o = v.clone(); v.delete(); return o; }
 async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   self.NAT_FAIL = null; if (natOn()) { let nr = null; try { nr = await runScanNat(srcCanvas, corners, longSide, progress, opts); } catch (e) { console.warn("native", e); } if (nr) return nr; } self.NAT_T = null; if (self.OPEN_WAIT) await self.OPEN_WAIT();   /* (시험) 앱 엔진 - 안 되면 아래 웹 엔진 */
   let rsT = performance.now(); const RSL = (k) => { const n = performance.now(); (self.RS_T = self.RS_T || {})[k] = ((self.RS_T || {})[k] || 0) + n - rsT; rsT = n; };
@@ -5055,7 +5059,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   del(sp, dp, Mp); const PW0 = srcCanvas.width, PH0 = srcCanvas.height; if (srcCanvas !== src0) { srcCanvas.width = srcCanvas.height = 1; }   // the full-size canvas is not needed again
   const photo = rgb; let HiA = inv3(MpA);                       // kept: the final picture is cut from the photo in one step
   const trim = (0.004 * Math.max(W, H)) | 0;
-  let base = warped.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); warped.delete();
+  let base = matCut(warped, new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)); warped.delete();
   W = base.cols; H = base.rows; let N = W * H;
   // paper colour for pixels pulled from outside the photo
   const BD = base.data, gs = []; for (let i = 0; i < N; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
@@ -5111,6 +5115,13 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
     if (sd.deg) { progress(18, "바로 세우는 중"); await nextFrame(); turnPage(sd.deg); }
     RSL('orient');
   }
+  /* (새 3D, 앱 엔진 cx3 와 같음) 글줄·선의 방향으로 휜 장인지 보고, 휘었거나 [3D] 면 새 3D 로. 끄기 self.NO_CX. 결과는 예전 3D 와 같은 모양 */
+  const go3 = async (must) => { const kh = PW0 / src0.width, h3 = opts.hold3 && opts.hold3.length ? opts.hold3.map((v, i) => i && (i - 1) % 3 ? v * kh : v) : null, k3 = orientDeg / 90;
+    const res = await self.CX.scan(photo, [0, 1, 2, 3].map((i) => corners[(i - k3 + 4) % 4]), longSide, ST.f35, h3, k3, must, progress); if (!res) return null; del(base, baseF); res.engine = "3d"; res.orient = orientDeg;
+    if (res.net) { const kn = src0.width / PW0 / res.kq; res.net = { q: corners0.map((p) => [Math.round(p[0]), Math.round(p[1])]), L: res.net.map((l) => l.map((p) => [+(p[0] * kn).toFixed(1), +(p[1] * kn).toFixed(1)])), M: res.net.map((l) => !!l.mj) }; } return res; };
+  const cxOn = !opts.flat && !self.NO_CX && !!self.CX;
+  if (cxOn) { progress(18, "휘었는지 보는 중"); await nextFrame(); const dd = CX.findDirs(base), ds = CX.dirStat(dd, W, H); self.CX_DIR = ds; RSL('dirs');
+    if (opts.force3d || CX.go(ds)) { if (orientOn && !oSide && !orientDeg && docFlip(base, CX.toDet(dd)).deg === 180) turnPage(180); RSL('orient'); const res = await go3(!!opts.force3d); if (res) return res; } }
   progress(18, "표선·글자줄 찾는 중");
   await nextFrame();
   // the first look at full size: what the page is (flat or bent, its frame put right) is judged from it - on the
@@ -5188,6 +5199,7 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   { const r0 = rows[0], w0 = Math.max(r0.h ? r0.h.max : 0, r0.v ? r0.v.max : 0);
     self.LAST_W0 = w0 / Math.max(WF0, HF0); const gate3 = (self.HYB_T || 0.012) * Math.max(WF0, HF0), tbent = self.NO_TBENT ? 0 : (wobble(d.tlines) || []).filter((x) => x > gate3).length;   /* 글줄로도: 1.2% 넘게 휜 글줄이 3줄 이상이면 3D 길 (안드로이드 v2.9.23 부터) */
     if (!opts.flat && !self.NO_HYB && self.runScanHyb && (opts.force3d || w0 > gate3 || tbent >= 3)) {
+      if (cxOn) return await go3(true);   /* (12-24 16:10 사용자) 3D 는 무조건 새 3D. 아래 기존 3D 는 NO_CX 일 때만 */
       base.delete(); if (baseF) baseF.delete();
       const h = HiA, k3 = orientDeg / 90, turnQ = (q) => [0, 1, 2, 3].map((i) => q[(i - k3 + 4) % 4]);
       if (self.HYB_REREAD) {                             // (old) the photo read again at 3400 px
@@ -5746,6 +5758,7 @@ const ADJAV = { w: 0, h: 0 };
    P.f3 = 무조건 3D, P.was = 지금 결과가 만들어진 방식(다시 고르면 다시 처리하지 않고, 스캔하지 않고 나가면 되돌림) */
 const kindOf = (P) => (isPic(P) ? "pic" : P && P.f3 ? "3d" : "doc");
 const KIND_NAME = { doc: "문서로 스캔", pic: "그림으로 스캔", "3d": "3D로 스캔" };
+function autoF3(P) { if (P && P.res && P.res.cx && P.res.engine === "3d" && P.key != null && !P.f3 && !isPic(P) && ST.mode !== "3d" && !COVMK) { P.f3 = true; P.wasRes = null; } }   /* (12-25 02:46 사용자) 자동으로 새 3D 가 된 장: [수정] 이 [3D] 칸으로, 휜 외곽선과 함께 */
 function adjWas(P) { if (P && P.res && P.key != null && P.res !== P.wasRes) { P.was = { kind: kindOf(P), key: P.key, flat: !!P.flat, picTone: !!P.picTone, f3: !!P.f3, strength: P.strength }; P.wasRes = P.res; } }
 function adjKindUi(on) { const b = $("adjBar"), P = curPage(); b.hidden = !on || !P || ST.mode === "3d" || !!COVMK; if (b.hidden) return; adjWas(P); const k = kindOf(P);
   for (const x of b.querySelectorAll("button")) { x.setAttribute("aria-pressed", String(x.dataset.k === k)); if (x.dataset.k === "doc") x.textContent = P.was && P.was.kind === "doc" && P.res && P.res.engine === "3d" ? "문서 (3D)" : "문서"; } }
@@ -5776,7 +5789,7 @@ function startMsgFit() {                                  // (v2.7.28) 첫 화�
    ① 자른 사진: 사진 속 종이가 제자리에서 펴짐(모서리를 아는 장만, 아니면 바로) ② 결과: 자른 사진이 흐려지며 드러남 · 단추가 서서히 켜짐 · 종이가 내려앉음. 여러 장은 첫 장이 나올 때 종이만. 모두 끝나면 칸 둘레가 한 번 밝아짐(trnDone). 움직임 줄이기를 켠 폰은 안 함. 끄기 self.NO_TRN */
 const TRN = { on: false, aw: 0, ah: 0, k: -1, txt: "" };
 const trnK = (ms) => { const a = self.TRN_MIN ?? 400, b = self.TRN_FULL ?? 1000; return ms < a ? -1 : Math.min(1, (ms - a) / (b - a)); };
-function trnStart() { trnEnd(); if (TRN.g) TRN.g.remove(); let still = false; try { still = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {} Object.assign(TRN, { still, first: true, on: PG.list.length === 1 && ST.mode !== "3d" && !self.NO_TRN && !still, t0: performance.now(), cropAt: 0, g: null, k: -1, seen: false, txt: "" }); $("vResult").classList.remove("smdone", "trnbtn"); }
+function trnStart() { trnEnd(); trnLand(true); if (TRN.g) TRN.g.remove(); let still = false; try { still = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {} Object.assign(TRN, { still, first: true, on: PG.list.length === 1 && ST.mode !== "3d" && !self.NO_TRN && !still, t0: performance.now(), cropAt: 0, g: null, k: -1, seen: false, txt: "" }); $("vResult").classList.remove("smdone", "trnbtn"); }
 const trnOk = (P) => TRN.on && P && PG.list.length === 1 && !$("vResult").hidden && $("vAdjust").hidden && !document.hidden && $("zoomReset").hidden;
 function trnEnd() { const m = TRN.run; TRN.run = null; if (m) m.fin(); }
 function trnMat(q, w, h) {                                  // 네모(0,0,w,h) → 네 점 q 로 옮기는 matrix3d
@@ -5794,46 +5807,57 @@ function trnCrop(P, u, qn) {                                    // 자른 사진
     const off = () => { mv.remove(); if (fade) fade.cancel(); }; if (cut) off(); else im.decode().catch(() => {}).then(() => requestAnimationFrame(() => { resFit(); off(); })); };
   TRN.run = me;
   mv.decode().then(() => { if (TRN.run !== me) return; const o = im.getBoundingClientRect(), w = Math.floor(Math.min(TRN.aw, TRN.ah * mv.naturalWidth / mv.naturalHeight)), h = w * mv.naturalHeight / mv.naturalWidth, X = o.left + o.width / 2 - w / 2, Y = o.top + o.height / 2 - h / 2;
-    const a = orderQuad(q.map((p) => p.slice())).map(([x, y]) => [o.left + x * o.width - X, o.top + y * o.height - Y]), b = [[0, 0], [w, 0], [w, h], [0, h]], K = []; for (let i = 0; i <= 14; i++) { const t = i / 14; K.push({ transform: trnMat(a.map((p, j) => [p[0] + (b[j][0] - p[0]) * t, p[1] + (b[j][1] - p[1]) * t]), w, h) }); }
+    const L = trnLift(D), a = orderQuad(q.map((p) => p.slice())).map(([x, y]) => [o.left + x * o.width - X, o.top + y * o.height - Y]), b = [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => [w / 2 + (x - w / 2) * L.s, h / 2 + (y - h / 2) * L.s + L.y]), K = []; for (let i = 0; i <= 14; i++) { const t = i / 14; K.push({ transform: trnMat(a.map((p, j) => [p[0] + (b[j][0] - p[0]) * t, p[1] + (b[j][1] - p[1]) * t]), w, h) }); }
     mv.style.cssText = `position:fixed;left:${X}px;top:${Y}px;width:${w}px;height:${h}px;transform-origin:0 0`; sh.append(mv);
     mv.animate(K, { duration: D, easing: "cubic-bezier(.35,.05,.2,1)", fill: "both" }).finished.then(me.fin, me.fin); fade = im.animate([{ opacity: 1 }, { opacity: 0 }], { duration: D, easing: "ease-in", fill: "forwards" }); }).catch(me.fin);
   setTimeout(me.fin, D + 500); return true;
 }
 function trnResult(P, small) {                              // 결과가 옴(작은 결과 먼저 또는 바로 큰 결과) - 새 그림을 놓기 바로 앞에 부름
   if (TRN.seen) return; TRN.seen = true; const now = performance.now(), ms = Math.round(now - (TRN.cropAt || TRN.t0)), k = TRN.k = trnK(ms), sh = $("sheet"), im = $("outImg"), g = TRN.g; trnEnd(); if (small) $("vResult").classList.add("smdone");
-  const pre = (TRN.cropAt ? " · 자른 사진 보인 시간 " : " · 자른 사진 없이 ") + ms + "ms → 결과 "; if (k < 0) { TRN.txt += pre + "바로"; return; }
-  const D = Math.round(100 + 120 * k); TRN.txt += pre + (g ? "전환 " + D + "ms" : "바로") + " · 종이"; if (g) sh.append(g);
-  let did = false; const go = () => { if (did) return; did = true; if (g) trnRun(g, [{ opacity: 1 }, { opacity: 0 }], { duration: D, easing: "ease-out", fill: "forwards" }, () => g.remove()); trnPaper(k); };
+  const pre = (TRN.cropAt ? " · 자른 사진 보인 시간 " : " · 자른 사진 없이 ") + ms + "ms → 결과 "; if (k < 0) { TRN.txt += pre + "바로"; TRN.g = null; trnLand(); return; }
+  const D = Math.round(100 + 120 * k); TRN.txt += pre + (g ? "전환 " + D + "ms" : "바로") + (TRN.lift ? " · 내려앉음" : " · 빛만"); if (g) { if (TRN.lift && TRN.lift.T) g.style.transform = getComputedStyle($("zoomView")).transform; sh.append(g); }
+  let did = false; const go = () => { if (did) return; did = true; if (g) trnRun(g, [{ opacity: 1 }, { opacity: 0 }], { duration: D, easing: "ease-out", fill: "forwards" }, () => g.remove()); trnLand(); };
   requestAnimationFrame(() => (small ? im.decode().catch(() => {}) : Promise.resolve()).then(() => requestAnimationFrame(go))); setTimeout(go, 300);
 }
 const trnRun = (e, K, o, end) => { const a = e.animate(K, o); a.finished.then(end, end); };
-/* (12-23 사용자) 완료 효과는 하나 - 한 장이면 끝날 때, 여러 장이면 모두 끝났을 때 한 번. 모양은 설정 > 시험 > 완료 효과에서 고름: 1 종이(제자리에 내려앉음) · 2 약하게(같은 것을 작게) · 3 떠오름(아래에서 살짝) · 4 또렷(옅었다가 제 색) · 5 빛만(그림은 가만히, 뒤의 빛만 천천히) */
-function trnPaper(k) {
-  const fx = +setGet("doneFx") || 1, z = $("zoomView"), E = "cubic-bezier(.3,.1,.2,1)"; if (fx === 5) return;
-  if (fx === 1) { const sh = $("sheet"), d = document.createElement("div"); d.className = "trnbox sh"; sh.append(d); trnRun(d, [{ opacity: 1 }, { opacity: 0 }], { duration: 340, easing: "ease-out" }, () => d.remove()); trnRun(z, [{ transform: `scale(${1 + 0.008 + 0.014 * k})` }, { transform: "none" }], { duration: 340, easing: E }, () => {}); }
-  else if (fx === 2) trnRun(z, [{ transform: "scale(1.008)" }, { transform: "none" }], { duration: 300, easing: E }, () => {});
-  else if (fx === 3) trnRun(z, [{ transform: "translateY(7px)" }, { transform: "none" }], { duration: 360, easing: E }, () => {});
-  else { const d = document.createElement("div"); d.className = "trnbox wh"; $("sheet").append(d); trnRun(d, [{ opacity: 0.55 }, { opacity: 0 }], { duration: 380, easing: "ease-out" }, () => d.remove()); }
+/* (12-23 사용자) 완료 효과는 하나. 설정 > 시험 > 완료 효과: 1 종이 · 2 약하게 · 3 떠오름 · 4 또렷 · 5 빛만.
+   (12-25 03:31 사용자) 결과가 나올 때 갑자기 커졌다 줄던 것(두 동작)을 고침: 자른 사진이 펴지면서 미리 떠 있고(trnLift), 결과가 나오면 내려앉기만(trnLand).
+   크기는 고정(펴질 때는 얼마나 걸릴지 모름). 미리 띄울 틈이 없는 때(여러 장 · 책 · 빨리 끝난 장)는 움직임 없이 뒤의 빛만 */
+const TRNFX = { 1: { s: 1.022, y: 0, sh: 1, D: 340 }, 2: { s: 1.008, y: 0, D: 300 }, 3: { s: 1, y: 7, D: 360 }, 4: { s: 1, y: 0, wh: 0.55, D: 380 }, 5: { s: 1, y: 0, D: 0 } };
+function trnLift(D) {
+  trnLand(true); const F = TRNFX[+setGet("doneFx2")] || TRNFX[2], T = F.s !== 1 || F.y ? `translateY(${F.y}px) scale(${F.s})` : "", o = { duration: D, easing: "cubic-bezier(.35,.05,.2,1)", fill: "both" }, L = { F, T, el: [] };
+  const add = (e, K, own) => L.el.push({ e, own, a: e.animate(K, o) }), box = (c) => { const d = document.createElement("div"); d.className = "trnbox " + c; $("sheet").append(d); return d; };
+  if (T) add($("zoomView"), [{ transform: "none" }, { transform: T }]);
+  if (F.sh) add(box("sh"), [{ opacity: 0, transform: "none" }, { opacity: 1, transform: T }], true);
+  if (F.wh) add(box("wh"), [{ opacity: 0 }, { opacity: F.wh }], true);
+  if (L.el.length) TRN.lift = L; return F;
+}
+function trnLand(cut) {                                     // 떠 있던 것을 지금 자리에서 내려놓음. cut = 움직임 없이 바로
+  const L = TRN.lift; if (!L) return; TRN.lift = null; const E = "cubic-bezier(.3,.1,.2,1)";
+  for (const { e, own, a } of L.el) { const c = getComputedStyle(e), k = { transform: c.transform, opacity: c.opacity }; a.cancel(); if (cut) { if (own) e.remove(); continue; }
+    trnRun(e, own ? [k, { transform: "none", opacity: 0 }] : [{ transform: k.transform }, { transform: "none" }], { duration: L.F.D, easing: own ? "ease-out" : E }, () => { if (own) e.remove(); }); }
+  const g = TRN.g; if (g && g.isConnected && L.T && !cut) g.animate([{ transform: g.style.transform || "none" }, { transform: "none" }], { duration: L.F.D, easing: E, fill: "forwards" });
 }
 /* 종이 뒤의 빛. 테두리 선처럼 보이지 않게 가장자리의 또렷한 띠 없이 넓은 번짐 두 겹만. 어두운 바탕 재질(가죽 · 나무 · 금속 · 돌 · 천)은 테마색 그대로면 그림자처럼 보여 바탕보다 밝은 빛으로 */
+const GLW = { 1: [46, 12, 0.5, 84, 26, 0.62, 0.2, 0.26], 2: [28, 6, 0.5, 56, 12, 0.7, 0.22, 0.34], 3: [16, 3, 0.45, 38, 8, 0.85, 0.24, 0.46], 4: [10, 2, 0.4, 25, 5, 0.95, 0.26, 0.58], 5: [16, 3, 0.45, 38, 8, 0.7, 0.2, 0.36] };   /* 안쪽 겹 번짐 · 넓힘 · 흰빛, 바깥 겹 번짐 · 넓힘 · 색(어두운 재질), 밝은 재질의 두 겹 색 */
 function glowUi() {
   const v = $("vResult"), P = curPage(); let g = v.querySelector(":scope > .glw"); const on = !self.NO_GLOW && !v.hidden && !ST.working && !!P && (!!P.res || !!P.err) && $("zoomReset").hidden && document.body.classList.contains("cardsplit");
   if (!on) { if (g) g.classList.remove("on"); return; }
   if (!g) { g = document.createElement("div"); g.className = "glw"; g.appendChild(document.createElement("i")); v.prepend(g); }
-  const z = $("zoomView").getBoundingClientRect(), b = g.getBoundingClientRect(); if (z.width < 20 || !b.width) return; const e = g.firstChild, k = P.err ? "err" : pageWarn(P) ? "warn" : "ok", mat = document.documentElement.dataset.mat || "", dark = /^(l_|w_|s_|m_|f_|steel|granite|basalt|sagoseok|brick|terrazzo|kraft)/.test(mat);
+  const zv = $("zoomView"), zr = zv.getBoundingClientRect(), zt = new DOMMatrix(getComputedStyle(zv).transform), z = { width: zv.offsetWidth, height: zv.offsetHeight }, b = g.getBoundingClientRect(); z.left = zr.left + zr.width / 2 - zt.e - z.width / 2; z.top = zr.top + zr.height / 2 - zt.f - z.height / 2;   /* (12-25) 내려앉는 동안 재도 제자리 크기 */ if (z.width < 20 || !b.width) return; const e = g.firstChild, k = P.err ? "err" : pageWarn(P) ? "warn" : "ok", mat = document.documentElement.dataset.mat || "", dark = /^(l_|w_|s_|m_|f_|steel|granite|basalt|sagoseok|brick|terrazzo|kraft)/.test(mat);
   const [h, s1, l] = trnTint(), c = k === "err" ? "224 70 58" : k === "warn" ? (dark ? "255 158 56" : "247 144 40") : null, C = c ? (a) => `rgb(${c} / ${a})` : dark ? (a) => (/^(l_|w_|kraft)/.test(mat) ? `rgb(255 218 128 / ${a})` : s1 < 30 || /^(s_|m_|steel)/.test(mat) ? `rgb(150 212 255 / ${a})` : `hsl(${h} ${Math.max(60, s1)}% 74% / ${a})`) : (a) => `hsl(${h} ${s1}% ${Math.max(l, 46)}% / ${a})`;
   e.style.left = z.left - b.left + 6 + "px"; e.style.top = z.top - b.top + 6 + "px"; e.style.width = z.width - 12 + "px"; e.style.height = z.height - 12 + "px";
-  e.style.boxShadow = dark ? `0 0 46px 12px rgb(255 255 255 / .5), 0 0 84px 26px ${C(k === "ok" ? 0.62 : 0.55)}` : `0 0 44px 8px ${C(0.2)}, 0 0 90px 24px ${C(0.26)}`; g.dataset.k = k;
-  g.style.setProperty("--glt", +setGet("doneFx") === 5 ? "1.2s" : ".7s"); requestAnimationFrame(() => g.classList.add("on"));
+  const w = GLW[+setGet("glwW")] || GLW[1], q = k === "ok" ? 1 : 0.89;   /* (12-25 02:58 사용자) 번짐 폭 다섯 가지 - 폰에서 보고 고름 */
+  e.style.boxShadow = dark ? `0 0 ${w[0]}px ${w[1]}px rgb(255 255 255 / ${w[2]}), 0 0 ${w[3]}px ${w[4]}px ${C(+(w[5] * q).toFixed(2))}` : `0 0 ${w[0]}px ${w[1]}px ${C(w[6])}, 0 0 ${w[3]}px ${w[4]}px ${C(w[7])}`; g.dataset.k = k;
+  g.style.setProperty("--glt", +setGet("doneFx2") === 5 ? "1.2s" : ".7s"); requestAnimationFrame(() => g.classList.add("on"));
 }
 function trnTint() {                                        // 테마색을 같은 색상으로 밝게(짙은 테마색 그대로면 빛이 아니라 액자처럼 보임)
   const m = /^#([0-9a-f]{6})$/i.exec(getComputedStyle($("sheet")).getPropertyValue("--accent").trim()); if (!m) return [168, 75, 42]; const n = parseInt(m[1], 16), R = (n >> 16) / 255, G = (n >> 8 & 255) / 255, B = (n & 255) / 255, x = Math.max(R, G, B), y = Math.min(R, G, B), c = x - y, l = (x + y) / 2, s = c ? c / (1 - Math.abs(2 * l - 1)) : 0;
   const h = !c ? 0 : x === R ? ((G - B) / c + 6) % 6 : x === G ? (B - R) / c + 2 : (R - G) / c + 4; if (s >= 0.16 && h * 60 >= 15 && h * 60 <= 60) return [Math.max(34, Math.round(h * 60)), 95, 62];   /* (갈색 바탕 재질: 호박빛으로 더 밝게) */
   return [Math.round(h * 60), Math.round(100 * (s < 0.16 ? s : Math.max(s, 0.62))), Math.round(100 * Math.min(0.62, Math.max(l, h * 60 > 70 && h * 60 < 190 ? 0.42 : 0.54)))];
 }
-function trnDone(n, bad) {                                  // 모두 끝났다: 완료 효과 한 번 (한 장은 결과가 나올 때 이미 함). 테두리가 한 번 밝아지던 것은 뺌(12-23 사용자: 과함)
-  if (bad || self.NO_TRN || TRN.still || document.hidden || $("vResult").hidden || !$("vAdjust").hidden || !$("zoomReset").hidden || (n === 1 && TRN.seen)) return;
-  requestAnimationFrame(() => requestAnimationFrame(() => trnPaper(1))); if (n > 1) TRN.txt += (TRN.txt ? " · " : "여러 장 ") + "다 끝남 효과";
+function trnDone(n, bad) {                                  // 모두 끝났다. (12-25 사용자) 여러 장은 움직임 없이 뒤의 빛만. 실패 · 취소로 떠 있는 채 남은 것은 바로 내려놓음
+  if (bad || !TRN.seen) trnLand(true);
 }
 function trnButtons() { const v = $("vResult"); if (TRN.k < 0) return; const D = Math.round(180 + 200 * TRN.k); v.style.setProperty("--trnb", D + "ms"); v.classList.add("trnbtn"); void v.offsetWidth; setTimeout(() => v.classList.remove("trnbtn"), D + 120); }
 function resFit() {
@@ -6380,8 +6404,15 @@ function refitNow() {
    고친 뒤에는 화면에 보이는 네 모서리 · 점을 그대로 스캔에 넘김. 앱 엔진에만 있음 - 없으면(아이폰 · 웹) 예전 화면. 떼려면 E3 · e3… 와 부르는 줄들을 뺌.
    P.e3 = { pins: [[변(0 위 · 1 오른 · 2 아래 · 3 왼), x, y]…], ed: 손댔는지, v: { key, q, S: 네 변, L: 안쪽 선, M: 굵은 선인지 } } */
 const E3 = { gen: 0, busy: false, dirty: null, drag: null, sw: false, bk: new Map(), bt: 0, bq: new Set() };
-const cx3On = () => natCan(), book3On = () => natCan() && !!setGet("book3");
-const e3P = () => { const P = curPage(); return P && ST.imgPage === P && ST.src && ST.corners && ST.mode !== "3d" && P.f3 && !isPic(P) && cx3On() && natFileOk(ST.src) ? P : null; };
+const cx3Can = () => natCan() || !!self.CX, cx3On = () => cx3Can() && (!!setGet("new3") || !!setGet("doc3")), book3On = () => cx3Can() && !!setGet("book3");   /* (12-25 02:40 사용자) [새 3D] 끔 = 문서가 3D 로 갈 때 기존 3D(자동 기준 1.2%). [문서 3D] 를 켜면 무조건 새 3D */
+/* 아이폰(앱 엔진 없음): 미리보기 계산을 일꾼에 부탁. 일꾼이 없으면 화면에서. o = { f35, tn, q, hold } 또는 { f35, b: { quad, long, po } } → { v } */
+async function look3Web(file, rot, src, o) {
+  try { await wkEnsure(); } catch (e) {} const x = wkPick(file);
+  if (x) { const r = await new Promise((res) => wkSend(x, { type: "look3", file, rot, W: src.width, H: src.height, ...o }, { kind: "look3", end: res })); if (r && r.type === "look3") return r; }
+  if (typeof CV === "undefined" || !CV || ST.src !== src) return null; const a = CV.imread(src), m = new CV.Mat(); CV.cvtColor(a, m, CV.COLOR_RGBA2RGB); a.delete();
+  try { return { v: o.b ? CX.bookLook(m, o.b.quad, o.b.long, o.f35, o.b.po) : await CX.preview(m, o.q, o.f35, o.tn, o.hold) }; } catch (e) { return { fail: String(e).slice(0, 30) }; } finally { m.delete(); }
+}
+const e3P = () => { const P = curPage(); return P && ST.imgPage === P && ST.src && ST.corners && ST.mode !== "3d" && P.f3 && !isPic(P) && cx3On() && (!natCan() || natFileOk(ST.src)) ? P : null; };
 const e3Hold = (P) => P && P.f3 && !isPic(P) && P.e3 && P.e3.ed ? [15, ...P.e3.pins.flat()] : null;
 const e3KeyOf = (P) => ST.mode === "3d" ? (typeof setGet === "function" && book3On() ? ["b3"] : []) : (e3Hold(P) ? [e3Hold(P).map(Math.round)] : []);
 const E3AB = [[0, 1], [1, 2], [3, 2], [0, 3]];   // 변마다 처음 · 끝 모서리
@@ -6389,7 +6420,8 @@ function e3Go() {                                          // 외곽선 · 면�
   const P = e3P(); if (!P) { E3.busy = false; return; } const e = P.e3 || (P.e3 = { pins: [], ed: false, v: null }), q = orderQuad(ST.corners);
   const key = JSON.stringify([ST.rot, q.map((p) => p.map((v) => +v.toFixed(1))), e.ed, e.pins.map((p) => p.map((v) => +v.toFixed(1)))]); if (e.v && e.v.key === key) { E3.dirty = null; drawHandles(); return; }
   const gen = ++E3.gen, src = ST.src, rot = ST.rot, tag = (NAT.bp = (NAT.bp || 0) + 1), t0 = performance.now(), tn = P.handTurned ? 0 : (P.orient || 0); E3.busy = true; ADJN.textContent = "외곽선을 따라가는 중입니다…"; ADJN.className = "note"; drawHandles();
-  natAsk(natKey(), ST.natFile, { op: "c3d", a: [tag, src.width, src.height, ST.f35 > 0 ? ST.f35 : 0, tn, ...q.flat(), e.ed ? 15 : 0, ...e.pins.flat()], rot: natRot() }).then((r) => {
+  const hold = [e.ed ? 15 : 0, ...e.pins.flat()];
+  (!natCan() ? look3Web(P.file, natRot(), src, { f35: ST.f35 > 0 ? ST.f35 : 0, tn, q, hold }) : natAsk(natKey(), ST.natFile, { op: "c3d", a: [tag, src.width, src.height, ST.f35 > 0 ? ST.f35 : 0, tn, ...q.flat(), ...hold], rot: natRot() })).then((r) => {
     if (gen !== E3.gen) return; E3.busy = false; if (ST.src !== src || ST.rot !== rot) return; E3.dirty = null; const v = r && r.v;
     if (!v || !v.S || v.S.length !== 4) { e.v = null; e.fail = String((r && r.fail) || "?").slice(0, 30); ADJN.textContent = "외곽선을 따라가지 못했습니다. 모서리를 맞추면 다시 찾습니다."; ADJN.className = "note warn"; drawHandles(); return; }
     const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); v.S = v.S.map((x, i) => { const a = v.q[E3AB[i][0]], p = x.p; return { ok: x.ok, p: d(p[0], a) <= d(p[p.length - 1], a) ? p : p.slice().reverse() }; });
@@ -6412,9 +6444,9 @@ function e3Html(e, s, r, hr, pl) {
 /* 책 3D: 쪽마다 휜 글상자로 맞춘 면의 안쪽 선. 글상자 모양이 바뀔 때마다(같은 모양은 기억해 둔 것) 앱 엔진에 부탁. 못 맞춘 쪽은 지금 책 모드(2D)로 펴지므로 예전처럼 글줄 선만 보임 */
 const b3Sig = (b) => JSON.stringify([natKey(), ST.rot, b.q.map((p) => p.map((v) => +v.toFixed(1))), b.bow || 0]);
 function b3Soon() { clearTimeout(E3.bt); E3.bt = setTimeout(async () => {
-  if (ST.mode !== "3d" || self.BOOK3D || !book3On() || !ST.blocks || ST.dragging || $("vAdjust").hidden || !ST.natFile || ST.natImg !== ST.img || !natOn()) return; const src = ST.src;
-  for (const [k, b] of ST.blocks.entries()) { if (b.kind !== "text" || (ST.half && k !== (ST.half === "R" ? 1 : 0))) continue; const sig = b3Sig(b); if (E3.bk.has(sig) || E3.bq.has(sig)) continue; let a; try { const reg = D3.blockRegion(b.q); a = natBkFlat(reg.quad, ST.long, { block: reg.block, shape: D3.blockOutline(b), keep: null, lines: b.lines, inv: !!b.inv }); } catch (e) { continue; } if (a.some((v) => !Number.isFinite(v))) continue;
-    E3.bq.add(sig); let r = null; try { r = await natAsk(natKey(), ST.natFile, { op: "b3d", a: [(NAT.bp = (NAT.bp || 0) + 1), src.width, src.height].concat(a), rot: natRot() }); } catch (e) {} E3.bq.delete(sig); if (ST.src !== src) return;
+  if (ST.mode !== "3d" || self.BOOK3D || !book3On() || !ST.blocks || ST.dragging || $("vAdjust").hidden || (natCan() && (!ST.natFile || ST.natImg !== ST.img || !natOn()))) return; const src = ST.src, P3 = curPage(), w3 = !natCan(); if (!P3 || (w3 && ST.imgPage !== P3)) return;
+  for (const [k, b] of ST.blocks.entries()) { if (b.kind !== "text" || (ST.half && k !== (ST.half === "R" ? 1 : 0))) continue; const sig = b3Sig(b); if (E3.bk.has(sig) || E3.bq.has(sig)) continue; let a, wb; try { const reg = D3.blockRegion(b.q), po = { block: reg.block, shape: D3.blockOutline(b), keep: null, lines: b.lines, inv: !!b.inv }; if (w3 && (!reg.quad || !po.shape)) continue; wb = { quad: reg.quad, long: ST.long, po }; a = w3 ? wb.quad.flat() : natBkFlat(reg.quad, ST.long, po); } catch (e) { continue; } if (a.some((v) => !Number.isFinite(v))) continue;
+    E3.bq.add(sig); let r = null; try { r = w3 ? await look3Web(P3.file, natRot(), src, { f35: ST.f35 > 0 ? ST.f35 : 0, b: wb }) : await natAsk(natKey(), ST.natFile, { op: "b3d", a: [(NAT.bp = (NAT.bp || 0) + 1), src.width, src.height].concat(a), rot: natRot() }); } catch (e) {} E3.bq.delete(sig); if (ST.src !== src) return;
     E3.bk.set(sig, r && r.v ? r.v : null); while (E3.bk.size > 24) E3.bk.delete(E3.bk.keys().next().value); drawHandles(); }
 }, 80); }
 function drawHandles() {
@@ -7066,7 +7098,7 @@ function scheduleSnap() {
 /* ------------------------------------------------------------ UI: events */
 /* ------------------------------------------------------------ pages: several photos in one go */
 const PG = { list: [], cur: 0, incoming: [] };
-const doc3On = () => natCan() && !!setGet("doc3");
+const doc3On = () => cx3Can() && !!setGet("doc3");
 const newPage = (file) => ({ file, f3: ST.mode !== "3d" && !COVMK && !COVT && doc3On(),   /* 설정 [문서 3D] */ camOne: camHint(file, "one"),   /* (12-23) 카메라 상자가 한 쪽이었으면 그 쪽만: "L" 왼쪽 · "R" 오른쪽 */ natKey: camHint(file, "natKey"),   /* (v2.9.12) 카메라가 찍자마자 앱에 넘겨 둔 그 사진을 이어 씀 */ hintN: camHint(file, "quad"), tilt: camHint(file, "tilt"), cam: camHint(file, "meta"), rot: camHint(file, "rot") || 0, axisDone: !self.NO_CAM_AXIS && !!(camHint(file, "ori") || {}).ok,   /* (12-20) 앱 안 카메라가 사진 방향을 화면과 맞춘 사진: 책은 화면에서 정해진 모양(세로로 펼친 두 쪽 또는 한 쪽)으로 찍으므로(13:39 사용자) 화면 방향이 정답 → "누웠나 보기"(글줄 방향 점수) 건너뜀 - 앱 카메라 사진에서 점수가 0.58~0.63 으로 낮게 나와 90°·180° 잘못 돌렸음. 폰을 옆으로 돌려 찍어 사진이 화면과 90° 다르게 적히면 카메라의 사진 방향 확인(oriChk)이 바로잡음. 거꾸로(180°) 보기는 그대로. 사진 방향을 확신 못 하면 예전대로 봄 */ corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
 const curPage = () => PG.list[PG.cur];
 const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" ? pinsKey(P.pins) : 0, ST.mode === "3d" && P.gutter ? P.gutter.map((p) => p.map(Math.round)) : 0, ST.mode === "3d" && P.blocks ? P.blocks.filter((b, k) => !P.half || k === (P.half === "R" ? 1 : 0)).map((b) => [b.kind, b.q.map((p) => p.map(Math.round)), b.bow ? [b.bow.t, b.bow.b].map((v) => v ? v.map((x) => Math.round(x * 1e3)) : 0) : 0]) : 0].concat(e3KeyOf(P)));   // a half page: only its own block
@@ -7158,7 +7190,7 @@ async function loadPageSrc(P) { ST.img = await pumped(loadImage(P.file));   /* (
 let ADJ_ID = 0;
 async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light buzz once it is done
   if (!(ST.mode === "3d" && !self.BOOK3D) && PG.list[k] && PG.list[k].half === "R" && PG.list.includes(PG.list[k].twin)) k = PG.list.indexOf(PG.list[k].twin);   // a spread's corners are on its left page
-  const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++;
+  const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++; autoF3(P);
   P.view = "color";                                                  // back on the result after a correction: the 컬러본 again
   await loadPageSrc(P); if (id !== ADJ_ID) return; ST.res = null;
   ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.pins = P.pins || []; ST.gutter = P.gutter || null; ST.an = P.an || null; ST.blocks = P.blocks || null; ST.bans = P.bans || null; ST.blocksEdited = !!P.blocksEdited; ST.snap = [];
@@ -7298,6 +7330,7 @@ $("mAuto").onclick = () => { artRestart(); COVMK = null; COVT = false; AUTOT = t
 $("mCov").onclick = () => { artRestart(); COVMK = null; COVT = true; AUTOT = false; setMode("doc"); bookUi(); modeInfo(); };   // (시험용) 그림 모드
 setTimeout(() => { for (const c of ["ko", ...(setGet("ocrLangs") || [])]) ocrPrepare(c); }, 1500);   // 글자 인식: 한국어·영어 always, fetched by Google Play services the first time
 $("m3D").onclick = () => { artRestart(); COVMK = null; COVT = false; AUTOT = false; setMode("3d"); modeInfo(); };
+$("mCard").onclick = () => { toast("명함은 준비 중입니다."); haptic(); };
 $("aDoc").onclick = () => setMode("doc");
 $("a3D").onclick = () => { COVT = false; AUTOT = false; setMode("3d"); };
 setMode("doc");                                     // the app always opens on 문서
@@ -7505,7 +7538,8 @@ async function scanParts(P, oq, an, prog) {
         prog(10 + 40 * k / P.blocks.length, (P.blocks.length > 1 ? (k ? "오른쪽 쪽 " : "왼쪽 쪽 ") : "") + "본문 펴는 중"); await nextFrame();
         let rk = null;
         if (b.kind === "text") { const reg = D3.blockRegion(b.q), po = { block: reg.block, shape: D3.blockOutline(b), keep: P.blocksEdited || self.NO_KEEP ? null : b.keep, lines: b.lines, inv: !!b.inv }; let nb = null; try { nb = await natPage2d(ST.src, reg.quad, ST.long, po); } catch (e) { console.warn("native book page", e); nb = null; } if (!nb && self.OPEN_WAIT) await self.OPEN_WAIT();   /* (4단계 4c ①) 앱 엔진 먼저, 안 되면 웹 */
-          rk = nb ? nb.r : await D3.page2d(ST.src, reg.quad, ST.long, prog, po); logs.push(D3.page2dLog);
+          const b3 = !nb && self.BOOK3_ON && self.CX ? await CX.page3d(ST.src, reg.quad, ST.long, prog, po) : null;   /* 설정 [책 3D] */
+          rk = nb ? nb.r : b3 || await D3.page2d(ST.src, reg.quad, ST.long, prog, po); logs.push(b3 ? CX.log : D3.page2dLog);
           /* (v2.7.33 12-13 330쪽 손가락) 글 있는 쪽도 가장자리에 닿은 손가락·그림자·물체를 지움 - 글 쪽은 여백이 있어 가장자리에 닿는 것은 글이 아님. WIPE_TEXT_OFF = 안 함 */
           if (rk && self.WIPE_TEXT && !P.blocksEdited) {   /* (12-13 시험: 131쪽 그림자 속 글자까지 지워져 기본 끔 - 다음 판에서 글줄 보호와 함께) */ try { const w = wipeEdge(rk, true); if (w && logs.length) logs[logs.length - 1].wipe = w; } catch (e) { console.error(e); } } }
         else logs.push({ why: b.why || b.kind });
@@ -7681,6 +7715,7 @@ function wkMain() {
         if (t === 0xE1 && b[i + 4] === 69 && b[i + 5] === 120 && b[i + 6] === 105 && b[i + 7] === 102) { try { const q = i + 10, le = b[q] === 73, d = q + v.getUint32(q + 4, le), k = v.getUint16(d, le); for (let j = 0; j < k; j++) if (v.getUint16(d + 2 + 12 * j, le) === 0x112) or = v.getUint16(d + 10 + 12 * j, le); } catch (e) { return null; } }
         if (t >= 0xC0 && t <= 0xCF && t !== 0xC4 && t !== 0xC8 && t !== 0xCC) { let h = v.getUint16(i + 5), w = v.getUint16(i + 7); if (!(w > 0 && h > 0)) return null; if (or >= 5 && or <= 8) [w, h] = [h, w]; const k = Math.min(1, 2600 / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k); return rot % 180 ? [H, W] : [W, H]; }
         i += 2 + n; } } catch (e) {} return null; };
+  const LK3 = { m: null, src: null }, lk3Drop = () => { if (LK3.m) LK3.m.delete(); LK3.m = LK3.src = null; };
   const open = async (file, rot, late, lz) => {              /* late [W, H]: (v2.9.12) 크기만 먼저 알려 주고 그림 풀기는 뒤에서 - 앱 엔진이 펴는 장은 화소가 필요 없음(폰 0.11~0.19초) */
     if (!(photo && photo.go)) await waitReady(photo);      /* (go: 아직 풀기를 시작도 안 한 사진 - 새로 열 때 풀 까닭이 없음) */
     if (photo && sameFile(photo.file, file) && photo.rot === rot && !photo.err) { ST.img = photo.bm; ST.src = photo.src; ST.rot = rot; ST.natFile = file; ST.natImg = ST.img; return; }   // (a 책 turned since: its own copy again)
@@ -7797,7 +7832,7 @@ function wkMain() {
     else { const tc = toneCache(r); for (let i = 0; i < N; i++) bw8[i] = (tc.bw[i] + 128) / 257; }
     const colorful = T ? colourShare(T, r.W, r.H) >= 0.06 : false;
     let colorBlob = null; if (!T) colorBlob = await toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D));
-    const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0, net: r.net || null, book: r.book || null };
+    const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0, net: r.net || null, cx: !!r.cx, book: r.book || null };
     return { out: { res, pix: T, bw8, colorful, colorBlob }, tr: [bw8.buffer].concat(T ? [T.buffer] : []) };
   };
   // 책: a photo's paper, spread, turn and text blocks, as autoCorners finds them on the screen's thread
@@ -7916,6 +7951,12 @@ function wkMain() {
       for (let k = 0; k < 4; k++) { let mx = 0; for (let i = 0; i < 4; i++) mx = Math.max(mx, Math.hypot(o[(i + k) % 4][0] - q[i][0], o[(i + k) % 4][1] - q[i][1])); if (mx < far) { far = mx; k0 = k; } }
       const s = tipScore(g, [q, [0, 1, 2, 3].map((i) => o[(i + k0) % 4])]); post({ type: "picked", id, old: s[1] > s[0], s, far, ms: Math.round(performance.now() - t0) }); return;
     }
+    if (m.type === "look3") {   /* 수정 화면 3D 의 외곽선 · 면 (아이폰). 같은 사진이면 화소를 이어 씀 */
+      const t0 = performance.now(); await open(m.file, m.rot); if (LK3.m && LK3.src !== ST.src) lk3Drop(); if (!LK3.m) { const a = photo.rgba || CV.imread(ST.src); LK3.m = new CV.Mat(); CV.cvtColor(a, LK3.m, CV.COLOR_RGBA2RGB); if (!photo.rgba) a.delete(); LK3.src = ST.src; }
+      const kx = m.W / LK3.m.cols; let v = null, fail = null; try { if (Math.abs(kx - 1) > 0.002) throw new Error("size"); v = m.b ? CX.bookLook(LK3.m, m.b.quad, m.b.long, m.f35, m.b.po) : await CX.preview(LK3.m, m.q, m.f35, m.tn, m.hold); } catch (e) { fail = String(e && e.message || e).slice(0, 30); }
+      post({ type: "look3", id, v, fail, ms: Math.round(performance.now() - t0) }); return;
+    }
+    lk3Drop();
     if (m.type === "book") { await bookJob(m, prog); return; }
     if (m.type === "bookfind") { await bookFind(m, prog); return; }
     // m.type === "scan"
@@ -7971,7 +8012,7 @@ function wkMain() {
     const colorful = T ? colourShare(T, r.W, r.H) >= 0.06 : false;
     prog(97, "마무리하는 중");
     let colorBlob = null; if (!T) colorBlob = await toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D));   // (test path: no true colour)
-    const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0, net: r.net || null, book: r.book || null };
+    const res = { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0, net: r.net || null, cx: !!r.cx, book: r.book || null };
     const log = {}; for (const k of LOGS) log[k] = self[k];
     JT.tone = performance.now() - t0 - JT.scan; log.JOB_T = JT;
     const sec = (performance.now() - (self.SEC_SCANONLY ? t0 : tJob)) / 1000;   // 처리시간 shown: the whole page, its corners included
@@ -8108,8 +8149,9 @@ const SETTINGS = [
   { group: "테마", key: "mat6", store: "mat", kind: "swatch", label: "직물", row: 1, options: [["f_tweed", null, "트위드"], ["f_denim2", null, "데님"], ["f_flan", null, "플란넬"], ["f_cordo", null, "코듀로이"], ["f_knit", null, "니트"], ["f_rib", null, "골지 니트"]] },
   { group: "인식 표시", key: "capSig", kind: "seg", label: "인식 표시", def: 6, options: [[6, "네 변", "sides"], [4, "모서리", "corners"], [7, "자라기", "grow"], [5, "올가미", "lasso"], [3, "차오름", "fill"]] },   /* (12-15 17:40~17:56 사용자: '찍기 신호' → '인식 표시', 글자 대신 아이콘) */
   { group: "책 스캔 모드", key: "bkCam", kind: "seg", label: "책 스캔 모드", def: "live", soon: ["fixed"], options: [["live", "라이브"], ["fixed", "고정"]], note: () => "라이브: 손에 들고 찍기 · 고정: 거치대에 두고 책장만 넘기기(준비 중)" },   /* (12-24 02:27 사용자) 자리만: 고정 모드를 만들면 soon 을 빼고 카메라가 setGet("bkCam") 을 봄 */
-  { group: "3D 스캔", key: "doc3", kind: "switch", label: "문서 3D", def: false, avail: () => natCan(), hideNA: true, note: () => "켜면 모두 3D로 펴고 수정 화면도 3D로 엽니다(그림은 그대로). 끄면 문서는 많이 휜 것만 자동으로 3D, 책은 2D입니다." },   /* (12-24 16:09 사용자) */
-  { group: "3D 스캔", key: "book3", kind: "switch", label: "책 3D", def: false, apply: () => natCfgApply(), avail: () => natCan(), hideNA: true },   /* (12-24 15:19 사용자) 끔 = 지금 책 모드(2D) */
+  { group: "3D 스캔", key: "new3", kind: "switch", label: "새 3D", def: false, apply: () => natCfgApply(), avail: () => cx3Can(), hideNA: true },
+  { group: "3D 스캔", key: "doc3", kind: "switch", label: "문서 3D", def: false, apply: () => natCfgApply(), avail: () => cx3Can(), hideNA: true, note: () => "새 3D: 많이 휜 문서를 3D로 펼 때 새 방식을 씁니다(끄면 기존 방식). 문서 3D: 휘지 않은 문서까지 모두 새 방식의 3D로 폅니다. 책 3D: 책을 3D로 폅니다(끄면 2D)." },   /* (12-24 16:09 사용자) */
+  { group: "3D 스캔", key: "book3", kind: "switch", label: "책 3D", def: false, apply: () => natCfgApply(), avail: () => cx3Can(), hideNA: true },   /* (12-24 15:19 사용자) 끔 = 지금 책 모드(2D) */
   { group: "메시지", key: "msgOn", kind: "switch", label: "표시", def: true, apply: () => { MSG.key = ""; msgRender(true); try { pgRight(); } catch (e) {} dockRoom(); } },
   { group: "소리", key: "snd", kind: "switch", label: "켜기", def: true, avail: () => false, hideNA: true },   /* (12-19 00:59 사용자: 3·4번) 켜기는 아래 "소리" 줄의 스피커 단추로 - 값(snd)은 그대로 씀 */   /* (v2.8.27 12-18 사용자) 재질 테마의 단추·고르는 칸 소리 */   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
   { group: "소리", key: "sndV", kind: "range", label: "소리", mute: "snd", def: 50, min: 0, max: 100, step: 10, fmt: (v) => v + "%", preview: () => sndPlay("t") },   /* (12-19 00:49 사용자) 켜기가 위, 크기는 아래 - 소리를 끄면 크기는 흐리게(못 바꿈) */   /* (12-18 02:53 사용자) 소리 크기 - 100% = v2.8.27 크기, 기본 50% */
@@ -8118,10 +8160,7 @@ const SETTINGS = [
   { group: "보정 세기 (카메라)", key: "tcKc", kind: "range", label: "보정 세기 (카메라)", wide: true, def: 80, min: 0, max: 100, step: 10, fmt: (v) => v + "%",   /* (12-17 12:26 사용자) 앱 카메라로 찍은 쪽만 - 10 단위 막대. (12-17 23:00 사용자) 기본 80 % */
     apply: (v) => { self.TC_KC = v / 100; } },
   { group: "사진 저장", key: "camKeep", kind: "switch", label: "카메라로 찍은 사진 저장", def: false },   /* (v2.9.7) 켜면 찍은 원본을 사진/반듯스캔에 따로 남김. 12-24 사용자: 시험에서 기본 설정으로 올림 */
-  { group: "동시 처리", key: "wkN", kind: "seg", label: "동시 처리", def: 3, options: [[1, "1장"], [2, "2장"], [3, "3장"]],
-    max: () => wkTier(),
-    apply: () => { if (!ST.working && !WK.jobs.size) wkStop(); } },      // the next batch starts with the new number
-  // the most pages taken from one pick: by the phone's memory (a finished page keeps ~8 MB, the engines 0.3-0.5 GB each)
+/* (12-25 03:01 사용자) 동시 처리는 3장으로 고정 - 항목 뺌(SET_FIX.wkN) */
   { group: "최대 장수", key: "maxN", kind: "seg", label: "최대 장수", def: () => memTier().def, options: [[20, "20장"], [30, "30장"], [50, "50장"], [100, "100장"]],
     max: () => memTier().max },
   // (S23: no gain with one engine, the first page 1.2-1.5 s later with three - off unless chosen)
@@ -8131,7 +8170,9 @@ const SETTINGS = [
   { group: "백업", key: "_setBackup", kind: "acts", label: "설정·책 목록", acts: [["저장", () => settingsBackup()], ["복구", () => settingsRestore()]] },   /* (v2.7.33) */
   { group: "시험", key: "timeBar", kind: "switch", label: "시험 데이터 표시", def: false },
   { group: "시험", key: "liveDbg", kind: "switch", label: "실시간 시험", def: false },
-  { group: "시험", key: "doneFx", kind: "seg", label: "완료 효과", def: 1, options: [[1, "종이"], [2, "약하게"], [3, "떠오름"], [4, "또렷"], [5, "빛만"]] },   /* (12-23 사용자: 폰에서 보고 고르게) */
+  { group: "시험", key: "camPre", kind: "switch", label: "카메라 미리 켜기", def: true, avail: () => !!APP, hideNA: true, note: () => "앱을 켤 때 카메라를 잠깐 켰다 끕니다. 다음에 앱을 켤 때부터 적용됩니다." },   /* (12-25 02:37 사용자) 첫 화면 멈칫함과 견주려고 */
+  { group: "시험", key: "glwW", kind: "seg", label: "백라이트 번짐", def: 1, options: [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]], note: () => "1 넓게(지금) · 2 조금 좁게 · 3 중간 · 4 좁게 · 5 중간 폭에 연하게", apply: () => { try { glowUi(); } catch (e) {} } },
+  { group: "시험", key: "doneFx2", kind: "seg", label: "완료 효과", def: 2, options: [[1, "종이"], [2, "약하게"], [3, "떠오름"], [4, "또렷"], [5, "빛만"]] },   /* (12-23 사용자: 폰에서 보고 고르게) */
   /* (12-15 17:36 사용자: 자석 세기·그림 기준·GPU 사용은 시험으로, 자석 세기 이름은 '카메라 자석 세기') */
   { group: "시험", key: "magS", kind: "range", label: "카메라 자석", def: 10, min: 1, max: 20, step: 1, fmt: (v) => String(v) },   // 앱 안 카메라: 선이 테두리에 끌려 붙는 세기
   /* (12-15 사용자) 앱 안 카메라의 천장 둘 - 써 보고 기본값을 정할 것. 따라가기 = 초당 몇 번까지 영상을 보고 선을 옮기나(영상은 초당 30장), 그리기 = 초당 몇 번까지 선을 다시 그리나(120은 120Hz 화면에서만 뜻이 있음) */
@@ -8150,7 +8191,7 @@ const SETTINGS = [
   { group: "시험", key: "hybGate", kind: "range", label: "3D 기준", def: 1.2, min: 0.5, max: 3, step: 0.1, fmt: (v) => v.toFixed(1) + "%", preview: () => natCfgApply() },   /* (12-21 23:52 사용자: 3D 기준선을 설정에, 기본 단추 포함, 1.2 %) 가장 휜 표선이 긴 변의 이만큼 넘게 휘거나, 이만큼 넘게 휜 글줄이 3줄 이상이면 3D 길 */
 ];
 function hybGate() { const v = setGet("hybGate"); return typeof v === "number" && v > 0 ? v : 1.2; }   // (12-21) 3D 길 기준(%) - 앱 엔진 · 웹 엔진 (12-24)
-function natCfgApply() { try { if (natCan() && AndroidBridge.natCfg) { AndroidBridge.natCfg("hybGate", hybGate() / 100); AndroidBridge.natCfg("cand2", setGet("pfPar") ? 1 : 0); AndroidBridge.natCfg("cx3", cx3On() ? 1 : 0); AndroidBridge.natCfg("book3", book3On() ? 1 : 0); } } catch (e) {} self.HYB_T = hybGate() / 100; for (const x of WK.pool) if (x.alive) { try { x.w.postMessage({ type: "flags", flags: { HYB_T: self.HYB_T } }); } catch (e) {} } pfParApply(true); }
+function natCfgApply() { try { if (natCan() && AndroidBridge.natCfg) { AndroidBridge.natCfg("hybGate", hybGate() / 100); AndroidBridge.natCfg("cand2", setGet("pfPar") ? 1 : 0); AndroidBridge.natCfg("cx3", cx3On() ? 1 : 0); AndroidBridge.natCfg("book3", book3On() ? 1 : 0); } } catch (e) {} self.HYB_T = hybGate() / 100; self.BOOK3_ON = book3On(); self.NO_CX = !cx3On(); for (const x of WK.pool) if (x.alive) { try { x.w.postMessage({ type: "flags", flags: { HYB_T: self.HYB_T, BOOK3_ON: self.BOOK3_ON, NO_CX: self.NO_CX } }); } catch (e) {} } pfParApply(true); }
 function pfParApply(only) { const v = !!setGet("pfPar"); self.PF_PAR = v; for (const x of WK.pool) if (x.alive) { try { x.w.postMessage({ type: "flags", flags: { PF_PAR: v } }); } catch (e) {} } if (v && !natCan() && WK.url && WK.pool.filter((x) => x.alive).length === 1) wkGrow();   /* (아이폰: 도울 둘째 일꾼을 미리 켬) */ if (!only) natCfgApply(); }
 function autoTh() { const v = self.AUTO_TH ?? setGet("autoTh"); return typeof v === "number" && v > 0 ? v : 0.55; }   // 자동 모드의 그림 기준 (시험 페이지는 self.AUTO_TH)
 
@@ -8209,12 +8250,12 @@ const SLIDE = (() => { const E = "cubic-bezier(.3,.7,.4,1)", P = ["background", 
   for (const ev of ["pointerup", "pointercancel", "pointerleave", "dragstart"]) document.addEventListener(ev, up, true); })();
 document.addEventListener("click", (e) => {
   const sg = e.target.closest && e.target.closest(".seg button");
-  if (sg) { const seg = sg.closest(".seg"), prev = seg.querySelector('button[aria-pressed="true"]'); if (!prev || prev === sg || sg.disabled) return;
+  if (sg) { const seg = sg.closest(".seg"), prev = seg.querySelector('button[aria-pressed="true"]'); if (!prev || prev === sg || sg.disabled || sg.getAttribute("aria-disabled") === "true") return;
     const r1 = prev.getBoundingClientRect(), r2 = sg.getBoundingClientRect(), dx = Math.abs((r1.left + r1.right) / 2 - (r2.left + r2.right) / 2); const L = !sg.closest("#vStart") ? 0.10 : dx >= 110 ? 0.20 : 0.15; sndPlay("s", L); SLIDE.after(seg, r1, [(r2.left + r2.right) / 2, (r2.top + r2.bottom) / 2], L * 1000, '.seg button[aria-pressed="true"]'); return; }   /* (12-18 08:37 사용자) 첫 화면 말고는 슥탁 0.1초 */
   const bt = e.target.closest && e.target.closest(".btn"); if (bt && !bt.disabled && bt.getAttribute("aria-disabled") !== "true") sndPlay("t");
 }, true);
 /* (12-24 03:27 사용자) 정해져서 설정에서 뺀 것: 값은 늘 이대로(폰에 남은 옛 값도 안 봄). 다시 고르게 하려면 여기서 빼고 SETTINGS 에 줄을 넣으면 됨 - 코드는 그대로 있음 */
-const SET_FIX = { ocrPdf: true, ocrTitle: true, pfPar: true, camPre: true, camOpen: 2 /* 지난 화면 */, msgShow: false };
+const SET_FIX = { wkN: 3, ocrPdf: true, ocrTitle: true, pfPar: true, camOpen: 2 /* 지난 화면 */, msgShow: false };
 function setGet(k) { if (k in SET_FIX) return SET_FIX[k]; const it = SETTINGS.find((x) => x.key === k); return Object.prototype.hasOwnProperty.call(SET, k) ? SET[k] : it ? (typeof it.def === "function" ? it.def() : it.def) : undefined; }
 // memory: 4 GB or less and iPhones 20 (up to 30) · 6 GB 30 (up to 50) · 8 GB and more 50 (up to 100). The browser tells up to 8 GB
 function memTier() {
@@ -8276,7 +8317,7 @@ window.onAppInsets = (t, b) => { const R = document.documentElement.style; R.set
 try { const A = window.AndroidBridge; if (A && A.getInsets) { const [t, b] = String(A.getInsets()).split(",").map(Number); if (t || b) window.onAppInsets(t, b); } } catch (e) {}
 function segSlide(row) {                                   // (12-16 사용자) 고르기 줄을 밀어서도 고름: 밀면 손가락 밑 칸이 미리 골라진 모양, 손을 떼면 그 칸을 누름(무거운 처리는 뗄 때 한 번)
   let st = null;
-  row.addEventListener("pointerdown", (e) => { if (e.button) return; const bs = [...row.querySelectorAll("button")].filter((b) => !b.disabled && b.offsetWidth > 0 && !b.classList.contains("sgh"));   /* (숨은 칸 빼고) */ if (bs.length < 2) return; st = { x: e.clientX, id: e.pointerId, bs, orig: bs.find((b) => b.getAttribute("aria-pressed") === "true"), on: false, cur: null }; });
+  row.addEventListener("pointerdown", (e) => { if (e.button) return; const bs = [...row.querySelectorAll("button")].filter((b) => !b.disabled && b.getAttribute("aria-disabled") !== "true" && b.offsetWidth > 0 && !b.classList.contains("sgh"));   /* (숨은 칸 빼고) */ if (bs.length < 2) return; st = { x: e.clientX, id: e.pointerId, bs, orig: bs.find((b) => b.getAttribute("aria-pressed") === "true"), on: false, cur: null }; });
   row.addEventListener("pointermove", (e) => {
     if (!st || e.pointerId !== st.id) return;
     if (!st.on) { if (Math.abs(e.clientX - st.x) < 10) return; st.on = true; st.cur = st.orig; try { row.setPointerCapture(e.pointerId); } catch (er) {} row.classList.add("sliding"); }
@@ -8437,6 +8478,7 @@ function loafText(n) {   /* 마지막으로 사진을 연 뒤의 긴 일, 긴 �
 try { if (typeof PerformanceObserver === "function" && typeof document !== "undefined" && document.body) new PerformanceObserver((l) => { for (const e of l.getEntries()) { TLN.lt.push([e.startTime, e.duration]); if (TLN.lt.length > 600) TLN.lt.splice(0, 200); } }).observe({ entryTypes: ["longtask"] }); } catch (e) {}   /* (시간표) 화면 스레드가 50ms 넘게 붙잡힌 일 */
 /* (v2.9.13) 앱 엔진 데우기: 앱을 켠 뒤 첫 장만 약 0.45초 늦음(폰 v2.9.12 첫 장 2.0초 대 셋째 장 1.55초 - 엔진 첫 호출 · 화면 코드 첫 실행 · 모델 첫 추론).
    첫 화면이 한가할 때 작은 가짜 문서 한 장을 실제와 같은 길(종류 살피기 → 모델 모서리 → 일꾼의 펴기 · 결과 받기)로 한 번 돌려 둠. 화면에는 아무것도 안 보임. 끄기 self.NO_NAT_WARM */
+setTimeout(() => { try { natCfgApply(); } catch (e) {} }, 0);   /* (v2.10.1) 3D 설정은 켜자마자 전달 - 1.2초 뒤에 넘기던 동안 연 사진은 설정과 다르게 처리됐음 */
 setTimeout(() => { natCfgApply(); try { if (natCan() && AndroidBridge.natPerf) AndroidBridge.natPerf(1 | 2); } catch (e) {} }, 1200);   /* (v2.9.16 시험) 첫 장이 늦던 것(모든 단계가 고르게 15~20% 느림 = 폰이 CPU 를 느리게 돌린 때): 엔진이 일할 때 폰에 알림 · 엔진 줄 우선순위. 데우기(v2.9.13~15)는 효과가 없어 뺌 */
 const WARM3 = { st: 0 };   /* (v2.9.16 시험) 미리 돌리기: 0 안 함 · 1 도는 중 · 2 끝 · 3 그만둠 */
 function natWarm3() {   /* 앱을 켜고 화면이 다 뜬 뒤 쉬는 틈에, 앱 안에 넣어 둔 작은 문서(480x640, 23KB)를 실제 처리와 같은 길로 한 번: 앱 엔진 살피기 → 모델 · 다듬기 → 펴기. 그림을 새로 만들지 않음(v2.9.13~15 는 그림 만들기에서 막힘). 사용자가 먼저 시작하면 단계 사이에서 그만둠 */
@@ -8462,6 +8504,19 @@ function natWarm3() {   /* 앱을 켜고 화면이 다 뜬 뒤 쉬는 틈에, �
 function warm3Text() { const w = WARM3; if (!w.st) return "";
   return "미리 돌리기: 앱 켠 뒤 " + (w.at / 1000).toFixed(1) + "초에 시작 · " + (w.st === 1 ? "도는 중" : w.ms + "ms(" + w.tm.join(" · ") + ")" + (w.st === 3 ? " · 그만둠: " + w.why : "")) + (w.st >= 2 && PG.list.length ? "" : ""); }
 setTimeout(() => { const go = () => { try { if (!ST.working && !PG.list.length && !TB.t0 && !CAMV.el) natWarm3(); } catch (e) {} }; if (self.requestIdleCallback) requestIdleCallback(go, { timeout: 1500 }); else go(); }, 2000);
+/* (12-25 02:32 사용자) 제목 줄 점: 앱을 켠 뒤 준비(카메라 미리 켜기 · 미리 돌리기) 동안 파란색으로 천천히 깜박임. 사진을 고르거나 끝나면 사라짐 */
+const PREDOT = { iv: 0 };
+function preDot() { const C = self.CAMPRE, on = !ST.working && !PG.list.length && !CAMV.el && ((C && C.st === 1) || WARM3.st === 1); const d = $("engineDot"); if (d) d.classList.toggle("prep", on); if (performance.now() > 12000 && !on) { clearInterval(PREDOT.iv); PREDOT.iv = 0; } }
+if (window.AndroidBridge) PREDOT.iv = setInterval(() => { try { preDot(); } catch (e) {} }, 150);
+/* (12-25 02:37 사용자) 시험 기록: 켠 뒤 5초 동안 화면이 멈춘 때 · 길이 · 그때 돌던 일, 첫 손길과 반응 */
+const B5 = { lt: [], tap: null, txt: "" };
+try { if ((PerformanceObserver.supportedEntryTypes || []).includes("longtask")) new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.startTime < 5000) B5.lt.push([e.startTime, e.duration]); }).observe({ type: "longtask", buffered: true }); else B5.no = true; } catch (e) { B5.no = true; }
+addEventListener("pointerdown", (e) => { if (B5.tap) return; const t = e.timeStamp; B5.tap = [t, null]; requestAnimationFrame(() => setTimeout(() => { B5.tap[1] = performance.now() - t; }, 0)); }, { capture: true, passive: true });
+function boot5Text() {
+  if (B5.no) return ""; const C = self.CAMPRE || {}, r = Math.round, J = [["카메라 켜기", C.at, C.at + (C.on != null ? C.on : 4000)], ["렌즈 이름", C.on != null ? C.at + C.on : null, C.at + (C.ms || 0)], ["미리 돌리기", WARM3.at, WARM3.at + (WARM3.ms || 9000)], ["미리 배치", PRELAY.at, PRELAY.at + (PRELAY.ms || 0)], ...((CAT.log || []).map((x) => ["책 목록", x.t, x.t + x.ms])), ["엔진 준비", self.CVT && CVT.t.start, self.CVT && CVT.t.ready]];
+  const L = B5.lt.slice().sort((a, b) => a[0] - b[0]), one = ([t, d]) => { const w = J.filter((j) => j[1] != null && j[1] < t + d && j[2] > t).map((j) => j[0]); return (t / 1000).toFixed(1) + "초 " + r(d) + "ms" + (w.length ? "(" + w.join(", ") + ")" : ""); };
+  return "켠 뒤 5초: 화면 멈춤 " + L.length + "번 · 합계 " + r(L.reduce((v, x) => v + x[1], 0)) + "ms" + (L.length ? " · 긴 것부터 " + L.slice().sort((a, b) => b[1] - a[1]).slice(0, 6).map(one).join(" · ") : "") + (B5.tap ? " · 첫 손길 " + (B5.tap[0] / 1000).toFixed(1) + "초" + (B5.tap[1] != null ? " → 반응 " + r(B5.tap[1]) + "ms" : "") : "")
+    + ((CAT.log || []).length ? "\n책 목록 확인: " + CAT.log.map((x) => (x.t / 1000).toFixed(1) + "초 " + x.ms + "ms(화면 " + x.ui + "ms · 책 " + x.n + "권)").join(" · ") + (CAT.skip ? " · 바뀐 것 없어 건너뜀 " + CAT.skip + "번" : "") : ""); }
 const PRELAY = {};   /* (v2.9.19) 처리 · 결과 화면 미리 배치: 첫 장에서 처리 화면을 처음 그릴 때 배치 계산 91ms 가 화면을 막던 것 */
 function preLayout() {
   if (PRELAY.done || ST.working || PG.list.length) return; PRELAY.done = true; const t = performance.now();
@@ -8474,15 +8529,18 @@ setTimeout(() => { const go = () => { try { preLayout(); } catch (e) {} try { wk
    사진마다가 아니라 폰(웹뷰)마다 정해지는 것이라 맞으면 첫 장에서 원본을 화면 쪽에서 다시 열지 않음(폰 첫 장: 그 일 171ms 동안 엔진 답이 155ms 늦게 처리됨).
    안 맞거나 실패하면 정하지 않고 첫 장에서 예전처럼 확인. 끄기: self.NO_SIZE_EARLY */
 const SZE = { st: 0, ms: null, why: "" };
+function szKey() { let v = ""; try { v = APP && APP.coi ? JSON.parse(String(APP.coi())).wv || "" : ""; } catch (e) {} return (v || navigator.userAgent) + " | " + (($("titleVer") && $("titleVer").textContent) || ""); }
 async function wkSizeEarly() {
-  if (SZE.st || WK.sizeOK !== undefined || self.NO_SIZE_EARLY || self.NO_WORKER) return; SZE.st = 1; const t0 = performance.now();
+  if (SZE.st || WK.sizeOK !== undefined || self.NO_SIZE_EARLY || self.NO_WORKER) return; SZE.st = 1; const t0 = performance.now(), key = szKey();
+  try { if (key && localStorage.getItem("bd.szok") === key) { WK.sizeOK = true; SZE.st = 2; SZE.ms = 0; SZE.why = "지난번에 맞음(기억)"; return; } } catch (e) {}   /* (12-25 03:14 사용자) 웹뷰 · 앱이 그대로면 다시 안 함 */
   try { const bin = atob("/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCABAAGADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDyf9jz9kf/AIanXxWf+Er/AOEY/sH7J/zDvtfn+f53/TWPbt8n3zu7Y5+mIf8Agk35WP8Ai6ef+5e/+6qz/wDgkJ9z4r/9wn/28r9FazcIy3LU5R2PgaL/AIJWeV/zU/P/AHL/AP8AdVZ/jb/gnL/wgngfxD4i/wCFhfbv7H0641D7N/Ynl+d5UTPs3faDtztxnBxnoa/QmuG+PH/JDviJ/wBi5qP/AKTSVzVMNScW7fmdFPEVVJK5+PFpW1adqxbStq07V8NWPsqRs2lbNp2rGtK2bTtXhVj2aRtWlbNp2rGtK2bTtXh1j2aRs2lbNp2rGtK2bTtXhVj2aRy//BLL4j+E/h+nxM/4SjxRo3hv7X/Zn2b+19QhtfO2fa9+zzGG7buXOOm4eor72H7RHwpbp8TfBx+mv2n/AMcr8G7ToK2rTtX9KTqOB/P0KamfuaP2gvhc3T4k+ED9Ndtf/jlch8aPjZ8O9X+DnjuysfHvhi9vLnQb+GC3t9Yt5JJZGt3CoqhyWYkgADkk1+PVp0FbNp2rzquNkk1Y76eEi2nc2bStq07Vi2lbVp2r5KsfT0jZtK2bTtWNaVs2navCrHs0jatK2bTtWNaVs2navDrHs0jZtK2bTtWNaVs2navCrHs0j86bToK2rTtWLadBW1adq/o+sfgdI2bToK2bTtWNadBWzadq8KsexSNm0ratO1YtpW1adq8OsezSNm0rZtO1Y1pS+I/E1v4R0KfUrhfM8vCxwhgplc9FGfzPXABODivNpYSvj8RTwuGjzVJtRil1bdkj1VUhRg6lR2S1Z2VpWzadq+QPFXxP13xRcTA3ktlYvuVbO2cqmxgAVYjBfIHO7jk4ABxXJV++4HwIxuKoKpj8dGlN/ZjDnt5N88FddbXV9m1q/mKnGNKlPlo0XJd27fhZn6C2lbNp2r4s8B/HvxJ4Pvc3tzNr+ntuL215MS+4gYKykMy4wOOV5bjJyPsLwjr9p4p0Kw1axffa3cSypkglc9VbBIDKcgjPBBHavwrjjw/zbgqcJYy06M9Izjs3vytPVO2uqs1s3Z2+8yTPMLm6apXUlunvbv2a/pn59WnQVtWnasW06Ctq07V+h1j8kpGzadBWzadqxrToK2bTtXhVj2KRs2lbVp2rFtK2rTtXh1j2aRs2lcD8dYrk6XpEqFvsayusgDfLvKjZkdzgPz259a760q1qeiWviPSLjTbwMbe4UK2xtrAgggg+oIB9OOc16XDGdU+Hs8wuZ1Y80KctV5STi2vNJtrzSN8ZhXjcJUoRdm1p6rVf8E+VaK9H8UfA/XNLuJpdJi/tWwG512MBMigA4ZTjceoGzOcdBkCuVHgLxO3Tw5qx+ljL/wDE1/fWXcVZHmlCOIwuLg4vvJJrylFtNPyaR+SVsuxeHm4VKTv6O3yfUwq+w/2Vbe+h+GKvdlzby30z2YeTcBFhVO0Z+UeYsnHHOT3yfJ/AX7M+rate+b4nf+yrBdwMFvKj3EhwNpBG5FXJPJyflxjnI+q9C0630jTrSxtI/KtbWJIIY9xbaigBRk5JwAOtfy5408eZRmmXQyLK6ka0udSlOOsYqKdlGS0cm3urpK63en6XwfkmKw2IeNxMXBWaSejd7brt69T/2Q=="), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     const f = new File([u8], "bd_rot6.jpg", { type: "image/jpeg" }), im = await loadImage(f), c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d").drawImage(im, 0, 0);
     const pool = await wkEnsure(1), x = pool && pool.find((y) => y.alive); if (!x) throw new Error("일꾼 없음");
     const m = await new Promise((r) => { wkSend(x, { type: "dims", file: f, rot: 0 }, { end: r }); setTimeout(() => r({}), 5000); });
     if (WK.sizeOK !== undefined) { SZE.st = 2; SZE.why = "첫 장이 먼저 정함"; return; }
     let dt = 255; if (m && m.thumb) { const a = thumb16(c); dt = 0; for (let i = 0; i < 256; i++) dt += Math.abs(a[i] - m.thumb[i]); dt /= 256; }
-    if (m && m.type === "dims" && m.W === c.width && m.H === c.height && dt < 12) WK.sizeOK = true;
+    if (m && (m.type === "cancelled" || m.type === "fail" || !m.type)) SZE.why = m.type === "cancelled" ? "취소됨(사용자가 먼저 시작)" : m.type === "fail" ? "못 함 " + String(m.msg || "").slice(0, 30) : "답 없음(5초)";
+    else if (m && m.type === "dims" && m.W === c.width && m.H === c.height && dt < 12) { WK.sizeOK = true; try { localStorage.setItem("bd.szok", key); } catch (e) {} }
     else SZE.why = "안 맞음 " + ((m && m.W) || "-") + "x" + ((m && m.H) || "-") + " 대 " + c.width + "x" + c.height + " · 차이 " + Math.round(dt);
     SZE.st = 2; } catch (e) { SZE.st = 3; SZE.why = String((e && e.message) || e).slice(0, 40); }
   SZE.ms = Math.round(performance.now() - t0);
@@ -8554,7 +8612,7 @@ function bookStage(P) {                                  /* (4단계 4c) 책: �
 }
 function stageLines(L, P) {                              /* (12-19) 이 장의 단계별 시간(ms): 웹 엔진과 앱 엔진을 같은 항목으로 - 스위치만 바꿔 같은 사진을 견줌. (v2.9.0) 장 밖 시간·앱 엔진 모서리·흑백 판 */
   const r = (v) => (v == null ? "-" : Math.round(v)), J = L.JOB_T || {}, R = L.RS_T || {}, N = L.NAT_T, F = L.NAT_FAIL, K = P && P.cornT, C = J.natC || (K && K.natC);
-  const NM = { fullCanvas: "원본", imread: "읽기", warp: "자르기", paper: "종이색", orient: "방향", detect0: "줄찾기", stiff: "틀", surfstiff: "면고르기", passes: "반복", local: "세부", flatkeep: "평평", gutter: "책안쪽", upright: "기울기", onestep: "한번에", bgnorm: "바탕", truecolor: "색", photofin: "그림색" };
+  const NM = { fullCanvas: "원본", imread: "읽기", warp: "자르기", paper: "종이색", orient: "방향", dirs: "방향값", edges: "변 따라가기", edgesBg: "그중 뒤에서 한 변", detect0: "줄찾기", stiff: "틀", surfstiff: "면고르기", passes: "반복", local: "세부", flatkeep: "평평", gutter: "책안쪽", upright: "기울기", onestep: "한번에", bgnorm: "바탕", truecolor: "색", photofin: "그림색" };
   const st = Object.keys(NM).filter((k) => R[k] != null && R[k] >= 0.5).map((k) => NM[k] + " " + r(R[k])).join(" · ");
   let out = Math.abs(autoTh() - 0.55) < 0.001 ? "" : "★ 그림 기준 " + autoTh().toFixed(2) + " (기본 0.55 아님 - 설정 '시험'에서 [기본으로])\n";
   const T = P && P.ts, dt = (a, b) => (T && T[a] != null && T[b] != null ? T[b] - T[a] : null), M = P && P.mlLog, A = P && P.autoLog;
@@ -8568,7 +8626,7 @@ function stageLines(L, P) {                              /* (12-19) 이 장의 �
     + (C ? "\n  앱 모서리: " + (C.fail ? "웹으로 넘김(" + C.fail + ") " + r(C.ms) : "넘기기 " + r(C.feed) + natHowTxt(C.pick) + " · 풀기+찾기 " + r(C.eng) + " · 모두 " + r(C.ms)) : "")
     + (N ? "\n  앱 펴기" + (N.thr != null ? "(코어 " + N.thr + (N.par === false ? " · 한 코어로" : "") + (N.fuse === false ? " · 합치기 끔" : "") + (N.icc ? " · 색 프로필→sRGB" : "") + ")" : "") + ": 사진 " + r(N.open) + " · 펴기 " + r(N.scan) + " · 흑백 판 " + r(N.tone) + " · 쓰기 " + r(N.write) + " · 받기 " + r(N.get) + (C ? "" : " · 넘기기 " + r(N.put) + natHowTxt(N.pick)) : "")
     + (st ? "\n  펴기 안: " + st : "")
-    + (L.HYB_T3 && L.HYB_T3.total != null ? "\n  휜 종이(3D" + (L.HYB_T3.native ? " · 앱" : " · 웹") + ") " + r(L.HYB_T3.total) + ": " + [["fit1", "면맞춤1"], ["render1", "펴기1"], ["detect2", "줄찾기2"], ["fit2", "면맞춤2"], ["render2", "펴기2"], ["detectF", "줄찾기3"], ["detectP", "다듬기 줄찾기"], ["local", "세부"], ["renderF", "끝 펴기"]].filter(([k]) => L.HYB_T3[k] != null).map(([k, nm]) => nm + " " + r(L.HYB_T3[k])).join(" · ") + " · 다듬기 " + (L.HYB_T3.polishPasses || 0) + "회" + (L.HYB_T3.full ? " · 큰 그림으로 다시 " + L.HYB_T3.full : "") + (L.HYB_T3.worse ? " · 되돌림" : "") + (L.HYB_T3.res1c != null ? "\n  첫 바퀴 뒤 휨 " + (L.HYB_T3.res1c / 100).toFixed(2) + "px / 기준 " + (L.HYB_T3.tolc / 100).toFixed(2) + "px → 둘째 바퀴 " + (L.HYB_T3.skip2 ? "건너뜀" : "돎") : "") : "");   /* (12-22 01:02 사용자: 첫 바퀴 뒤 휨·기준 표시) */
+    + (L.HYB_T3 && L.HYB_T3.total != null ? "\n  휜 종이(" + (L.HYB_T3.cx ? "새 3D" : "기존 3D") + (L.HYB_T3.native ? " · 앱" : " · 웹") + ") " + r(L.HYB_T3.total) + ": " + [["fit1", "면맞춤1"], ["render1", "펴기1"], ["detect2", "줄찾기2"], ["fit2", "면맞춤2"], ["render2", "펴기2"], ["detectF", "줄찾기3"], ["detectP", "다듬기 줄찾기"], ["local", "세부"], ["dirs", "그중 방향값"], ["renderF", "마지막 그리기"], ["tone", "색 정리"]].filter(([k]) => L.HYB_T3[k] != null).map(([k, nm]) => nm + " " + r(L.HYB_T3[k])).join(" · ") + " · 다듬기 " + (L.HYB_T3.polishPasses || 0) + "회" + (L.HYB_T3.full ? " · 큰 그림으로 다시 " + L.HYB_T3.full : "") + (L.HYB_T3.worse ? " · 되돌림" : "") + (L.HYB_T3.res1c != null ? "\n  첫 바퀴 뒤 휨 " + (L.HYB_T3.res1c / 100).toFixed(2) + "px / 기준 " + (L.HYB_T3.tolc / 100).toFixed(2) + "px → 둘째 바퀴 " + (L.HYB_T3.skip2 ? "건너뜀" : "돎") : "") : "");   /* (12-22 01:02 사용자: 첫 바퀴 뒤 휨·기준 표시) */
 }
 function thermRead() { if (!APP || typeof APP.thermal !== "function") return; if (!TT.thAt || performance.now() - TT.thAt > 10000) { TT.thAt = performance.now(); try { const o = JSON.parse(String(APP.thermal())); TT.th = o; if (!TT.th0 && o.bat != null) TT.th0 = o; if (o.hr != null) TT.hr = o.hr; } catch (e) {} } }
 function tbarText() {
@@ -8577,7 +8635,7 @@ function tbarText() {
     + " · 엔진 준비 " + s(T ? T.t.ready : null)];
   try { const st = stuckText(); if (st) a.unshift(st); } catch (e) {}
   try { const ch = chanText(); if (ch) a.push(ch); } catch (e) {}
-  try { const w = perfText(); if (w) a.push(w); const w3 = warm3Text(); if (w3) a.push(w3); const cp = camPreText(); if (cp) a.push(cp); const dg = diagText(0); if (dg) a.push(dg); const lf = loafText(5); if (lf) a.push(lf); const sd = sideText(); if (sd) a.push(sd); } catch (e) {}
+  try { const w = perfText(); if (w) a.push(w); const w3 = warm3Text(); if (w3) a.push(w3); const cp = camPreText(); if (cp) a.push(cp); const b5 = boot5Text(); if (b5) a.push(b5); const dg = diagText(0); if (dg) a.push(dg); const lf = loafText(5); if (lf) a.push(lf); const sd = sideText(); if (sd) a.push(sd); } catch (e) {}
   a.push("엔진 " + WK.pool.filter((x) => x.alive).length + "개" + (TT.starts ? " · 뜬 횟수 " + TT.starts : "") + "  " + WK.pool.map((x, i) => "E" + (i + 1) + " " + (x.w.tm ? s(x.w.tm.up) : "…") + (x.warmMs != null && x.warmMs >= 0 ? "(데움 " + s(x.warmMs) + ")" : "") + (x.thr ? " t" + x.thr : "")).join(" "));
   if (APP && typeof APP.thermal === "function") { thermRead();   // 폰 온도(앱만): 10초마다 (열 여유는 더 자주 물으면 안 나옴)
     const o = TT.th || {}; a.push("온도 " + (o.bat != null ? o.bat.toFixed(1) + "°C" : "-") + (TT.th0 ? " (앱 시작 " + TT.th0.bat.toFixed(1) + ")" : "") + " · 열 상태 " + (o.st != null && o.st >= 0 ? o.st : "-") + " · 열 여유 " + (TT.hr != null ? TT.hr.toFixed(2) : "-"));
@@ -8662,7 +8720,7 @@ function tbarBrief() { const { hd, x, o, sx } = tbarLines(), j = (a) => a.map((r
 function tbarHtml() { const { hd, x, o, sx } = tbarLines(), mx = x ? Math.max(1, ...x.f.concat(x.m).map((r) => r[1])) : 1, col = (t, a) => `<div style="flex:1;min-width:0"><b style="color:#ffd98a;font-size:13px">${t}</b>${a.map((r) => `<div style="display:flex;align-items:center;gap:5px;height:17px"><span style="width:52px;white-space:nowrap">${esc(r[0])}</span><i style="display:block;height:8px;border-radius:2px;width:${Math.max(2, Math.round(66 * r[1] / mx))}px;background:${r[2] ? "#ffd98a" : "#fff"}"></i><b>${r[1]}</b></div>`).join("")}</div>`;
   return { hd, html: (x ? `<div style="display:flex;gap:10px;margin:2px 0 3px">${col("찾기 " + sx(x.tf), x.f)}${col("만들기 " + sx(x.tf == null ? null : x.all - x.tf), x.m)}</div>` : "") + o.map((r) => `<div>${r[0] ? `<b style="color:#ffd98a">${esc(r[0])}</b> ` : ""}${esc(r[1])}</div>`).join("") }; }
 function tbarMore() { const a = [], st0 = stuckText(); if (st0) a.push(st0);   /* [자세히]의 앞부분: 예전 요약에 있던 줄들 */
-  try { const ch = chanText(), w = perfText(), w3 = warm3Text(), dg = diagText(6); if (ch) a.push(ch.replace(/\([^()]*\)/g, "")); if (w) a.push(w); if (w3) a.push(w3); const cp = camPreText(); if (cp) a.push(cp); if (dg) a.push(dg); const lf = loafText(3); if (lf) a.push(lf); const sd = sideText(); if (sd) a.push(sd); } catch (e) {}
+  try { const ch = chanText(), w = perfText(), w3 = warm3Text(), dg = diagText(6); if (ch) a.push(ch.replace(/\([^()]*\)/g, "")); if (w) a.push(w); if (w3) a.push(w3); const cp = camPreText(); if (cp) a.push(cp); const b5 = boot5Text(); if (b5) a.push(b5); if (dg) a.push(dg); const lf = loafText(3); if (lf) a.push(lf); const sd = sideText(); if (sd) a.push(sd); } catch (e) {}
   try { const P = typeof curPage === "function" ? curPage() : null, c = P && P.cam; if (c) a.push(camBrief(c)); } catch (e) {}
   if (TRN.txt) a.push("화면 전환: " + TRN.txt); return a.join("\n"); }
 function camBrief(c) {   /* (v2.9.15) 요약에 카메라 한 줄: 열기 · 찍은 뒤 카메라 화면 안 시간 */
@@ -9547,7 +9605,7 @@ function showResultPage(k, buzz) {
   setTimeout(bwPackIdle, 400); requestAnimationFrame(() => resFit());
   const P = PG.list[k]; if (!P || !P.res) return; adjKindBack(P);
   if (ST.working && !ready(P)) { PG.cur = k; renderPager(); pendingView(); return; }
-  if (TRN.on) { if (trnOk(P)) { trnResult(P, false); trnButtons(); } TRN.on = false; } /* (12-23 사용자) 여러 장: 첫 장이 나왔을 때는 가만히, 모두 끝났을 때 한 번(trnDone) */
+  if (TRN.on) { if (trnOk(P)) { trnResult(P, false); trnButtons(); } else trnLand(true); TRN.on = false; } /* (12-23 사용자) 여러 장: 첫 장이 나왔을 때는 가만히, 모두 끝났을 때 한 번(trnDone) */
   TRN.first = false;
   PG.cur = k; ST.res = P.res; ST.view = P.view; ST.strength = P.strength; setUrls(); zoomReset();
   for (const o of document.querySelectorAll("#toneSeg [data-s]")) o.setAttribute("aria-pressed", +o.dataset.s === P.strength);
@@ -9696,7 +9754,15 @@ function drawGuides() {
   const line = (pts, color, vert) => { ctx.strokeStyle = color; ctx.beginPath(); pts.p.forEach((p, i) => { const x = (vert ? pts.c[i] : p) * s, y = (vert ? p : pts.c[i]) * s; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); };
   const g = ST.res.guides; g.rulesH.forEach((p) => line(p, "#e0312b")); g.tlines.forEach((p) => line(p, "#1f9d3a")); g.rulesV.forEach((p) => line(p, "#2457d6", true));
 }
-$("showGuides").onchange = () => { drawGuides(); haptic(); };
+/* (v2.10.1) 새 3D: 마지막 다듬기 뒤의 선 · 글줄은 결과 그림에 안 쓰이므로 처리할 때 재지 않고, 굴곡 창을 처음 열 때 지금 보이는 그림에서 한 번 잼 */
+function lateLook() {
+  const r = ST.res, rows = r && r.rows, l = rows && rows[rows.length - 1]; if (!l || !l.late || !self.CX || typeof CV === "undefined" || !CV) return; const img = $("outCv").hidden ? $("outImg") : $("outCv"); if (!(img.naturalWidth || img.width) || ST.view === "orig") return;
+  const k = 0.5, c = document.createElement("canvas"); c.width = Math.round(r.W * k); c.height = Math.round(r.H * k); const g = c.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
+  let a = null, m = null; try { a = CV.imread(c); m = new CV.Mat(); CV.cvtColor(a, m, CV.COLOR_RGBA2RGB); const d = CX.toDet(CX.findDirs(m, 0, 0, (r.xh || 20) * k)), kx = c.width / r.W, ky = c.height / r.H;
+    const f = (L, hor) => (L || []).map((o) => ({ ...o, p: o.p.map((v) => (v + 0.5) / (hor ? kx : ky) - 0.5), c: o.c.map((v) => (v + 0.5) / (hor ? ky : kx) - 0.5) })), D2 = { xh: r.xh, rulesH: f(d.rulesH, true), rulesV: f(d.rulesV, false), tlines: f(d.tlines, true), rowlines: f(d.rowlines, true) };
+    delete l.late; rows.push(stageRow(D2)); r.guides = D2; fillTable(); } catch (e) { delete l.late; console.warn("lateLook", e); } finally { if (a) a.delete(); if (m) m.delete(); }
+}
+$("showGuides").onchange = () => { if ($("showGuides").checked) lateLook(); drawGuides(); haptic(); };
 
 /* pinch / double-tap zoom and drag on the result image */
 const ZM = { s: 1, x: 0, y: 0 };
@@ -10597,15 +10663,21 @@ function catalogSync() {
   }
   const now = booksSavedAt(); if (!a || a.saved !== now || !d || d.saved !== now) { try { APP.catalogSave(catalogText()); } catch (e) {} }
 }
+function booksStatAsk(titles) { return new Promise((res) => { const id = "b" + (CAT.seq = (CAT.seq || 0) + 1); let done = false; const end = (v) => { if (!done) { done = true; delete CAT.wait[id]; res(v); } }; (CAT.wait = CAT.wait || {})[id] = end; setTimeout(() => end(null), 8000); try { APP.booksStat(id, JSON.stringify(titles)); } catch (e) { end(null); } }); }
+window.onBooksStat = (id, o) => { const f = CAT.wait && CAT.wait[id]; if (f) f(o); };
+document.addEventListener("visibilitychange", () => { if (document.hidden) CAT.away = true; });
 function booksCheck(force) {
   if (!APP || !APP.bookInfo || CAT.busy || ST.working) return;
-  const now = performance.now(); if (!force && now - CAT.at < 4000) return; CAT.at = now; CAT.busy = true;
+  const now = performance.now(); if (!force && now - CAT.at < 4000) return;
+  if (!force && CAT.ok && CAT.okSaved === booksSavedAt() && !CAT.away) { CAT.skip = (CAT.skip || 0) + 1; return; }   /* (12-25 02:32 사용자) 첫 화면으로 돌아올 때: 책이 바뀌었거나 앱을 나갔다 온 때만 */
+  CAT.at = now; CAT.busy = true; CAT.away = false; const bg = !!APP.booksStat && !self.NO_BOOKBG; let ui = 0; const ut = (f) => { const t = performance.now(), v = f(); ui += performance.now() - t; return v; };
   (async () => {
     try {
-      catalogSync();
+      const B = bg ? await booksStatAsk(Object.values(booksAll()).filter((b) => b && b.title).map((b) => b.title)) : null;   /* 폴더 · 책마다 사진 세기는 뒤에서 */
+      if (!B || B.saved !== booksSavedAt()) ut(catalogSync);   // (앱 안 책목록 파일이 이 화면의 기록과 같으면 통째로 읽지 않음)
       if (APP.storeMigrate && !CAT.migr) { CAT.migr = 1; try { APP.storeMigrate(); } catch (e) {} }   /* (v2.7.33) 예전 다운로드/반듯스캔/<책>/ → 새 자리, 한 번 */
       // 기록이 없는 책 폴더(다운로드/반듯스캔/<책>/): 그 사진들로 책을 다시 세움 (사진 이름이 종류, 사진 안 주석이 쪽 번호·지문)
-      let folders = []; try { folders = JSON.parse(String(APP.bookFolders ? APP.bookFolders() : "[]")); } catch (e) {}
+      let folders = []; try { folders = B ? B.folders || [] : ut(() => JSON.parse(String(APP.bookFolders ? APP.bookFolders() : "[]"))); } catch (e) {}
       const all = booksAll(), have = new Set(Object.values(all).filter((b) => b && b.title).map((b) => fileSafe(b.title))); let back = 0;
       for (const n of folders) { if (have.has(n) || all[n]) continue; const m = await bookFromPhotos(n); if (m) { all[n] = m; back++; } }
       if (APP.oldPdfsClear && !CAT.cleared) { CAT.cleared = true; try { APP.oldPdfsClear(); } catch (e) {} }   // (예전 판: 앱 안에 따로 두던 책 PDF 원본은 지움 - 사진이 책)
@@ -10614,14 +10686,14 @@ function booksCheck(force) {
       if (APP.bookMove) for (const b of Object.values(booksAll())) if (b && b.title && b.fold !== 2 && !CAT.moving[b.title]) { CAT.moving[b.title] = 1; try { APP.bookMove(b.title); } catch (e) {} }
       const list = Object.values(booksAll()).filter((b) => b && b.title), st = {};
       for (let i = 0; i < list.length; i++) {                // (몇 권씩 나눠 셈: 화면이 멈추지 않게)
-        let v = null; try { v = JSON.parse(String(APP.bookInfo(list[i].title))); } catch (e) {} if (v) st[list[i].title] = v;
+        let v = B && B.info ? B.info[list[i].title] || null : null; if (!v) try { v = ut(() => JSON.parse(String(APP.bookInfo(list[i].title)))); } catch (e) {} if (v) st[list[i].title] = v;
         if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));
       }
       // (v2.7.18) 표지 사진은 있는데 기록에 표지 그림이 없는 책(예전 판에서 되살린 책 등): 한 권에 한 번 만들어 넣음
       CAT.covTried = CAT.covTried || {}; let cfix = 0;
       for (const b of list) { const v = st[b.title]; if (b.cover || !v || !(v.cover > 0) || CAT.covTried[b.title]) continue; CAT.covTried[b.title] = 1;
         const c = await coverFromPhoto(b.title); if (c) { const a2 = booksAll(); if (a2[b.title] && !a2[b.title].cover) { a2[b.title].cover = c; booksPut(a2); cfix++; } } }
-      CAT.stat = st; if (ST.mode === "3d" && !$("vStart").hidden) bookUi();
+      CAT.stat = st; CAT.ok = true; CAT.okSaved = booksSavedAt(); (CAT.log = CAT.log || []).push({ t: Math.round(now), ms: Math.round(performance.now() - now), ui: Math.round(ui), n: list.length }); if (CAT.log.length > 6) CAT.log.shift(); if (ST.mode === "3d" && !$("vStart").hidden) bookUi();
     } catch (e) { console.warn("books check", e); } finally { CAT.busy = false; }
   })();
 }
@@ -12450,6 +12522,7 @@ function rdcEnd() {
     const wIso = opt.wIso ?? 60, lam = opt.lam ?? 0.3, iters = opt.iters ?? 25, tol = opt.tol ?? 1e-4;
     const iso = []; const ns = 2 * model.nu, nt = 2 * model.nv;
     for (let a = 0; a <= ns; a++) for (let c = 0; c <= nt; c++) iso.push([a / ns * model.Wp, c / nt * model.Hp]);
+    const OE = new Uint8Array(No); obs.forEach((o, i) => { OE[i] = o.e || 0; }); const anyE = OE.some((v) => v);   /* (새 3D) 변 위의 점: 1 위 t = 0 · 2 오른 s = Wp · 3 아래 t = Hp · 4 왼 s = 0 */
     const OH = new Uint8Array(No), OK = new Int32Array(No), OW = new Float64Array(No), OX = new Float64Array(No), OY = new Float64Array(No);
     obs.forEach((o, i) => { OH[i] = o.hor ? 1 : 0; OK[i] = o.k; OW[i] = o.w; OX[i] = o.px; OY[i] = o.py; });
     // scratch: a surface point (value, d/ds, d/dt, its 16 control points) and its projection
@@ -12487,7 +12560,7 @@ function rdcEnd() {
       return n;
     };
     let robust = new Float64Array(No).fill(1);
-    const sOf = (i, kv_, q_) => OH[i] ? q_[i] : kv_[OK[i]], tOf = (i, kv_, q_) => OH[i] ? kv_[OK[i]] : q_[i];
+    const sOf = (m, i, kv_, q_) => OE[i] === 2 ? m.Wp : OE[i] === 4 ? 0 : OH[i] ? q_[i] : kv_[OK[i]], tOf = (m, i, kv_, q_) => OE[i] === 1 ? 0 : OE[i] === 3 ? m.Hp : OH[i] ? kv_[OK[i]] : q_[i];
     const costRest = (m) => {
       let e = 0;
       for (const c of corners) { surfI(m, c.s, c.tb ? m.Hp : 0, false); projI(m, SP.X); e += c.w * ((PR[0] - c.px) ** 2 + (PR[1] - c.py) ** 2); }
@@ -12498,23 +12571,23 @@ function rdcEnd() {
     };
     const cost = (m, kv_, q_) => {
       let e = 0;
-      for (let i = 0; i < No; i++) { surfI(m, sOf(i, kv_, q_), tOf(i, kv_, q_), false); projI(m, SP.X); e += robust[i] * OW[i] * ((PR[0] - OX[i]) ** 2 + (PR[1] - OY[i]) ** 2); }
+      for (let i = 0; i < No; i++) { surfI(m, sOf(m, i, kv_, q_), tOf(m, i, kv_, q_), false); projI(m, SP.X); e += robust[i] * OW[i] * ((PR[0] - OX[i]) ** 2 + (PR[1] - OY[i]) ** 2); }
       return e + costRest(m);
     };
-    const resid = (m) => { const r = new Float64Array(No); for (let i = 0; i < No; i++) { surfI(m, sOf(i, kv, q), tOf(i, kv, q), false); projI(m, SP.X); r[i] = Math.hypot(PR[0] - OX[i], PR[1] - OY[i]); } return r; };
+    const resid = (m) => { const r = new Float64Array(No); for (let i = 0; i < No; i++) { surfI(m, sOf(m, i, kv, q), tOf(m, i, kv, q), false); projI(m, SP.X); r[i] = Math.hypot(PR[0] - OX[i], PR[1] - OY[i]); } return r; };
     let mu = 1e-3, cur = cost(model, kv, q), lastGood = cur;
     const t0 = performance.now(), NE = 56, EIi = new Int32Array(No * NE), EIv = new Float64Array(No * NE), EIn = new Uint8Array(No), cI = new Float64Array(No), dI = new Float64Array(No);
     const S = new Float64Array(G * G), g = new Float64Array(G), j1 = new Float64Array(48), j2 = new Float64Array(48), j3 = new Float64Array(48), ii = new Int32Array(48);
     for (let it = 0; it < iters; it++) { S3._its = it + 1;
       // robust weights from the current residuals (the cost at them from the same residuals)
-      const res = resid(model), sg = 1.4826 * median(Array.from(res)) + 0.5;
-      robust = Float64Array.from(res, (r) => 1 / (1 + (r / (2.5 * sg)) ** 2));
+      const res = resid(model); let rs = Array.from(res); if (anyE) { const q2 = rs.filter((_, i) => !OE[i]); if (q2.length) rs = q2; } const sg = 1.4826 * median(rs) + 0.5;
+      robust = Float64Array.from(res, (r, i) => OE[i] ? 1 : 1 / (1 + (r / (2.5 * sg)) ** 2));
       { let e = 0; for (let i = 0; i < No; i++) e += robust[i] * OW[i] * res[i] * res[i]; cur = e + costRest(model); }
       S.fill(0); g.fill(0);
       for (let i = 0; i < No; i++) {
-        const hor = OH[i], s = hor ? q[i] : kv[OK[i]], t = hor ? kv[OK[i]] : q[i];
+        const hor = OH[i], s = sOf(model, i, kv, q), t = tOf(model, i, kv, q);
         surfI(model, s, t, true); projI(model, SP.X);
-        const dXq = hor ? SP.Xs : SP.Xt, dXk = hor ? SP.Xt : SP.Xs, n = fillJ(model, iK + OK[i], dXk);
+        const dXq = hor ? SP.Xs : SP.Xt, dXk = hor ? SP.Xt : SP.Xs, n = fillJ(model, OE[i] === 0 ? iK + OK[i] : OE[i] === 3 ? iH : -1, dXk);
         const qx = QB[0] * dXq[0] + QB[1] * dXq[1] + QB[2] * dXq[2], qy = QB[3] * dXq[0] + QB[4] * dXq[1] + QB[5] * dXq[2];
         const w = robust[i] * OW[i], rx = PR[0] - OX[i], ry = PR[1] - OY[i], c = w * (qx * qx + qy * qy) + 1e-6, d = w * (qx * rx + qy * ry), o = i * NE;
         for (let a = 0; a < n; a++) { const v = w * (JX[a] * qx + JY[a] * qy); EV[a] = v; EIi[o + a] = IDS[a]; EIv[o + a] = v; }
@@ -12874,7 +12947,7 @@ function rdcEnd() {
     let MX = G.MX, MY = G.MY;
     del(MX, MY, photo);
     // trim the outer 0.4 % like v2
-    const trim = (0.004 * Math.max(W, H)) | 0, base = cur.roi(new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)).clone(); cur.delete(); cur = base;
+    const trim = (0.004 * Math.max(W, H)) | 0, base = matCut(cur, new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)); cur.delete(); cur = base;
     W = cur.cols; H = cur.rows; const N = W * H;
     d = { ...d, rulesH: d.rulesH.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })), rulesV: d.rulesV.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })), tlines: d.tlines.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })) };
     progress(84, "그림자·얼룩 지우는 중"); await nextFrame();
@@ -12896,7 +12969,7 @@ function rdcEnd() {
       if (net.some((l) => l.some((p) => !isFinite(p[0]) || !isFinite(p[1])))) net = null; } catch (e) { net = null; }
     return { W, H, ng, nc, black, xh, rows, guides: d, tru, net };
   };
-  S3.Model = Model; S3.jac = jac; S3.rod = rod; S3.mm3 = mm3;
+  S3.Model = Model; S3.jac = jac; S3.rod = rod; S3.mm3 = mm3; self.HYBK = { Model, poseFromH, pageMaps, bil, fitFast };   /* (새 3D · 책 3D 가 같이 씀) */
   /* EXIF: FocalLengthIn35mmFilm (0xA405) from a JPEG, or null */
   S3.exifF35 = function (buf) {
     try {
@@ -13770,7 +13843,7 @@ function rdcEnd() {
       tm.r_maps = performance.now() - t - tm.r_canvas - tm.r_imread;
       const pct = self.NO_P256B ? percentile : percentile256;   /* (③-4 같은 값, 빠르게) */
       let cur = new CV.Mat(); CV.remap(photo, cur, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, new CV.Scalar(pct(pr, 85), pct(pg, 85), pct(pb, 85), 255)); del(MX, MY); if (!RDC.full || RDC.full.m !== photo) photo.delete();
-      if (keep) { const c2 = cur.roi(new CV.Rect(cut[0], cut[1], cut[2], cut[3])).clone(); cur.delete(); cur = c2; Wo = cut[2]; Ho = cut[3]; }
+      if (keep) { const c2 = matCut(cur, new CV.Rect(cut[0], cut[1], cut[2], cut[3])); cur.delete(); cur = c2; Wo = cut[2]; Ho = cut[3]; }
       tm.render = performance.now() - t; t = performance.now();
       let r;
       if (opts.inv && typeof photoFinish === "function") {      /* (색 있는 쪽: 그림 방식 색 - 종이 희게 하지 않음) */
@@ -14895,6 +14968,262 @@ function rdcEnd() {
   const runScan2D = self.runScan;                        // the 문서 engine, used for the finishing passes
   if (self.MODE3D) self.runScan = self.runScan3D;
 })();
+/*@NEW3D*/
+/* ---- 3. 새 3D (3D2) · 책 3D - 앱 엔진(bd_dir · bd_edge · bd_hyb2 · bd_book3)을 그대로 옮긴 것 (12-24 사용자: 아이폰에도) ----
+   글 방향 재기 → 외곽선 따라가기 → 둘을 함께 맞춘 종이 면 → 남은 휨만 줄마다 다듬기.
+   만나는 곳: runScan(3D 고르기) · 책 쪽 펴기(D3.page2d 앞) · 수정 화면의 미리보기. 끄기 self.NO_CX. 면 맞추기 계산은 위 1 묶음(self.HYBK)과 같이 씀 */
+(function () {
+  const { Model, poseFromH, pageMaps, bil, fitFast } = self.HYBK, CX = self.CX = { log: null };
+  const now = () => performance.now(), sz = (w, h) => new CV.Size(w, h), NONE = () => new CV.Size(0, 0);
+  const smin = (a, i0, i1) => { let v = Infinity; for (let i = i0; i < i1; i++) if (a[i] < v) v = a[i]; return v; };
+  /* ---------------- 글 방향 재기 (bd_dir) ---------------- */
+  function prep(im) {                                    // 둘레보다 어두운 정도 d · 회색 g (긴 변 1600)
+    let g = im, own = false; if (im.channels() !== 1) { g = new CV.Mat(); CV.cvtColor(im, g, CV.COLOR_RGB2GRAY); own = true; }
+    const k = Math.min(1, 1600 / Math.max(g.cols, g.rows)), s = new CV.Mat(); if (k < 1) CV.resize(g, s, NONE(), k, k, CV.INTER_AREA); else g.copyTo(s);
+    const m = new CV.Mat(), d = new CV.Mat(); CV.blur(s, m, sz(41, 41)); CV.subtract(m, s, d); m.delete(); const v = { d, g: s, kx: s.cols / g.cols, ky: s.rows / g.rows, W: s.cols, H: s.rows }; if (own) g.delete(); return v; }
+  const thr = (D, t, val) => { const o = new Uint8Array(D.length); for (let i = 0; i < D.length; i++) if (D[i] > t) o[i] = val; return o; };
+  const flipM = (A, W, H) => { const o = new Uint8Array(W * H); for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) o[x * H + y] = A[i]; return o; };   // 가로 · 세로 바꿈
+  function textDirs(v, ends, tail) {
+    const { W, H, kx, ky } = v, b = u8Mat(thr(v.d.data, 28, 1), W, H); let cc = ccStats(b), L = cc.lab.data32S; b.delete(); const S0 = cc.S, keep = new Uint8Array(cc.n);
+    for (let i = 1; i < cc.n; i++) { const w = S0[5 * i + 2], h = S0[5 * i + 3], a = S0[5 * i + 4]; if (h >= 4 && h <= 40 && w >= 2 && w <= 60 && a >= 8 && a < 0.9 * w * h) keep[i] = 1; }
+    const T = new Uint8Array(W * H); for (let i = 0; i < T.length; i++) if (keep[L[i]]) T[i] = 255; del(cc.lab, cc.st);
+    const m = u8Mat(closeR(T, W, H, 17, 3), W, H); cc = ccStats(m); m.delete(); L = cc.lab.data32S; const S = cc.S, out = [];
+    for (let i = 1; i < cc.n; i++) { const x0 = S[5 * i], y0 = S[5 * i + 1], w = S[5 * i + 2], h = S[5 * i + 3]; if (w < 80 || h > 0.35 * w || h < 9) continue;
+      const top = new Int32Array(w).fill(-1), bot = new Int32Array(w).fill(-1); for (let y = y0; y < y0 + h; y++) { const r = y * W + x0; for (let x = 0; x < w; x++) if (L[r + x] === i && T[r + x]) { if (top[x] < 0) top[x] = y; bot[x] = y; } }
+      const xs = [], cs = [], hs = []; for (let u = 0; u + 24 <= w; u += 8) { let a = 1e9, z = -1; for (let x = u; x < u + 24; x++) if (top[x] >= 0) { if (top[x] < a) a = top[x]; if (bot[x] > z) z = bot[x]; } if (z >= 0) { xs.push(x0 + u + 11.5); cs.push((a + z) / 2); hs.push(z - a + 1); } }
+      if (xs.length < 6) continue; const mh = median(hs); if (mh < 9 || mh > 34 || w < 4.5 * mh) continue;
+      const X = [], C = []; for (let j = 0; j < xs.length; j++) if (Math.abs(hs[j] - mh) < 0.35 * mh) { X.push(xs[j]); C.push(cs[j]); } const nX = X.length; if (nX < 6 || nX < 0.6 * xs.length || X[nX - 1] - X[0] < 4 * mh) continue;
+      const len = X[nX - 1] - X[0], dg = len < 9 * mh ? 1 : len < 30 * mh ? 2 : 3, Wt = new Array(nX).fill(1), r = new Array(nX); let f = null, md = 0;
+      for (let it = 0; it < 5; it++) { f = polyfit(X, C, dg, Wt); for (let j = 0; j < nX; j++) r[j] = Math.abs(C[j] - f(X[j])); md = median(r); for (let j = 0; j < nX; j++) { const e = r[j] / (2 * md + 0.3); Wt[j] = 1 / (1 + e * e); } }
+      if (md > 0.12 * mh) continue;
+      let e0 = 0, e1 = 0; const R5 = 5 * mh; if (tail && len > 20 * mh) for (let e = 0; e < 2; e++) { const q = []; for (let j = 0; j < nX; j++) { const d = e ? X[nX - 1] - X[j] : X[j] - X[0]; if (d < 2.2 * mh) q.push(C[j] - f(X[j])); } if (q.length >= 3) { const z = clamp(median(q), -0.5 * mh, 0.5 * mh), t = Math.abs(z) > 0.03 * mh ? z : 0; if (e) e1 = t; else e0 = t; } }
+      const Xn = X[nX - 1], fe = (x) => { const a = clamp(1 - (x - X[0]) / R5, 0, 1), c = clamp(1 - (Xn - x) / R5, 0, 1); return f(x) + 1.35 * (e0 * a * a + e1 * c * c); };
+      const p = [], c = [], sp = Math.max(4, mh / 2); for (let x = X[0]; x <= Xn; x += sp) { p.push((x + 0.5) / kx - 0.5); c.push((fe(x) + 0.5) / ky - 0.5); }
+      if (p.length >= 5) { if (ends && w > 8 * mh) ends.push({ xl: x0, yl: f(Math.max(x0, X[0] - 12)), xr: x0 + w - 1, yr: f(Math.min(x0 + w - 1, Xn + 12)), h: mh }); out.push({ p, c, base: c.slice(), txt: true, th: mh / ky, T: 0 }); } }
+    del(cc.lab, cc.st); return out; }
+  const midGray = (G, L, M, xs, yAt, q, st) => { const up = [], dn = [], mid = []; for (let i = 0; i < xs.length; i += st) { const x = xs[i] | 0, y = yAt(i); if (y - q < 0 || y + q >= M) continue; up.push(G[(y - q) * L + x]); dn.push(G[(y + q) * L + x]); mid.push(G[y * L + x]); } return { up, dn, mid }; };
+  function longDirs(v, hor, my) {                        // 종이 변과 나란히 가까이 있는 긴 인쇄 테두리: 휘었어도 씀
+    const D = hor ? v.d.data : flipM(v.d.data, v.W, v.H), G = hor ? v.g.data : flipM(v.g.data, v.W, v.H), L = hor ? v.W : v.H, M = hor ? v.H : v.W, kp = hor ? v.kx : v.ky, kc = hor ? v.ky : v.kx, out = [];
+    const a = closeR(openR(thr(D, 20, 255), L, M, 21, 1), L, M, 25, 3);
+    for (const c of curvesFromMask(a, L, M, true, 0.6 * L, 70)) { if (c.th > 10) continue; const md = median(c.c), near = Math.min(md, M - 1 - md); if (near < 0.012 * M || near > my * (hor ? v.ky : v.kx) + 0.1 * M) continue;
+      const e = Math.floor(c.p.length / 40), P = c.p.slice(e, c.p.length - e), C = c.c.slice(e, c.c.length - e), f = polyfit(P, C, 6), r = P.map((x, i) => Math.abs(C[i] - f(x))), len = P[P.length - 1] - P[0]; if (percentile(r, 90) > 1.6 || P.length < 0.8 * len) continue;
+      const q = ((c.th / 2) | 0) + 4, { up, dn, mid } = midGray(G, L, M, P, (i) => C[i] | 0, q, 8); if (up.length < 20 || Math.abs(median(up) - median(dn)) > 18 || Math.min(median(up), median(dn)) - median(mid) < 30) continue;
+      const p = [], cc = []; for (let x = P[0]; x <= P[P.length - 1]; x += 8) { p.push((x + 0.5) / kp - 0.5); cc.push((f(x) + 0.5) / kc - 0.5); } out.push({ p, c: cc, th: c.th / kc, T: 0 }); }
+    return out; }
+  function ruleDirs(v, hor) {                            // 표선 · 밑줄: 가늘고 매끄럽고 양쪽 색이 같은 선
+    const D = hor ? v.d.data : flipM(v.d.data, v.W, v.H), G = hor ? v.g.data : flipM(v.g.data, v.W, v.H), L = hor ? v.W : v.H, M = hor ? v.H : v.W, kp = hor ? v.kx : v.ky, kc = hor ? v.ky : v.kx, out = [];
+    const a = closeR(openR(thr(D, 18, 255), L, M, 25, 1), L, M, 11, 3);
+    for (const c0 of curvesFromMask(a, L, M, true, 60, 70)) { if (c0.th > 9 || c0.p.length < 40) continue; let P = [], C = []; const q = ((c0.th / 2) | 0) + 4;
+      for (let i = 0; i < c0.p.length; i++) { const x = c0.p[i] | 0, y = Math.round(c0.c[i]); if (y - q < 0 || y + q >= M || Math.abs(G[(y - q) * L + x] - G[(y + q) * L + x]) > 40) continue; P.push(c0.p[i]); C.push(c0.c[i]); } if (P.length < 40 || P.length < 0.5 * c0.p.length) continue;
+      if (P[P.length - 1] - P[0] > 900) { const e = Math.floor(P.length / 40); P = P.slice(e, P.length - e); C = C.slice(e, C.length - e); }
+      const len = P[P.length - 1] - P[0], md = median(C); if (md < 0.012 * M || md > 0.988 * M || P.length < 0.6 * len) continue;
+      const f = polyfit(P, C, len < 150 ? 1 : len < 400 ? 2 : len < 900 ? 4 : 6), r = P.map((x, i) => Math.abs(C[i] - f(x))); if (percentile(r, 90) > 1.2) continue;
+      const { up, dn, mid } = midGray(G, L, M, P, (i) => Math.round(f(P[i])), q, 4); if (up.length < 10) continue; const u6 = percentile(up, 60), d6 = percentile(dn, 60); if (Math.abs(u6 - d6) > 18 || Math.min(u6, d6) - median(mid) < 18) continue;
+      const p = [], cc = [], sp = Math.min(8, len / 8); for (let x = P[0]; x <= P[P.length - 1]; x += sp) { p.push((x + 0.5) / kp - 0.5); cc.push((f(x) + 0.5) / kc - 0.5); } out.push({ p, c: cc, th: c0.th / kc, T: 0 }); }
+    return out; }
+  function sideDirs(v, E) {                              // 글상자 양옆: 글줄 끝이 여럿 한 줄로 서 있으면 원래 수직
+    const out = [], M = Math.max(v.W, v.H);
+    const run = (S) => { S.sort((a, b) => a.y - b.y); let bi = 0, bn = 0; for (let i = 0; i < S.length;) { let j = i + 1; while (j < S.length && S[j].y - S[j - 1].y < 6 * S[j].h) j++; if (j - i > bn) { bn = j - i; bi = i; } i = j; } return S.slice(bi, bi + bn); };
+    for (let s = 0; s < 2; s++) { let A = E.map((e) => s ? { x: e.xr, y: e.yr, h: e.h } : { x: e.xl, y: e.yl, h: e.h });
+      for (let k = 0; k < 6 && A.length >= 6; k++) { let bn = 0, ba = 0, bb = 0;
+        for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const dy = A[j].y - A[i].y; if (Math.abs(dy) < 0.12 * M) continue; const b = (A[j].x - A[i].x) / dy, a = A[i].x - b * A[i].y; if (Math.abs(b) > 0.12) continue; let n = 0; for (const p of A) if (Math.abs(p.x - a - b * p.y) < 0.5 * p.h) n++; if (n > bn) { bn = n; ba = a; bb = b; } }
+        if (bn < 6) break; let f = null, Y = [], X = [], tol = 0.7, ok = true;
+        for (let it = 0; it < 4; it++) { const S = run(A.filter((p) => Math.abs(p.x - (it ? f(p.y) : ba + bb * p.y)) < tol * p.h)); Y = S.map((p) => p.y); X = S.map((p) => p.x); const lo = Math.min(1e9, ...Y), hi = Math.max(-1e9, ...Y); if (Y.length < 6 || hi - lo < 0.18 * M) { ok = false; break; } f = polyfit(Y, X, Y.length >= 10 && hi - lo > 0.35 * M ? 2 : 1); tol = 0.45; }
+        if (!ok) { A = A.filter((p) => Math.abs(p.x - ba - bb * p.y) >= 0.5 * p.h); continue; }
+        const lo = Math.min(...Y), hi = Math.max(...Y); let near = 0; const R = []; for (const p of A) { const d = Math.abs(p.x - f(p.y)); if (p.y >= lo && p.y <= hi && d < 6 * p.h) near++; if (d >= 0.45 * p.h) R.push(p); } A = R;
+        if (Y.length < 0.45 * near) continue;
+        const p = [], c = []; for (let j = 0; j <= 24; j++) { const y = lo + (hi - lo) * j / 24; p.push((y + 0.5) / v.ky - 0.5); c.push((f(y) + 0.5) / v.kx - 0.5); } out.push({ p, c, txt: true, T: Math.min(1, Y.length / 12), th: 1 }); } }
+    return out; }
+  function trust(L, M) {                                 // 이웃끼리 방향이 제각각인 곳(서명 · 그림 · 손글씨)은 힘만 줄임
+    const sl = (c, x) => { let i = 0; const n = c.p.length; while (i + 2 < n && c.p[i + 1] < x) i++; const a = i >= 2 ? i - 2 : 0, b = Math.min(n - 1, i + 3); return 57.3 * (c.c[b] - c.c[a]) / Math.max(1e-6, c.p[b] - c.p[a]); };
+    const md = L.map((c) => median(c.c)), W = L.map(() => 1), wmed = (q) => { let a = 0, t = 0; for (const e of q) t += e[1]; for (const e of q) { a += e[1]; if (a >= t / 2) return e[0]; } return q[q.length - 1][0]; }, by = (a, b) => a[0] - b[0] || a[1] - b[1];
+    for (let i = 0; i < L.length; i++) { const c = L[i], e = c.p[c.p.length - 1], xc = (c.p[0] + e) / 2, yc = md[i]; if (e - c.p[0] > 0.3 * M) continue; const v = []; let tot = 0;
+      for (let j = 0; j < L.length; j++) { if (j === i) continue; const o = L[j], x = clamp(xc, o.p[0], o.p[o.p.length - 1]), d = Math.hypot(x - xc, md[j] - yc) / (0.08 * M); if (d > 2) continue; const w = Math.exp(-0.5 * d * d); v.push([sl(o, x), w]); tot += w; }
+      if (v.length < 3 || tot < 1) continue; v.sort(by); const me = wmed(v), s0 = sl(c, xc), r = v.map((q) => [Math.abs(q[0] - me), q[1]]).sort(by), mad = wmed(r), z = Math.abs(s0 - me) / Math.max(1.5, 2 * mad); W[i] = 1 / (1 + z * z) * (mad > 2.5 ? 6.25 / (mad * mad) : 1); }
+    L.forEach((c, i) => { c.T = Math.max(0.05, W[i]); }); }
+  function shortDirs(v) {                                // 짧고 또렷한 곧은 선(번호 밑줄 등): 기울기만
+    const L = v.W, M = v.H, B = thr(v.d.data, 20, 255), D = v.d.data, m = u8Mat(openR(B, L, M, 21, 1), L, M), cc = ccStats(m), S = cc.S, out = []; m.delete(); del(cc.lab, cc.st);
+    const ink = (x0, x1, y0, y1) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(L, x1); y1 = Math.min(M, y1); let k = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (B[y * L + x]) k++; return k; };
+    for (let i = 1; i < cc.n; i++) { const x0 = S[5 * i], y0 = S[5 * i + 1], w = S[5 * i + 2], h = S[5 * i + 3]; if (w < 40 || w > 0.35 * L || h > 14 || h > 0.3 * w || S[5 * i + 4] < 0.5 * w) continue; if (x0 < 8 || y0 < 12 || x0 + w > L - 8 || y0 + h > M - 12) continue;
+      if (ink(x0 - 12, x0 - 2, y0 - 4, y0 + h + 4) > 2 || ink(x0 + w + 2, x0 + w + 12, y0 - 4, y0 + h + 4) > 2) continue;
+      if (ink(x0, x0 + w, y0 - 7, y0 - 2) > 0.05 * w || ink(x0, x0 + w, y0 + h + 2, y0 + h + 7) > 0.05 * w) continue;
+      const X = [], C = []; for (let x = x0 + 2; x < x0 + w - 2; x++) { let s0 = 0, s1 = 0; for (let y = y0 - 1; y <= y0 + h; y++) { const g = Math.max(0, D[y * L + x] - 10); s0 += g; s1 += g * y; } if (s0 > 0) { X.push(x); C.push(s1 / s0); } } if (X.length < 30) continue;
+      const f = polyfit(X, C, 1), r = X.map((x, j) => Math.abs(C[j] - f(x))); if (percentile(r, 90) > 0.8) continue;
+      const p = [], c = []; for (let j = 0; j < 8; j++) { const x = X[0] + (X[X.length - 1] - X[0]) * j / 7; p.push((x + 0.5) / v.kx - 0.5); c.push((f(x) + 0.5) / v.ky - 0.5); } out.push({ p, c, base: c.slice(), txt: true, th: 8 / v.ky, T: 0 }); }
+    return out; }
+  CX.findDirs = function (im, mx = 0, my = 0, xh = 0, tail = false) {
+    const v = prep(im), E = [], o = { t: textDirs(v, E, tail), h: ruleDirs(v, true), v: ruleDirs(v, false), s: null, b: null, xh: 0 }, fh = xh <= 0 ? longDirs(v, true, my) : [], fv = xh <= 0 ? longDirs(v, false, mx) : [];
+    o.s = shortDirs(v); o.xh = xh > 0 ? xh : textHeight(inkMask(v.g), v.W, v.H) / v.ky;
+    const add = (R, N) => { const n0 = R.length; for (const c of N) { const e = c.p[c.p.length - 1], x = (c.p[0] + e) / 2, y = median(c.c); let dup = false; for (let i = 0; i < n0 && !dup; i++) { const r = R[i], z = r.p[r.p.length - 1]; dup = z - r.p[0] > 0.5 * (e - c.p[0]) && r.p[0] < x && z > x && Math.abs(median(r.c) - y) < Math.max(8, 0.5 * o.xh); } if (!dup) R.push(c); } };
+    add(o.h, fh); add(o.v, fv); o.s = o.s.filter((c) => !o.h.some((r) => r.p[0] <= c.p[c.p.length - 1] && r.p[r.p.length - 1] >= c.p[0] && Math.abs(median(r.c) - median(c.c)) < 8));
+    const M = Math.max(im.cols, im.rows); trust([...o.t, ...o.h, ...o.s], M); trust(o.v, M); o.b = sideDirs(v, E); del(v.d, v.g); return o; };
+  const toDet = CX.toDet = (o) => { const f = (L) => L.filter((c) => c.T >= 0.4).map((c) => { const g = { ...c }; delete g.T; return g; }); return { xh: o.xh, rulesH: f(o.h), rulesV: f(o.v), tlines: f(o.t), rowlines: [] }; };
+  CX.dirStat = (o, W, H) => { const M = Math.max(W, H), d = o.t.map((c) => { let a = Infinity, b = -Infinity; for (const y of c.c) { if (y < a) a = y; if (y > b) b = y; } return (b - a) / M; }); return { n: d.length, p50: d.length ? percentile(d, 50) : 0, p75: d.length ? percentile(d, 75) : 0, p90: d.length ? percentile(d, 90) : 0 }; };
+  CX.go = (s) => s.n >= 5 && s.p75 > 0.006;
+  /* ---------------- 외곽선 따라가기 (bd_edge) ---------------- */
+  const AB = [[0, 1], [1, 2], [3, 2], [0, 3]], SNAP = 0.02, PINW = 0.5, FREE3 = 0.10, RANGE = 0.13, BEND = 0.25, CAP = 6;
+  function bestPath(c, N, n, r, m) {
+    let J = new Float32Array(n).fill(1e9), Q = new Float32Array(n); const B = new Int8Array(N * n); for (let o = r - m; o <= r + m; o++) J[o] = c[o];
+    for (let x = 1; x < N; x++) { const X = x * n; for (let o = 0; o < n; o++) { let v = J[o], k = 0, t; if (o > 0 && (t = J[o - 1] + BEND) < v) { v = t; k = -1; } if (o + 1 < n && (t = J[o + 1] + BEND) < v) { v = t; k = 1; } if (o > 1 && (t = J[o - 2] + 2 * BEND) < v) { v = t; k = -2; } if (o + 2 < n && (t = J[o + 2] + 2 * BEND) < v) { v = t; k = 2; } Q[o] = v + c[X + o]; B[X + o] = k; } const z = J; J = Q; Q = z; }
+    const p = new Int32Array(N); let o = r; for (let q = r - m; q <= r + m; q++) if (J[q] < J[o]) o = q; p[N - 1] = o; for (let x = N - 1; x > 0; x--) { o += B[x * n + o]; p[x - 1] = o; } return p; }
+  // hold = { lock: [4], pins: [[변, x, y]…] } - 수정 화면에서 사람이 정한 것(사진 좌표)
+  const holdOf = (v) => { const h = { lock: [false, false, false, false], pins: [] }; if (v && v.length) { for (let i = 0; i < 4; i++) h.lock[i] = !!(v[0] >> i & 1); for (let i = 1; i + 2 < v.length; i += 3) h.pins.push([v[i] | 0, v[i + 1], v[i + 2]]); } return h; };
+  const holdTurn = (h, k, s) => ({ lock: [0, 1, 2, 3].map((i) => h.lock[(i - k + 4) % 4]), pins: h.pins.map(([a, x, y]) => [(a + k) % 4, x * s, y * s]) });
+  function paperOf(lab, q) {                             // 종이색 = 네모 안 밝은 쪽 절반의 가운데 색
+    const W = lab.cols, H = lab.rows, D = lab.data32F, msk = CV.Mat.zeros(H, W, CV.CV_8U), pq = CV.matFromArray(4, 1, CV.CV_32SC2, q.flat().map((v) => v | 0)); CV.fillConvexPoly(msk, pq, new CV.Scalar(1)); const K = msk.data, v = []; for (let y = 0; y < H; y += 6) for (let x = 0; x < W; x += 6) if (K[y * W + x]) { const i = 3 * (y * W + x); v.push([D[i], D[i + 1], D[i + 2]]); } del(msk, pq);
+    if (v.length <= 50) return { A: 0, B: 0, S: 3, L: 60 }; v.sort((a, b) => b[0] - a[0]); v.length = v.length >> 1; const A = median(v.map((c) => c[1])), B = median(v.map((c) => c[2])); return { A, B, L: v[v.length >> 1][0], S: Math.max(2, 1.5 * median(v.map((c) => Math.hypot(c[1] - A, c[2] - B)))) }; }
+  function traceLab(lab, k, corners, freeEnd, hold) {
+    const E = { q: corners.map((p) => p.slice()), s: [], bend: 0, n: 0, moved: false }, q = corners.map((p) => [p[0] * k, p[1] * k]), cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4, PP = paperOf(lab, q), sW = lab.cols, sH = lab.rows;
+    for (let i = 0; i < 4; i++) { const S = { ok: false, p: [], len: 0, off: 0, bend: 0, str: 0, cont: 0, in: 0, peel: 0 }; E.s.push(S); const a = q[AB[i][0]], b = q[AB[i][1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 60) continue;
+      const dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L; let nx = -dy, ny = dx; if ((cx - a[0]) * nx + (cy - a[1]) * ny < 0) { nx = -nx; ny = -ny; }
+      const pn = []; let far = 0; for (const h of hold.pins) if (h[0] === i) { const X = h[1] * k - a[0], Y = h[2] * k - a[1], u = X * dx + Y * dy, v = X * nx + Y * ny; if (u > 0.02 * L && u < 0.98 * L && Math.abs(v) < 0.45 * L) { pn.push([u / L, v]); far = Math.max(far, Math.abs(v)); } }
+      const r = Math.floor(Math.max(RANGE * L, far + 0.03 * L)), P = 8, N = Math.max(30, Math.floor(L / 3)), n = 2 * r + 1, hh = n + 2 * P, mX = new CV.Mat(hh, N, CV.CV_32F), mY = new CV.Mat(hh, N, CV.CV_32F), AX = mX.data32F, AY = mY.data32F;
+      for (let o = 0, z = 0; o < hh; o++) for (let x = 0; x < N; x++, z++) { const u = x / (N - 1) * L, v = o - r - P; AX[z] = a[0] + dx * u + nx * v; AY[z] = a[1] + dy * u + ny * v; }
+      const T = new CV.Mat(), T2 = new CV.Mat(); CV.remap(lab, T2, mX, mY, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); CV.GaussianBlur(T2, T, NONE(), 2.5, 0.5); del(mX, mY, T2); const D = T.data32F, R3 = 3 * N;
+      const e = new Float32Array(N * n), g = new Float32Array(N * n), c = new Float32Array(N * n), pin = new Float32Array(N * n), cw = [1, 1.6, 1.6];
+      for (let o = 0; o < n; o++) { const B = (o + P - 5) * R3; for (let x = 0; x < N; x++) { let d1 = 0, d2 = 0; for (let ch = 0; ch < 3; ch++) { const z = B + 3 * x + ch, w0 = D[z], w1 = D[z + R3], w2 = D[z + 2 * R3], w3 = D[z + 3 * R3], w4 = D[z + 4 * R3], w6 = D[z + 6 * R3], w7 = D[z + 7 * R3], w8 = D[z + 8 * R3], w9 = D[z + 9 * R3], w10 = D[z + 10 * R3], A = ((w7 + w8 + w9 + w10) / 4 - (w0 + w1 + w2 + w3) / 4) * cw[ch], C = ((w6 + w7) / 2 - (w3 + w4) / 2) * cw[ch]; d1 += A * A; d2 += C * C; }
+        const z = x * n + o; e[z] = Math.min(CAP, Math.sqrt(d1)) / CAP; g[z] = Math.sqrt(d2); } }
+      for (let x = 0; x < N; x++) { const z = x * n; for (let o = 0; o < n; o++) { const up = g[z + (o ? o - 1 : 0)], dn = g[z + (o + 1 < n ? o + 1 : o)]; if (!(g[z + o] >= Math.max(up, dn) * 0.97)) e[z + o] *= 0.6; c[z + o] = 1 - e[z + o]; } }
+      for (let o = 0; o < n; o++) { const r0 = Math.min(hh - 1, o + P + 4) * R3, r1 = Math.min(hh - 1, o + P + 7) * R3; for (let x = 0; x < N; x++) { const u = r0 + 3 * x, w = r1 + 3 * x, A = (D[u + 1] + D[w + 1]) / 2 - PP.A, B = (D[u + 2] + D[w + 2]) / 2 - PP.B, l = (D[u] + D[w]) / 2, d = (Math.sqrt(A * A + B * B) - PP.S) / 8, v = Math.max(l < 0.3 * PP.L ? 1 : 0, Math.min(1, Math.max(0, d))), z = x * n + o; pin[z] = 1 - v; c[z] += PINW * v; } }
+      for (const h of pn) { const x = Math.round(h[0] * (N - 1)), o1 = Math.round(h[1]) + r; for (let o = 0; o < n; o++) if (Math.abs(o - o1) > 1) c[x * n + o] += 1e4; }
+      const m = Math.max(2, Math.floor(freeEnd * L)), stat = (w) => { let mean = 0, h = 0, t = 0; const x0 = Math.floor(0.08 * N), x1 = Math.floor(0.92 * N); for (let x = 0; x < N; x++) { const v = e[x * n + w[x]]; mean += v; if (x >= x0 && x < x1) { t++; if (v > 0.45) h++; } } return [mean / N, h / Math.max(1, t)]; };
+      let p = bestPath(c, N, n, r, m), [mean, cont] = stat(p);
+      for (let t = 0; t < (pn.length ? 0 : 4); t++) { const c2 = c.slice(); for (let x = 0; x < N; x++) { const tp = Math.min(1, Math.min(x, N - 1 - x) / (0.06 * N)), lim = Math.max(0, Math.trunc(p[x] - 5 * tp) + (tp < 1 ? 1 : 0)); for (let o = lim; o < n; o++) if (c2[x * n + o] < 3) c2[x * n + o] = 3; }
+        const p2 = bestPath(c2, N, n, r, m), [m2, k2] = stat(p2); if (k2 < 0.97 || m2 < 0.95) break;
+        { const A = [0, 0, 0], B2 = [0, 0, 0]; let na = 0, nb = 0; for (let x = Math.floor(0.1 * N); x < Math.floor(0.9 * N); x += 3) for (let o = 0; o < 3; o++) { const gp = p[x] - p2[x]; if (gp < 10) continue; const u = (P + p2[x] + Math.floor(gp * (0.35 + 0.15 * o))) * R3 + 3 * x, w = Math.min(hh - 1, P + p[x] + 7 + 3 * o) * R3 + 3 * x; for (let ch = 0; ch < 3; ch++) { A[ch] += D[u + ch]; B2[ch] += D[w + ch]; } na++; nb++; }
+          if (na > 0.6 * N * 0.8 && Math.hypot(Math.hypot(A[1] / na - B2[1] / nb, A[2] / na - B2[2] / nb) * 1.6, (A[0] / na - B2[0] / nb) * 0.6) > 7) break; }
+        p = p2; mean = m2; cont = k2; S.peel++; }
+      T.delete(); const pf = new CV.Mat(1, N, CV.CV_32F), ps = new CV.Mat(); { const F = pf.data32F; for (let x = 0; x < N; x++) F[x] = p[x] - r; } CV.GaussianBlur(pf, ps, NONE(), 4, 0.01, CV.BORDER_REPLICATE); const V = Float32Array.from(ps.data32F); del(pf, ps);
+      const x0 = Math.floor(0.05 * N), x1 = N - 1 - x0, v0 = V[x0], v1 = V[x1]; let out = 0, mxo = 0, mxb = 0, tin = 0, rim = 0; const rx = 0.012 * sW, ry = 0.012 * sH;
+      for (let x = 0; x < N; x++) { const u = x / (N - 1) * L, v = V[x], px = a[0] + dx * u + nx * v, py = a[1] + dy * u + ny * v; S.p.push([px / k, py / k]); if (px < 2 || py < 2 || px > sW - 3 || py > sH - 3) out++; if (x >= x0 && x <= x1) { mxo = Math.max(mxo, Math.abs(v)); mxb = Math.max(mxb, Math.abs(v - (v0 + (v1 - v0) * (x - x0) / Math.max(1, x1 - x0)))); } tin += pin[x * n + p[x]]; const qx = a[0] + dx * u, qy = a[1] + dy * u; if (qx < rx || qy < ry || qx > sW - 1 - rx || qy > sH - 1 - ry) rim++; }
+      S.len = L / k; S.off = mxo / L; S.bend = mxb / L; S.str = mean; S.in = tin / N; S.cont = cont; S.ok = pn.length > 0 || (mean >= 0.95 && cont >= 0.95 && out < 0.03 * N && rim < 0.5 * N); }
+    for (const v of E.s) if (v.ok) { E.n++; E.bend = Math.max(E.bend, v.bend); } return E; }
+  const endLine = (s, head) => { const N = s.p.length; if (N < 30 || s.str < 0.8) return null; const a = Math.floor(0.03 * N), b = Math.floor(0.12 * N), p = s.p[head ? a : N - 1 - a], q = s.p[head ? b : N - 1 - b]; return [p[0], p[1], p[0] - q[0], p[1] - q[1]]; };
+  CX.traceEdges = function (rgb, corners, hold = holdOf()) {
+    const T0 = now(), k = Math.min(1, 1400 / Math.max(rgb.cols, rgb.rows)), s = new CV.Mat(), f8 = new CV.Mat(), f = new CV.Mat(), lab = new CV.Mat(); if (k < 1) CV.resize(rgb, s, NONE(), k, k, CV.INTER_AREA); else rgb.copyTo(s); CV.GaussianBlur(s, f8, NONE(), 0.8); f8.convertTo(f, CV.CV_32F, 1 / 255); CV.cvtColor(f, lab, CV.COLOR_RGB2Lab); del(s, f8, f);
+    let E = traceLab(lab, k, corners, 0.004, hold);
+    if (!hold.lock.every(Boolean)) { const C = [[0, 1, 3, 1], [0, 0, 1, 1], [2, 0, 1, 0], [2, 1, 3, 0]], score = (e) => e.s.reduce((a, v) => a + v.str + v.in, 0), crisp = (e) => e.s.reduce((a, v) => a + v.str, 0), better = (a, b) => a.n > b.n || (a.n === b.n && score(a) > score(b) + SNAP && crisp(a) >= crisp(b));
+      const again = (fr, lim) => { const W = traceLab(lab, k, corners, fr, hold), q = corners.map((p) => p.slice()); for (let i = 0; i < 4; i++) { if (hold.lock[i]) continue; const a = endLine(W.s[C[i][0]], C[i][1]), b = endLine(W.s[C[i][2]], C[i][3]); if (!a || !b) continue; const d = a[2] * b[3] - a[3] * b[2]; if (Math.abs(d) < 1e-6) continue; const t = ((b[0] - a[0]) * b[3] - (b[1] - a[1]) * b[2]) / d, x = a[0] + t * a[2], y = a[1] + t * a[3]; if (Math.hypot(x - q[i][0], y - q[i][1]) < lim * W.s[0].len) q[i] = [x, y]; } return traceLab(lab, k, q, 0.004, hold); };
+      const E2 = again(0.03, 0.05), E3 = again(FREE3, 1.3 * FREE3); if (better(E2, E)) { E = E2; E.moved = true; } if (better(E3, E)) { E = E3; E.moved = true; } }
+    lab.delete(); E.ms = now() - T0; return E; };
+  const scaled = (E, k) => ({ ...E, q: E.q.map((p) => [p[0] * k, p[1] * k]), s: E.s.map((v) => ({ ...v, p: v.p.map((p) => [p[0] * k, p[1] * k]), len: v.len * k })) });
+  const sampleEdge = (s, n) => { const o = [], N = s.p.length; if (N < 2) return o; const u = new Float64Array(N); for (let i = 1; i < N; i++) u[i] = u[i - 1] + Math.hypot(s.p[i][0] - s.p[i - 1][0], s.p[i][1] - s.p[i - 1][1]); const T = u[N - 1]; let j = 0; for (let i = 0; i < n; i++) { const v = 0.01 + 0.98 * i / (n - 1), t = v * T; while (j + 2 < N && u[j + 1] < t) j++; const q = clamp((t - u[j]) / Math.max(1e-9, u[j + 1] - u[j]), 0, 1); o.push([v, s.p[j][0] * (1 - q) + s.p[j + 1][0] * q, s.p[j][1] * (1 - q) + s.p[j + 1][1] * q]); } return o; };
+  /* ---------------- 면 맞추기에 같이 쓰는 것 ---------------- */
+  function observe(d, toPhoto, maxPts) {
+    const all = [], add = (L, hor, w) => { for (const g of L) all.push([g, hor, w * (g.T > 0 ? g.T : 1)]); }; add(d.h, true, 1); add(d.t, true, 0.5); add(d.v, false, 1); add(d.s, true, 0.5); add(d.b, false, 0.5);
+    const tot = all.reduce((a, q) => a + q[0].p.length, 0), stride = Math.max(1, Math.ceil(tot / maxPts)), obs = [], kInit = []; let K = 0;
+    for (const [g, hor, w] of all) { const n = g.p.length, st = Math.max(1, Math.min(stride, Math.floor(n / 6))), P = [], ks = []; for (let i = 0; i < n; i += st) { const ph = toPhoto(hor ? g.p[i] : g.c[i], hor ? g.c[i] : g.p[i]); if (!ph) continue; P.push([ph[0], ph[1], g.p[i]]); ks.push(g.c[i]); } if (P.length < 4) continue; kInit.push(median(ks)); for (const p of P) obs.push({ hor, k: K, q: p[2], px: p[0], py: p[1], w, e: 0 }); K++; }
+    return { obs, kInit, K }; }
+  const at = (m, s, t) => { const p = m.proj(m.surf(s, t).X); return [p[0], p[1]]; }, fin = (l) => l.every((p) => isFinite(p[0]) && isFinite(p[1]));
+  const netOf = CX.netOf = (m) => { const mx = Math.max(m.Wp, m.Hp), nu = Math.max(4, Math.round(24 * m.Wp / mx)), nv = Math.max(4, Math.round(24 * m.Hp / mx)), net = []; for (let i = 1; i < nu; i++) { const l = []; for (let j = 0; j <= 24; j++) l.push(at(m, i / nu * m.Wp, j / 24 * m.Hp)); l.mj = i % 4 === 0; net.push(l); } for (let j = 1; j < nv; j++) { const l = []; for (let i = 0; i <= 24; i++) l.push(at(m, i / 24 * m.Wp, j / nv * m.Hp)); l.mj = j % 4 === 0; net.push(l); } return net.every(fin) ? net : null; };   // 긴 변 24칸, 4칸마다 굵게
+  const sidesOf = (m) => [0, 1, 2, 3].map((e) => { const l = []; for (let i = 0; i <= 40; i++) { const u = i / 40; l.push(at(m, e === 1 ? m.Wp : e === 3 ? 0 : u * m.Wp, e === 0 ? 0 : e === 2 ? m.Hp : u * m.Hp)); } return l; });
+  const scaleD = (ds, kx, ky, up) => { const v1 = up ? (v, k) => (v + 0.5) / k - 0.5 : (v, k) => (v + 0.5) * k - 0.5, km = (kx + ky) / 2, f = (g, hor) => ({ ...g, p: g.p.map((v) => v1(v, hor ? kx : ky)), c: g.c.map((v) => v1(v, hor ? ky : kx)), base: g.base && g.base.map((v) => v1(v, hor ? ky : kx)) }); return { ...ds, xh: up ? ds.xh / km : ds.xh * km, rulesH: ds.rulesH.map((g) => f(g, true)), tlines: ds.tlines.map((g) => f(g, true)), rulesV: ds.rulesV.map((g) => f(g, false)), rowlines: (ds.rowlines || []).map((g) => f(g, true)) }; };
+  const persp = (q, W, H) => { const sp = CV.matFromArray(4, 1, CV.CV_32FC2, q.flat()), dp = CV.matFromArray(4, 1, CV.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]), a = CV.getPerspectiveTransform(sp, dp), b = CV.getPerspectiveTransform(dp, sp), M = Array.from(a.data64F), I = Array.from(b.data64F); del(sp, dp, a, b); return { M, I }; };
+  const mul = (A, B) => { const o = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o.push(A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j]); return o; };
+  const warpG = (g, M, ks, mx, my, w, h) => { const Sm = CV.matFromArray(3, 3, CV.CV_64F, mul([ks, 0, ks * (mx + 0.5) - 0.5, 0, ks, ks * (my + 0.5) - 0.5, 0, 0, 1], M)), o = new CV.Mat(); CV.warpPerspective(g, o, Sm, sz(w, h), CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); Sm.delete(); return o; };
+  const ap = (H) => (x, y) => { const z = H[6] * x + H[7] * y + H[8]; return [(H[0] * x + H[1] * y + H[2]) / z, (H[3] * x + H[4] * y + H[5]) / z]; };
+  const inPoly = (P) => (x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const worstOf = (r) => Math.max(r.h ? r.h.max : 0, r.v ? r.v.max : 0, !r.h && r.t ? r.t.max : 0);
+  const gridAdd = (MX, MY, dy, dx, W, H) => { const rx = new CV.Mat(H, W, CV.CV_32F), ry = new CV.Mat(H, W, CV.CV_32F), X = rx.data32F, Y = ry.data32F; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { X[i] = x + (dx ? dx[i] : 0); Y[i] = y + (dy ? dy[i] : 0); } const A = new CV.Mat(), B = new CV.Mat(); CV.remap(MX, A, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); CV.remap(MY, B, rx, ry, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); del(rx, ry); return [A, B]; };
+  /* ---------------- 새 3D 로 한 장 펴기 (bd_hyb2 runScan). photo: RGB Mat(여기서 지움), look 이면 면만 맞추고 돌아옴(photo 는 안 지움) ---------------- */
+  CX.runScan = async function (photo, longSide, f35, ed, progress = () => {}, look = false) {
+    const T0 = now(), tm = {}, add = (k, t) => { tm[k] = (tm[k] || 0) + now() - t; }, PW = photo.cols, PH = photo.rows, cx = PW / 2, cy = PH / 2, f = f35 > 0 ? f35 / 43.27 * Math.hypot(PW, PH) : 0.72 * Math.max(PW, PH);
+    const [tl, tr, br, bl] = ed.q, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2, sc = longSide / Math.max(w0, h0); let W = Math.round(w0 * sc), H = Math.round(h0 * sc);
+    const { M, I: Minv } = persp(ed.q, W, H); let paper = null, t = now();
+    if (!look) { const q4 = 0.25, sm = new CV.Mat(), Q = CV.matFromArray(3, 3, CV.CV_64F, mul([q4, 0, 0, 0, q4, 0, 0, 0, 1], M)); CV.warpPerspective(photo, sm, Q, sz(Math.max(8, Math.round(W * q4)), Math.max(8, Math.round(H * q4))), CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); Q.delete();   // 종이색(가장자리 채울 색)
+      const D = sm.data, N = sm.cols * sm.rows, gs = []; for (let i = 0; i < N; i += 3) gs.push(0.299 * D[3 * i] + 0.587 * D[3 * i + 1] + 0.114 * D[3 * i + 2]); const g60 = percentile256(gs, 60), r = [], g = [], b = []; for (let i = 0, j = 0; i < N; i += 3, j++) if (gs[j] > g60) { r.push(D[3 * i]); g.push(D[3 * i + 1]); b.push(D[3 * i + 2]); } sm.delete(); paper = new CV.Scalar(percentile256(r, 50), percentile256(g, 50), percentile256(b, 50), 255); }
+    progress(24, "글 방향 재는 중"); if (!look) await nextFrame(); t = now();
+    const toPhoto0 = ap(Minv); let d0;
+    { const mo = [0, 0]; ed.s.forEach((s, e) => { if (s.ok) mo[e % 2] = Math.max(mo[e % 2], s.off); }); const mgn = (v, side, lim) => v > 0.004 ? Math.round(Math.min(0.15 * lim, v * side * 1.15)) : 0, my = mgn(mo[0], W, H), mx = mgn(mo[1], H, W), ks = Math.min(1, 1600 / Math.max(W + 2 * mx, H + 2 * my));
+      const g = new CV.Mat(); CV.cvtColor(photo, g, CV.COLOR_RGB2GRAY); const sm = warpG(g, M, ks, mx, my, Math.round((W + 2 * mx) * ks), Math.round((H + 2 * my) * ks)); g.delete(); d0 = CX.findDirs(sm, mx, my); sm.delete(); d0.xh /= ks;
+      const poly = []; for (let e = 0; e < 4; e++) { const q = ed.s[e].ok ? ed.s[e].p.slice() : [ed.q[[0, 1, 3, 0][e]], ed.q[[1, 2, 2, 3][e]]]; if (e >= 2) q.reverse(); poly.push(...q); } const inside = inPoly(poly), m0 = mx + my === 0;
+      const conv = (L, hor) => L.filter((c) => { c.th /= ks; const a = hor ? mx : my, b = hor ? my : mx; let n = 0; for (let i = 0; i < c.p.length; i++) { c.p[i] = (c.p[i] + 0.5) / ks - 0.5 - a; c.c[i] = (c.c[i] + 0.5) / ks - 0.5 - b; const q = toPhoto0(hor ? c.p[i] : c.c[i], hor ? c.c[i] : c.p[i]); if (m0 || inside(q[0], q[1])) n++; } return n > 0.9 * c.p.length; });
+      for (const k of ["t", "h", "s"]) d0[k] = conv(d0[k], true); for (const k of ["v", "b"]) d0[k] = conv(d0[k], false); } add("dirs", t);
+    let d = toDet(d0); const rows = [stageRow(d)], xh = d.xh, Wp = W - 1, Hp = H - 1, gd = 4.5, cap = Math.sqrt(Math.min(1, 280 / ((W / (gd * xh)) * (H / (gd * xh)))));
+    const model = new Model(Wp, Hp, Math.round(clamp(cap * W / (gd * xh), 6, 16)), Math.round(clamp(cap * H / (gd * xh), 7, 22)), f, cx, cy); model.Lt = Hp * 1.04; Object.assign(model, poseFromH(Minv, f, cx, cy));
+    const cor = [{ s: 0, tb: false, px: tl[0], py: tl[1], w: 4 }, { s: Wp, tb: false, px: tr[0], py: tr[1], w: 4 }, { s: Wp, tb: true, px: br[0], py: br[1], w: 4 }, { s: 0, tb: true, px: bl[0], py: bl[1], w: 4 }], opt = { wIso: 20, lam: 0.05, iters: 25, tol: 1e-3 };
+    const withEdges = (o) => { ed.s.forEach((s, e) => { if (!s.ok) return; const hor = e % 2 === 0; for (const p of sampleEdge(s, 60)) o.obs.push({ hor, k: 0, q: p[0] * (hor ? model.Wp : model.Hp), px: p[1], py: p[2], w: 4, e: e + 1 }); }); if (!o.K) { o.K = 1; o.kInit.push(0); } return o; };
+    progress(35, "종이 면 맞추는 중"); if (!look) await nextFrame(); t = now(); let o = withEdges(observe(d0, toPhoto0, 3000)); fitFast(model, o.obs, cor, o.K, o.kInit, opt); add("fit1", t);
+    if (look) return { net: netOf(model), side: sidesOf(model), ms: tm };
+    const DS = 0.5; let photoH = null, kpx = 1, kpy = 1; if (Math.max(Math.round(model.Wp) + 1, Math.round(model.Hp) + 1) * DS >= 900) { t = now(); photoH = new CV.Mat(); CV.resize(photo, photoH, sz(Math.round(PW * DS), Math.round(PH * DS)), 0, 0, CV.INTER_AREA); kpx = photoH.cols / PW; kpy = photoH.rows / PH; add("photoH", t); }
+    let G = null, cur = null, lastFull = null; const dropFull = () => { if (lastFull) { lastFull.delete(); lastFull = null; } };
+    const mapsAt = (full) => { const Wo = Math.round(model.Wp) + 1, Ho = Math.round(model.Hp) + 1; if (full || !photoH) return { ...pageMaps(model, Wo, Ho, 1, 1, 0, 0), Wo, Ho, Wr: Wo, Hr: Ho, kx: 1, ky: 1 }; const Wr = Math.round(Wo * DS), Hr = Math.round(Ho * DS), kx = Wr / Wo, ky = Hr / Ho; return { ...pageMaps(model, Wr, Hr, 1 / kx, 1 / ky, 0.5 / kx - 0.5, 0.5 / ky - 0.5), Wo, Ho, Wr, Hr, kx, ky }; };
+    const renderG = (viaFull) => { const out = new CV.Mat(); if (G.kx === 1) { CV.remap(photo, out, G.MX, G.MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); return out; }
+      if (viaFull) { const A = new CV.Mat(), B = new CV.Mat(), z = new CV.Mat(); CV.resize(G.MX, A, sz(G.Wo, G.Ho), 0, 0, CV.INTER_LINEAR); CV.resize(G.MY, B, sz(G.Wo, G.Ho), 0, 0, CV.INTER_LINEAR); CV.remap(photo, z, A, B, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); CV.resize(z, out, sz(G.Wr, G.Hr), 0, 0, CV.INTER_AREA); del(A, B); dropFull(); lastFull = z; return out; }
+      const ax = new CV.Mat(), ay = new CV.Mat(); G.MX.convertTo(ax, CV.CV_32F, kpx, 0.5 * kpx - 0.5); G.MY.convertTo(ay, CV.CV_32F, kpy, 0.5 * kpy - 0.5); CV.remap(photoH, out, ax, ay, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); del(ax, ay); return out; };
+    const gridToFull = () => { dropFull(); if (G.kx === 1) return; const A = new CV.Mat(), B = new CV.Mat(), { Wo, Ho } = G; CV.resize(G.MX, A, sz(Wo, Ho), 0, 0, CV.INTER_LINEAR); CV.resize(G.MY, B, sz(Wo, Ho), 0, 0, CV.INTER_LINEAR); del(G.MX, G.MY); G = { MX: A, MY: B, Wo, Ho, Wr: Wo, Hr: Ho, kx: 1, ky: 1 }; };
+    let d1 = null; const lookG = () => { const t1 = now(); d1 = CX.findDirs(cur, 0, 0, xh * (G.kx + G.ky) / 2); add("dirs", t1); const ds = toDet(d1); return G.kx === 1 ? ds : scaleD(ds, G.kx, G.ky, true); };
+    t = now(); G = mapsAt(false); cur = renderG(false); add("render1", t); d = lookG(); rows.push(stageRow(d)); const skip2 = worstOf(rows[rows.length - 1]) <= doneTol(model.Wp + 1, model.Hp + 1);
+    if (!skip2) { progress(55, "종이 면 맞추는 중 (2/2)"); await nextFrame();
+      if (G.kx !== 1) for (const k of ["t", "h", "v", "s", "b"]) { const hor = k !== "v" && k !== "b", kp = hor ? G.kx : G.ky, kc = hor ? G.ky : G.kx; for (const g of d1[k]) { g.p = g.p.map((v) => (v + 0.5) / kp - 0.5); g.c = g.c.map((v) => (v + 0.5) / kc - 0.5); } }
+      const mx = G.MX.data32F, my = G.MY.data32F, toG = (x, y) => { const u = (x + 0.5) * G.kx - 0.5, v = (y + 0.5) * G.ky - 0.5, a = bil(mx, G.Wr, G.Hr, u, v), b = bil(my, G.Wr, G.Hr, u, v); return a == null || b == null ? null : [a, b]; };
+      o = withEdges(observe(d1, toG, 3000)); t = now(); fitFast(model, o.obs, cor, o.K, o.kInit, opt); add("fit2", t); const wasFull = G.kx === 1; dropFull(); del(cur, G.MX, G.MY); t = now(); G = mapsAt(wasFull); cur = renderG(true); add("render2", t); }
+    W = G.Wo; H = G.Ho; if (!skip2) { d = lookG(); rows.push(stageRow(d)); }
+    let PV = null, keepPrev = false; const dropPV = () => { if (PV) { del(PV.G.MX, PV.G.MY, PV.cur); if (PV.lastFull) PV.lastFull.delete(); PV = null; } };
+    const apply = (dy, dx, last) => { const [A2, B2] = gridAdd(G.MX, G.MY, dy, dx, G.Wr, G.Hr); if (keepPrev) { PV = { G, cur, lastFull, d }; lastFull = null; } else { del(G.MX, G.MY, cur); dropFull(); } G = { ...G, MX: A2, MY: B2 };
+      if (last && G.kx !== 1 && !self.CX_LOOKALL) { cur = new CV.Mat(); rows[rows.length - 1].late = 1; return; }   /* (v2.10.1) 마지막 다듬기 뒤 줄 찾기는 굴곡 창을 열 때(lateLook) */
+      cur = renderG(true); d = lookG(); rows.push(stageRow(d)); };
+    const onG = () => G.kx === 1 ? d : scaleD(d, G.kx, G.ky, false), pxG = () => (G.kx + G.ky) / 2; let np = 0;
+    for (let it = 0; it < 4; it++) { const b = worstOf(rows[rows.length - 1]), a = rows.length > 1 ? worstOf(rows[rows.length - 2]) : Infinity; if (b <= 3 || (it >= 2 && b > 0.8 * a)) break;
+      progress(Math.min(78, 62 + it * 5), `굴곡 다듬는 중 (${it + 1}회차)`); await nextFrame(); const g = onG(), dy = fitSurface(g.rulesH.concat(g.tlines), true, g.xh, G.Wr, G.Hr, pxG()), dx = fitSurface(g.rulesV, false, g.xh, G.Wr, G.Hr, pxG()); if (!dy && !dx) break; keepPrev = true; apply(dy, dx); keepPrev = false; np++;
+      if (worstOf(rows[rows.length - 1]) > worstOf(rows[rows.length - 2])) { del(G.MX, G.MY, cur); dropFull(); G = PV.G; cur = PV.cur; lastFull = PV.lastFull; d = PV.d; PV = null; rows.pop(); break; } dropPV(); }
+    progress(79, "세부 굴곡 다듬는 중"); await nextFrame(); { t = now(); const g = onG(), dy = localField(g.rulesH.concat(finishText(g.tlines), g.rowlines || []), true, g.xh, G.Wr, G.Hr), dx = localField(g.rulesV, false, g.xh, G.Wr, G.Hr); add("local", t); if (dy || dx) apply(dy, dx, true); }
+    t = now(); if (G.kx !== 1) { cur.delete(); if (lastFull) { cur = lastFull; lastFull = null; } else { gridToFull(); cur = renderG(false); } } dropFull(); if (photoH) photoH.delete(); del(G.MX, G.MY, photo); add("renderF", t);
+    const trim = (0.004 * Math.max(W, H)) | 0; { const b = matCut(cur, new CV.Rect(trim, trim, W - 2 * trim, H - 2 * trim)); cur.delete(); cur = b; } W = cur.cols; H = cur.rows; const N = W * H, cut = (L) => L.map((g) => ({ p: g.p.map((v) => v - trim), c: g.c.map((v) => v - trim) })); d = { xh: d.xh, rowlines: d.rowlines || [], rulesH: cut(d.rulesH), rulesV: cut(d.rulesV), tlines: cut(d.tlines) };
+    progress(84, "그림자·얼룩 지우는 중"); await nextFrame(); t = now(); const gray = new CV.Mat(); CV.cvtColor(cur, gray, CV.COLOR_RGB2GRAY); const bgg = background(gray, xh), G0 = gray.data, ng = new Float32Array(N); for (let i = 0; i < N; i++) ng[i] = clamp(G0[i] / Math.max(bgg[i], 1), 0, 1.2); gray.delete();
+    const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3, tru = self.NO_TRUE ? null : trueColor(cur, xh, black); cur.delete(); add("tone", t); tm.passes = np; tm.edge = ed.ms || 0; tm.total = now() - T0; self.HYB_T3 = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, Math.round(v)])); self.HYB_T3.cx = 1;
+    return { W, H, ng, nc: null, black, xh, rows, guides: d, tru, net: netOf(model), cx: true }; };
+  // 수정 화면 [3D] 의 미리보기(앱 엔진 op "c3d" 와 같은 모양): rgb = 작업본(RGB Mat), q = 모서리, hold = [모서리 비트, (변, x, y)…], tn = 글 방향
+  CX.preview = async function (rgb, q, f35, tn, hold) { const k = ((tn / 90) % 4 + 4) % 4, qt = [0, 1, 2, 3].map((j) => q[(j - k + 4) % 4]), ed = CX.traceEdges(rgb, qt, holdTurn(holdOf(hold), k, 1)), R = await CX.runScan(rgb, 1600, f35, ed, () => {}, true); if (!R.net) return null; const r1 = (p) => [+p[0].toFixed(1), +p[1].toFixed(1)], few = (L, m) => { const n = L.length, w = Math.min(n, m); return Array.from({ length: w }, (_, i) => r1(L[Math.floor(i * (n - 1) / Math.max(1, w - 1))])); };
+    return { q: [0, 1, 2, 3].map((i) => r1(ed.q[(i + k) % 4])), moved: ed.moved, S: [0, 1, 2, 3].map((i) => { const e = (i + k) % 4, ok = ed.s[e].ok; return { ok: ok ? 1 : 0, p: few(ok ? ed.s[e].p : R.side[e], 61) }; }), L: R.net.map((l) => l.map(r1)), M: R.net.map((l) => l.mj ? 1 : 0), ms: { edge: Math.round(ed.ms), ...Object.fromEntries(Object.entries(R.ms).map(([a, v]) => [a, Math.round(v)])) } }; };
+  // runScan 의 3D 고르기에서: 돌린 모서리(qt, 사진 좌표) → 외곽선 → 펴기. must 가 아니면 변이 하나도 없을 때 null. photo 는 결과가 나오면 여기서 지움
+  CX.scan = async function (photo, qt, longSide, f35, hold, k, must, progress) {
+    progress(20, "외곽선 따라가는 중"); await nextFrame(); const ed = CX.traceEdges(photo, qt, holdTurn(holdOf(hold), k, 1)); if (!ed.n && !must) return null;
+    const ks = Math.min(1, 3400 / Math.max(photo.cols, photo.rows)); let ph = photo; if (ks < 1) { ph = new CV.Mat(); CV.resize(photo, ph, sz(Math.round(photo.cols * ks), Math.round(photo.rows * ks)), 0, 0, CV.INTER_AREA); } const kq = ph.cols / photo.cols; if (ph !== photo) photo.delete();
+    const r = await CX.runScan(ph, longSide, f35, scaled(ed, kq), progress); r.kq = kq; r.ok = ed.s.map((s) => s.ok ? 1 : 0); return r; };
+  // 원본 해상도 사진(긴 변 4096 까지, 두 쪽이면 한 번만 - RDC.full). 작업본보다 크지 않으면 null
+  CX.fullPhoto = function (srcCanvas) { if (srcCanvas !== ST.src || !ST.img || self.NO_FULLRES) return null; const im = ST.img, fr = Math.min(1, 4096 / Math.max(im.naturalWidth, im.naturalHeight)), rr = ST.rot % 360, w = Math.round(im.naturalWidth * fr), h = Math.round(im.naturalHeight * fr); if (!(Math.max(w, h) > Math.max(srcCanvas.width, srcCanvas.height) * 1.05)) return null;
+    const fk = RDC.on ? RDC.full : null; if (fk && fk.im === im && fk.rr === rr && fk.w === w && fk.h === h) return { m: fk.m, keep: true }; const c = document.createElement("canvas"); c.width = (rr % 180) ? h : w; c.height = (rr % 180) ? w : h; const x = c.getContext("2d"); x.translate(c.width / 2, c.height / 2); x.rotate(rr * Math.PI / 180); x.drawImage(im, -w / 2, -h / 2, w, h);
+    const rgba = CV.imread(c), m = new CV.Mat(); CV.cvtColor(rgba, m, CV.COLOR_RGBA2RGB); rgba.delete(); c.width = c.height = 1; if (RDC.on) { if (RDC.full) RDC.full.m.delete(); RDC.full = { im, rr, w, h, m }; return { m, keep: true }; } return { m, keep: false }; };
+  /* ---------------- 책 3D (bd_book3): 휜 글상자의 네 변 + 안쪽 방향값으로 종이 면을 한 번에. 안 되면 { why } → 부르는 쪽이 지금 책 모드(page2d)로 ---------------- */
+  CX.book = function (photoS, quad, longSide, f35, opts) {   // photoS: 작업본 RGB Mat. 면 맞추기까지(수정 화면 미리보기 · 펴기가 같이 씀)
+    const sh = opts.shape || [], n0 = sh.length; if (n0 < 4 || n0 % 2) return { why: "no box" };
+    const PW = photoS.cols, PH = photoS.rows, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), top = sh.slice(0, n0 / 2), bot = sh.slice(n0 / 2).reverse(), tl = top[0], tr = top[top.length - 1], bl = bot[0], br = bot[bot.length - 1];
+    const q0w = (dist(quad[1], quad[0]) + dist(quad[2], quad[3])) / 2, q0h = (dist(quad[3], quad[0]) + dist(quad[2], quad[1])) / 2, sc = longSide / Math.max(q0w, q0h), W = Math.round((dist(tr, tl) + dist(br, bl)) / 2 * sc), H = Math.round((dist(bl, tl) + dist(br, tr)) / 2 * sc); if (W < 80 || H < 80) return { why: "small" };
+    const { M, I: Hi } = persp([tl, tr, br, bl], W, H), toPhoto = ap(Hi), toPage = ap(M), gS = new CV.Mat(); CV.cvtColor(photoS, gS, CV.COLOR_RGB2GRAY); if (opts.inv) CV.bitwise_not(gS, gS);
+    let my = 0; for (const p of top) my = Math.max(my, -toPage(p[0], p[1])[1]); for (const p of bot) my = Math.max(my, toPage(p[0], p[1])[1] - (H - 1)); my = Math.round(my + 0.02 * H); const mx = Math.round(0.02 * W), ks = Math.min(1, 1600 / Math.max(W + 2 * mx, H + 2 * my));
+    const sm = warpG(gS, M, ks, mx, my, Math.round((W + 2 * mx) * ks), Math.round((H + 2 * my) * ks)); gS.delete(); const d0 = CX.findDirs(sm, 0, 0, 0.001); sm.delete(); { const hs = d0.t.map((c) => c.th / ks); let x = hs.length ? 0.85 * median(hs) : 0; if (opts.lines && opts.lines.xh > 0) x = opts.lines.xh * sc; if (!(x > 6)) x = 30; d0.xh = x; }
+    const xh = d0.xh, pad = 0.6 * xh, poly = top.map((p) => { const q = toPage(p[0], p[1]); return [q[0], q[1] - pad]; }).concat(bot.slice().reverse().map((p) => { const q = toPage(p[0], p[1]); return [q[0], q[1] + pad]; })), inside = inPoly(poly);
+    for (const k of ["t", "h", "v", "s", "b"]) { const hor = k !== "v" && k !== "b"; d0[k] = d0[k].filter((c) => { let n = 0; for (let i = 0; i < c.p.length; i++) { c.p[i] = (c.p[i] + 0.5) / ks - 0.5 - (hor ? mx : my); c.c[i] = (c.c[i] + 0.5) / ks - 0.5 - (hor ? my : mx); const x = hor ? c.p[i] : c.c[i], y = hor ? c.c[i] : c.p[i]; if (inside(clamp(x, 1, W - 2), y) && x > -pad && x < W + pad) n++; } return n > 0.8 * c.p.length; }); }
+    const Wp = W - 1, Hp = H - 1, gd = 4.5, f = f35 > 0 ? f35 / 43.27 * Math.hypot(PW, PH) : 0.72 * Math.max(PW, PH), cap = Math.sqrt(Math.min(1, 280 / ((W / (gd * xh)) * (H / (gd * xh))))), m = new Model(Wp, Hp, Math.round(clamp(cap * W / (gd * xh), 7, 16)), Math.round(clamp(cap * H / (gd * xh), 7, 22)), f, PW / 2, PH / 2); m.Lt = Hp * 1.04; Object.assign(m, poseFromH(Hi, f, PW / 2, PH / 2));
+    const cor = [{ s: 0, tb: false, px: tl[0], py: tl[1], w: 4 }, { s: Wp, tb: false, px: tr[0], py: tr[1], w: 4 }, { s: Wp, tb: true, px: br[0], py: br[1], w: 4 }, { s: 0, tb: true, px: bl[0], py: bl[1], w: 4 }], opt = { wIso: 20, lam: 0.05, iters: 25, tol: 1e-3 };
+    const sides = (o) => { const put = (L, e, w) => { let len = 0; for (let i = 1; i < L.length; i++) len += dist(L[i - 1], L[i]); let at0 = 0, j = 1; for (let i = 0; i <= 40; i++) { const want = len * i / 40; while (j + 1 < L.length && at0 + dist(L[j - 1], L[j]) < want) { at0 += dist(L[j - 1], L[j]); j++; } const u = clamp((want - at0) / Math.max(1e-9, dist(L[j - 1], L[j])), 0, 1), hor = e % 2 === 1; o.obs.push({ hor, k: 0, q: (hor ? m.Wp : m.Hp) * i / 40, px: L[j - 1][0] + (L[j][0] - L[j - 1][0]) * u, py: L[j - 1][1] + (L[j][1] - L[j - 1][1]) * u, w, e }); } }; put(top, 1, 1); put([tr, br], 2, 2); put(bot, 3, 1); put([tl, bl], 4, 2); if (!o.K) { o.K = 1; o.kInit.push(0); } return o; };
+    const o = sides(observe(d0, toPhoto, 3000)); fitFast(m, o.obs, cor, o.K, o.kInit, opt); if (!isFinite(m.Hp) || m.Hp / Hp < 0.6 || m.Hp / Hp > 1.6) return { why: "fit" };
+    return { m, xh, tl, tr, br, bl, dist, sides, cor, opt, d0 }; };
+  CX.bookLook = function (photoS, quad, longSide, f35, opts) { const F = CX.book(photoS, quad, longSide, f35, opts); if (F.why) return null; const net = netOf(F.m); if (!net) return null; const r1 = (p) => [+p[0].toFixed(1), +p[1].toFixed(1)]; return { S: sidesOf(F.m).map((p) => ({ ok: 1, p: p.map(r1) })), L: net.map((l) => l.map(r1)), M: net.map((l) => l.mj ? 1 : 0) }; };
+  CX.page3d = async function (srcCanvas, quad, longSide, progress = () => {}, opts = {}) {
+    const T0 = now(), tm = {}, add = (k, t) => { tm[k] = Math.round((tm[k] || 0) + now() - t); }, rgba = CV.imread(srcCanvas), photoS = new CV.Mat(); CV.cvtColor(rgba, photoS, CV.COLOR_RGBA2RGB); rgba.delete(); const PW = photoS.cols, PH = photoS.rows; let t = now(), pH = null, MX = null, MY = null, cur = null;
+    try { progress(20, "글상자 면 맞추는 중"); await nextFrame(); const F = CX.book(photoS, quad, longSide, ST.f35, opts); add("fit", t); if (F.why) { CX.log = { b3: F.why }; return null; } const { m, xh, sides, cor, opt } = F;
+      const DS = Math.max(m.Wp, m.Hp) > 1300 ? 0.5 : 1; pH = new CV.Mat(); if (DS < 1) CV.resize(photoS, pH, sz(Math.round(PW * DS), Math.round(PH * DS)), 0, 0, CV.INTER_AREA); else photoS.copyTo(pH); const kpx = pH.cols / PW, kpy = pH.rows / PH; if (opts.inv) CV.bitwise_not(pH, pH);
+      let Wo, Ho, Wr, Hr, kx, ky, d, d1; const grid = () => { del(MX, MY); Wo = Math.round(m.Wp) + 1; Ho = Math.round(m.Hp) + 1; Wr = Math.round(Wo * DS); Hr = Math.round(Ho * DS); kx = Wr / Wo; ky = Hr / Ho; const g = pageMaps(m, Wr, Hr, 1 / kx, 1 / ky, 0.5 / kx - 0.5, 0.5 / ky - 0.5); MX = g.MX; MY = g.MY; };
+      const draw = () => { del(cur); cur = new CV.Mat(); const ax = new CV.Mat(), ay = new CV.Mat(); MX.convertTo(ax, CV.CV_32F, kpx, 0.5 * kpx - 0.5); MY.convertTo(ay, CV.CV_32F, kpy, 0.5 * kpy - 0.5); CV.remap(pH, cur, ax, ay, CV.INTER_LINEAR, CV.BORDER_REPLICATE, new CV.Scalar()); del(ax, ay); };
+      const look = () => { d1 = CX.findDirs(cur, 0, 0, xh * kx, true); d = toDet(d1); const r = stageRow(scaleD(d, kx, ky, true)); return Math.max(worstOf(r), r.t ? r.t.max : 0); };
+      progress(45, "본문 펴는 중"); await nextFrame(); t = now(); grid(); draw(); let worst = look(); add("look", t); const res = [+worst.toFixed(1)]; let rounds = 1;
+      if (worst > doneTol(m.Wp + 1, m.Hp + 1)) { t = now(); const X = MX.data32F, Y = MY.data32F, o = observe(d1, (x, y) => { const a = bil(X, Wr, Hr, x, y), b = bil(Y, Wr, Hr, x, y); return a == null || b == null ? null : [a, b]; }, 3000); const hor = new Uint8Array(o.K).fill(1); for (const p of o.obs) { p.q = (p.q + 0.5) / (p.hor ? kx : ky) - 0.5; hor[p.k] = p.hor ? 1 : 0; } o.kInit = o.kInit.map((v, k) => (v + 0.5) / (hor[k] ? ky : kx) - 0.5); sides(o); fitFast(m, o.obs, cor, o.K, o.kInit, opt); add("fit", t); t = now(); grid(); draw(); worst = look(); rounds = 2; res.push(+worst.toFixed(1)); add("look", t); }
+      if (worst > 1.5) { t = now(); const xg = xh * kx, dy = localField(d.rulesH.concat(finishText(d.tlines)), true, xg, Wr, Hr), dx = localField(d.rulesV, false, xg, Wr, Hr); if (dy || dx) { const [A, B] = gridAdd(MX, MY, dy, dx, Wr, Hr); del(MX, MY); MX = A; MY = B; } add("local", t); }
+      del(cur); cur = null; progress(70, "사진에서 잘라내는 중"); await nextFrame(); t = now(); const full = CX.fullPhoto(srcCanvas), photoF = full ? full.m : photoS, k = photoF.cols / PW;
+      const nat = (F.dist(F.tl, F.bl) + F.dist(F.tr, F.br)) / 2 * k, gz = clamp(nat / Ho, 1, 1.3), xo = xh * gz; if (gz > 1) { Wo = Math.round(Wo * gz); Ho = Math.round(Ho * gz); kx = Wr / Wo; ky = Hr / Ho; }   // 원본보다 작아지지 않게
+      const FX = new CV.Mat(), FY = new CV.Mat(); CV.resize(MX, FX, sz(Wo, Ho), 0, 0, CV.INTER_LINEAR); CV.resize(MY, FY, sz(Wo, Ho), 0, 0, CV.INTER_LINEAR); let keep = null;
+      if (opts.keep && opts.keep.length) { const mk = CV.Mat.zeros(PH, PW, CV.CV_8U), km = new CV.Mat(); for (const pq of opts.keep) { const v = new CV.MatVector(), a = CV.matFromArray(pq.length, 1, CV.CV_32SC2, pq.flat().map((z) => Math.round(z))); v.push_back(a); CV.fillPoly(mk, v, new CV.Scalar(255)); del(a, v); } CV.remap(mk, km, FX, FY, CV.INTER_NEAREST, CV.BORDER_CONSTANT, new CV.Scalar(0)); keep = km.data.slice(); del(mk, km); }
+      if (k !== 1) { FX.convertTo(FX, CV.CV_32F, k, 0.5 * k - 0.5); FY.convertTo(FY, CV.CV_32F, k, 0.5 * k - 0.5); } const P0 = photoS.data, a = [], b = [], c = []; for (let i = 0; i < PW * PH; i += 397) { a.push(P0[3 * i]); b.push(P0[3 * i + 1]); c.push(P0[3 * i + 2]); }
+      const out = new CV.Mat(); CV.remap(photoF, out, FX, FY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, new CV.Scalar(percentile256(a, 85), percentile256(b, 85), percentile256(c, 85), 255)); del(FX, FY); if (full && !full.keep) full.m.delete(); add("render", t); t = now(); const N = Wo * Ho; let r;
+      if (opts.inv && typeof photoFinish === "function") { progress(84, "색 보정 중"); await nextFrame(); const po = photoFinish(out, "fit"); r = { W: Wo, H: Ho, ng: null, nc: null, black: 0, xh: Math.max(6, xo), rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru: po.rgba, bw8: po.bw8, photo: true }; }
+      else { progress(84, "그림자·얼룩 지우는 중"); await nextFrame(); const gr = new CV.Mat(); CV.cvtColor(out, gr, CV.COLOR_RGB2GRAY); const bgg = background(gr, xo), GG = gr.data, ng = new Float32Array(N); for (let i = 0; i < N; i++) ng[i] = clamp(GG[i] / Math.max(bgg[i], 1), 0, 1.2); gr.delete(); const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3, tru = self.NO_TRUE ? null : trueColor(out, xo, black);
+        if (keep) for (let i = 0; i < N; i++) if (!keep[i]) { ng[i] = 1; if (tru) tru[4 * i] = tru[4 * i + 1] = tru[4 * i + 2] = 255; } const D = scaleD(d, kx, ky, true); r = { W: Wo, H: Ho, ng, nc: null, black, xh: xo, rows: [{}], guides: { rulesH: [], tlines: D.tlines.map((g) => { const y = median(g.c); return { p: g.p, c: g.p.map(() => y), th: xo }; }), rulesV: [] }, tru }; }
+      out.delete(); add("polish", t); r.frame = { L: 0, R: Wo, T: 0, B: Ho }; CX.log = { b3: 1, rounds, res, n: ["t", "h", "v", "s", "b"].map((q) => F.d0[q].length), xh: +xh.toFixed(1), times: tm, total: Math.round(now() - T0) }; D3.page2dLog = CX.log; D3.log = { kind: "2d", book2d: CX.log, total: CX.log.total }; return r;
+    } catch (e) { console.warn("책 3D", e); CX.log = { b3: "err " + ((e && e.message) || e) }; return null; } finally { del(photoS, pH, MX, MY, cur); } };
+})();
+/*@NEW3D_END*/
 
 </script>
 <script>
