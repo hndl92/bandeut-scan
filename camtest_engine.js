@@ -782,7 +782,7 @@ function picFlatMap(rgb, Q, W, H, f35) {
 /* 밝은 바탕 한 가지 색이 차지하는 넓이 (0~1): 사진 src의 사각형 q 안(q가 없으면 사진 가운데 40%)에서, 밝은 화소(밝기 130 넘음)의 가장 많은
    색(빛깔 ±0.08 안)에 드는 화소의 비율 - 표지 색 처리가 흰 바탕을 재는 것과 같은 정의. 종이 문서는 흰 종이든 색지든 0.65~1.0,
    색 있는 표지·그림·포스터는 0.3 아래. 사각형을 감싸는 네모만 긴 변 128px로 줄여 96×128곳을 봄 */
-function lightShare(src, q, px) {                                 // (px: 이미 읽어 둔 사진 화소 { data, W, H } - 엔진 안에서는 이것으로, 사진을 한 번만 읽게)
+function lightShare(src, q, px, rel) {                                 // (px: 이미 읽어 둔 사진 화소 { data, W, H } - 엔진 안에서는 이것으로, 사진을 한 번만 읽게)
   const SW = px ? px.W : src.width, SH = px ? px.H : src.height, Q0 = q ? orderQuad(q) : [[0.3 * SW, 0.3 * SH], [0.7 * SW, 0.3 * SH], [0.7 * SW, 0.7 * SH], [0.3 * SW, 0.7 * SH]];
   const x0 = clamp(Math.floor(Math.min(...Q0.map((p) => p[0]))), 0, SW - 2), y0 = clamp(Math.floor(Math.min(...Q0.map((p) => p[1]))), 0, SH - 2);
   const bw = clamp(Math.ceil(Math.max(...Q0.map((p) => p[0]))) - x0, 2, SW - x0), bh = clamp(Math.ceil(Math.max(...Q0.map((p) => p[1]))) - y0, 2, SH - y0);
@@ -798,16 +798,20 @@ function lightShare(src, q, px) {                                 // (px: 이미
     const g = c.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "medium"; g.drawImage(src, x0, y0, bw, bh, 0, 0, W, H); D = g.getImageData(0, 0, W, H).data;
   }
   const Q = Q0.map(([x, y]) => [(x - x0) * W / bw, (y - y0) * H / bh]);
-  const NU = 96, NV = 128, hist = new Float32Array(31 * 31), U = new Float32Array(NU * NV), V = new Float32Array(NU * NV); let n = 0, tot = 0;
+  const NU = 96, NV = 128, hist = new Float32Array(31 * 31), U = new Float32Array(NU * NV), V = new Float32Array(NU * NV); let n = 0, tot = 0; const gl = rel && [];
   for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
     const u = 0.03 + 0.94 * (i + 0.5) / NU, v = 0.03 + 0.94 * (j + 0.5) / NV;       // (가장자리 3%는 뺌)
     const tx = Q[0][0] + (Q[1][0] - Q[0][0]) * u, ty = Q[0][1] + (Q[1][1] - Q[0][1]) * u, bx = Q[3][0] + (Q[2][0] - Q[3][0]) * u, by = Q[3][1] + (Q[2][1] - Q[3][1]) * u;
     const X = Math.floor(tx + (bx - tx) * v), Y = Math.floor(ty + (by - ty) * v); if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
     const k = 4 * (Y * W + X), r = D[k], gg = D[k + 1], b = D[k + 2], l = 0.299 * r + 0.587 * gg + 0.114 * b; tot++;
+    if (rel) { gl.push(l, (r - gg) / Math.max(1, l), (b - gg) / Math.max(1, l)); continue; }
     if (l <= 130) continue;
     const uu = (r - gg) / l, vv = (b - gg) / l; U[n] = uu; V[n] = vv; n++;
     hist[31 * clamp(Math.floor((uu + 0.31) / 0.02), 0, 30) + clamp(Math.floor((vv + 0.31) / 0.02), 0, 30)]++;
   }
+  if (rel && tot) {   /* (12-25 19:48 사용자) 카메라가 화면 전체에서 찾을 때: 가장 밝은 곳(위 2%)의 70%가 넘는 점 */
+    const hb = new Int32Array(256); for (let i = 0; i < gl.length; i += 3) hb[Math.min(255, gl[i] | 0)]++; let c = 0, t = 255; for (; t > 0; t--) { c += hb[t]; if (c >= 0.02 * tot) break; } if (t < 21) return 0;
+    for (let i = 0; i < gl.length; i += 3) if (gl[i] > 0.7 * t) { U[n] = gl[i + 1]; V[n] = gl[i + 2]; n++; hist[31 * clamp(Math.floor((gl[i + 1] + 0.31) / 0.02), 0, 30) + clamp(Math.floor((gl[i + 2] + 0.31) / 0.02), 0, 30)]++; } }
   if (!tot || n < 0.02 * tot) return 0;
   // 가장 많은 색: 이웃 칸까지 더한 값이 가장 큰 칸 (칸 경계에 걸린 색이 사진의 작은 차이로 다른 칸에 잡히지 않게)
   let bi = 0, bs = -1;
@@ -6993,7 +6997,7 @@ onmessage = async (e) => { const d = e.data; if (!d) return; await ready;
 // 전체 찾기 (12-14 정리: 화면 전체에서 혼자 찾음 - 모델이 못 보는 그림·표지, 처음 찾기)
 function findIn(data, w, h, mode, d) {
   let q = null, gutter = null, kind = "none", ls = 0, sup = null, hsup = null, cut = 0, seam = -1; const tm = {}; let tt = performance.now(); const lap = (k) => { const n = performance.now(); tm[k] = Math.round(n - tt); tt = n; };
-    ls = lightShare(null, null, { data, W: w, H: h });
+    ls = lightShare(null, null, { data, W: w, H: h }, !d.seed);
     const img = new ImageData(data, w, h);
     if (mode !== "book" && ls < (d.autoTh || 0.55)) {                 // 그림(표지·색 있는 종이): 표지 찾기 + 윤곽 찾기 → 네 변이 또렷한 것 중 가장 좋은 것 (자동 모드의 그림 기준: 밝은 바탕 넓이 0.55)
       const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0); 
