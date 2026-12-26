@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.10.3";</script>
+<script>self.WEB_VER = "2.10.4";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -531,6 +531,14 @@ body.vbtwo:not(.vbbox) :is(#kindSeg,#adjKind) { border-color: transparent; }   /
 body.vbtwo:not(.vbbox) .bkdest { height: 58px; padding: 0 14px; font-size: 1rem; max-width: 170px; background: var(--bg); }
 body.vbtwo:not(.vbbox) :is(#kindSeg,#adjKind) { width: var(--vb1w, 140px); flex: none; } body.vbtwo:not(.vbbox) :is(#kindSeg,#adjKind) button { flex: 1; padding: 0; }   /* (12-13 01:22) 왼쪽 칸 폭 고정: [문서|그림]과 [저장할 책 ▾]이 같은 폭 - 오른쪽 상자는 두 결과에서 같은 크기 */
 body.vbtwo:not(.vbbox) .bkdest { width: var(--vb1w, 140px); max-width: none; flex: none; padding: 0 10px; } body.vbtwo:not(.vbbox) .bkdest span { flex: 1; min-width: 0; }
+/* (v2.10.4 12-26 사용자, 시안 2) 결과 화면 띠 = 내용 상자 폭 전체. 왼쪽 문서/그림은 상자 없이 왼쪽에서 14px, 오른쪽 원본 · 컬러 · 흑백은 60%(최대 340px). 책은 왼쪽이 [저장할 책] 단추 */
+body.vbtwo.cardsplit.resfit #vResult > #viewBar { position: relative; }
+body.vbtwo.cardsplit.resfit #vResult > #viewBar > .vb2 { flex: 1 1 100%; margin-left: 0; box-sizing: border-box; min-height: 58px; }
+body.vbtwo.cardsplit.resfit #vResult > #viewBar > .vb2 > .seg { width: 60%; max-width: 340px; } body.vbtwo.cardsplit.resfit #vResult > #viewBar > .vb2 > .seg button { flex: 1 1 0; }
+body.vbtwo.cardsplit.resfit #vResult > #viewBar > .vb1 { position: absolute; left: 14px; top: 0; bottom: 0; z-index: 1; }
+body.vbtwo.cardsplit.resfit #kindLab { width: auto; justify-content: flex-start; }
+html[data-tx]:not([data-mat="m_checker"]):not([data-mat="m_galv"]) body.vbtwo.cardsplit.resfit #vResult > #viewBar > .vb2 { padding-left: 0; padding-right: 0; }   /* 띠판이 없는 재질: 오른쪽 끝을 아래 내용 상자와 맞춤 */
+body.vbtwo.cardsplit.resfit #vResult > #viewBar > .vb1:has(> #bkDest:not([hidden])) { left: 7px; } body.vbtwo.cardsplit.resfit #viewBar .bkdest { height: 44px; width: calc(40vw - 34px); max-width: 220px; font-size: .95rem; }
 @keyframes mbpop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 body.msgsep.msgtint .dock > #msgBar:not(.err):not(.warn) { background: #f2f8f5; border-color: rgba(15, 107, 87, .16); }
 body.msgsep.msgwhite .dock > #msgBar:not(.err):not(.warn) { background: var(--surface); border-color: var(--line); }
@@ -1529,7 +1537,7 @@ html:root:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_rivet"],[data-ma
   </section>
 
   <!-- 2. adjust corners -->
-  <div id="adjBar" hidden><div class="seg" role="group" aria-label="이 장을 처리할 방식" id="adjKind"><button type="button" data-k="doc" aria-pressed="true">문서</button><button type="button" data-k="pic" aria-pressed="false">그림</button><button type="button" data-k="3d" aria-pressed="false">3D</button></div></div>
+  <div id="adjBar" hidden><div class="seg" role="group" aria-label="이 장을 처리할 방식" id="adjKind"><button type="button" data-k="doc" aria-pressed="true">문서</button><button type="button" data-k="pic" aria-pressed="false">그림</button></div></div>
   <section class="panel" id="vAdjust" hidden>
     <div class="seg modeseg adjmode" role="group" aria-label="스캔 방식" hidden>
       <button type="button" id="aDoc" aria-pressed="true">문서</button>
@@ -1583,9 +1591,9 @@ html:root:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_rivet"],[data-ma
       <button type="button" class="bkdest" id="bkDest" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg><span></span><b>▾</b></button>
       </div>
       <div class="vb2">
-      <div class="seg" role="group" aria-label="진하기" id="toneSeg">
-        <button type="button" data-s="1" aria-pressed="true">보통</button>
-        <button type="button" data-s="1.8" aria-pressed="false">선명</button>
+      <div class="seg" role="group" aria-label="진하기" id="toneSeg" hidden>   <!-- (v2.10.4) 모두 선명 - 띠는 숨김만(되살리기: hidden 빼기) -->
+        <button type="button" data-s="1" aria-pressed="false">보통</button>
+        <button type="button" data-s="1.8" aria-pressed="true">선명</button>
       </div>
       <div class="seg" role="group" aria-label="결과 종류">
         <button type="button" id="tOrig" aria-pressed="false">원본</button>
@@ -1671,7 +1679,7 @@ html:root:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_rivet"],[data-ma
    ===================================================================== */
 const $ = (id) => document.getElementById(id);
 let CV = null;                       // OpenCV namespace once ready (never await it: it is thenable)
-const ST = { img: null, src: null, rot: 0, corners: null, auto: null, uncertain: false, long: 2800, res: null, strength: 1, view: "color", mode: "doc" };
+const ST = { img: null, src: null, rot: 0, corners: null, auto: null, uncertain: false, long: 2800, res: null, strength: 1.8, view: "color", mode: "doc" };
 var UNI = !self.NO_UNI, AUTOT = UNI;                          // 문서·그림 통합(UNI): 첫 화면은 [문서·그림 | 책] - 사진마다 문서 방식 / 그림 방식을 알아서 고름. 문서·그림 단추는 숨기기만 함 (되살리기: UNI = false → 문서 | 그림 | 자동 | 책; 시험 페이지는 self.NO_UNI)
 var COVT = false;                                             // (시험용) 그림 모드 (표지·포스터·그림): 문서 화면 그대로, 사진을 표지 방식(평평·진하게·표지 모서리·표지 방향)으로 처리해 문서처럼 저장
 var COVMK = null, COV_SHEET = null;                          // 앞표지 만들기 중 / 앞표지 선택 창 (here: read by the start screen before its code below runs)
@@ -4575,10 +4583,18 @@ function colourShare(T, W, H) {
 const ENC = { w: null, n: 0, wait: new Map(), dead: false };   /* (v2.9.19) 결과 JPEG 만드는 작은 일꾼: 화면 스레드에서 2천만 바이트를 캔버스에 올리던 것(폰 50~80ms)을 밖으로 */
 function encWorker() {
   if (ENC.w || ENC.dead) return ENC.w;
-  try { const src = 'onmessage = async (e) => { const { id, buf, W, H, q, bw, T } = e.data; try { let D; if (bw) { const B = new Uint8Array(bw), N = W * H; D = new Uint8ClampedArray(4 * N); for (let i = 0, j = 0; i < N; i++, j += 4) { const v = T[B[i]]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } } else D = new Uint8ClampedArray(buf); const oc = new OffscreenCanvas(W, H); oc.getContext("2d").putImageData(new ImageData(D, W, H), 0, 0); const b = await oc.convertToBlob({ type: "image/jpeg", quality: q }); postMessage({ id, b }); } catch (er) { postMessage({ id, err: String(er) }); } };';
+  try { const src = 'onmessage = async (e) => { const { id, buf, W, H, q, bw, T, id2, st, rich } = e.data; try { let D; if (bw) { const B = new Uint8Array(bw), N = W * H; D = new Uint8ClampedArray(4 * N); for (let i = 0, j = 0; i < N; i++, j += 4) { const v = T[B[i]]; D[j] = D[j + 1] = D[j + 2] = v; D[j + 3] = 255; } } else D = new Uint8ClampedArray(buf); const oc = new OffscreenCanvas(W, H); oc.getContext("2d").putImageData(new ImageData(D, W, H), 0, 0); const b = await oc.convertToBlob({ type: "image/jpeg", quality: q }); postMessage({ id, b }); if (id2) { tonePixels({ bw8: null, res: { W, H }, colorful: rich }, st, "color", D, D); oc.getContext("2d").putImageData(new ImageData(D, W, H), 0, 0); postMessage({ id: id2, b: await oc.convertToBlob({ type: "image/jpeg", quality: q }) }); } } catch (er) { postMessage({ id, err: String(er) }); if (id2) postMessage({ id: id2, err: String(er) }); } };\nlet RICH = null; const clamp = ' + clamp + ';\n' + [toneLUT, skinW, richFill, tonePixels].join("\n");
     ENC.w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); ENC.w.onmessage = (e) => { const f = ENC.wait.get(e.data.id); if (f) { ENC.wait.delete(e.data.id); f(e.data); } }; ENC.w.onerror = () => { ENC.dead = true; for (const f of ENC.wait.values()) f({ err: "일꾼 오류" }); ENC.wait.clear(); ENC.w = null; };
   } catch (e) { ENC.dead = true; ENC.w = null; }
   return ENC.w;
+}
+/* (v2.10.4) 모두 선명: 결과가 나온 그 화소로 보통본(P.base.color)과 선명본(P.cache["color1.8"])의 JPEG 를 화면 밖 일꾼이 이어서 만듦 - 저장할 때 쪽마다 다시 풀고 칠하지 않게 */
+function pageColor(P, T, W, H) {
+  const st = P.strength; if (st === 1 || typeof OffscreenCanvas === "undefined" || self.NO_OFFSCREEN || !encWorker()) return rgbaBlob(T, W, H);
+  const t = performance.now(), id = ++ENC.n, id2 = ++ENC.n, buf = T.slice().buffer, key = "color" + st; ENC.last = { copy: Math.round(performance.now() - t), how: "밖" };
+  const base = pumped(new Promise((res) => { ENC.wait.set(id, (m) => { if (m.b) res(m.b); else { ENC.dead = true; res(rgbaBlobOld(T, W, H)); } }); }));
+  const p = P.cache[key] = pumped(new Promise((res) => { ENC.wait.set(id2, (m) => { if (m.b) res(m.b); else base.then(() => toneFromBase(P, st, "color")).then(res, () => res(null)); }); })); p.then(() => { if (P.cache[key] === p) (P.ready = P.ready || {})[key] = true; }, () => {});
+  ENC.w.postMessage({ id, id2, st, rich: !!P.colorful, buf, W, H, q: 0.95 }, [buf]); return base;
 }
 function rgbaBlob(T, W, H) {                             // RGBA bytes already in hand: no second copy
   if (typeof OffscreenCanvas !== "undefined" && !self.NO_OFFSCREEN && encWorker()) {
@@ -5820,16 +5836,15 @@ const SETS = { open: false, ret: "vStart" };
 /* (v2.7.28) 결과 화면 카드를 제목줄 아래 ~ 아래 단추 위에 고정하고, 그림 칸 폭을 그림 비율로 정해 남은 높이에 꽉 맞춤 */
 /* (v2.7.28) 수정 화면도 결과 화면처럼: 카드를 제목줄 아래 ~ 아래 단추 위에 고정, 사진 칸 = 남은 폭·높이 */
 const ADJAV = { w: 0, h: 0 };
-/* (v2.9.28, 12-22 사용자) 수정 화면 [문서 | 그림 | 3D]: 그 장만 고른 방식으로 다시 스캔(시험용). 문서 = 지금처럼 자동(많이 휘면 알아서 3D - 그랬으면 '문서 (3D)'로 보임), 3D = 무조건. 모서리는 화면에 보이는 그대로 씀.
-   P.f3 = 무조건 3D, P.was = 지금 결과가 만들어진 방식(다시 고르면 다시 처리하지 않고, 스캔하지 않고 나가면 되돌림) */
-const kindOf = (P) => (isPic(P) ? "pic" : P && P.f3 ? "3d" : "doc");
-const KIND_NAME = { doc: "문서로 스캔", pic: "그림으로 스캔", "3d": "3D로 스캔" };
-function autoF3(P) { if (P && P.res && P.res.cx && P.res.engine === "3d" && P.key != null && !P.f3 && !isPic(P) && ST.mode !== "3d" && !COVMK) { P.f3 = true; P.wasRes = null; } }   /* (12-25 02:46 사용자) 자동으로 새 3D 가 된 장: [수정] 이 [3D] 칸으로, 휜 외곽선과 함께 */
+/* (v2.10.4) 수정 화면 [문서 | 그림]: 그 장만 고른 방식으로 다시 스캔. 문서 = 새 3D(P.f3), 그림 = 곧은 네모. 모서리는 화면에 보이는 그대로 씀.
+   P.was = 지금 결과가 만들어진 방식(다시 고르면 다시 처리하지 않고, 스캔하지 않고 나가면 되돌림) */
+const kindOf = (P) => (isPic(P) ? "pic" : "doc");
+const KIND_NAME = { doc: "문서로 스캔", pic: "그림으로 스캔" };
 function adjWas(P) { if (P && P.res && P.key != null && P.res !== P.wasRes) { P.was = { kind: kindOf(P), key: P.key, flat: !!P.flat, picTone: !!P.picTone, f3: !!P.f3, strength: P.strength }; P.wasRes = P.res; } }
 function adjKindUi(on) { const b = $("adjBar"), P = curPage(); b.hidden = !on || !P || ST.mode === "3d" || !!COVMK; if (b.hidden) return; adjWas(P); const k = kindOf(P);
-  for (const x of b.querySelectorAll("button")) { x.setAttribute("aria-pressed", String(x.dataset.k === k)); if (x.dataset.k === "doc") x.textContent = P.was && P.was.kind === "doc" && P.res && P.res.engine === "3d" ? "문서 (3D)" : "문서"; } }
-function adjKindSet(v) { const P = curPage(); if (!P || P.working || P.queued || kindOf(P) === v) return; stash(); adjWas(P); const w = P.was; P.f3 = v === "3d"; P.kindDone = true; P.kindHand = true; P.alt = {};
-  if (w && w.kind === v) { P.flat = w.flat; P.picTone = w.picTone; P.strength = w.strength; P.key = w.key; } else { P.flat = false; P.picTone = v === "pic"; if (!P.strengthSet) P.strength = v === "pic" ? 1.8 : 1; P.key = null; }
+  for (const x of b.querySelectorAll("button")) { x.setAttribute("aria-pressed", String(x.dataset.k === k)); } }
+function adjKindSet(v) { const P = curPage(); if (!P || P.working || P.queued || kindOf(P) === v) return; stash(); adjWas(P); const w = P.was; P.f3 = v === "doc" && cx3Can(); P.kindDone = true; P.kindHand = true; P.alt = {};
+  if (w && w.kind === v) { P.flat = w.flat; P.picTone = w.picTone; P.strength = w.strength; P.key = w.key; } else { P.flat = false; P.picTone = v === "pic"; P.key = null; }
   haptic(); adjKindUi(true); renderPager(); E3.gen++; E3.busy = false; E3.dirty = null; if (e3P()) e3Go(); else if (ST.corners) { drawHandles(); ADJN.textContent = "모서리 점이나 막대 가운데를 끌어서 수정할 수 있습니다."; ADJN.className = "note"; } }
 function adjKindBack(P) { const w = P && P.was; if (w && P.res && P.key === null && !P.working && !P.queued && kindOf(P) !== w.kind) Object.assign(P, { flat: w.flat, picTone: w.picTone, f3: w.f3, strength: w.strength, key: w.key }); }
 for (const x of $("adjKind").querySelectorAll("button")) x.onclick = () => adjKindSet(x.dataset.k);
@@ -5914,11 +5929,11 @@ function trnLand(cut) {                                     // 떠 있던 것을
 }
 /* 종이 뒤의 빛. 테두리 선처럼 보이지 않게 가장자리의 또렷한 띠 없이 넓은 번짐 두 겹만. 어두운 바탕 재질(가죽 · 나무 · 금속 · 돌 · 천)은 테마색 그대로면 그림자처럼 보여 바탕보다 밝은 빛으로 */
 const GLW5 = [46, 12, 0.5, 84, 26, 0.62, 0.2, 0.26], GLW_T = { to: 0, t: 0 };   /* 안쪽 겹 번짐 · 넓힘 · 흰빛, 바깥 겹 번짐 · 넓힘 · 색(어두운 재질), 밝은 재질의 두 겹 색 */
-/* (12-25 19:54 사용자) 1 바탕판 테두리 안쪽(종이에 안 닿는 12px 안) · 2 앱 바탕을 연하게(그라데이션 없음) · 3 = 1 을 끝날 때 1초쯤만 · 4 바탕판 테두리 선 · 5 종이 뒤에서 새어 나오는 빛을 1초쯤만. 3 · 5 도 확인할 쪽(주황) · 실패(빨강)는 남음 */
+/* (12-25 19:54 사용자) 1 바탕판 테두리 안쪽(종이에 안 닿는 12px 안) · 2 앱 바탕을 연하게(그라데이션 없음), 끝날 때 1초쯤만(v2.10.4) · 3 = 1 을 끝날 때 1초쯤만 · 4 바탕판 테두리 선 · 5 종이 뒤에서 새어 나오는 빛을 1초쯤만. 2 · 3 · 5 도 확인할 쪽(주황) · 실패(빨강)는 남음 */
 function glowUi(show) {
   if (show === true) GLW_T.to = performance.now() + 1500;   // (설정에서 바꿔 볼 때)
   const v = $("vResult"), P = curPage(), md = +setGet("glwM") || 3; let g = v.querySelector(":scope > .glw"); const k = !P ? "" : P.err ? "err" : pageWarn(P) ? "warn" : "ok", bg = document.querySelector("body > .glwbg");
-  const now = performance.now(), brief = (md === 3 || md === 5) && k === "ok", base = !self.NO_GLOW && !!setGet("glwOn") && !v.hidden && !ST.working && !!P && (!!P.res || !!P.err), on = base && (md === 2 || $("zoomReset").hidden && document.body.classList.contains("cardsplit")) && !(brief && now > GLW_T.to);
+  const now = performance.now(), brief = (md === 2 || md === 3 || md === 5) && k === "ok", base = !self.NO_GLOW && !!setGet("glwOn") && !v.hidden && !ST.working && !!P && (!!P.res || !!P.err), on = base && (md === 2 || $("zoomReset").hidden && document.body.classList.contains("cardsplit")) && !(brief && now > GLW_T.to);
   if (TRN.lift && TRN.lift.F.fall && !ST.working) { clearTimeout(TRN.safe); TRN.safe = setTimeout(() => { if (TRN.lift && !ST.working) trnLand(); }, 700); if (on) return; }   /* 종이: 닿을 때 켬(못 떨어진 채 남으면 0.7초 뒤 내려놓음) */
   if (!on || md !== 2) { if (bg) bg.classList.remove("on"); } if (!on || md === 2) { if (g) g.classList.remove("on"); } if (!on) return;
   if (TRN.fallTo && now < TRN.fallTo - 4) return;
@@ -6505,7 +6520,7 @@ function refitNow() {
    고친 뒤에는 화면에 보이는 네 모서리 · 점을 그대로 스캔에 넘김. 앱 엔진에만 있음 - 없으면(아이폰 · 웹) 예전 화면. 떼려면 E3 · e3… 와 부르는 줄들을 뺌.
    P.e3 = { pins: [[변(0 위 · 1 오른 · 2 아래 · 3 왼), x, y]…], ed: 손댔는지, v: { key, q, S: 네 변, L: 안쪽 선, M: 굵은 선인지 } } */
 const E3 = { gen: 0, busy: false, dirty: null, drag: null, bar: null, sw: false, bk: new Map(), bt: 0, bq: new Set() };
-const cx3Can = () => natCan() || !!self.CX, cx3On = () => cx3Can() && (!!setGet("new3") || !!setGet("doc3")), book3On = () => cx3Can() && !!setGet("book3");   /* (12-25 02:40 사용자) [새 3D] 끔 = 문서가 3D 로 갈 때 기존 3D(자동 기준 1.2%). [문서 3D] 를 켜면 무조건 새 3D */
+const cx3Can = () => natCan() || !!self.CX;   /* (v2.10.4 12-26 17:36 사용자) 문서 · 책은 늘 새 3D - 설정 스위치 셋(새 3D · 문서 3D · 책 3D)은 없앰 */
 /* 아이폰(앱 엔진 없음): 미리보기 계산을 일꾼에 부탁. 일꾼이 없으면 화면에서. o = { f35, tn, q, hold } 또는 { f35, b: { quad, long, po } } → { v } */
 async function look3Web(file, rot, src, o) {
   try { await wkEnsure(); } catch (e) {} const x = wkPick(file);
@@ -6513,9 +6528,9 @@ async function look3Web(file, rot, src, o) {
   if (typeof CV === "undefined" || !CV || ST.src !== src) return null; const a = CV.imread(src), m = new CV.Mat(); CV.cvtColor(a, m, CV.COLOR_RGBA2RGB); a.delete();
   try { return { v: o.b ? CX.bookLook(m, o.b.quad, o.b.long, o.f35, o.b.po) : await CX.preview(m, o.q, o.f35, o.tn, o.hold) }; } catch (e) { return { fail: String(e).slice(0, 30) }; } finally { m.delete(); }
 }
-const e3P = () => { const P = curPage(); return P && ST.imgPage === P && ST.src && ST.corners && ST.mode !== "3d" && P.f3 && !isPic(P) && cx3On() && (!natCan() || natFileOk(ST.src)) ? P : null; };
+const e3P = () => { const P = curPage(); return P && ST.imgPage === P && ST.src && ST.corners && ST.mode !== "3d" && P.f3 && !isPic(P) && cx3Can() && (!natCan() || natFileOk(ST.src)) ? P : null; };
 const e3Flat = (pins) => pins.flatMap((p) => p.slice(0, 3));
-/* 자석: 엔진이 찾은 후보 선(e.C: 변마다 여러 줄)과 모서리가 붙을 자리(e.K). 붙은 선은 그 선 위의 점 다섯 개를 안 보이는 점([변, x, y, 1])으로 넘겨 그 변이 그 선을 그대로 따라가게 함 */
+/* 자석: 엔진이 찾은 후보 선(e.C: 변마다 여러 줄)과 모서리가 붙을 자리(e.K). (v2.10.4) 막대를 놓으면 그 모양을 안 보이는 점 39개([변, x, y, 1])로 넘겨 그 변을 고정함(다시 찾지 않음). 붙은 모서리를 직접 옮기면 고정을 지우고 다시 따라감 */
 const E3MAG = { on: 7, off: 11, own: 3 };   // 붙는 거리 · 떨어지는 거리(화면 px) · 처음부터 이만큼 가까운 선은 잔조정을 위해 한 번 떨어진 뒤에만 붙음
 const e3OnLine = (L, p) => { let bd = Infinity, bp = null; for (let j = 0; j + 1 < L.length; j++) { const [x, y] = L[j], X = L[j + 1][0] - x, Y = L[j + 1][1] - y, u = clamp(((p[0] - x) * X + (p[1] - y) * Y) / (X * X + Y * Y || 1), 0, 1), z = [x + u * X, y + u * Y], d = Math.hypot(z[0] - p[0], z[1] - p[1]); if (d < bd) { bd = d; bp = z; } } return { d: bd, p: bp }; };
 function e3Mag(g, list, p, near) {   // list 의 것들(선 또는 점) 중 가까운 것에 붙임. g = 끌기 하나의 기억
@@ -6523,7 +6538,7 @@ function e3Mag(g, list, p, near) {   // list 의 것들(선 또는 점) 중 가�
   for (const c of list) { const h = near(c, p); if (g.free.has(c)) { if (h.d > E3MAG.off * px) g.free.delete(c); continue; } const d = g.hit === c ? h.d * E3MAG.on / E3MAG.off : h.d; if (d < E3MAG.on * px && d < bd && (g.hit === c || h.d < 0.6 * near(c, g.at).d)) { bd = d; b = { c, p: h.p }; } }
   if (b && g.hit !== b.c) haptic(); g.hit = b ? b.c : null; return b ? b.p.slice() : p; }
 const e3Hold = (P) => P && P.f3 && !isPic(P) && P.e3 && P.e3.ed ? [15, ...e3Flat(P.e3.pins)] : null;
-const e3KeyOf = (P) => ST.mode === "3d" ? (typeof setGet === "function" && book3On() ? ["b3"] : []) : (e3Hold(P) ? [e3Hold(P).map(Math.round)] : []);
+const e3KeyOf = (P) => ST.mode === "3d" ? (cx3Can() ? ["b3"] : []) : (e3Hold(P) ? [e3Hold(P).map(Math.round)] : []);
 const E3AB = [[0, 1], [1, 2], [3, 2], [0, 3]];   // 변마다 처음 · 끝 모서리
 function e3Go() {                                          // 외곽선 · 면을 앱 엔진에 부탁 (약 0.3~0.6초)
   const P = e3P(); if (!P) { E3.busy = false; return; } const e = P.e3 || (P.e3 = { pins: [], ed: false, v: null }), q = orderQuad(ST.corners);
@@ -6533,7 +6548,6 @@ function e3Go() {                                          // 외곽선 · 면�
   (!natCan() ? look3Web(P.file, natRot(), src, { f35: ST.f35 > 0 ? ST.f35 : 0, tn, q, hold }) : natAsk(natKey(), ST.natFile, { op: "c3d", a: [tag, src.width, src.height, ST.f35 > 0 ? ST.f35 : 0, tn, ...q.flat(), ...hold], rot: natRot() })).then((r) => {
     if (gen !== E3.gen) return; E3.busy = false; if (ST.src !== src || ST.rot !== rot) return; E3.dirty = null; const v = r && r.v;
     if (!v || !v.S || v.S.length !== 4) { e.v = null; e.fail = String((r && r.fail) || "?").slice(0, 30); ADJN.textContent = "외곽선을 따라가지 못했습니다. 모서리를 맞추면 다시 찾습니다."; ADJN.className = "note warn"; drawHandles(); return; }
-    { const F = e.free; e.free = null; if (F && !v.S[F.sd].ok) { F.lay(F.P); e3Go(); return; } }
     const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); v.S = v.S.map((x, i) => { const a = v.q[E3AB[i][0]], p = x.p; return { ok: x.ok, dim: x.sure === 0 && !(e.done && e.done[i]), p: d(p[0], a) <= d(p[p.length - 1], a) ? p : p.slice().reverse() }; });
     e.v = { key, q: v.q, S: v.S, L: v.L, M: v.M }; e.fail = null; if (v.C && (!e.C || !e.ed)) { e.C = v.C; e.K = v.K; } e.ms = { all: Math.round(performance.now() - t0), ...(v.ms || {}) }; { const y = v.S.some((x) => x.dim); ADJN.textContent = y ? "노란 변은 애매합니다 · 확인해 주세요" : "막대로 변을 옮기고, 선을 끌면 그 자리만 휩니다"; ADJN.className = y ? "note warn" : "note"; } drawHandles();
   }).catch((x) => { if (gen === E3.gen) { E3.busy = false; E3.dirty = null; e.v = null; e.fail = "err"; drawHandles(); } });
@@ -6557,7 +6571,7 @@ function e3Html(e, s, r, hr, pl) {
 /* 책 3D: 쪽마다 휜 글상자로 맞춘 면의 안쪽 선. 글상자 모양이 바뀔 때마다(같은 모양은 기억해 둔 것) 앱 엔진에 부탁. 못 맞춘 쪽은 지금 책 모드(2D)로 펴지므로 예전처럼 글줄 선만 보임 */
 const b3Sig = (b) => JSON.stringify([natKey(), ST.rot, b.q.map((p) => p.map((v) => +v.toFixed(1))), b.bow || 0]);
 function b3Soon() { clearTimeout(E3.bt); E3.bt = setTimeout(async () => {
-  if (ST.mode !== "3d" || self.BOOK3D || !book3On() || !ST.blocks || ST.dragging || $("vAdjust").hidden || (natCan() && (!ST.natFile || ST.natImg !== ST.img || !natOn()))) return; const src = ST.src, P3 = curPage(), w3 = !natCan(); if (!P3 || (w3 && ST.imgPage !== P3)) return;
+  if (ST.mode !== "3d" || self.BOOK3D || !cx3Can() || !ST.blocks || ST.dragging || $("vAdjust").hidden || (natCan() && (!ST.natFile || ST.natImg !== ST.img || !natOn()))) return; const src = ST.src, P3 = curPage(), w3 = !natCan(); if (!P3 || (w3 && ST.imgPage !== P3)) return;
   for (const [k, b] of ST.blocks.entries()) { if (b.kind !== "text" || (ST.half && k !== (ST.half === "R" ? 1 : 0))) continue; const sig = b3Sig(b); if (E3.bk.has(sig) || E3.bq.has(sig)) continue; let a, wb; try { const reg = D3.blockRegion(b.q), po = { block: reg.block, shape: D3.blockOutline(b), keep: null, lines: b.lines, inv: !!b.inv }; if (w3 && (!reg.quad || !po.shape)) continue; wb = { quad: reg.quad, long: ST.long, po }; a = w3 ? wb.quad.flat() : natBkFlat(reg.quad, ST.long, po); } catch (e) { continue; } if (a.some((v) => !Number.isFinite(v))) continue;
     E3.bq.add(sig); let r = null; try { r = w3 ? await look3Web(P3.file, natRot(), src, { f35: ST.f35 > 0 ? ST.f35 : 0, b: wb }) : await natAsk(natKey(), ST.natFile, { op: "b3d", a: [(NAT.bp = (NAT.bp || 0) + 1), src.width, src.height].concat(a), rot: natRot() }); } catch (e) {} E3.bq.delete(sig); if (ST.src !== src) return;
     E3.bk.set(sig, r && r.v ? r.v : null); while (E3.bk.size > 24) E3.bk.delete(E3.bk.keys().next().value); drawHandles(); }
@@ -6568,7 +6582,7 @@ function drawHandles() {
   const an = ST.mode === "3d" && ST.an && ST.an.m && !ST.an.photo && !ST.dragging ? ST.an : null, pl = (pts) => pts.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
   const ep = e3P(), e3 = ep && ep.e3; if (e3 && e3.v) { ov.style.setProperty("--zs", AZ.s); ov.innerHTML = e3Html(e3, s, r, hr, pl); return; }
   let html = "";
-  const book = ST.mode === "3d" && ST.blocks && ST.blocks.length, b2d = book && !self.BOOK3D, b3 = b2d && book3On(); if (b3 && !ST.dragging) b3Soon();
+  const book = ST.mode === "3d" && ST.blocks && ST.blocks.length, b2d = book && !self.BOOK3D, b3 = b2d && cx3Can(); if (b3 && !ST.dragging) b3Soon();
   const gridOf = (m, cells) => { const [gw, gh] = m.size(), nu = Math.max(4, Math.round(cells * gw / Math.max(gw, gh))), nv = Math.max(4, Math.round(cells * gh / Math.max(gw, gh)));
     return D3.grid(m, nu, nv).filter((L, i) => i !== 0 && i !== nu && i !== nu + 1 && i !== nu + nv + 1).map((pts) => `<polyline class="grid3" points="${pl(pts)}"/>`).join(""); };
   if (book) {
@@ -7020,6 +7034,7 @@ function scheduleSnap() {
   const e3End = (P, i) => { const m = P.length, d = (z) => Math.hypot(P[z][0] - ST.corners[i][0], P[z][1] - ST.corners[i][1]), hd = d(0) < d(m - 1), k = (t) => (hd ? Math.floor(t * m) : m - 1 - Math.floor(t * m)); return [P[clamp(k(0.03), 0, m - 1)], P[clamp(hd ? Math.max(2, k(0.12)) : Math.min(m - 3, k(0.12)), 0, m - 1)]]; };
   // 막대가 붙을 선은 곧거나 고르게 휜 것만: 도중에 꺾이는 선(라벨을 따라가다 상자로 넘어간 것 등)에 붙으면 모서리가 딴 데로 감. 두 끝을 이은 줄에서 벗어난 만큼을 매끈한 휨(2차) 하나로 맞춰 남는 것이 길이의 0.6% 아래
   const evenOf = new WeakMap(), e3Even = (P) => { let v = evenOf.get(P); if (v !== undefined) return v; const n = P.length - 1, a = P[0], X = P[n][0] - a[0], Y = P[n][1] - a[1], L = Math.hypot(X, Y) || 1; let sw = 0, ss = 0; const z = P.map((p) => { const t = ((p[0] - a[0]) * X + (p[1] - a[1]) * Y) / L / L, o = ((p[1] - a[1]) * X - (p[0] - a[0]) * Y) / L / L, w = 4 * t * (1 - t); sw += w * o; ss += w * w; return [w, o]; }); const k = ss ? sw / ss : 0; v = Math.max(...z.map(([w, o]) => Math.abs(o - k * w))) < 0.006; evenOf.set(P, v); return v; };
+  const e3Even39 = (P) => { const S = [0]; for (let j = 1; j < P.length; j++) S.push(S[j - 1] + Math.hypot(P[j][0] - P[j - 1][0], P[j][1] - P[j - 1][1])); const o = []; let j = 1; for (let m = 1; m < 40; m++) { const t = S[S.length - 1] * m / 40; while (j < S.length - 1 && S[j] < t) j++; const u = (t - S[j - 1]) / (S[j] - S[j - 1] || 1); o.push([P[j - 1][0] + u * (P[j][0] - P[j - 1][0]), P[j - 1][1] + u * (P[j][1] - P[j - 1][1])]); } return o; };   // 선을 40등분한 사이 점 39개
   const moveBar3 = (p) => {
     const B = E3.bar, E = curPage().e3, sd = B.sd, W = ST.src.width - 1, H = ST.src.height - 1, c0 = B.S0[sd][B.S0[sd].length >> 1], want = [c0[0] + p[0] - start[0], c0[1] + p[1] - start[1]];
     e3Mag(B, ((E.C && E.C[sd]) || []).filter(e3Even), want, e3OnLine); ST.corners = q0.map((c) => c.slice());
@@ -7079,7 +7094,13 @@ function scheduleSnap() {
     const W = ST.src.width - 1, H = ST.src.height - 1, cl = (v) => [clamp(v[0], 0, W), clamp(v[1], 0, H)], q = q0.map((v) => v.slice());
     q[i] = cl(na); q[(i + 1) % 4] = cl(nb); ST.blocks[k] = { ...b, q, bow };
   };
-  ov.addEventListener("pointerdown", (e) => {
+  /* (v2.10.4 12-26 사용자) 사진 끝에 붙은 모서리 · 막대는 절반이 사진 밖이라 안 잡혔음 → 사진 둘레 바깥 26px 까지의 손길도, 바로 안쪽 끝에 모서리나 막대가 있으면 그것을 잡은 것으로 */
+  const PAD = 26, padHit = (x, y, on) => { if ($("vAdjust").hidden || !ST.corners || !ST.src || (on && on.closest && on.closest("#ov, button, input, label, a, .setv, .lm-sheet, [role=dialog]"))) return null;
+    const o = ov.getBoundingClientRect(), b = $("bed").getBoundingClientRect(), L = Math.max(o.left, b.left), T = Math.max(o.top, b.top), R = Math.min(o.right, b.right), B = Math.min(o.bottom, b.bottom); if (x > L && x < R && y > T && y < B) return null; if (x < L - PAD || x > R + PAD || y < T - PAD || y > B + PAD) return null;
+    const h = document.elementFromPoint(clamp(x, L + 1, R - 1), clamp(y, T + 1, B - 1)), t = h && h.closest && h.closest("#ov .hit"); if (!t) return null; const d = t.dataset; return d.i !== undefined || d.s !== undefined || d.e3b !== undefined || d.e3p !== undefined || d.bk !== undefined || d.bs !== undefined || d.g !== undefined ? t : null; };
+  document.addEventListener("pointerdown", (e) => { const t = padHit(e.clientX, e.clientY, e.target); if (t) down(e, t); });
+  document.addEventListener("touchstart", (e) => { if ($("vAdjust").hidden || e.touches.length !== 1) return; const c = e.touches[0]; if (pts.size && e.cancelable && !e.target.closest("#ov") && padHit(c.clientX, c.clientY, e.target)) e.preventDefault(); }, { passive: false });
+  const down = (e, pad) => {
     pts.set(e.pointerId, bedPt(e)); ov.setPointerCapture(e.pointerId);
     if (pts.size >= 2) {                                      // a second finger: zoom, and the drag begun is undone
       if (((drag >= 0 || side >= 0) || E3.sw) && q1) ST.corners = q1; E3.sw = false; if (E3.drag) { const P = curPage(); if (P && P.e3) P.e3.pins = E3.drag.pins0; } E3.dirty = E3.busy ? E3.dirty : null;
@@ -7094,7 +7115,7 @@ function scheduleSnap() {
     }
     multi = false; moved = false; t0 = [e.clientX, e.clientY]; q1 = ST.corners ? ST.corners.map((c) => c.slice()) : null;
     const eP = e3P(); if (eP && eP.e3 && eP.e3.v && !eP.e3.ed) { ST.corners = eP.e3.v.q.map((c) => c.slice()); E3.sw = true; }   // 화면에 보이는(엔진이 잡은) 모서리에서 시작. 옮기지 않으면 되돌림
-    const t = ST.corners ? e.target.closest(".hit") : null;
+    const t = pad || (ST.corners ? e.target.closest(".hit") : null);
     if (t && eP && eP.e3 && eP.e3.v && t.dataset.e3b !== undefined) {   // 3D: 자석 막대
       const sd = +t.dataset.e3b, S0 = eP.e3.v.S.map((x) => x.p.map((z) => z.slice())), [a, b] = E3AB[sd], c = S0[sd][S0[sd].length >> 1];
       side = sd; start = toImg(e); q0 = ST.corners.map((z) => z.slice()); lastDir = null; E3.bar = { sd, S0, S: S0, at: c, L: Math.hypot(q0[a][0] - q0[b][0], q0[a][1] - q0[b][1]) || 1 };
@@ -7134,7 +7155,8 @@ function scheduleSnap() {
     }
     // the corner moves with the finger from where it was (no jump to the finger), so a small push is a small move
     drag = i; start = toImg(e); q0 = ST.corners.map((c) => c.slice()); e.preventDefault(); loupe.hidden = false; drawLoupe(ST.corners[i], e);
-  });
+  };
+  ov.addEventListener("pointerdown", (e) => down(e));
   ov.addEventListener("pointermove", (e) => {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, bedPt(e));
@@ -7201,18 +7223,17 @@ function scheduleSnap() {
       if (!pts.size) { multi = false; clearTimeout(AZ.t); AZ.t = setTimeout(sharpPv, 60); }
       return;
     }
-    if (E3.bar && moved && curPage().e3) {   // 3D 막대를 놓음: 그 변에 손으로 준 휨은 지우고 새 모서리 사이를 다시 따라감
-      const E = curPage().e3, B = E3.bar, sd = B.sd, L = B.L, C = E3AB[sd].map((i) => ST.corners[i]); E3.sw = false; E.ed = true;
-      E.pins = E.pins.filter((x) => x[0] !== sd && !(x[3] && C.some((c) => Math.hypot(x[1] - c[0], x[2] - c[1]) < 0.25 * L)));
-      const lay = (G) => { const n = G.length - 1; for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) { const c = n < 5 ? [G[0][0] + (G[n][0] - G[0][0]) * u, G[0][1] + (G[n][1] - G[0][1]) * u] : G[Math.round(u * n)]; if (c[0] > 1 && c[1] > 1 && c[0] < ST.src.width - 2 && c[1] < ST.src.height - 2 && C.every((z) => Math.hypot(c[0] - z[0], c[1] - z[1]) > 0.05 * L)) E.pins.push([sd, c[0], c[1], 1]); } };
-      E.free = { sd, lay, P: !B.hit && ST.snapHit ? C.map((z) => z.slice()) : B.S[sd].map((z) => z.slice()) };   // 옮긴 모서리를 기준으로 변이 다시 따라감(사용자: 모서리를 맞추면 변은 저절로 맞음). 못 찾을 때만 놓은 모양(붙은 선) 그대로
+    if (E3.bar && moved && curPage().e3) {   // 3D 막대를 놓음: 보이는 모양 그대로 고정. 옆 변의 고정은 그대로 둠(모서리만 그 변을 따라 밀림)
+      const E = curPage().e3, B = E3.bar, sd = B.sd, C = E3AB[sd].map((i) => ST.corners[i]); E3.sw = false; E.ed = true;
+      E.pins = E.pins.filter((x) => x[0] !== sd);
+      { const G0 = !B.hit && ST.snapHit ? C : B.S[sd], G = e3Even39(G0), W = ST.src.width - 2, H = ST.src.height - 2; for (const c of G) if (c[0] > 1 && c[1] > 1 && c[0] < W && c[1] < H) E.pins.push([sd, c[0], c[1], 1]); }
       const D = E3.dirty || (E3.dirty = new Set()); for (let i = 0; i < 4; i++) if (E3AB[i].some((c) => E3AB[sd].includes(c))) D.add(i);
       (E.done || (E.done = {}))[sd] = 1;   // 손으로 맞춘 변은 노란색(애매함) 표시를 안 함
       quiet(); stash(); renderPager(); e3Go(); swipe = null; pan = null; lastTap = 0; return;
     }
     if (E3.bar) { if (q1) ST.corners = q1; E3.bar = null; side = -1; loupe.hidden = true; }   // 안 옮겼으면 그대로
     const eEd = moved && (E3.drag || (drag >= 0 && e3P())); if ((E3.sw || (drag >= 0 && e3P())) && !eEd && q1) ST.corners = q1; E3.sw = false;   // (3D) 안 옮겼으면 모서리를 그대로
-    if (eEd && curPage().e3) { const E = curPage().e3; E.ed = true; if (!E3.drag) { const c = ST.corners[drag], n = E3AB.map((a) => a.includes(drag)), L = Math.hypot(ST.corners[0][0] - ST.corners[2][0], ST.corners[0][1] - ST.corners[2][1]); E.pins = E.pins.filter((x) => !(x[3] && n[x[0]] && Math.hypot(x[1] - c[0], x[2] - c[1]) < 0.25 * L)); } if (E3.drag) { const g = E3.drag, P0 = E.pins[g.k], L = Math.hypot(ST.corners[E3AB[g.sd][0]][0] - ST.corners[E3AB[g.sd][1]][0], ST.corners[E3AB[g.sd][0]][1] - ST.corners[E3AB[g.sd][1]][1]); E.pins = E.pins.filter((x) => x === P0 || x[0] !== P0[0] || Math.hypot(x[1] - P0[1], x[2] - P0[2]) > (x[3] ? 0.25 : 0.05) * L);
+    if (eEd && curPage().e3) { const E = curPage().e3; E.ed = true; if (!E3.drag) { const n = E3AB.map((a) => a.includes(drag)); E.pins = E.pins.filter((x) => !(x[3] && n[x[0]])); if (E.done) n.forEach((v, i) => { if (v) E.done[i] = 0; }); }   /* 모서리를 옮김: 붙은 두 변의 고정을 모두 지우고 다시 따라감 */ if (E3.drag) { const g = E3.drag, P0 = E.pins[g.k], L = Math.hypot(ST.corners[E3AB[g.sd][0]][0] - ST.corners[E3AB[g.sd][1]][0], ST.corners[E3AB[g.sd][0]][1] - ST.corners[E3AB[g.sd][1]][1]); E.pins = E.pins.filter((x) => x === P0 || x[0] !== P0[0] || Math.hypot(x[1] - P0[1], x[2] - P0[2]) > (x[3] ? 0.25 : 0.05) * L);
       quiet(); stash(); renderPager(); e3Go(); swipe = null; pan = null; lastTap = 0; return; } }
     if (E3.drag) { quiet(); drawHandles(); }
     const tap = e.type === "pointerup" && !moved, now = Date.now(), p = bedPt(e);
@@ -7244,8 +7265,7 @@ function scheduleSnap() {
 /* ------------------------------------------------------------ UI: events */
 /* ------------------------------------------------------------ pages: several photos in one go */
 const PG = { list: [], cur: 0, incoming: [] };
-const doc3On = () => cx3Can() && !!setGet("doc3");
-const newPage = (file) => ({ file, f3: ST.mode !== "3d" && !COVMK && !COVT && doc3On(),   /* 설정 [문서 3D] */ camOne: camHint(file, "one"),   /* (12-23) 카메라 상자가 한 쪽이었으면 그 쪽만: "L" 왼쪽 · "R" 오른쪽 */ natKey: camHint(file, "natKey"),   /* (v2.9.12) 카메라가 찍자마자 앱에 넘겨 둔 그 사진을 이어 씀 */ hintN: camHint(file, "quad"), tilt: camHint(file, "tilt"), cam: camHint(file, "meta"), rot: camHint(file, "rot") || 0, axisDone: !self.NO_CAM_AXIS && !!(camHint(file, "ori") || {}).ok,   /* (12-20) 앱 안 카메라가 사진 방향을 화면과 맞춘 사진: 책은 화면에서 정해진 모양(세로로 펼친 두 쪽 또는 한 쪽)으로 찍으므로(13:39 사용자) 화면 방향이 정답 → "누웠나 보기"(글줄 방향 점수) 건너뜀 - 앱 카메라 사진에서 점수가 0.58~0.63 으로 낮게 나와 90°·180° 잘못 돌렸음. 폰을 옆으로 돌려 찍어 사진이 화면과 90° 다르게 적히면 카메라의 사진 방향 확인(oriChk)이 바로잡음. 거꾸로(180°) 보기는 그대로. 사진 방향을 확신 못 하면 예전대로 봄 */ corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
+const newPage = (file) => ({ file, f3: ST.mode !== "3d" && !COVMK && !COVT && cx3Can(),   /* 문서는 늘 새 3D */ camOne: camHint(file, "one"),   /* (12-23) 카메라 상자가 한 쪽이었으면 그 쪽만: "L" 왼쪽 · "R" 오른쪽 */ natKey: camHint(file, "natKey"),   /* (v2.9.12) 카메라가 찍자마자 앱에 넘겨 둔 그 사진을 이어 씀 */ hintN: camHint(file, "quad"), tilt: camHint(file, "tilt"), cam: camHint(file, "meta"), rot: camHint(file, "rot") || 0, axisDone: !self.NO_CAM_AXIS && !!(camHint(file, "ori") || {}).ok,   /* (12-20) 앱 안 카메라가 사진 방향을 화면과 맞춘 사진: 책은 화면에서 정해진 모양(세로로 펼친 두 쪽 또는 한 쪽)으로 찍으므로(13:39 사용자) 화면 방향이 정답 → "누웠나 보기"(글줄 방향 점수) 건너뜀 - 앱 카메라 사진에서 점수가 0.58~0.63 으로 낮게 나와 90°·180° 잘못 돌렸음. 폰을 옆으로 돌려 찍어 사진이 화면과 90° 다르게 적히면 카메라의 사진 방향 확인(oriChk)이 바로잡음. 거꾸로(180°) 보기는 그대로. 사진 방향을 확신 못 하면 예전대로 봄 */ corners: null, auto: null, uncertain: false, seen: false, key: null, res: null, view: "color", strength: 1.8, base: null, bw8: null, cache: {}, origP: null, sec: 0, err: false });
 const curPage = () => PG.list[PG.cur];
 const keyOf = (P) => JSON.stringify([P.rot, P.corners && P.corners.map((p) => p.map(Math.round)), ST.long, ST.mode, ST.mode === "3d" ? pinsKey(P.pins) : 0, ST.mode === "3d" && P.gutter ? P.gutter.map((p) => p.map(Math.round)) : 0, ST.mode === "3d" && P.blocks ? P.blocks.filter((b, k) => !P.half || k === (P.half === "R" ? 1 : 0)).map((b) => [b.kind, b.q.map((p) => p.map(Math.round)), b.bow ? [b.bow.t, b.bow.b].map((v) => v ? v.map((x) => Math.round(x * 1e3)) : 0) : 0]) : 0].concat(e3KeyOf(P)));   // a half page: only its own block
 function stash() { const P = curPage(); if (P && ST.img && ST.imgPage === P) Object.assign(P, { rot: ST.rot, corners: ST.corners, auto: ST.auto, uncertain: ST.uncertain, pins: ST.pins, gutter: ST.gutter, an: ST.an, blocks: ST.blocks, bans: ST.bans, blocksEdited: ST.blocksEdited });
@@ -7343,7 +7363,7 @@ async function loadPageSrc(P) { ST.img = await pumped(loadImage(P.file));   /* (
 let ADJ_ID = 0;
 async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light buzz once it is done
   if (!(ST.mode === "3d" && !self.BOOK3D) && PG.list[k] && PG.list[k].half === "R" && PG.list.includes(PG.list[k].twin)) k = PG.list.indexOf(PG.list[k].twin);   // a spread's corners are on its left page
-  const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++; autoF3(P);
+  const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++;
   P.view = "color";                                                  // back on the result after a correction: the 컬러본 again
   await loadPageSrc(P); if (id !== ADJ_ID) return; ST.res = null;
   ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.pins = P.pins || []; ST.gutter = P.gutter || null; ST.an = P.an || null; ST.blocks = P.blocks || null; ST.bans = P.bans || null; ST.blocksEdited = !!P.blocksEdited; ST.snap = [];
@@ -7608,7 +7628,7 @@ async function finishPage(P, r, prog, t0) {
     prog(97, "마무리하는 중"); await nextFrame();
     // the 컬러본 JPEG is made in the background: the result shows at once from its pixels (kept as the page's
     // decoded colour too, so the first 진하게 / 연하게 needs no decoding either)
-    P.base = { color: T ? rgbaBlob(T, r.W, r.H) : toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D)) };
+    P.base = { color: T ? pageColor(P, T, r.W, r.H) : toBlob(r.W, r.H, (D) => toneFill(r, 1, "color", D)) };
     if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
     // 원본 for viewing: the working copy already decoded and turned (the photo file itself is kept for saving);
     // encoded after the scan so it no longer holds up the result
@@ -7691,7 +7711,7 @@ async function scanParts(P, oq, an, prog) {
         prog(10 + 40 * k / P.blocks.length, (P.blocks.length > 1 ? (k ? "오른쪽 쪽 " : "왼쪽 쪽 ") : "") + "본문 펴는 중"); await nextFrame();
         let rk = null;
         if (b.kind === "text") { const reg = D3.blockRegion(b.q), po = { block: reg.block, shape: D3.blockOutline(b), keep: P.blocksEdited || self.NO_KEEP ? null : b.keep, lines: b.lines, inv: !!b.inv }; let nb = null; try { nb = await natPage2d(ST.src, reg.quad, ST.long, po); } catch (e) { console.warn("native book page", e); nb = null; } if (!nb && self.OPEN_WAIT) await self.OPEN_WAIT();   /* (4단계 4c ①) 앱 엔진 먼저, 안 되면 웹 */
-          const b3 = !nb && self.BOOK3_ON && self.CX ? await CX.page3d(ST.src, reg.quad, ST.long, prog, po) : null;   /* 설정 [책 3D] */
+          const b3 = !nb && self.CX && !self.NO_CX ? await CX.page3d(ST.src, reg.quad, ST.long, prog, po) : null;   /* 책은 늘 3D, 못 맞춘 쪽만 아래 책 2D */
           rk = nb ? nb.r : b3 || await D3.page2d(ST.src, reg.quad, ST.long, prog, po); logs.push(b3 ? CX.log : D3.page2dLog);
           /* (v2.7.33 12-13 330쪽 손가락) 글 있는 쪽도 가장자리에 닿은 손가락·그림자·물체를 지움 - 글 쪽은 여백이 있어 가장자리에 닿는 것은 글이 아님. WIPE_TEXT_OFF = 안 함 */
           if (rk && self.WIPE_TEXT && !P.blocksEdited) {   /* (12-13 시험: 131쪽 그림자 속 글자까지 지워져 기본 끔 - 다음 판에서 글줄 보호와 함께) */ try { const w = wipeEdge(rk, true); if (w && logs.length) logs[logs.length - 1].wipe = w; } catch (e) { console.error(e); } } }
@@ -8302,13 +8322,10 @@ const SETTINGS = [
   { group: "테마", key: "mat6", store: "mat", kind: "swatch", label: "직물", row: 1, options: [["f_tweed", null, "트위드"], ["f_denim2", null, "데님"], ["f_flan", null, "플란넬"], ["f_cordo", null, "코듀로이"], ["f_knit", null, "니트"], ["f_rib", null, "골지 니트"]] },
   { group: "인식 표시", key: "capSig", kind: "seg", label: "인식 표시", def: 6, options: [[6, "네 변", "sides"], [4, "모서리", "corners"], [7, "자라기", "grow"], [5, "올가미", "lasso"], [3, "차오름", "fill"]] },   /* (12-15 17:40~17:56 사용자: '찍기 신호' → '인식 표시', 글자 대신 아이콘) */
   { group: "책 스캔 모드", key: "bkCam", kind: "seg", label: "책 스캔 모드", def: "live", soon: ["fixed"], options: [["live", "라이브"], ["fixed", "고정"]], note: () => "라이브: 손에 들고 찍기 · 고정: 거치대에 두고 책장만 넘기기(준비 중)" },   /* (12-24 02:27 사용자) 자리만: 고정 모드를 만들면 soon 을 빼고 카메라가 setGet("bkCam") 을 봄 */
-  { group: "3D 스캔", key: "new3", kind: "switch", label: "새 3D", def: false, apply: () => natCfgApply(), avail: () => cx3Can(), hideNA: true },
-  { group: "3D 스캔", key: "doc3", kind: "switch", label: "문서 3D", def: false, apply: () => natCfgApply(), avail: () => cx3Can(), hideNA: true, note: () => "새 3D: 많이 휜 문서를 3D로 펼 때 새 방식을 씁니다(끄면 기존 방식). 문서 3D: 휘지 않은 문서까지 모두 새 방식의 3D로 폅니다. 책 3D: 책을 3D로 폅니다(끄면 2D)." },   /* (12-24 16:09 사용자) */
-  { group: "3D 스캔", key: "book3", kind: "switch", label: "책 3D", def: false, apply: () => natCfgApply(), avail: () => cx3Can(), hideNA: true },   /* (12-24 15:19 사용자) 끔 = 지금 책 모드(2D) */
   { group: "메시지", key: "msgOn", kind: "switch", label: "표시", def: true, apply: () => { MSG.key = ""; msgRender(true); try { pgRight(); } catch (e) {} dockRoom(); } },
   { group: "시험 데이터 표시", key: "timeBar", kind: "switch", label: "시험 데이터 표시", def: false },   /* (12-25 19:49 사용자) 시험에서 메시지 바로 아래로 */
   { group: "백라이트", key: "glwOn", kind: "switch", label: "켜기", def: true, apply: () => { try { glowUi(true); } catch (e) {} if (SETS.open) renderSettings(); } },   /* (12-25 19:54 사용자) 끄면 빛이 전혀 안 나옴 */
-  { group: "백라이트", key: "glwM", kind: "seg", label: "모양", def: 3, avail: () => !!setGet("glwOn"), hideNA: true, options: [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]], note: () => "1 바탕판 안쪽 · 2 앱 바탕 · 3 안쪽에 잠깐 · 4 테두리 선 · 5 종이 뒤에 잠깐", apply: () => { try { glowUi(true); } catch (e) {} } },   /* (12-25 19:54 사용자) 3 · 5 는 끝날 때 1초쯤, 확인할 쪽(주황) · 실패(빨강)는 남음 */
+  { group: "백라이트", key: "glwM", kind: "seg", label: "모양", def: 3, avail: () => !!setGet("glwOn"), hideNA: true, options: [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]], note: () => "1 바탕판 안쪽 · 2 앱 바탕에 잠깐 · 3 안쪽에 잠깐 · 4 테두리 선 · 5 종이 뒤에 잠깐", apply: () => { try { glowUi(true); } catch (e) {} } },   /* (12-25 19:54 사용자) 2 · 3 · 5 는 끝날 때 1초쯤, 확인할 쪽(주황) · 실패(빨강)는 남음 */
   { group: "백라이트", key: "glwB", kind: "range", label: "밝기", def: 100, min: 50, max: 150, step: 10, fmt: (v) => v + "%", avail: () => !!setGet("glwOn"), hideNA: true, apply: () => { try { glowUi(true); } catch (e) {} } },   /* 100 = 모양마다 정해진 밝기 */
   { group: "완료 효과", key: "doneFx3", kind: "seg", label: "완료 효과", def: 1, options: [[1, "종이 1"], [2, "종이 2"], [3, "종이 3"], [4, "빛만"]], note: () => "1 떨어지며 살짝 튕김 · 2 튕기지 않음 · 3 더 빠르게" },   /* (12-25 19:54 사용자) 약하게 · 떠오름 · 또렷은 뺌 */
   { group: "소리", key: "snd", kind: "switch", label: "켜기", def: true, avail: () => false, hideNA: true },   /* (12-19 00:59 사용자: 3·4번) 켜기는 아래 "소리" 줄의 스피커 단추로 - 값(snd)은 그대로 씀 */   /* (v2.8.27 12-18 사용자) 재질 테마의 단추·고르는 칸 소리 */   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
@@ -8347,7 +8364,7 @@ const SETTINGS = [
   { group: "시험", key: "hybGate", kind: "range", label: "3D 기준", def: 1.2, min: 0.5, max: 3, step: 0.1, fmt: (v) => v.toFixed(1) + "%", preview: () => natCfgApply() },   /* (12-21 23:52 사용자: 3D 기준선을 설정에, 기본 단추 포함, 1.2 %) 가장 휜 표선이 긴 변의 이만큼 넘게 휘거나, 이만큼 넘게 휜 글줄이 3줄 이상이면 3D 길 */
 ];
 function hybGate() { const v = setGet("hybGate"); return typeof v === "number" && v > 0 ? v : 1.2; }   // (12-21) 3D 길 기준(%) - 앱 엔진 · 웹 엔진 (12-24)
-function natCfgApply() { try { if (natCan() && AndroidBridge.natCfg) { AndroidBridge.natCfg("hybGate", hybGate() / 100); AndroidBridge.natCfg("cand2", setGet("pfPar") ? 1 : 0); AndroidBridge.natCfg("cx3", cx3On() ? 1 : 0); AndroidBridge.natCfg("book3", book3On() ? 1 : 0); } } catch (e) {} self.HYB_T = hybGate() / 100; self.BOOK3_ON = book3On(); self.NO_CX = !cx3On(); for (const x of WK.pool) if (x.alive) { try { x.w.postMessage({ type: "flags", flags: { HYB_T: self.HYB_T, BOOK3_ON: self.BOOK3_ON, NO_CX: self.NO_CX } }); } catch (e) {} } pfParApply(true); }
+function natCfgApply() { try { if (natCan() && AndroidBridge.natCfg) { AndroidBridge.natCfg("hybGate", hybGate() / 100); AndroidBridge.natCfg("cand2", setGet("pfPar") ? 1 : 0); AndroidBridge.natCfg("cx3", 1); AndroidBridge.natCfg("book3", 1); } } catch (e) {} self.HYB_T = hybGate() / 100; self.NO_CX = !cx3Can(); for (const x of WK.pool) if (x.alive) { try { x.w.postMessage({ type: "flags", flags: { HYB_T: self.HYB_T, NO_CX: self.NO_CX } }); } catch (e) {} } pfParApply(true); }
 function pfParApply(only) { const v = !!setGet("pfPar"); self.PF_PAR = v; for (const x of WK.pool) if (x.alive) { try { x.w.postMessage({ type: "flags", flags: { PF_PAR: v } }); } catch (e) {} } if (v && !natCan() && WK.url && WK.pool.filter((x) => x.alive).length === 1) wkGrow();   /* (아이폰: 도울 둘째 일꾼을 미리 켬) */ if (!only) natCfgApply(); }
 function autoTh() { const v = self.AUTO_TH ?? setGet("autoTh"); return typeof v === "number" && v > 0 ? v : 0.55; }   // 자동 모드의 그림 기준 (시험 페이지는 self.AUTO_TH)
 
@@ -9234,7 +9251,7 @@ function wkScan(P, k, n, show, mode) {
           P.f35 = m.f35; P.wlog = m.log; if (m.warn && m.warn.length) console.warn("worker", m.warn.join(" | "));
           P.bw8 = m.bw8; P.bw8z = null; P.cache = {}; P.ready = {}; P.origP = null; P.colorful = m.colorful;
           const T = m.pix;
-          P.base = { color: m.colorBlob ? Promise.resolve(m.colorBlob) : T ? rgbaBlob(T, m.res.W, m.res.H) : colorP };
+          P.base = { color: m.colorBlob ? Promise.resolve(m.colorBlob) : T ? pageColor(P, T, m.res.W, m.res.H) : colorP };
           if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
           if (PG.dec && PG.dec.P === P) PG.dec = null; if (T) PG.dec = { P, kind: "color", src: P.base.color, C: T };   // (the old result's pixels dropped)
           let origRes; P.origView = new Promise((r) => { origRes = r; }); WK.orig.set(m.id, origRes);
@@ -9381,7 +9398,7 @@ async function wkBook0(P, k, n, show, list = PG.list) {
 // its spread (the right one as its twin, as processPage makes them)
 function wkTakeOut(P, o, m, t0) {
   P.bw8 = o.bw8; P.bw8z = null; P.cache = {}; P.ready = {}; P.origP = null; P.colorful = o.colorful;
-  const T = o.pix; P.base = { color: o.colorBlob ? Promise.resolve(o.colorBlob) : rgbaBlob(T, o.res.W, o.res.H) };
+  const T = o.pix; P.base = { color: o.colorBlob ? Promise.resolve(o.colorBlob) : pageColor(P, T, o.res.W, o.res.H) };
   if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
   if (PG.dec && PG.dec.P === P) PG.dec = null;
   P.res = o.res; P.view = "color"; P.engine = ST.mode; P.orient = o.res.orient || 0; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.tDone = performance.now(); P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = false;
@@ -9629,6 +9646,11 @@ async function decodedColor(P, kind = "color") {
 /* 진하게 on a page full of colour: the colours are deepened, not only the dark strokes - mid tones a little
    darker (brightness ^ 1.3) and colours 20 % stronger; white, colourless paper stays as it is */
 let RICH = null;
+/* (v2.10.4 12-26 사용자) 살색은 선명에서도 보통만큼(색 · 밝기 그대로): 붉은 쪽 > 초록 > 파랑이고 그 사이가 살색 비율인 곳. 0 = 살색 아님 ~ 1 = 보통 그대로 */
+function skinW(r, g, b) {
+  if (!(r > 30 && r >= g && g >= b) || 10 * (r - b) <= r) return 0;
+  const h = (g - b) / (r - b), S = (r - b) / r, u = (v, a, c) => (v <= a ? 0 : v >= c ? 1 : (v - a) / (c - a)); return u(h, 0.12, 0.3) * (1 - u(h, 0.68, 0.8)) * u(S, 0.1, 0.22) * u(r, 30, 80);
+}
 function richFill(C, D, N) {
   // per pixel: V = brightest channel, span = V - darkest. New brightness V' and the spread M are looked up by
   // (V, span); each channel is then V' - M * (V - channel). White, colourless paper (V >= 250, span small) stays.
@@ -9647,7 +9669,8 @@ function richFill(C, D, N) {
     const r = C[j], g = C[j + 1], b = C[j + 2];
     const V = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b), i = (V << 8) | (V - mn);
     const V2 = LV[i], M = LM[i];
-    D[j] = V2 - M * (V - r); D[j + 1] = V2 - M * (V - g); D[j + 2] = V2 - M * (V - b); D[j + 3] = 255;
+    const w = r >= g && g >= b && V !== mn ? skinW(r, g, b) : 0, z = 1 - w;
+    D[j] = z * (V2 - M * (V - r)) + w * r; D[j + 1] = z * (V2 - M * (V - g)) + w * g; D[j + 2] = z * (V2 - M * (V - b)) + w * b; D[j + 3] = 255;
   }
 }
 /* ⑧ memory: a finished page keeps its 흑백 plane (W x H bytes, ~5 MB) only while it is the page on screen; the others
@@ -9876,7 +9899,7 @@ $("tBw").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "bw"; 
 $("tCol").onclick = () => { if (ST.view === "orig") zoomReset(); ST.view = "color"; showView(true); };
 /* [문서|그림]: 그 쪽의 지금 모양(테두리·펴진 상태·방향)은 그대로, 색 처리만 바꿈.
    문서 → 그림: 문서로 편 모양에 그림 색 (엔진의 picTone). 평평한 그림(flat) → 문서: 문서 처리(굴곡 펴기 포함), 거기서 다시 그림 = 편 모양 + 그림 색.
-   바꾸기 전 결과는 둬서(모양이 같은 동안) 되돌릴 때는 바로. 진하기는 그림 = 선명, 문서 = 보통 (직접 고른 적이 있으면 그 값) */
+   바꾸기 전 결과는 둬서(모양이 같은 동안) 되돌릴 때는 바로. (v2.10.4) 진하기는 모두 선명 */
 const isPic = (P) => !!(P && (P.flat || P.picTone));
 document.body.classList.toggle("kindtap", !!self.KIND_TAP);
 function kindUi(P) { const pic = isPic(P), L = $("kindLab"); L.dataset.k = pic ? "pic" : "doc"; L.lastElementChild.textContent = pic ? "그림" : "문서"; $("kDoc").setAttribute("aria-pressed", String(!isPic(P))); $("kPic").setAttribute("aria-pressed", String(isPic(P))); }
@@ -9886,7 +9909,7 @@ async function kindSet(P, pic) {
   if (!P || !P.res || isPic(P) === pic || ST.working || P.turning || P.kindBusy || self.BOOK_SAVING || ST.mode === "3d" || COVMK) return;
   const from = P.flat ? null : P.picTone ? "pic" : "doc", to = pic ? "pic" : "doc", k0 = keyOf(P);
   P.alt = P.alt || {}; if (from) { const o = { key: k0 }; for (const k of KIND_KEEP) o[k] = P[k]; P.alt[from] = o; }
-  P.flat = false; P.picTone = pic; P.kindHand = true; if (!P.strengthSet) P.strength = pic ? 1.8 : 1;
+  P.flat = false; P.picTone = pic; P.kindHand = true;
   haptic(); kindUi(P);
   const a = P.alt[to], k1 = keyOf(P);
   if (a && a.key === k1) { for (const k of KIND_KEEP) P[k] = a[k]; P.pix = null; if (PG.dec && PG.dec.P === P) PG.dec = null; P.key = k1; showResultPage(PG.cur); return; }
@@ -10183,7 +10206,7 @@ function pageOcr(P) {
   if (P.ocrP && P.ocrK === P.key) return P.ocrP;
   const t0 = performance.now(), fin = () => { if (P.pnoMan != null) { P.pageNo = P.pnoMan || null; P.pageNos = P.pnoMan ? [{ n: P.pnoMan, bot: 1, side: 0, year: 0, y: 0.97 }] : []; } const Q = P.pageNos; P.pnoRead = Q.length ? Q[0].n : null; P.pageNo = P.pnoRead; P.pnoHow = Q.length ? 1 : 0; if (P.pageNo && P.pnoT0 && !P.pnoMs) P.pnoMs = performance.now() - P.pnoT0; pnoCheck(); };
   P.pnoSkip = ocrSkip(P); if (P.pnoSkip) { P.ocrK = P.key; P.ocrMs = 0; P.pageNos = []; P.pnoRaw = null; fin(); return (P.ocrP = Promise.resolve(null)); }
-  P.ocrK = P.key; P.ocrP = pageBlob(P, "color").then(ocrBlob).then((r) => { P.ocrMs = r ? r.ms : performance.now() - t0; if (!r && ST.mode === "3d") { P.pageNos = []; P.pnoRaw = { t: "" }; fin(); return r; } if (r) { P.pageNos = pageNumbersOf(r);
+  P.ocrK = P.key; P.ocrP = Promise.resolve(P.base && P.base.color).then(ocrBlob).then((r) => { P.ocrMs = r ? r.ms : performance.now() - t0; if (!r && ST.mode === "3d") { P.pageNos = []; P.pnoRaw = { t: "" }; fin(); return r; } if (r) { P.pageNos = pageNumbersOf(r);
     P.pnoRaw = null; if (ST.mode === "3d" && !P.pageNos.some((q) => q.bot)) return pnoInk(P, r).catch(() => null).then((x) => { P.pnoRaw = x; if (x && P.pageNos.length && P.pageNos[0].year) P.pageNos = []; fin(); return r; }); fin(); } return r; }, () => { P.pageNos = []; P.pnoRaw = { t: "" }; if (ST.mode === "3d") fin(); return null; });
   return P.ocrP;
 }
@@ -10191,7 +10214,7 @@ function pageOcr(P) {
    번호를 못 찾은 쪽에 번호가 찍혀 있기는 한가: 맨 아래에 본문과 떨어진 짧은 줄이 있으면 → { t: 잘못 읽은 글(있으면) }, 없으면(간지 등) null */
 async function pnoInk(P, r) {
   let t = ""; for (const L of (r && r.lines) || []) { const yc = (L.b[1] + L.b[3]) / 2 / r.h; if (yc < 0.88) continue; const w = L.t.trim().split(/\s+/); for (const q of [w[w.length - 1], w[0], w.slice(-2).join("")]) if (!t && q && q.length <= 7 && !/[가-힣]/.test(q) && (/\d/.test(q) || /^[GSBIOlZq|]{2,4}[:.]?$/.test(q))) t = q; } if (t) return { t };
-  const b = await pageBlob(P, "color"), bm = b && await createImageBitmap(b); if (!bm) return null; const W0 = bm.width, k = Math.min(1, 900 / W0), W = Math.round(W0 * k), H = Math.round(bm.height * k), h = Math.round(0.16 * H), c = document.createElement("canvas"); c.width = W; c.height = h; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bm, 0, h - H, W, H); if (bm.close) bm.close();
+  const b = P.base && await P.base.color, bm = b && await createImageBitmap(b); if (!bm) return null; const W0 = bm.width, k = Math.min(1, 900 / W0), W = Math.round(W0 * k), H = Math.round(bm.height * k), h = Math.round(0.16 * H), c = document.createElement("canvas"); c.width = W; c.height = h; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bm, 0, h - H, W, H); if (bm.close) bm.close();
   const D = x.getImageData(0, 0, W, h).data, row = []; for (let y = 0; y < h; y++) { let n = 0, a = W, z = 0; for (let i = 0; i < W; i++) { const j = 4 * (y * W + i); if (D[j] * 0.299 + D[j + 1] * 0.587 + D[j + 2] * 0.114 < 130) { n++; if (i < a) a = i; if (i > z) z = i; } } row.push(n > 0 ? [n, a, z] : null); }
   const R = []; for (let y = 0; y < h; y++) { if (!row[y]) continue; const L = R[R.length - 1]; if (L && y - L.b <= 2) { L.b = y; L.n += row[y][0]; L.x0 = Math.min(L.x0, row[y][1]); L.x1 = Math.max(L.x1, row[y][2]); } else R.push({ a: y, b: y, n: row[y][0], x0: row[y][1], x1: row[y][2] }); }
   const G = R.filter((q) => q.b - q.a >= 0.005 * H && q.b - q.a < 0.035 * H && q.n > 25), z = G[G.length - 1], u = G[G.length - 2]; if (!z || z.b < h - 0.12 * H) return null; const hh = z.b - z.a + 1, dens = z.n / (W * hh);
@@ -13586,11 +13609,6 @@ function rdcEnd() {
       const Mp = CV.getPerspectiveTransform(sp, dp), Mi = CV.getPerspectiveTransform(dp, sp), Minv = Array.from(Mi.data64F);
       const warped = new CV.Mat(); CV.warpPerspective(photo, warped, Mp, new CV.Size(W, H), CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar());
       del(sp, dp, Mp, Mi);
-      // a cover / poster / photo: no surface to find (as in 문서)
-      { const BD = warped.data, gs = []; for (let i = 0; i < W * H; i += 13) gs.push(0.299 * BD[3 * i] + 0.587 * BD[3 * i + 1] + 0.114 * BD[3 * i + 2]);
-        const hb = new Float32Array(64); for (const v of gs) hb[Math.min(63, v >> 2)]++;
-        let mb = 0, best = -1; for (let b = 0; b < 64; b++) { let tt = 0; for (let k = -2; k <= 2; k++) { const j = b + k; if (j >= 0 && j < 64) tt += hb[j] * (3 - Math.abs(k)); } if (tt > best) { best = tt; mb = b; } }
-        if (!self.NO_PHOTOMODE && (self.PHOTOMODE || (mb * 4 + 2) / Math.max(percentile(gs, 95), 1) < 0.6)) { warped.delete(); photo.delete(); return { photo: true, kind: "flat", PW, PH }; } }
       step("표선·글자줄 찾는 중"); await nextFrame();
       let t = performance.now(), d = detect(warped); tm.detect1 = performance.now() - t; warped.delete();
       const toPhoto0 = (x, y) => { const z = Minv[6] * x + Minv[7] * y + Minv[8]; return [(Minv[0] * x + Minv[1] * y + Minv[2]) / z, (Minv[3] * x + Minv[4] * y + Minv[5]) / z]; };
