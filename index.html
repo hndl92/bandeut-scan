@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.10.6";</script>
+<script>self.WEB_VER = "2.10.7";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -247,6 +247,7 @@ body.noplate.resfit #zoomView { box-shadow: 0 0 0 .5px rgba(0, 0, 0, .1), 0 1px 
 html:is([data-mat^="l_"], [data-mat^="w_"], [data-mat^="f_"], [data-mat="s_gun"], [data-mat="basalt"], [data-mat="brick"], [data-mat="sagoseok"], [data-mat="kraft"]) body.noplate.resfit #zoomView { box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 3px 8px rgba(0, 0, 0, .42); }
 html:root body.noplate.resfit #vResult #zoomView.up { box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 1px 5px rgba(0, 0, 0, .12); }
 .glwbg { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .35s ease-out, background-color .35s ease; } .glwbg.on { opacity: 1; } body.glwb { background-color: transparent !important; } .glwfl { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; } .glwfl > i { position: absolute; inset: 0; opacity: 0; } .glwfl > b { position: absolute; border-radius: 50%; will-change: transform, opacity; }   /* (body 의 짧은 바탕이 빛을 가리지 않게 - 같은 색이 html 에도 있음) */
+html:root body.resfit #vResult:not(#_):not(#_) #sheet:not(#_):not(#_) { background: none !important; }   /* (12-28 18:46 사용자) 재질 테마가 종이 자리에 깔던 거의 흰 바탕 - 종이가 떠 있을 때 밑에 보였음 */
 body.resfit #vResult #sheet { box-shadow: none !important; }   /* 재질 테마의 판 그림자가 종이 그림자와 두 겹이던 것 - 종이 그림자(#zoomView) 하나만 */
 .pnb { grid-column: span 4; display: grid; grid-template-columns: 29px 1fr 29px; align-items: stretch; min-height: 42px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
 .pnb button { appearance: none; border: 0; background: none; color: var(--fg); font: 600 1.2rem var(--font-ui); padding: 0; }
@@ -561,7 +562,7 @@ body.cardsplit.resfit #vResult { background: transparent; border-color: transpar
 body.cardsplit.resfit #vResult > #sheet { position: relative; top: 4px; }   /* (12-17 15:06 사용자: 결과 내용판 아래 여백이 위보다 큼) 내용판은 띠 아래 8px에서 시작 → 종이를 그 절반(4px) 내려 위·아래 틈을 같게. 아래 12px 안쪽 여백은 없앰 */
 body.cardsplit.resfit #vResult::before { content: ""; position: absolute; left: 0; right: 0; top: var(--splitTop, 70px); bottom: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); z-index: -1; }
 body.cardsplit.resfit #vResult { z-index: 1; isolation: isolate; }
-body.cardsplit.resfit #vResult > #viewBar { margin: 0; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+body.cardsplit.resfit #vResult > #viewBar { position: relative; z-index: 3; margin: 0; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
 body.cardsplit.resfit #vResult:has(> .pager:not([hidden])) > #viewBar { border-radius: var(--r) var(--r) 0 0; border-bottom: none; }
 body.cardsplit.resfit #vResult > .pager { margin: 0; padding: 4px 8px 8px; background: var(--surface); border: 1px solid var(--line); border-top: 1px solid #e3e8e5; border-radius: 0 0 var(--r) var(--r); }
 body.cardsplit.resfit #sheet { margin-top: auto; }
@@ -5164,7 +5165,7 @@ async function natRun(key, file, job) {                  // (화면 쪽에서만
         clearTimeout(s.timer); s.timer = setTimeout(() => natEnd(key), 180000);   /* 고치는 동안 사진을 다시 풀지 않게 조금 더 들고 있음 */
         if (a[0] !== "ok") return { fail: st.slice(0, 40), ms }; const r = await natGet(s.id, (job.op === "c3d" ? "c3" : "b3") + job.a[0] + ".json"); return r.ok ? { v: await r.json(), ms } : { fail: "get", ms }; }
       if (job.op === "bpage") {   /* (4단계 4c ①) "ok W H ms" / "nul 넘김 ms" + bp<이름표>.json · _tru.bin · _bw8.bin */
-        if (a[0] !== "ok" && a[0] !== "nul") return { fail: st.slice(0, 40), ms }; const tag = job.a[0], t2 = performance.now(), rj = await natGet(s.id, "bp" + tag + ".json"); if (!rj.ok) return { fail: "get", ms }; const I = await rj.json();
+        if (a[0] !== "ok" && a[0] !== "nul") return { fail: st.slice(0, 40), ms }; const tag = Math.floor(job.a[0]), t2 = performance.now(), rj = await natGet(s.id, "bp" + tag + ".json"); if (!rj.ok) return { fail: "get", ms }; const I = await rj.json();
         if (a[0] === "nul") return { nul: true, hand: !!I.hand, info: I, ms };
         const [rt, rb] = await Promise.all([natGet(s.id, "bp" + tag + "_tru.bin"), natGet(s.id, "bp" + tag + "_bw8.bin")]); if (!rt.ok || !rb.ok) return { fail: "get", ms }; const tru = await rt.arrayBuffer(), bw8 = await rb.arrayBuffer(); ms.get = Math.round(performance.now() - t2);
         return { info: I, tru, bw8, ms }; }
@@ -5313,7 +5314,7 @@ function natOutline(oq, m0, h0) {
 }
 async function natPage2d(srcCanvas, quad, longSide, opts) {
   const nf = ST.natFile; if (!natOn() || self.NO_NAT_BOOK || self.WIPE_TEXT || !opts || !opts.block || !(nf && ST.img && ST.natImg === ST.img && srcCanvas === ST.src && (!nf.type || /^image\/(jpeg|png)$/.test(nf.type)))) return null;   /* (natFileOk 는 책 모드를 막아 둔 것이라 여기서 따로 봄) */ let a; try { a = natBkFlat(quad, longSide, opts); } catch (e) { return null; } if (a.some((v) => !Number.isFinite(v))) return null;
-  const tN = performance.now(), tag = (NAT.bp = (NAT.bp || 0) + 1), r = await natAsk(natKey(), ST.natFile, { op: "bpage", a: [tag, srcCanvas.width, srcCanvas.height].concat(a), rot: ((ST.rot % 360) + 360) % 360 });
+  const tN = performance.now(), tag = (NAT.bp = (NAT.bp || 0) + 1), r = await natAsk(natKey(), ST.natFile, { op: "bpage", a: [tag + natTcK() / 1000, srcCanvas.width, srcCanvas.height].concat(a), rot: ((ST.rot % 360) + 360) % 360 });
   if (!r || r.fail || !r.info) { self.NAT_FAIL = { why: "책 쪽: " + String((r && r.fail) || "?").slice(0, 30), ms: Math.round(performance.now() - tN) }; return null; }
   const I = r.info, log = Object.assign({}, I.log || {}, { native: true, natMs: Object.assign({ all: Math.round(performance.now() - tN) }, r.ms || {}) });
   if (r.nul) { if (r.hand) { self.NAT_FAIL = { why: "책 쪽: " + String(log.why || "?").slice(0, 30), ms: Math.round(performance.now() - tN) }; return null; } D3.page2dLog = log; return { r: null }; }   // (웹도 같은 까닭으로 null 을 냄)
@@ -5323,10 +5324,11 @@ async function natPage2d(srcCanvas, quad, longSide, opts) {
   if (I.photo) { out.photo = true; out.bw8 = bw8; out.black = 0; } else out.bw8n = bw8;
   return { r: out };
 }
+const natTcK = () => Math.max(0, Math.min(100, Math.round(100 - 100 * (self.TC_K ?? 1))));   /* 앱 엔진에 넘기는 보정 세기 = 100 - 세기(%). 쪽마다의 값은 일꾼이 받을 때 self.TC_K 에 둠(pageTcK) */
 async function runScanNat(srcCanvas, corners, longSide, progress, opts) {   // 앱 엔진의 결과(웹 runScan 과 같은 모양) 또는 null(웹 엔진으로). opts.natBw: 흑백 판까지 앱에서(ng 는 안 받음)
   if (!(opts.book ? natBookOk(srcCanvas) : natFileOk(srcCanvas)) || (opts.flat && self.NO_NAT_FLAT)) return null; const file = ST.natFile;   /* (4단계 4a ①) 그림(표지) 펴기도 앱 엔진 - 휜 변 맞추기(picFlatMap) + 그림 색 */
   progress(20, "앱 엔진으로 펴는 중"); const tN = performance.now();
-  const r = await natAsk(natKey(), file, { op: "scan", q: corners.flat().concat((opts.force3d || opts.pic3) && opts.hold3 || []), sw: srcCanvas.width, sh: srcCanvas.height, rot: ((ST.rot % 360) + 360) % 360, long: longSide, noOrient: !!opts.noOrient, picTone: !!opts.picTone, flat: !!opts.flat, fin: !!opts.natBw, f35: ST.f35 > 0 ? ST.f35 : 0, xf: natXf() | (opts.book ? 4096 : 0) | (opts.wipe ? 256 : 0) | (opts.force3d ? 1024 : 0) | (opts.auto ? 2048 : 0) | (opts.docTone ? 8192 : 0) | (opts.flat && opts.pic3 ? 16384 : 0) });   /* xf 16384 = 그림도 3D 로 폄(네 변만으로 면 맞춤) */   /* xf 8192 = 그림으로 펴고 색만 문서 색([또렷]) */   /* (v2.10.2) xf 2048 = 자동으로 문서가 된 장: 네모 안 전체가 종이가 아니면 그림으로 */   /* (4c) xf 256 = 편 직후 가장자리 지우기(책의 글 없는 쪽) */
+  const r = await natAsk(natKey(), file, { op: "scan", q: corners.flat().concat((opts.force3d || opts.pic3) && opts.hold3 || []), sw: srcCanvas.width, sh: srcCanvas.height, rot: ((ST.rot % 360) + 360) % 360, long: longSide, noOrient: !!opts.noOrient, picTone: !!opts.picTone, flat: !!opts.flat, fin: !!opts.natBw, f35: ST.f35 > 0 ? ST.f35 : 0, xf: natXf() | (opts.book ? 4096 : 0) | (opts.wipe ? 256 : 0) | (opts.force3d ? 1024 : 0) | (opts.auto ? 2048 : 0) | (opts.docTone ? 8192 : 0) | (opts.flat && opts.pic3 ? 16384 : 0) | natTcK() << 16 });   /* xf 16384 = 그림도 3D 로 폄(네 변만으로 면 맞춤) */   /* xf 8192 = 그림으로 펴고 색만 문서 색([또렷]) */   /* (v2.10.2) xf 2048 = 자동으로 문서가 된 장: 네모 안 전체가 종이가 아니면 그림으로 */   /* (4c) xf 256 = 편 직후 가장자리 지우기(책의 글 없는 쪽) */
   if (!r || r.fail || !r.info) { self.NAT_FAIL = { why: String((r && r.fail) || "?").slice(0, 40), ms: Math.round(performance.now() - tN) }; return null; }   /* (웹 엔진으로 넘어감: 까닭과 여기서 쓴 시간) */
   const I = r.info, N = I.W * I.H, tru = new Uint8ClampedArray(r.tru); if (!(N > 0) || tru.length !== 4 * N) return null; if (opts.auto) opts.auto(I.whole, I.toPic || null);
   self.RS_T = I.rs || {}; self.NAT_T = { put: r.ms.put, pick: r.ms.pick, open: r.ms.eng.open, scan: r.ms.eng.scan, tone: r.ms.eng.tone, write: r.ms.eng.write, get: r.ms.get, run: r.ms.run, thr: I.thr, par: I.par, fuse: I.fuse, icc: I.icc }; self.LAST_W0 = I.w0; self.CV_LOG = { mode: ["flat", "smooth", "free"][I.stiff] || null, native: true }; self.FLAT_LOG = { kept: I.kept, native: true }; self.ORIENT_LOG = { deg: I.orient, native: true };
@@ -6137,7 +6139,7 @@ function trnCrop(P, u, qn) {                                    // 자른 사진
   const now = performance.now(), ms = Math.round(now - TRN.t0), k = trnK(ms), im = $("outImg"), sh = $("sheet"); TRN.cropAt = now;
   const g = TRN.g = new Image(); g.className = "trnimg"; g.alt = ""; g.src = u; g.decode().catch(() => {});      // (결과가 올 때 위에 덮을 것을 미리 풀어 둠)
   const q = !P.rot && !P.half && (qn || P.hintN || P.mlN), wh = P.natWH, ar = im.naturalWidth / (im.naturalHeight || 1);
-  if (k < 0 || !q || !TRN.aw || !im.naturalWidth || (wh && Math.abs(ar / (wh[0] / wh[1]) - 1) > 0.02)) { TRN.txt = "자른 사진 " + ms + "ms 뒤(바로: " + (k < 0 ? "빨리 찾음" : P.rot ? "돌린 장" : !q ? "모서리 값 없음" : !TRN.aw || !im.naturalWidth ? "원본이 아직 안 열림" : "비율 다름") + ")"; setTimeout(() => im.decode().catch(() => {}).then(() => requestAnimationFrame(trnFloat)), 0); return false; }
+  if (k < 0 || !q || !TRN.aw || !im.naturalWidth || (wh && Math.abs(ar / (wh[0] / wh[1]) - 1) > 0.02)) { TRN.txt = "자른 사진 " + ms + "ms 뒤(바로: " + (k < 0 ? "빨리 찾음" : P.rot ? "돌린 장" : !q ? "모서리 값 없음" : !TRN.aw || !im.naturalWidth ? "원본이 아직 안 열림" : "비율 다름") + ")"; g.decode().catch(() => {}).then(() => requestAnimationFrame(() => { if (!TRN.seen && TRN.g === g && BATCH.prev && BATCH.prev.get(P) === u) { im.src = u; trnFloat(); } im.decode().catch(() => {}).then(() => { resFit(); if (TRN.lift) trnFloat(true); }); })); return true; }   /* 그림을 바꾸는 순간에 이미 떠 있게(낮은 자리에 먼저 보였다 올라가지 않음). 크기가 정해지면 뜬 자리만 다시 맞춤 */
   const D = Math.round(180 + 120 * k), mv = new Image(), me = {}; let fade = null; mv.className = "trnimg"; mv.alt = ""; mv.src = u; TRN.txt = "자른 사진 " + ms + "ms 뒤(펴지기 " + D + "ms)";
   me.fin = () => { if (me.did) return; me.did = true; if (TRN.run === me) TRN.run = null; const cut = TRN.seen; if (!cut && BATCH.prev && BATCH.prev.get(P) === u) im.src = u;
     const off = () => { mv.remove(); if (fade) fade.cancel(); }; if (cut) off(); else im.decode().catch(() => {}).then(() => requestAnimationFrame(() => { resFit(); off(); trnFloat(); })); };
@@ -6164,9 +6166,14 @@ const trnRun = (e, K, o, end) => { const a = e.animate(K, o); a.finished.then(en
    옛 2 와 옛 4 는 가속 모양이 거의 같았음(시간의 절반에 간 거리 20 · 21%). 2 · 4 는 절반에 7%, 마지막 1/4 시간에 75% 를 감(전 52%) → 잠깐 머물다 확 떨어짐. s · y 떠 있는 크기 · 높이, fall 떨어지는 시간, up 닿으며 아주 조금 눌렸다 펴지는 시간(튕기지 않음), G 떨어지는 빠르기 */
 const TRNG = ["cubic-bezier(.55,0,1,.75)", "cubic-bezier(.6,0,.92,.18)"];
 const TRNFX = { 1: { s: 1.022, y: -8, fall: 160, up: 0, G: TRNG[0] }, 2: { s: 1.036, y: -15, fall: 240, up: 110, G: TRNG[1] }, 3: { s: 1.022, y: -8, fall: 100, up: 0, G: TRNG[0] }, 4: { s: 1.036, y: -15, fall: 150, up: 80, G: TRNG[1] } };
-const trnFx = () => TRNFX[+setGet("paperFx")] || TRNFX[3];
+/* (12-28 18:46 사용자) 뜨는 높이 25 · 50 · 75 · 100 %(크기도 같이). 떠도 위쪽 띠(바탕판이 있으면 바탕판 윗선) 아래 6px 까지만 올라가고, 모자란 만큼은 옆과 아래로 커짐. 아래도 단추 판을 안 덮음. TRN_RISE = 올라가는 시간(0 = 처음부터 뜬 자리에서 나타남) */
+const TRN_RISE = 0;
+function trnFx() { const F = TRNFX[+setGet("paperFx")] || TRNFX[3], k = (+setGet("paperH") || 50) / 100; let s = 1 + (F.s - 1) * k, y = F.y * k; const v = $("vResult"), r = $("sheet").getBoundingClientRect(), h = r.height;
+  if (h > 40 && !v.hidden) { const V = v.getBoundingClientRect(); let lim = V.top; for (const e of v.children) { if (e.id === "sheet" || e.classList.contains("glw") || e.hidden) continue; const b = e.getBoundingClientRect(); if (b.height && b.bottom <= r.top + 2) lim = Math.max(lim, b.bottom); } if (!noPlate()) lim = Math.max(lim, V.top + (parseFloat(getComputedStyle(v).getPropertyValue("--splitTop")) || 0) - 4);
+    const up = Math.max(0, r.top - lim - 6), dn = Math.max(0, V.bottom - r.bottom) + (noPlate() ? 6 : 0); s = Math.min(s, 1 + (up + dn) / h); const g = (s - 1) * h / 2; y = Math.min(dn - g, Math.max(y, g - up)); }
+  return { ...F, s, y }; }
 /* (12-25 11:10 사용자) 같은 종이인데 떠 있을 때와 아닐 때가 있던 것: 뜨기가 펴지기에만 딸려 있어서, 펴지기를 건너뛰면(0.4초 안에 찾음 · 원본이 아직 안 열림 · 모서리 값 없음 · 돌린 장 · 풀기가 늦음) 안 떴음. 이제 자른 사진이 보이고 결과를 기다리는 중이면 펴지기와 상관없이 뜸 */
-function trnFloat() { if (!TRN.on || !TRN.cropAt || TRN.seen || TRN.lift || TRN.run || !ST.working || PG.list.length !== 1 || !trnOk(PG.list[0])) return; trnLift(180); TRN.txt += " · 떠오름만"; }
+function trnFloat(again) { if (!TRN.on || !TRN.cropAt || TRN.seen || (TRN.lift && again !== true) || TRN.run || !ST.working || PG.list.length !== 1 || !trnOk(PG.list[0])) return; trnLift(TRN_RISE); TRN.txt += " · 떠 있기만"; }
 function trnLift(D) {
   trnLand(true); const F = trnFx(), T = `translateY(${F.y}px) scale(${F.s})`, o = { duration: D, easing: "cubic-bezier(.35,.05,.2,1)", fill: "both" }, L = { F, T, el: [] };
   const add = (e, K, own) => L.el.push({ e, own, a: e.animate(K, o) }), box = (c) => { const d = document.createElement("div"); d.className = "trnbox " + c; $("sheet").append(d); return d; };
@@ -6232,7 +6239,7 @@ function trnTint() {                                        // 테마색을 같�
   return [Math.round(h * 60), Math.round(100 * (s < 0.16 ? s : Math.max(s, 0.62))), Math.round(100 * Math.min(0.62, Math.max(l, h * 60 > 70 && h * 60 < 190 ? 0.42 : 0.54)))];
 }
 /* (12-25 19:54 사용자) 여러 장 · 책도: 처리하는 동안 떠 있다가(자른 사진이나 결과가 보일 때부터) 모두 끝나면 보고 있는 쪽이 한 번 떨어짐. 끝난 뒤에 띄웠다 내리지 않음(커졌다 줄어 흔들려 보임) */
-function trnHold() { const P = curPage(); if (TRN.on || TRN.lift || TRN.run || TRN.still || self.NO_TRN || !ST.working || !P || COVMK || $("vResult").hidden || !$("vAdjust").hidden || document.hidden || !$("zoomReset").hidden || !(ready(P) || (BATCH.prev && BATCH.prev.get(P)))) return; trnLift(180); TRN.many = true; }
+function trnHold() { const P = curPage(); if (TRN.on || TRN.lift || TRN.run || TRN.still || self.NO_TRN || !ST.working || !P || COVMK || $("vResult").hidden || !$("vAdjust").hidden || document.hidden || !$("zoomReset").hidden || !(ready(P) || (BATCH.prev && BATCH.prev.get(P)))) return; trnLift(TRN_RISE); TRN.many = true; }
 function trnDone(n, bad) {                                  // 모두 끝났다. 실패 · 취소로 떠 있는 채 남은 것은 바로 내려놓음
   const m = TRN.many, P = curPage(); TRN.many = false; GLW_T.to = performance.now() + 1000;
   if (m && TRN.lift && P && P.res) requestAnimationFrame(() => trnLand());
@@ -8621,6 +8628,7 @@ const SETTINGS = [
   { group: "백라이트", key: "glwK", kind: "seg", label: "모양", def: 1, avail: () => !!setGet("glwOn"), hideNA: true, options: [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]], fix: () => noPlate() && +setGet("glwK") > 3 ? 2 : null, off: () => noPlate() ? [4, 5] : [], note: () => noPlate() ? "1 종이 둘레 바탕이 밝아짐 · 2 앱 바탕에 잠깐 · 3 빛이 밀려남. 4 · 5는 내용 바탕판이 있을 때만 쓸 수 있습니다." : "1 판이 밝아짐 · 2 앱 바탕에 잠깐 · 3 빛이 밀려남 · 4 테두리 선 · 5 종이 뒤에 잠깐", apply: () => { try { glowUi(true); } catch (e) {} } },
   { group: "백라이트", key: "glwB", kind: "range", label: "밝기", def: 100, min: 50, max: 150, step: 10, fmt: (v) => v + "%", avail: () => !!setGet("glwOn"), hideNA: true, apply: () => { try { glowUi(true); } catch (e) {} } },   /* 100 = 모양마다 정해진 밝기 */
   { group: "완료 효과", key: "paperFx", kind: "seg", label: "완료 효과", def: 3, options: [[1, "종이 1"], [2, "종이 2"], [3, "종이 3"], [4, "종이 4"]], note: () => "1 사뿐히 붙음 · 2 점점 빨라지며 툭 떨어짐 · 3 빠르게 착 붙음 · 4 빠르게 툭 떨어짐" },
+  { group: "완료 효과", key: "paperH", kind: "seg", label: "뜨는 높이", def: 50, options: [[25, "25%"], [50, "50%"], [75, "75%"], [100, "100%"]] },   /* 시험용: 정하면 뺌. 100 = v2.10.6 까지의 높이 */
   { group: "소리", key: "snd", kind: "switch", label: "켜기", def: true, avail: () => false, hideNA: true },   /* (12-19 00:59 사용자: 3·4번) 켜기는 아래 "소리" 줄의 스피커 단추로 - 값(snd)은 그대로 씀 */   /* (v2.8.27 12-18 사용자) 재질 테마의 단추·고르는 칸 소리 */   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
   { group: "소리", key: "sndV", kind: "range", label: "소리", mute: "snd", def: 50, min: 0, max: 100, step: 10, fmt: (v) => v + "%", preview: () => sndPlay("t") },   /* (12-19 00:49 사용자) 켜기가 위, 크기는 아래 - 소리를 끄면 크기는 흐리게(못 바꿈) */   /* (12-18 02:53 사용자) 소리 크기 - 100% = v2.8.27 크기, 기본 50% */
   { group: "보정 세기 (갤러리)", key: "tcK", kind: "seg", label: "보정 세기 (갤러리)", def: 1,   /* (12-17 11:20 사용자: 강하게를 기본으로) */ options: [[0.3, "약하게"], [0.5, "조금 약하게"], [0.7, "보통"], [1, "강하게"]],
