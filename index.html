@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.10.7";</script>
+<script>self.WEB_VER = "2.10.8";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -8647,6 +8647,7 @@ const SETTINGS = [
   /* (12-28 16:42 사용자) 카메라를 켜고 끄는 스위치는 시험 칸이 아니라 여기로. 3D 기준은 뺌(문서 · 그림 모두 늘 새 3D 라 안 쓰임, SET_FIX 1.2) */
   { group: "카메라", key: "cov2Cam", kind: "switch", label: "새 표지 찾기로 테두리 찾기", def: false, avail: () => natCan(), hideNA: true, note: () => !setGet("cov2") ? "[새 표지 찾기]를 켜야 쓸 수 있습니다." : setGet("cov2Cam") ? "문서 · 그림을 찍을 때 새 방식으로 테두리를 찾습니다. 모델은 점수가 낮거나 못 찾았을 때만 부르고, 보는 크기는 카메라 한 장면의 긴 변입니다. 책은 전의 방식 그대로입니다." : "카메라는 전에 쓰던 방식으로 찾습니다." },   /* (12-28 16:33 사용자) 통째로 넣고 재 보는 중 - 책은 전의 방식 그대로 */
   { group: "카메라", key: "camMlOn", kind: "switch", label: "모델 쓰기", def: true },   /* (12-23 22:37 사용자) 끔 = 모델 없이 엔진만으로 테두리 찾기 */
+  { group: "카메라", key: "c2Cont", kind: "seg", cap: true, label: "윤곽 보기", def: 1, avail: () => camC2(), hideNA: true, options: [[1, "낮을 때만"], [2, "늘"], [0, "뺌"]] },   /* (12-29 02:12 사용자) 써 보면서 판단하게 설정에도. 정하면 뺌 */
   { group: "카메라", key: "c2Px", kind: "seg", cap: true, label: "보는 크기", def: 320, avail: () => camC2(), hideNA: true, options: [[320, "320"], [480, "480"], [1280, "1280"]] },   /* 12-28 22:54 처음 값 320(이름도 바꿔 골라 둔 480 · 1280 은 안 이어받음) */   /* (12-28 16:33 사용자) 찍은 뒤와 견주려고 1280 을 기준으로, 480 도 재 봄 */
   { group: "카메라", key: "camPre", kind: "switch", label: "미리 켜기", def: true, avail: () => !!APP, hideNA: true, note: () => "앱을 켤 때 카메라를 잠깐 켰다 끕니다. 다음에 앱을 켤 때부터 적용됩니다." },   /* (12-25 02:37 사용자) 첫 화면 멈칫함과 견주려고 */
   { group: "저장", key: "autoSave", kind: "switch", label: "자동으로 갤러리에 저장", def: false, avail: () => !!APP, hideNA: true, note: () => "스캔이 끝나면 바로 저장합니다. 고쳐서 다시 저장하면 앞에 저장한 것을 바꿉니다." },   /* (12-28 14:23 사용자) 문서 · 그림 결과만(책은 따로 저장) */
@@ -12788,7 +12789,7 @@ function camOpen(inp, pre) {
   const d = document.createElement("div"); d.id = "camOv"; d.style.cssText = `position:fixed;left:0;right:0;top:${top}px;bottom:0;z-index:39;background:var(--bg,#eef0ee)`;
   const f = document.createElement("iframe"); f.setAttribute("allow", "camera; gyroscope; accelerometer; autoplay"); f.title = "카메라"; f.style.cssText = "width:100%;height:100%;border:0;display:block";
   const book = ST.mode === "3d" && !COVMK && inp.id !== "covMk" && inp.id !== "covCam";
-  f.src = "camtest.html?" + new URLSearchParams({ app: "1", mln: mlnMode() || "web", v: ($("titleVer") && $("titleVer").textContent.trim()) || "", mode: book ? "book" : "doc", mag: String(setGet("magS")), opn: String(setGet("camOpen")), sig: String(setGet("capSig")), ...camThemeP(),   /* (12-17) 카메라 칸도 첫 화면 내용 상자 값을 그대로 */ sab: String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sab")) || 0),   /* (12-17) 카메라 아래 판 높이 = 지금 보이는 아래 판(단추 상자) 높이 */ trk: String(camC2() && !book ? 15 : Math.min(15, setGet("camTrk") || 15)), mlx: String(setGet("camMl") || 6), egx: String((camC2() && !book ? setGet("c2Eng") : setGet("camEng")) || 3), nml: setGet("camMlOn") === false ? "1" : "0", c2: natCan() && setGet("cov2") ? "1" : "0", c2c: camC2() ? "1" : "0", c2x: String(setGet("c2Px") || 320), ego: String(setGet("camEngO") || 4), trs: String(camC2() && !book ? 50 : setGet("camTrkS") || 50), gys: String(setGet("camGy") || 8), gyi: String(setGet("camGyI") || 2), clm: String(setGet("camCalm") ?? 2), dbg: "0", lt: setGet("camData") ? "1" : "0", one: one ? "1" : "0" });
+  f.src = "camtest.html?" + new URLSearchParams({ app: "1", mln: mlnMode() || "web", v: ($("titleVer") && $("titleVer").textContent.trim()) || "", mode: book ? "book" : "doc", mag: String(setGet("magS")), opn: String(setGet("camOpen")), sig: String(setGet("capSig")), ...camThemeP(),   /* (12-17) 카메라 칸도 첫 화면 내용 상자 값을 그대로 */ sab: String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sab")) || 0),   /* (12-17) 카메라 아래 판 높이 = 지금 보이는 아래 판(단추 상자) 높이 */ trk: String(camC2() && !book ? 15 : Math.min(15, setGet("camTrk") || 15)), mlx: String(setGet("camMl") || 6), egx: String((camC2() && !book ? setGet("c2Eng") : setGet("camEng")) || 3), nml: setGet("camMlOn") === false ? "1" : "0", c2: natCan() && setGet("cov2") ? "1" : "0", c2c: camC2() ? "1" : "0", c2x: String(setGet("c2Px") || 320), c2w: String(setGet("c2Cont") ?? 1), ego: String(setGet("camEngO") || 4), trs: String(camC2() && !book ? 50 : setGet("camTrkS") || 50), gys: String(setGet("camGy") || 8), gyi: String(setGet("camGyI") || 2), clm: String(setGet("camCalm") ?? 2), dbg: "0", lt: setGet("camData") ? "1" : "0", one: one ? "1" : "0" });
   if (pre) { d.style.opacity = "0"; d.style.pointerEvents = "none"; }
   d.appendChild(f); document.body.appendChild(d); Object.assign(CAMV, { el: d, fr: f, inp, shots: [], pre: !!pre }); if (!pre) { document.body.classList.add("camon"); hdrBackUi(); camGrow(d, inp); }
   else { clearTimeout(CAMV.preT); CAMV.preT = setTimeout(() => { if (CAMV.el === d && CAMV.pre) camClose(); }, 1500); }
@@ -12803,6 +12804,7 @@ function camClose() { if (!CAMV.el) return; clearTimeout(CAMV.preT); CAMV.pre = 
 addEventListener("message", (e) => {
   if (e.origin !== location.origin || !e.data || e.data.src !== "bdcam" || !CAMV.fr || e.source !== CAMV.fr.contentWindow) return; const m = e.data;
   if (m.type === "snd") { sndPlay(m.k, m.L); return; }   /* (v2.8.27) 카메라 양쪽 고르는 칸 소리 */
+  if (m.type === "c2w") { if ([0, 1, 2].includes(m.v)) setPut("c2Cont", m.v); return; }   /* 카메라 시험 판의 [윤곽] 단추 = 설정 [윤곽 보기] */
   if (m.type === "snap") camSnap();
   else if (m.type === "shot") { const f = new File([m.blob], m.name, { type: m.blob.type || "image/jpeg", lastModified: Date.now() }); CAMV.hints.set(f.name + "|" + f.size, { quad: m.quad || null, tilt: m.tilt ?? null, meta: m.meta ? Object.assign({}, m.meta, { ori: m.ori || null }) : null, rot: self.NO_CAM_ROT ? 0 : m.rot || 0, ori: m.ori || null, gut: !!m.gut, one: self.NO_CAMONE ? null : m.one || null, natKey: m.natKey || null }); if (CAMV.hints.size > 80) CAMV.hints.delete(CAMV.hints.keys().next().value); CAMV.shots.push(f);
     try { if (setGet("camKeep") && APP && APP.saveImageTo) { const nm = `반듯스캔_${stamp()}.jpg`; blobB64(m.blob).then((b) => { const r = String(APP.saveImageTo(b, nm, "", DIR_CAM)); if (!r.startsWith("ok")) console.warn("cam keep", r); }).catch((e) => console.warn("cam keep", e)); } } catch (e) { console.warn("cam keep", e); } }
