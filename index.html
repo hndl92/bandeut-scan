@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.10.11";</script>
+<script>self.WEB_VER = "2.10.12";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -90,12 +90,13 @@ body:not(.hdrold) .appbar-in { min-height: 56px; height: 56px; padding-top: 0; p
 body:not(.hdrold) .brand { gap: 10px; } body:not(.hdrold) .logo { width: 34px; height: 34px; border-radius: 9px; } body:not(.hdrold) .logo svg { width: 20px; height: 23px; }
 body:not(.hdrold) h1 { font-size: 1.24rem; } body:not(.hdrold) .by { display: none; }
 body:not(.hdrold) .engine { padding: 0; background: transparent; width: 22px; height: 22px; justify-content: center; } body:not(.hdrold) .engine #engineTxt { display: none; }
-body:not(.hdrold) .engine .dot { width: 9px; height: 9px; box-shadow: 0 0 0 3px rgba(255, 211, 122, .2); }
-body:not(.hdrold) .engine .dot.ok { box-shadow: 0 0 0 3px rgba(127, 240, 184, .18); }
-body:not(.hdrold) .engine .dot:not(.ok):not(.err), body:not(.hdrold) .engine .dot.busy { background: #ffd37a; animation: dotp 1.1s ease-in-out infinite; }
-body:not(.hdrold):not(.dotshow) .engine .dot.ok:not(.busy) { visibility: hidden; }   /* (v2.7.29) 준비됨이면 점 없음 */
-body:not(.hdrold) .engine .dot.prep:not(.busy):not(.err) { visibility: visible !important; background: #5fb4ff; box-shadow: 0 0 0 3px rgba(150, 205, 255, .45); animation: dotp 1.8s ease-in-out infinite; }   /* (v2.10.1) 켠 뒤 준비 중 */
-@keyframes dotp { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+/* (12-29 16:39 사용자) 제목 줄 점: 번짐 없는 또렷한 점이 거의 꺼졌다 켜지게 천천히 깜박임(계속 켜져 있으면 구멍 난 것 같음). 노랑(.busy) = 시킨 일 = 사진 처리, 파랑 = 앱이 알아서 하는 일(엔진 불러오기 · 예열 · 결과 뒤에 만드는 것). 켜고 끄기 = dotWake */
+body:not(.hdrold) .engine .dot { width: 9px; height: 9px; }
+body:not(.hdrold) .engine .dot:not(.err) { background: #8fc6ff; animation: dotb 1.8s ease-in-out infinite; }
+body:not(.hdrold) .engine .dot.busy:not(.err) { background: #ffd37a; animation-delay: -.45s; }
+body:not(.hdrold) .engine.lt .dot:not(.err) { background: #3f8fe6; } body:not(.hdrold) .engine.lt .dot.busy:not(.err) { background: #e8941c; }   /* 밝은 바탕(톱니가 검은 테마): 옅은 색이 묻혀서 조금 진하게 */
+body:not(.hdrold):not(.dotshow) .engine .dot.ok:not(.busy):not(.prep) { visibility: hidden; animation: none; }   /* (v2.7.29) 할 일이 없으면 점 없음 */
+@keyframes dotb { 0%, 100% { opacity: .06; } 50% { opacity: .9; } }
 body:not(.hdrold) .iconbtn { width: 44px; height: 44px; margin-right: -2px; }
 @media (max-width: 360px) { .engine #engineTxt { display: none; } }
 p { margin: 0; }
@@ -123,10 +124,6 @@ p { margin: 0; }
 .seg.modeseg button { font-size: .98rem; min-height: 44px; }
 .seg.modeseg button[aria-pressed="true"] { color: var(--accent); }
 /* (12-15) 설정 테마: 색 상자 단추(제목 줄 색), 다섯 칸 중 쓰는 것만 */
-.sg-t.fold { cursor: pointer; display: flex; align-items: center; gap: 6px; } .sg-t.fold::after { content: ""; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; } .sg-t.fold.open::after { transform: rotate(-135deg) translate(-2px, -2px); }
-.swatches { display: flex; gap: 14px; padding-left: 8px; }
-.swatches .sw { width: 34px; height: 34px; flex: none; border-radius: 9px; border: 0; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
-.swatches .sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
 /* (12-16 19:38 사용자) 테마: 기본·유리 → (구분선) → 색 → 재질(누르면 펼침: 종류 고르고 그 재질들, 이름 같이) */
 /* (12-16 21:32 사용자) 눌림: 브라우저의 파란 눌림 표시 대신, 단추 모양 그대로 테마 색이 살짝 덮이고 볼록한 그림자가 들어감 (재질 테마의 단추 그림자 규칙보다 세게 - 유리 규칙은 #id가 든 :is()라 :not(#_)로 맞춤) */
 * { -webkit-tap-highlight-color: transparent; }
@@ -136,24 +133,27 @@ html:root:root:root .btn.primary:not(#_):active { box-shadow: inset 0 0 0 100px 
 :where(button:not(.btn):not(.switch):not(.seg *), [role="button"]):active { opacity: .72; }
 .ts-div { height: 1px; margin: 4px 12px; background: var(--line); }
 .si.off { opacity: .32; pointer-events: none; }
-.si.fc .swatches { flex-wrap: wrap; row-gap: 10px; } .si.fc .swatches .sw { flex: 0 0 30px !important; width: 30px; height: 30px; } .si.fc .swatches .sw:disabled { opacity: .2; pointer-events: none; }   /* 직물 색 줄: 11색이라 두 줄로 */
 body.camon *, body.camon *::before, body.camon *::after { animation-play-state: paused !important; }   /* (12-17 20:29 사용자: 카메라 발열) 카메라가 덮고 있는 동안 첫 화면 그림 움직임(14초 되풀이) 등은 멈춤 */
 .ts-hd { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 14px; background: none; border: 0; color: var(--fg); font: inherit; font-size: 15px; cursor: pointer; text-align: left; }
 .ts-hd b { font-weight: 600; } .ts-hd span { margin-left: auto; color: color-mix(in srgb, var(--fg) 65%, transparent); font-size: 14px; }
 .ts-hd::after { content: ""; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; margin-left: 4px; }
 .ts-hd[aria-expanded="true"]::after { transform: rotate(-135deg) translate(-2px, -2px); }
 .seg.ts-cat { display: flex; margin: 0 12px 12px; } .ts-cat button { flex: 1 1 0; min-width: 0; }
-.ts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; padding: 2px 12px 14px; }
-.ts-grid .swn { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12px; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
-.ts-grid .sw { width: 100%; height: 46px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
-.ts-grid .swn[aria-pressed="true"] .sw { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); } .ts-grid .swn[aria-pressed="true"] { font-weight: 600; }
-.swatches .sw.empty { display: none; }
-.si.fc .swatches { gap: 10px; justify-content: flex-end; } .si.fc { padding-top: 10px; padding-bottom: 10px; } .si.ts-m { min-height: 0; padding: 8px 8px 8px; }   /* (12-18 18:12) 재질 줄: 그림 8개(기본·유리·종류 6) + 이름, 여러 개인 종류는 꺾쇠 */
-.ts-row { display: flex; width: 100%; } .ts-row .swn { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0; font-size: 11.5px; color: var(--fg); background: none; border: 0; cursor: pointer; font-family: inherit; white-space: nowrap; }
-.ts-row .sw { width: 36px; height: 36px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); } .ts-row .swn[aria-pressed="true"] .sw { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); } .ts-row .swn[aria-pressed="true"] { font-weight: 600; }
-.ts-row .swn[aria-expanded] span:last-child::after { content: ""; display: inline-block; width: 4px; height: 4px; margin-left: 4px; border-right: 1.4px solid currentColor; border-bottom: 1.4px solid currentColor; transform: translateY(-3px) rotate(45deg); opacity: .6; }
-.ts-row .swn[aria-expanded="true"] span:last-child::after { transform: translateY(0) rotate(-135deg); } .si.ts-m + .ts-grid { padding-top: 10px; border-top: 1px solid var(--line); }
-.si:not(.full) .swatches { gap: 10px; padding-left: 0; justify-content: flex-end; min-width: 0; } .si:not(.full) .swatches .sw { flex: 0 1 34px; min-width: 0; height: auto; aspect-ratio: 1; } .si:has(.swatches) > .si-l { flex: none; white-space: nowrap; } .si:has(.swatches) > .si-c { min-width: 0; }   /* (12-16) 상자가 많은 줄(나무 8개)은 한 줄에 들어가게 상자가 조금 줄어듦 - 이름은 줄바꿈 없이 */   /* (12-15) 테마: 이름(색·기본·종이 …) 옆에 상자들 */
+/* (12-29 17:01 사용자) 테마 칸: 종류 8 · 색(동그라미) · 재질 두 줄 */
+.tp { padding: 12px 8px 14px; }
+.tp .swn { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0; color: var(--fg); background: none; border: 0; cursor: pointer; font-family: inherit; white-space: nowrap; } .tp .swn[aria-pressed="true"] { font-weight: 600; }
+.tp .sw { box-sizing: border-box; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); } .tp :is(.swn[aria-pressed="true"] .sw, .tp-c .sw[aria-pressed="true"]) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.ts-row { display: flex; } .ts-row .swn { flex: 1 1 0; font-size: 11.5px; } .ts-row .sw { width: 34px; height: 34px; border-radius: 9px; }
+.tp-c { display: flex; justify-content: space-around; padding: 14px 0 0; } .tp-c .sw { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; } .tp-c.off { opacity: .28; pointer-events: none; }
+.ts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 10px; padding: 14px 4px 0; } .ts-grid .swn { font-size: 12px; } .ts-grid .sw { width: 100%; height: 40px; border-radius: 9px; }
+.tp + .si { border-top: 1px solid var(--line); }
+/* 줄: 이름 왼쪽, 고르는 것은 오른쪽 같은 폭 · 같은 높이 */
+.si.r2 { min-height: 54px; padding: 0 14px; gap: 10px; } .si.r2 > .si-l { flex: 1 1 0; min-width: 0; white-space: nowrap; } .si.r2 > .si-c { flex: 0 0 min(66%, 300px); min-width: 0; display: flex; align-items: center; justify-content: flex-end; }
+.si.r2 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; height: 40px; } .si.r2 .seg button { min-width: 0; min-height: 0; height: 100%; padding: 0; display: flex; align-items: center; justify-content: center; font-size: .92rem; white-space: nowrap; letter-spacing: -.02em; } .si.r2 .seg button svg { width: 24px; height: 24px; flex: none; }
+.si.r2 .sact { flex: 1; min-width: 0; min-height: 0; height: 40px; padding: 0; margin: 0; } .si.r2 .sact + .sact { margin-left: 8px; } .si.r2 .rng > .switch { flex: none; } .si.r2 .rng output { min-width: 2.4em; }
+.si.r2.na { position: relative; } .si.r2.na > .si-l { opacity: .5; } .si.r2.na > .si-c { filter: blur(3px); opacity: .22; pointer-events: none; } .si-na { position: absolute; right: 14px; top: 0; bottom: 0; width: min(66% - 14px, 300px); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: .9rem; color: var(--fg); pointer-events: none; }   /* 이 기기에서 못 쓰는 줄 */
+.set-foot { display: flex; justify-content: space-between; margin-top: 8px; } .set-foot .sg-t { margin: 0; padding: 0 6px; min-height: 44px; font-size: .92rem; letter-spacing: 0; background: none; border: 0; cursor: pointer; font-family: inherit; }
+body:not(.setbackshow) .set-head { display: none; } body.seton .titlever { display: none; }
 /* (v2.8.0) 첫 화면: [문서·그림 | 책]을 흰 상자 밖 바탕 위로 - 결과 화면 [문서 | 그림]과 같은 모양·자리(제목 줄 아래 8, 높이 58, 테두리 1), 내용 상자는 그 아래 9 */
 body.sfsplit #vStart { position: relative; margin-top: 55px; }
 body.sfsplit #vStart > .seg.modeseg:not(.adjmode) { position: absolute; left: -1px; right: -1px; top: -68px; width: auto; height: 58px; background: transparent; border: 1px solid transparent; padding: 4px; }   /* (12-15 17:36 사용자: 바깥 테두리 없이) */
@@ -356,8 +356,6 @@ td.after { color: var(--good); font-weight: 600; }
 .sg { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
 .si { min-height: 56px; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }   /* (12-15 사용자: 칸 높이를 모두 같게, 한 줄로) */
 .si.full { padding: 0 8px; } .si.full.cap { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 8px; } .si.full.cap > .si-c { flex: none; width: 100%; } .si.full.cap > .si-l { padding: 0 6px; } .si.full > .si-c { flex: 1; min-width: 0; }
-.sg.na { position: relative; } .sg.na > .si { filter: blur(1px); opacity: .45; pointer-events: none; user-select: none; }   /* (12-15) 이 기기에서 못 쓰는 묶음 */
-.sg.na::after { content: attr(data-na); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px; text-align: center; font-weight: 600; font-size: .95rem; color: var(--fg); background: color-mix(in srgb, var(--surface) 35%, transparent); }
 .sg-n { margin: 6px 6px 0; font-size: .78rem; color: var(--muted); line-height: 1.45; }
 /* (12-15) 인식 표시 아이콘 움직임: 실제와 같이 처음엔 느리고 끝에 빨라짐(0.9초) */
 .sga * { transform-box: fill-box; } .sga.sides path, .sga.corners path { animation: sgIn .9s cubic-bezier(.55,0,1,.45) both; } @keyframes sgIn { from { transform: translate(var(--dx), var(--dy)); opacity: .25; } to { transform: none; opacity: 1; } }
@@ -384,7 +382,6 @@ td.after { color: var(--good); font-weight: 600; }
 .switch[aria-checked="true"] i { transform: translateX(22px); }
 .switch:disabled { opacity: .45; cursor: default; }
 .switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.set-reset { align-self: flex-start; margin-top: 6px; }
 .limitnote { display: flex; gap: 8px; align-items: center; background: #fff4e0; border: 1px solid #f0c987; color: #4a2e00; border-radius: 10px; padding: 8px 8px 8px 12px; font-size: .9rem; }
 .limitnote .x { margin-left: auto; border: 0; background: none; font-size: 1.2rem; line-height: 1; color: #9a6a20; padding: 4px 8px; cursor: pointer; }
 .si .seg button[aria-pressed="true"] { color: var(--accent); }
@@ -507,7 +504,6 @@ body.msgoff.mbcover #pagerR .pg-txt { visibility: hidden; }
 .bkdrop { position: fixed; z-index: 70; min-width: 220px; max-width: calc(100vw - 24px); overflow-y: auto; background: linear-gradient(var(--surface), var(--surface)), #fffdf8; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 4px; display: grid; }   /* (v2.7.30) 저장할 책 펼침 목록 */
 .bkdrop button { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: 600 .95rem var(--font-ui); text-align: left; }
 
-.bkadrop { min-width: 180px; } .bkadrop p { margin: 2px 0 0; padding: 8px 12px 6px; border-top: 1px solid var(--line); color: var(--muted); font: 600 .78rem var(--font-ui); }
 .bkdrop button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bkdrop button small { flex: none; color: var(--muted); font: 600 .8rem var(--font-num); }
 .bkdrop button.on { background: var(--accent-soft, #e2f2ea); color: var(--accent); font-weight: 700; } .bkdrop button.nw { color: var(--accent); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 2px; }
 .lm-sheet .pickl .pk { flex-direction: row; justify-content: space-between; } .lm-sheet .pickl .pk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* (한 줄: 이름 · 본문 N쪽) */
@@ -938,11 +934,6 @@ body:not(.pdftint) .lm-sheet .pdfbox { background: var(--surface); }   /* (v2.7.
 .covsheet .ghost { min-height: 44px; background: transparent; border-color: transparent; color: var(--muted); }
 
 /* ---- v2.7.2: 글자 인식 언어 ---- */
-.langs { display: flex; flex-wrap: nowrap; gap: 5px; overflow-x: auto; }
-.langs button { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 99px; padding: 7px 10px; white-space: nowrap; flex: none; font: 600 .84rem var(--font-ui); cursor: pointer; }
-.langs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }
-.langs button.base, .langs button.base:disabled { background: var(--accent-soft); border-color: transparent; color: var(--accent); opacity: 1; cursor: default; }
-.langs button small { font-weight: 500; opacity: .85; margin-left: 4px; }
 /* THEME-BEGIN (theme_build.py가 만든 묶음 - 손으로 고치지 말 것) */
 html[data-col="violet"]{--accent:#5b4a9e;--bar:#5b4a9e;--accent-soft:#e4dff5;--bg:#f0eff4;--surface-2:#e5e3ee;--line:#cdc9dc;--muted:#5f5a70;--fg:#1b1826}
 @media (prefers-color-scheme: dark){html[data-col="violet"]:root:not([data-theme="light"]){--accent:#ada4ce;--accent-fg:#0b0f12;--accent-soft:#28263f;--bar:#352b5c;--bg:#101513;--surface-2:#222c28;--line:#34413b;--muted:#9aa8a1;--fg:#e7ece9}}
@@ -1487,7 +1478,6 @@ html:root:not([data-mz]) body #vStart:not(#_):not(#_):not(#_):not(#_):not(#_):no
 :where(.seg) { position: relative; } :where(.seg) > button { position: relative; z-index: 1; } .seg button.sl::after, .seg button.sl::before { display: none !important; }   /* 미끄러지는 판(.sgh)이 글자 밑으로 */
 .si.dfr { gap: 10px; } .si.dfr > .si-l { flex: 0 0 7.2rem; white-space: nowrap; } .si.dfr > .si-c { flex: 1; min-width: 0; } .si.dfr .rng output { min-width: 2.9em; } .si.dfr .rng { gap: 8px; }
 .rng > .btn.defb { flex: none; min-width: 42px; width: 42px; min-height: 0; height: 32px; padding: 0; font-size: .8rem; font-weight: 600; border-radius: 8px; opacity: .45; } .rng > .btn.defb.on { opacity: 1; color: var(--accent); border-color: var(--accent); }
-.rng > .sndm { min-width: 40px; width: 40px; height: 36px; padding: 0; margin-right: 8px; display: inline-flex; align-items: center; justify-content: center; flex: none; }   /* (12-19) 한 줄 소리의 스피커 단추 */
 </style>
 
 <header class="appbar">
@@ -8607,6 +8597,7 @@ const SET = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SET_K
 setTimeout(() => { try { self.TC_K = setGet("tcK"); } catch (e) {} }, 0);   // (보정 세기: 설정 표가 다 만들어진 뒤 읽음 - 일꾼이 만들어질 때 wkFlags로 함께 감)
   if (v.v !== 2) { delete v.gpu; v.v = 2; localStorage.setItem("bd.settings", JSON.stringify(v)); }
   if (!("camData" in v) && ("timeBar" in v || "liveDbg" in v)) { v.camData = !!v.timeBar; delete v.liveDbg; localStorage.setItem("bd.settings", JSON.stringify(v)); }   /* (12-28 21:11) 카메라에서 보던 시험 판은 새 판에서도 그대로 보이게 */
+  if (v.autoBk === 10) { v.autoBk = 15; localStorage.setItem("bd.settings", JSON.stringify(v)); }   /* (12-29 17:13 사용자) 10일 → 15일, 처음 값도 15일 */
   if (!v.tcK1) { v.tcK1 = 1; delete v.tcK; localStorage.setItem("bd.settings", JSON.stringify(v)); }   /* (12-29 14:51 사용자) 보정 세기 처음 값 = 강하게: 전에 골라 둔 값(보통 · 없앤 약하게)이 남아 있던 폰도 한 번만 강하게로. 그 뒤에 고른 값은 그대로 */
   { let n = 0; for (const k of ["doneFx3", "glwM", "doneFx", "paperFx", "paperH", "glwK", "glwB", "plate", "cov2", "camPre", "camMlOn", "camEng", "camEngO", "c2Vf"]) if (k in v) { delete v[k]; n++; } if (n) localStorage.setItem("bd.settings", JSON.stringify(v)); }   /* 없앤 설정(12-29 04:31): 골라 둔 값도 지움 */ } catch (e) { v = {}; } return v; })();   // (v2: GPU off by default - a choice made in v2.6.3 is not kept)   // (the v2.6.1-2 comparison switches: not carried over)
 const gpuCan = () => typeof WebGL2RenderingContext !== "undefined" && typeof OffscreenCanvas !== "undefined";
@@ -8622,27 +8613,27 @@ const SETTINGS = [
   { group: "테마", key: "mat4", store: "mat", kind: "swatch", label: "나무", row: 1, options: [["w_hinoki", null, "편백"], ["w_bamboo", null, "대나무"], ["w_oak", null, "참나무"], ["w_yteak", null, "요트 티크"], ["w_mahog", null, "마호가니"], ["w_ebony", null, "흑단"]] },
   { group: "테마", key: "mat5", store: "mat", kind: "swatch", label: "가죽", row: 1, options: [["l_tan", null, "탠"], ["l_brown", null, "다크 브라운"], ["l_black", null, "블랙"], ["l_suede", null, "스웨이드"], ["l_ostrich", null, "타조"], ["l_croc", null, "악어"]] },
   { group: "테마", key: "mat6", store: "mat", kind: "swatch", label: "직물", row: 1, options: [["f_tweed", null, "트위드"], ["f_denim2", null, "데님"], ["f_flan", null, "플란넬"], ["f_cordo", null, "코듀로이"], ["f_knit", null, "니트"], ["f_rib", null, "골지 니트"]] },
-  { group: "카메라 인식 표시", key: "capSig", kind: "seg", label: "인식 표시", def: 6, options: [[6, "네 변", "sides"], [4, "모서리", "corners"], [7, "자라기", "grow"], [5, "올가미", "lasso"], [3, "차오름", "fill"]] },   /* (12-15 17:40~17:56 사용자: '찍기 신호' → '인식 표시', 글자 대신 아이콘) */
-  { group: "책 스캔 모드", key: "bkCam", kind: "seg", label: "책 스캔 모드", def: "live", soon: ["fixed"], options: [["live", "라이브"], ["fixed", "고정"]] },   /* (12-24 02:27 사용자) 자리만: 고정 모드를 만들면 soon 을 빼고 카메라가 setGet("bkCam") 을 봄 */
-  { group: "화면과 소리", key: "msgOn", kind: "switch", label: "메시지", def: true, apply: () => { MSG.key = ""; msgRender(true); try { pgRight(); } catch (e) {} dockRoom(); } },
+  { group: "스캔", key: "capSig", kind: "seg", row: 1, label: "인식 표시", def: 6, options: [[6, "네 변", "sides"], [4, "모서리", "corners"], [7, "자라기", "grow"], [5, "올가미", "lasso"], [3, "차오름", "fill"]] },   /* (12-15 17:40~17:56 사용자: '찍기 신호' → '인식 표시', 글자 대신 아이콘) */
   { group: "시험", key: "timeBar", kind: "switch", label: "시험 데이터", def: false },   /* 결과 화면. (12-25 19:49 사용자) 시험에서 메시지 바로 아래로 */
   { group: "시험", key: "camData", kind: "switch", label: "시험 데이터 카메라", def: false },   /* 카메라 화면의 시험 판(간단 · 찾기 · 소모 · 상태 · 복사). (12-28 20:01 사용자) 실시간 시험 → 이름 바꾸고 나란히. 21:11: 옛 실시간 시험의 노란 글(liveDbg)은 이 판과 겹쳐 안 켬 */
-  { group: "화면과 소리", key: "glwOn", kind: "switch", label: "백라이트", def: true, apply: () => { try { glowUi(true); } catch (e) {} if (SETS.open) renderSettings(); } },   /* (12-25 19:54 사용자) 끄면 빛이 전혀 안 나옴 */
-  { group: "화면과 소리", key: "snd", kind: "switch", label: "켜기", def: true, avail: () => false, hideNA: true },   /* (12-19 00:59 사용자: 3·4번) 켜기는 아래 "소리" 줄의 스피커 단추로 - 값(snd)은 그대로 씀 */   /* (v2.8.27 12-18 사용자) 재질 테마의 단추·고르는 칸 소리 */   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
-  { group: "화면과 소리", key: "sndV", kind: "range", label: "소리", mute: "snd", def: 50, min: 0, max: 100, step: 10, fmt: (v) => v + "%", preview: () => sndPlay("t") },   /* (12-19 00:49 사용자) 켜기가 위, 크기는 아래 - 소리를 끄면 크기는 흐리게(못 바꿈) */   /* (12-18 02:53 사용자) 소리 크기 - 100% = v2.8.27 크기, 기본 50% */
-  { group: "보정 세기", key: "tcK", kind: "seg", label: "보정 세기", def: 1,   /* (12-29 12:15 사용자) 갤러리 · 카메라 구분 없이 하나로, 처음 값 강하게 */ options: [[0.7, "보통"], [1, "강하게"]],
+  { group: "화면", key: "snd", kind: "switch", label: "켜기", def: true, avail: () => false, hideNA: true },   /* (12-19 00:59 사용자: 3·4번) 켜기는 아래 "소리" 줄의 스위치로 - 값(snd)은 그대로 씀 */   /* (v2.8.27 12-18 사용자) 재질 테마의 단추·고르는 칸 소리 */   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
+  { group: "화면", key: "sndV", kind: "range", label: "소리", mute: "snd", def: 50, min: 0, max: 100, step: 10, fmt: (v) => v + "%", preview: () => sndPlay("t") },   /* (12-19 00:49 사용자) 켜기가 위, 크기는 아래 - 소리를 끄면 크기는 흐리게(못 바꿈) */   /* (12-18 02:53 사용자) 소리 크기 - 100% = v2.8.27 크기, 기본 50% */
+  { group: "화면", key: "glwOn", kind: "switch", label: "완료 빛", def: true, apply: () => { try { glowUi(true); } catch (e) {} if (SETS.open) renderSettings(); } },   /* (12-25 19:54 사용자) 끄면 빛이 전혀 안 나옴 */
+  { group: "화면", key: "msgOn", kind: "switch", label: "메시지", def: false, apply: () => { MSG.key = ""; msgRender(true); try { pgRight(); } catch (e) {} dockRoom(); } },   /* (12-29 17:01 사용자) 처음 값 끔 */
+  { group: "스캔", key: "tcK", kind: "seg", row: 1, label: "보정 세기", def: 1,   /* (12-29 12:15 사용자) 갤러리 · 카메라 구분 없이 하나로, 처음 값 강하게 */ options: [[0.7, "보통"], [1, "강하게"]],
     apply: (v) => { self.TC_K = v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { TC_K: v } }); } },   /* (12-17 00:51 사용자: 결과가 센 빛을 쬔 것처럼 지나치게 환함) 문서 결과의 보정 세기 - 강하게 = 예전 그대로, 낮출수록 원래 사진의 톤·밝은 디테일이 돌아옴(trueColor 끝에서 섞음). 다음에 처리하는 쪽부터 */
-  { group: "저장", key: "camKeep", kind: "switch", label: "카메라 사진 저장", def: false },   /* (v2.9.7) 켜면 찍은 원본을 사진/반듯스캔에 따로 남김. 12-24 사용자: 시험에서 기본 설정으로 올림 */
+  { group: "스캔", key: "bkCam", kind: "seg", row: 1, label: "책 모드", def: "live", soon: ["fixed"], options: [["live", "손으로"], ["fixed", "스탠드"]] },   /* 손으로 = 들고 찍음, 스탠드 = 전용 스탠드에 얹어 놓고 찍음(12-29 17:01 사용자: 라이브 · 고정에서 이름 바꿈). 자리만: 스탠드 모드를 만들면 soon 을 빼고 카메라가 setGet("bkCam") 을 봄 */
 /* (12-25 03:01 사용자) 동시 처리는 3장으로 고정 - 항목 뺌(SET_FIX.wkN) */
   // (S23: no gain with one engine, the first page 1.2-1.5 s later with three - off unless chosen)
   // 책: 넘겨보기·PDF를 A4 종이에 (꺼 두면 덩어리를 책 전체 가운데값 칸에 - 저장된 사진은 어느 쪽이든 덩어리 그대로)
   // 글자 인식 (the Android app: ML Kit on the phone). 한국어 and 영어 always; the others fetched once when turned on
-  { group: "글자 인식", key: "ocrLangs", kind: "langs", label: "글자 인식 언어", def: [], avail: () => ocrCan(), naCover: "안드로이드 앱에서만 쓸 수 있습니다", note: () => ocrLangNote() },   /* (12-15 18:02 사용자: '글자 인식 언어' 묶음을 없애고 글자 인식 셋째 줄로) */
-  { group: "저장", key: "autoSave", kind: "switch", label: "자동으로 갤러리에 저장", def: false, avail: () => !!APP, hideNA: true },   /* (12-28 14:23 사용자) 문서 · 그림 결과만(책은 따로 저장) */
-  { group: "저장", key: "maxN", kind: "seg", cap: true, label: "최대 장수", def: () => memTier().def, options: [[20, "20장"], [30, "30장"], [50, "50장"], [100, "100장"]],
+  { group: "스캔", key: "ocrLangs", kind: "langs", label: "글자 언어", def: [], avail: () => ocrCan(), naApp: true, note: () => ocrLangNote() },   /* (12-15 18:02 사용자: '글자 인식 언어' 묶음을 없애고 글자 인식 셋째 줄로) */
+  { group: "저장", key: "autoSave", kind: "switch", label: "자동 저장", def: false, avail: () => !!APP, naApp: true },   /* (12-28 14:23 사용자) 문서 · 그림 결과만(책은 따로 저장) */
+  { group: "저장", key: "camKeep", kind: "switch", label: "카메라 원본", def: true, avail: () => !!APP, naApp: true },   /* 켜면 스캔본을 저장할 때 카메라로 찍은 원본 사진도 같이 저장. (12-29 17:01 사용자) 처음 값 켬 */
+  { group: "저장", key: "maxN", kind: "seg", row: 1, label: "최대 장수", def: () => memTier().def, options: [[20, "20"], [30, "30"], [50, "50"], [100, "100"]],
     max: () => memTier().max },
-  { group: "", key: "autoBk", def: 7 },   /* 자동 백업 날수(0 = 끔). 고르는 곳 = 아래 줄의 [자동 7일] 단추 (12-29 11:26 사용자) */
-  { group: "백업", key: "_setBackup", kind: "acts", label: "설정·책 목록", get acts() { return [...(APP && APP.dlSave ? [[bkaLab(), (b) => bkaPick(b)]] : []), ["저장", () => settingsBackup()], ["복구", () => settingsRestore()]]; } },   /* (v2.7.33) */
+  { group: "저장", key: "autoBk", kind: "seg", row: 1, label: "자동 백업", def: 15, avail: () => !!(APP && APP.dlSave), naApp: true, options: [[0, "끔"], [7, "7일"], [15, "15일"], [30, "30일"]], note: () => { const t = bkaGet().done ? new Date(bkaGet().done) : null; return t ? "마지막 자동 백업 " + (t.getMonth() + 1) + "월 " + t.getDate() + "일" : ""; } },   /* 설정과 책 목록을 며칠마다. 마지막 날짜는 상자 밑에 작게 */
+  { group: "저장", key: "_setBackup", kind: "acts", label: "백업 파일", acts: [["저장", () => settingsBackup()], ["복구", () => settingsRestore()]] },   /* (v2.7.33) */
 
   /* (12-29 10:53 사용자) 카메라 설정은 모두 여기로. 맨 위 둘은 폰에서 값을 고르는 중 */
   { group: "시험", key: "camTrk", kind: "range", label: "카메라 선 따라가기", def: 15, apply: () => { if (SETS.open) renderSettings(); }, min: 5, max: 30, step: 1, fmt: (v) => v + "번" },
@@ -8734,7 +8725,7 @@ const SLIDE = (() => { const E = "cubic-bezier(.3,.7,.4,1)", P = ["background", 
   for (const ev of ["pointerup", "pointercancel", "pointerleave", "dragstart"]) document.addEventListener(ev, up, true); })();
 document.addEventListener("click", (e) => {
   const sg = e.target.closest && e.target.closest(".seg button");
-  if (sg) { const seg = sg.closest(".seg"), prev = seg.querySelector('button[aria-pressed="true"]'); if (!prev || prev === sg || sg.disabled || sg.getAttribute("aria-disabled") === "true") return;
+  if (sg && !sg.closest(".multi")) { const seg = sg.closest(".seg"), prev = seg.querySelector('button[aria-pressed="true"]'); if (!prev || prev === sg || sg.disabled || sg.getAttribute("aria-disabled") === "true") return;
     const r1 = prev.getBoundingClientRect(), r2 = sg.getBoundingClientRect(), dx = Math.abs((r1.left + r1.right) / 2 - (r2.left + r2.right) / 2); const L = !sg.closest("#vStart") ? 0.10 : dx >= 110 ? 0.20 : 0.15; sndPlay("s", L); SLIDE.after(seg, r1, [(r2.left + r2.right) / 2, (r2.top + r2.bottom) / 2], L * 1000, '.seg button[aria-pressed="true"]'); return; }   /* (12-18 08:37 사용자) 첫 화면 말고는 슥탁 0.1초 */
   const bt = e.target.closest && e.target.closest(".btn"); if (bt && !bt.disabled && bt.getAttribute("aria-disabled") !== "true") sndPlay("t");
 }, true);
@@ -8778,7 +8769,7 @@ function themeLay() {                                     // (12-17 18:39·18:41
   for (const d of docks) d.style.setProperty("box-shadow", [...ins, ...flip].join(", ") || "none", "important");
 }
 addEventListener("resize", () => requestAnimationFrame(themeLay)); addEventListener("scroll", () => requestAnimationFrame(themeLay), { passive: true });
-function themeApply() {                                    // 고른 색·재질을 화면에: <html data-col data-mat …> (CSS는 THEME 묶음)
+function themeApply() { setTimeout(dotTint, 0);                                    // 고른 색·재질을 화면에: <html data-col data-mat …> (CSS는 THEME 묶음)
   const R = document.documentElement, col = setGet("theme") || "green", mat0 = setGet("mat") || "flat", mat = matReal(THEME_KEYS.includes(mat0) ? mat0 : ({ wcolor: "wcolor4", wcolor3: "wcolor4", parchment: "hanji", f_herring: "f_tweed", f_hound: "f_tweed", f_tweed2: "f_tweed", f_cord: "f_cordo", f_cordp: "f_cordo", f_denim: "f_denim2", f_waf: "f_tweed", w_wenge: "w_ebony" }[mat0] || "flat")),   /* (12-18) 지운 수채화 1·3 → 짜임 결(새 수채화 2) */ t = THEME_TX[mat], D = R.dataset;   // 없어진 재질(예: 자작)을 골라 둔 폰은 기본으로
   if (col === "green") delete D.col; else D.col = col;
   if (mat === "flat") { delete D.mat; R.removeAttribute("data-theme"); } else { D.mat = mat; R.setAttribute("data-theme", "light"); }   // 재질 테마는 밝은 화면으로만(어두운 화면은 기본 재질에서)
@@ -8824,45 +8815,31 @@ function sigPlay(ic) {                                    // 고른 아이콘 �
   const b = document.querySelector(`#setBody [data-ic="${ic}"]`); if (!b || !SET_ANIM[ic]) return;
   b.innerHTML = SET_ANIM[ic].replace('class="sga"', `class="sga ${ic}"`); clearTimeout(sigPlay.t); sigPlay.t = setTimeout(() => { const c = document.querySelector(`#setBody [data-ic="${ic}"]`); if (c) c.innerHTML = SET_ICONS[ic]; }, 1500);
 }
-const TS = { open: false, cat: null };
 const THEME_COL = ["flat", "glass", "glass2", "wcolor2", "wcolor4", "l_croc"];   // (12-17 18:39 사용자) 테마 색을 쓰는 테마 - 그 밖의 재질은 설정의 색 줄이 흐려짐
-function themeBox(box, el, items) {   /* (12-18 18:12 사용자) 두 줄로 정리: 위 = 색(고른 재질에 맞는 색만 나옴), 아래 = 재질(기본 · 유리 · 종류 6개. 종류 그림 = 그 종류에서 마지막으로 고른 재질) → 종류를 누르면 그 아래로 펼쳐짐 */
+function themeBox(box, el, items) {   /* (12-29 17:01 사용자) 한 판에 이름 없는 줄 셋: 맨 위 = 종류 8개(기본 · 유리 · 종이 …, 그림 = 그 종류에서 고른 재질), 그 밑에 늘 펼쳐진 색 한 줄(아홉 칸까지) + 그 종류의 재질 두 줄. 한 번에 고름 */
   const col = items.find((x) => x.key === "theme"), base = items.find((x) => x.key === "mat"), mats = items.filter((x) => x.store === "mat"), fc = items.find((x) => x.key === "fcol"), cur = setGet("mat") || "flat", fv = THEME_FAB[cur];
-  const sw = (bg, label, on, fn) => { const b = el("button", "sw"); b.type = "button"; b.style.background = bg; b.setAttribute("aria-label", label); b.title = label; b.setAttribute("aria-pressed", String(on)); b.onclick = () => { fn(); renderSettings(); haptic(); }; return b; };
-  const cRow = el("div", "si fc"), cc = el("div", "si-c"), cs = el("div", "swatches"); cRow.append(el("div", "si-l", "색"));
-  if (fv) { const eff = fabCol(cur); for (const o of fc.options) if (fv[o[0]]) { const b = sw("", o[2], o[0] === eff, () => { setPut("fc_" + cur, o[0]); themeApply(); }); b.style.background = ""; b.dataset.m = fv[o[0]]; cs.append(b); } }   /* 직물: 그 천에 있는 색만, 칸 = 그 색 천 조각(같은 이름 색도 천마다 색감이 달라서 - 12-18 18:26 사용자) */
-  else { for (const o of col.options) cs.append(sw(o[1], o[2], o[0] === setGet("theme"), () => setPut("theme", o[0]))); if (!THEME_COL.includes(cur)) { cRow.classList.add("off"); cRow.setAttribute("aria-disabled", "true"); } }   /* 기본·유리·수채화·악어: 테마 색 / 그 밖의 재질은 색이 없어 흐리게 */
-  cc.append(cs); cRow.append(cc);
-  const groups = [{ label: "기본", opts: base.options.slice(0, 1) }, { label: "유리", opts: base.options.slice(1) }, ...["종이", "가죽", "직물", "나무", "석재", "금속"].map((n) => mats.find((x) => x.label === n)).filter(Boolean).map((x) => ({ label: x.label, opts: x.options }))];   /* (18:26 사용자) 순서: 기본·유리·종이·가죽·직물·나무·석재·금속 */
-  const gOf = groups.find((g) => g.opts.some((o) => o[0] === cur)) || groups[0], many = (g) => g.opts.length > 1;
-  const rep = (g) => { const k = setGet("lm_" + g.label); return g.opts.some((o) => o[0] === k) ? k : g.opts[0][0]; };   /* 종류의 대표 = 마지막으로 고른 것(없으면 첫째) */
-  const mRow = el("div", "si ts-m"), mr = el("div", "ts-row"); mr.setAttribute("role", "group"); mr.setAttribute("aria-label", "재질");
-  for (const g of groups) { const b = el("button", "swn"); b.type = "button"; b.setAttribute("aria-pressed", String(g === gOf)); if (many(g)) b.setAttribute("aria-expanded", String(TS.open && g === gOf));
-    const s = el("span", "sw"); s.dataset.m = matReal(g === gOf ? cur : rep(g)); b.append(s, el("span", null, g.label));
-    b.onclick = () => { if (g === gOf) TS.open = many(g) && !TS.open; else { setPut("mat", rep(g)); TS.open = many(g); } renderSettings(); haptic(); }; mr.append(b); }
-  mRow.append(mr); box.append(cRow, mRow);
-  if (!TS.open || !many(gOf)) return;
-  const grid = el("div", "ts-grid"); grid.setAttribute("role", "group"); grid.setAttribute("aria-label", "재질 " + gOf.label);
-  for (const o of gOf.opts) { const b = el("button", "swn"); b.type = "button"; b.setAttribute("aria-pressed", String(o[0] === cur)); const s = el("span", "sw"); s.dataset.m = matReal(o[0]); b.append(s, el("span", null, o[2]));
-    b.onclick = () => { setPut("mat", o[0]); setPut("lm_" + gOf.label, o[0]); renderSettings(); haptic(); }; grid.append(b); }
-  box.append(grid);
+  const groups = [{ label: "기본", opts: base.options.slice(0, 1) }, { label: "유리", opts: base.options.slice(1) }, ...["종이", "가죽", "직물", "나무", "석재", "금속"].map((n) => mats.find((x) => x.label === n)).filter(Boolean).map((x) => ({ label: x.label, opts: x.options }))];   /* (12-18 18:26 사용자) 순서: 기본·유리·종이·가죽·직물·나무·석재·금속 */
+  const gOf = groups.find((g) => g.opts.some((o) => o[0] === cur)) || groups[0], rep = (g) => { const k = setGet("lm_" + g.label); return g.opts.some((o) => o[0] === k) ? k : g.opts[0][0]; };   /* 종류의 대표 = 마지막으로 고른 것(없으면 첫째) */
+  const line = (cls, name) => { const d = el("div", cls); d.setAttribute("role", "group"); d.setAttribute("aria-label", name); tp.append(d); return d; }, tp = el("div", "tp"); box.append(tp);
+  const pick = (cls, on, m, name, fn) => { const b = el("button", cls); b.type = "button"; b.setAttribute("aria-pressed", String(on)); const s = el("span", "sw"); s.dataset.m = m; b.append(s, el("span", null, name)); b.onclick = () => { fn(); renderSettings(); haptic(); }; return b; };
+  const top = line("ts-row", "재질 종류"); for (const g of groups) top.append(pick("swn", g === gOf, matReal(g === gOf ? cur : rep(g)), g.label, () => { if (g !== gOf) setPut("mat", rep(g)); }));
+  const cs = line("tp-c", "색"), off = !fv && !THEME_COL.includes(cur), eff = fv ? fabCol(cur) : off ? null : setGet("theme"); if (off) { cs.classList.add("off"); cs.setAttribute("aria-disabled", "true"); }   /* 색을 쓰지 않는 재질은 흐리게(자리는 그대로라 아래 줄이 안 움직임) */
+  for (const o of (fv ? fc : col).options) { if (fv && !fv[o[0]]) continue; const b = el("button", "sw"); b.type = "button"; b.disabled = off; if (fv) b.dataset.m = fv[o[0]]; else b.style.background = o[1]; b.setAttribute("aria-label", o[2]); b.title = o[2]; b.setAttribute("aria-pressed", String(o[0] === eff)); b.onclick = () => { if (fv) { setPut("fc_" + cur, o[0]); themeApply(); } else setPut("theme", o[0]); renderSettings(); haptic(); }; cs.append(b); }   /* 직물: 그 천에 있는 색만, 칸 = 그 색 천 조각(12-18 18:26 사용자) */
+  if (gOf.opts.length > 1) { const grid = line("ts-grid", "재질 " + gOf.label); for (const o of gOf.opts) grid.append(pick("swn", o[0] === cur, matReal(o[0]), o[2], () => { setPut("mat", o[0]); setPut("lm_" + gOf.label, o[0]); })); }
 }
 function renderSettings() {
   const body = $("setBody"); body.textContent = "";
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  const groups = ["테마", "카메라 인식 표시", "화면과 소리", "보정 세기", "책 스캔 모드", "저장", "글자 인식", "백업"];   /* (12-29 11:14 · 11:21 사용자) 묶음과 차례. 정보 · 시험은 아래에서 */
+  const groups = ["화면", "스캔", "저장"];   /* (12-29 17:01 사용자) 묶음 넷: 이 셋 + 정보. 줄마다 이름은 왼쪽 · 고르는 것은 오른쪽 같은 폭. 시험은 맨 밑 글자 단추로 */
   const group = (g) => {
     const items = SETTINGS.filter((x) => x.group === g && !(x.hideNA && x.avail && !x.avail())); if (!items.length) return;
-    const na = items.find((x) => x.naCover && x.avail && !x.avail());   /* 이 기기에서 못 쓰는 묶음: 흐리게 덮고 안내 한 줄 */
-    const fold = g === "시험";                              /* (12-15 17:40 사용자) 시험 묶음은 처음에 접혀 있고, 제목을 누르면 펼쳐짐 */
-    const h = el("h3", "sg-t" + (fold ? " fold" + (SETS.testOpen ? " open" : "") : ""), g); body.append(h); const box = el("div", "sg" + (na ? " na" : "")); body.append(box);
-    if (na) { box.dataset.na = na.naCover; box.setAttribute("aria-disabled", "true"); }
-    if (g === "테마" && !self.OLD_THEMESET) { themeBox(box, el, items); return; }
-    if (fold) { h.setAttribute("role", "button"); h.tabIndex = 0; h.setAttribute("aria-expanded", String(!!SETS.testOpen)); box.hidden = !SETS.testOpen; h.onclick = () => { SETS.testOpen = !SETS.testOpen; renderSettings(); haptic(); }; }
+    const fold = g === "시험";                              /* 맨 밑 오른쪽 [시험]을 누르면 펼쳐짐 */
+    if (!fold) body.append(el("h3", "sg-t", g)); const box = el("div", "sg"); body.append(box);
+    if (fold) { box.id = "setTest"; box.hidden = !SETS.testOpen; } if (g === "화면") themeBox(box, el, SETTINGS.filter((x) => x.group === "테마"));
     const notes = [];
     for (const it of items) {
-      const full = (it.kind === "seg" && !it.row) || (it.kind === "swatch" && !it.row) || it.kind === "langs", SK = it.store || it.key;
-      const row = el("div", "si" + (full ? " full" : "")), v = setGet(SK), ok = !it.avail || it.avail();
+      const full = it.kind === "seg" && !it.row, SK = it.store || it.key;
+      const row = el("div", "si" + (full ? " full" : fold ? "" : " r2")), v = setGet(SK), ok = !it.avail || it.avail();
       if (!full) row.append(el("div", "si-l", it.label)); else if (fold || it.cap) { row.classList.add("cap"); row.append(el("div", "si-l", it.label)); }   /* (12-23) 시험 묶음의 넓은 칸은 이름이 안 보여서 위에 한 줄로 */
       const c = el("div", "si-c");
       if (it.kind === "info") c.append(el("span", "si-v", it.value()));
@@ -8873,35 +8850,26 @@ function renderSettings() {
         b.onclick = () => { setPut(it.key, !setGet(it.key)); renderSettings(); haptic(); };
         c.append(b);
       } else if (it.kind === "langs") {                     // 한국어 · 영어 (기본, always) + the ones that can be added
-        const box2 = el("div", "langs"), on = new Set(v || []);
+        const box2 = el("div", "seg multi"), on = new Set(v || []); box2.setAttribute("role", "group"); box2.setAttribute("aria-label", "글자를 읽을 언어");
         for (const [code, lab, base] of OCR_LANGS) {
-          const b = el("button", base ? "base" : null, lab); b.type = "button"; b.setAttribute("aria-pressed", String(base || on.has(code))); b.disabled = base || !ok;
-          if (!base) b.onclick = () => { const n = new Set(setGet("ocrLangs") || []); if (n.has(code)) n.delete(code); else { n.add(code); ocrPrepare(code); } setPut("ocrLangs", [...n]); renderSettings(); haptic(); };
+          const b = el("button", null, lab[0]); b.type = "button"; b.setAttribute("aria-label", lab + (base ? " (늘 켬)" : "")); b.title = lab; b.setAttribute("aria-pressed", String(base || on.has(code)));
+          b.onclick = () => { if (base) { toast(lab + "는 늘 읽습니다."); return; } const n = new Set(setGet("ocrLangs") || []); if (n.has(code)) n.delete(code); else { n.add(code); ocrPrepare(code); } setPut("ocrLangs", [...n]); renderSettings(); haptic(); };
           box2.append(b);
         }
         c.append(box2);
       } else if (it.kind === "range") {                      // 밀대: 값은 옆에 숫자로
         const box2 = el("div", "rng"), r = el("input"), out = el("output", "si-v", it.fmt(v));
         Object.assign(r, { type: "range", min: it.min, max: it.max, step: it.step, value: v }); r.setAttribute("aria-label", it.label); if (!ok) { r.disabled = true; row.style.opacity = ".45"; }   /* (12-19) 쓸 수 없는 밀대는 흐리게 */
-        if (it.mute) {   /* (12-19 00:59 사용자) 한 줄 소리: 앞의 스피커 단추 = 켜기·끄기(크기는 그대로 기억), 끄면 밀대·숫자만 흐리게 */
-          const on = setGet(it.mute) !== false, mb = el("button", "btn sact sndm"); mb.type = "button"; mb.setAttribute("aria-label", on ? "소리 끄기" : "소리 켜기"); mb.setAttribute("aria-pressed", String(on));
-          mb.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/>' + (on ? '<path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>' : '<path d="m16 9 6 6"/><path d="m22 9-6 6"/>') + "</svg>";
-          mb.onclick = () => { setPut(it.mute, !on); renderSettings(); haptic(); }; if (!on) { r.disabled = true; r.style.opacity = out.style.opacity = ".4"; }
-          box2.append(mb);   // 밀대·숫자보다 먼저 넣어 앞에 옴
+        let sb = null; if (it.mute) {   /* (12-29 17:17 사용자) 한 줄 소리: 밀대 · 숫자 · 맨 오른쪽에 아래 줄과 똑같은 스위치(전에는 앞에 스피커 단추). 끄면 크기는 그대로 기억하고 밀대·숫자만 흐리게 */
+          const on = setGet(it.mute) !== false; sb = el("button", "switch"); sb.type = "button"; sb.setAttribute("role", "switch"); sb.setAttribute("aria-label", it.label); sb.setAttribute("aria-checked", String(on)); sb.append(el("i"));
+          sb.onclick = () => { setPut(it.mute, !on); renderSettings(); haptic(); }; if (!on) { r.disabled = true; r.style.opacity = out.style.opacity = ".4"; }
         }
         r.oninput = () => { out.textContent = it.fmt(+r.value); }; r.onchange = () => { setPut(it.key, +(Math.round(+r.value / it.step) * it.step).toFixed(2)); haptic(); if (it.preview) it.preview(); };
         if (fold && !full) {   /* (12-23 사용자) 시험 밀대마다 앞에 작은 [기본]: 기본값이면 흐리게, 바꿨으면 또렷하게 */
           const dv = typeof it.def === "function" ? it.def() : it.def, db = el("button", "btn sact defb", "기본"), same = () => Math.abs(+r.value - dv) < it.step / 2, upd = () => { db.classList.toggle("on", !same()); db.setAttribute("aria-label", it.label + " 기본값 " + it.fmt(dv) + (same() ? " (지금 기본)" : "으로")); };
           db.type = "button"; db.disabled = !ok; db.onclick = () => { r.value = dv; out.textContent = it.fmt(dv); setPut(it.key, dv); upd(); haptic(); if (it.preview) it.preview(); }; r.addEventListener("input", upd); upd(); box2.append(db); row.classList.add("dfr");
         }
-        box2.append(r, out); c.append(box2);
-      } else if (it.kind === "swatch") {                     // (12-15) 색 상자 단추: 칸 slots개, 쓰는 색만 단추, 나머지는 빈칸
-        const box2 = el("div", "swatches"); box2.setAttribute("role", "group"); box2.setAttribute("aria-label", "테마 " + it.label);
-        for (let k = 0; k < (it.slots || it.options.length); k++) { const o = it.options[k];
-          if (!o) { box2.append(el("span", "sw empty")); continue; }
-          const b = el("button", "sw"); b.type = "button"; if (o[1]) b.style.background = o[1]; else b.dataset.m = o[0]; b.setAttribute("aria-label", o[2]); b.title = o[2]; b.setAttribute("aria-pressed", String(o[0] === v));
-          b.onclick = () => { setPut(SK, o[0]); renderSettings(); haptic(); }; box2.append(b); }
-        c.append(box2);
+        box2.append(r, out); if (sb) box2.append(sb); c.append(box2);
       } else if (it.kind === "seg") {
         const seg = el("div", "seg"), mx = it.max ? it.max() : Infinity, fix = it.fix ? it.fix() : null, off = it.off ? it.off() : null, eff = fix != null ? fix : typeof v === "number" ? Math.min(v, mx) : v; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", it.label);
         for (const [val, lab, ic] of it.options) {
@@ -8913,8 +8881,9 @@ function renderSettings() {
         }
         c.append(seg);
       }
+      if (it.naApp && !ok) { row.classList.add("na"); row.setAttribute("aria-disabled", "true"); c.inert = true; row.append(c, el("div", "si-na", "안드로이드 앱에서만")); box.append(row); continue; }   /* (12-29 17:13 사용자) 아이폰: 숨기지 않고 흐리게 + 안 된다는 말 */
       row.append(c);
-      const n = it.note && !na ? it.note() : ""; if (n) notes.push(n);
+      const n = it.note ? it.note() : ""; if (n) notes.push(n);
       box.append(row);
     }
     for (const n of notes.reverse()) { const d = el("div", "sg-n", n); box.after(d); }   // (안내는 칸 밖 아래에 작게 - 칸 높이를 한 줄로 지킴)
@@ -8922,24 +8891,25 @@ function renderSettings() {
   for (const g of groups) group(g);
   // 정보: version, contact, back to the defaults
   body.append(el("h3", "sg-t", "정보")); const box = el("div", "sg"); body.append(box);
-  const line = (label, val) => { const r = el("div", "si"); r.append(el("div", "si-l", label)); const c = el("div", "si-c"); c.append(val); r.append(c); box.append(r); };
+  const line = (label, val) => { const r = el("div", "si r2"); r.append(el("div", "si-l", label)); const c = el("div", "si-c"); c.append(val); r.append(c); box.append(r); };
   line("버전", el("span", "si-v", ($("titleVer") && $("titleVer").textContent.trim()) || "-"));
   line("만든 이", el("span", "si-v", "njaykim"));   /* (v2.7.28 제목줄에서 옮김) */
-  const a = el("a", null, "njaykim@naver.com"); a.href = "mailto:njaykim@naver.com"; const sv = el("span", "si-v"); sv.append(a); line("문의·제안", sv);
+  const a = el("a", null, "njaykim@naver.com"); a.href = "mailto:njaykim@naver.com"; const sv = el("span", "si-v"); sv.append(a); line("문의", sv);
   if (APP && APP.restoreFrom && (self.RESTORE_OLD || !APP.storeMigrate)) { const bb = el("button", "btn ghost si-btn", "되살리기");   /* (v2.7.33 저장 구조 2: 이 줄 없앰 - [⤓ 가져오기]가 대신) */ bb.type = "button"; bb.onclick = () => { closeSettings(); restoreStart(); haptic(); }; line("이전 책", bb); }
-  const rb = el("button", "btn set-reset", "설정 처음대로"); rb.type = "button";
+  const ft = el("div", "set-foot"), rb = el("button", "sg-t", "설정 처음대로"), tb = el("button", "sg-t", "시험"); rb.type = tb.type = "button"; tb.setAttribute("aria-expanded", String(!!SETS.testOpen)); tb.onclick = () => { SETS.testOpen = !SETS.testOpen; renderSettings(); haptic(); if (SETS.testOpen) $("setTest").scrollIntoView({ block: "start", behavior: "smooth" }); };   /* (12-29 16:44 사용자) 상자 없이 한 줄: 왼쪽 처음대로, 오른쪽 시험 */
   rb.onclick = () => { for (const k of Object.keys(SET)) delete SET[k]; try { for (const k of [SET_KEY, "bd_tp", "bd_fov"]) localStorage.removeItem(k); } catch (e) {} for (const it of SETTINGS) if (it.apply) it.apply(setGet(it.key)); renderSettings(); haptic(); };
-  group("시험");                                          /* (12-15 18:02 사용자) 시험은 정보 밑으로 */
-  body.append(rb);
+  if (!APP) body.append(el("div", "sg-n", (IOS ? "아이폰" : "웹") + "에서는 일부 기능이 제한됩니다."));
+  ft.append(rb, tb); body.append(ft); group("시험");
 }
 function openSettings() {
   if (SETS.open) { closeSettings(); return; }
   SETS.ret = ["vStart", "vAdjust", "vResult"].find((id) => !$(id).hidden) || "vStart";
-  renderSettings(); SETS.open = true; show("vSettings", true); $("bSet").setAttribute("aria-pressed", "true");
+  renderSettings(); SETS.open = true; setTitle(true); show("vSettings", true); $("bSet").setAttribute("aria-pressed", "true");
   if (CAMV.el) { CAMV.el.style.display = "none"; SETS.cam = true; }   /* (12-17 13:36 사용자: 카메라 화면에서 설정이 안 열림 - 설정이 카메라 밑에 열렸음) 카메라는 닫지 않고 가림(찍은 것 그대로), 설정을 닫으면 다시 보임 */
 }
+function setTitle(on) { const h = document.querySelector(".brand h1"); if (h && h.firstChild) h.firstChild.data = on ? "설정" : "반듯 스캔"; document.body.classList.toggle("seton", on); }   /* 설정을 여는 동안 제목 줄 = 설정 */
 function closeSettings() {
-  SETS.open = false; $("bSet").setAttribute("aria-pressed", "false"); if (SETS.cam) { SETS.cam = false; if (CAMV.el) { CAMV.el.style.display = ""; requestAnimationFrame(() => requestAnimationFrame(camTheme)); } }
+  SETS.open = false; setTitle(false); $("bSet").setAttribute("aria-pressed", "false"); if (SETS.cam) { SETS.cam = false; if (CAMV.el) { CAMV.el.style.display = ""; requestAnimationFrame(() => requestAnimationFrame(camTheme)); } }
   const v = SETS.ret || "vStart"; show(v, true);
   // a screen the batch moved to meanwhile, or one left half-drawn behind: drawn again
   if (v === "vResult") { const P = curPage(); if (ST.working && !ready(P)) pendingView(); else if (P && P.res) showResultPage(PG.cur); else resultUi(); }
@@ -8990,10 +8960,21 @@ function natWarm3() {   /* 앱을 켜고 화면이 다 뜬 뒤 쉬는 틈에, �
 function warm3Text() { const w = WARM3; if (!w.st) return "";
   return "미리 돌리기: 앱 켠 뒤 " + (w.at / 1000).toFixed(1) + "초에 시작 · " + (w.st === 1 ? "도는 중" : w.ms + "ms(" + w.tm.join(" · ") + ")" + (w.st === 3 ? " · 그만둠: " + w.why : "")) + (w.st >= 2 && PG.list.length ? "" : ""); }
 setTimeout(() => { const go = () => { try { if (!ST.working && !PG.list.length && !TB.t0 && !CAMV.el) natWarm3(); } catch (e) {} }; if (self.requestIdleCallback) requestIdleCallback(go, { timeout: 1500 }); else go(); }, 2000);
-/* (12-25 02:32 사용자) 제목 줄 점: 앱을 켠 뒤 준비(카메라 미리 켜기 · 미리 돌리기) 동안 파란색으로 천천히 깜박임. 사진을 고르거나 끝나면 사라짐 */
-const PREDOT = { iv: 0 };
-function preDot() { const C = self.CAMPRE, on = !ST.working && !PG.list.length && !CAMV.el && ((C && C.st === 1) || WARM3.st === 1); const d = $("engineDot"); if (d) d.classList.toggle("prep", on); if (performance.now() > 12000 && !on) { clearInterval(PREDOT.iv); PREDOT.iv = 0; } }
-if (window.AndroidBridge) PREDOT.iv = setInterval(() => { try { preDot(); } catch (e) {} }, 150);
+/* (12-29 16:39 사용자) 제목 줄 파란 점 = 앱이 알아서 하는 일. ① 켠 뒤 예열(카메라 미리 켜기 · 미리 돌리기): 바로 ② 결과가 나온 뒤 뒤에서 만드는 것(흑백 · 반대쪽 색 · 책 글자 읽기): 0.5초 넘게 걸릴 때만.
+   한 번 켜지면 한 번(1.8초)은 다 깜박이고, 꺼질 때는 흐려진 때에. 노란 점(사진 처리)이 켜지면 바로 비켜 줌. 할 일이 있을 때만 돌고(0.15초마다) 없으면 멈춤 */
+const DOT = { iv: 0, n: 0, since: 0, on: 0, from: performance.now() };
+function dotTick() {
+  const d = $("engineDot"), t = performance.now(), C = self.CAMPRE; if (!d) return;
+  const warm = !PG.list.length && !CAMV.el && ((C && C.st === 1) || WARM3.st === 1), bg = !!HUE.job || DOT.n > 0 || OCRQ.run > 0;
+  if (ST.working) { DOT.on = DOT.since = 0; d.classList.remove("prep"); return; }
+  if (!bg) DOT.since = 0; else if (!DOT.since) DOT.since = t;
+  const want = warm || (bg && t - DOT.since > 500); if (want && !DOT.on) DOT.on = t;
+  if (DOT.on && !want) { const c = (t - DOT.on) / 1800; if (c >= 0.95 && Math.abs(c - Math.round(c)) < 0.06) DOT.on = 0; }
+  d.classList.toggle("prep", !!DOT.on); if (!DOT.on && !bg && !warm && t - DOT.from > (window.AndroidBridge ? 12000 : 0)) { clearInterval(DOT.iv); DOT.iv = 0; } }
+function dotTint() { try { const c = getComputedStyle($("bSet")).color.match(/[\d.]+/g).map(Number); $("engine").classList.toggle("lt", 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] < 128); } catch (e) {} }   /* 톱니 글자색으로 바탕이 밝은지 앎 */
+function dotWake() { if (!DOT.iv) DOT.iv = setInterval(() => { try { dotTick(); } catch (e) {} }, 150); try { dotTick(); } catch (e) {} }
+if (window.AndroidBridge) setTimeout(dotWake, 0);
+setTimeout(dotTint, 0);
 /* (12-25 02:37 사용자) 시험 기록: 켠 뒤 5초 동안 화면이 멈춘 때 · 길이 · 그때 돌던 일, 첫 손길과 반응 */
 const B5 = { lt: [], tap: null, txt: "" };
 try { if ((PerformanceObserver.supportedEntryTypes || []).includes("longtask")) new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.startTime < 5000) B5.lt.push([e.startTime, e.duration]); }).observe({ type: "longtask", buffered: true }); else B5.no = true; } catch (e) { B5.no = true; }
@@ -10254,7 +10235,7 @@ function prefetchBw(P) {
   setTimeout(async () => {
     if (curPage() !== P || ST.working) return;
     if (!P.keep) try { await decodedColor(P); } catch (e) {}                 // the first 진하게 / 연하게 then skips this step
-    if (curPage() === P && !ST.working && !P.cache["bw" + P.strength]) pageBlob(P, "bw");
+    if (curPage() === P && !ST.working && !P.cache["bw" + P.strength]) { DOT.n++; dotWake(); try { await pageBlob(P, "bw"); } catch (e) {} finally { DOT.n--; } }
   }, 400);
 }
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(true); };
@@ -10290,7 +10271,7 @@ async function huePic(P, to, a) {               /* 지금 보는 보기(컬러 �
   if (a.C && a.C.P !== Q) a.C.P = Q; if (a.C) { const d = PG.dec; PG.dec = a.C; a.C = null; try { await pageBlob(Q, v); } finally { if (PG.dec && PG.dec.P === Q) PG.dec = d && d.P !== Q ? d : null; } }
   const b = await pageBlob(Q, v); if (PG.dec && PG.dec.P === Q) PG.dec = null; if (!b) return; const url = URL.createObjectURL(b), im = new Image(); im.src = url; try { await im.decode(); } catch (e) {} hueDrop(a); a.pic = { v, st, url, b, im }; }
 function hueJob(P, to) {                        /* 같은 일을 두 번 시키지 않음 */
-  const J = HUE.job; if (J && J.P === P && J.to === to) return J.p; const j = { P, to }; HUE.job = j;
+  const J = HUE.job; if (J && J.P === P && J.to === to) return J.p; const j = { P, to }; HUE.job = j; dotWake();
   j.p = (async () => { try { const a = await hueMake(P, to); if (a) await huePic(P, to, a); return a; } catch (e) { console.warn("hue", e); return null; } finally { if (HUE.job === j) HUE.job = null; } })(); return j.p; }
 function hueLater(P) { clearTimeout(HUE.tm); if (self.NO_HUEPRE) return; HUE.tm = setTimeout(() => {
   if (curPage() !== P || ST.working || document.hidden || $("vResult").hidden || ST.view === "orig" || !hueCan(P) || (HUE.job && HUE.job.P !== P)) return; const to = hueOf(P) === "pic" ? "doc" : "pic", o = HUE.pre;
@@ -10591,7 +10572,7 @@ function ocrLangNote() {
 /* (12-25 20:38 사용자) 스캔의 동시 처리와 같은 수로 함께 읽음(wkMax: 휴대폰에 따라 1 · 2 · 3쪽). 포기 시간 = 이번 묶음에서 가장 오래 걸린 쪽의 3배(적어도 5초, 아직 읽은 쪽이 없으면 10초) */
 const OCRQ = { id: 0, wait: new Map(), run: 0, line: [], max: 0, n: 0, t0: 0, end: 0, cut: 0 };
 const ocrLanes = () => Math.max(1, Math.min(3, wkMax()));
-async function ocrLane() { while (OCRQ.run >= ocrLanes()) await new Promise((r) => OCRQ.line.push(r)); OCRQ.run++; }
+async function ocrLane() { while (OCRQ.run >= ocrLanes()) await new Promise((r) => OCRQ.line.push(r)); OCRQ.run++; dotWake(); }
 function ocrFree() { OCRQ.run--; const f = OCRQ.line.shift(); if (f) f(); }
 // 여러 쪽을 함께 읽음. 그 사이 뺀 쪽은 건너뜀
 async function ocrAll(pages, on) { let k = 0; const one = async () => { while (k < pages.length) { const P = pages[k++]; if (!PG.list.includes(P)) continue; await pageOcr(P); if (on) on(P); } }; await Promise.all(Array.from({ length: Math.min(ocrLanes(), pages.length) }, one)); }
@@ -11553,15 +11534,6 @@ const SET_FILE = "반듯스캔_설정.json", bkFileName = () => { const d = new 
 const bkText = () => { let sort = null; try { sort = localStorage.getItem("bd.bookSort"); } catch (e) {} return JSON.stringify({ app: "반듯스캔", kind: "backup", v: 2, at: Date.now(), set: SET, books: booksAll(), sort }, null, 1); };
 /* (12-28 14:27 사용자) 자동 백업: 폰을 깨우지 않고, 앱을 열었을 때 정한 날이 지났고 바뀐 것이 있으면 뒤에서 저장. 파일 셋을 돌려 가며 씀(최근 3개만 남음). 되살리기는 [복구]로 같은 파일을 고름 */
 const BKA = "bd.autoBk", bkaGet = () => { try { return JSON.parse(localStorage.getItem(BKA) || "{}") || {}; } catch (e) { return {}; } };
-const bkaLab = (d = +setGet("autoBk") || 0) => (d ? "자동 " + d + "일" : "자동 끔");
-function bkaPick(b) {                                     /* (12-29 12:19 사용자) 고르기는 단추 바로 밑에 펼침(책의 [저장할 책]과 같은 모양). 마지막 날짜는 맨 아래 작게 */
-  const v = +setGet("autoBk") || 0, t = bkaGet().done ? new Date(bkaGet().done) : null, H = 5 * 44 + 14; bkDropClose();
-  const low = () => innerHeight - 12 - b.getBoundingClientRect().bottom - 4; if (low() < H) b.scrollIntoView({ block: "center" });
-  const r = b.getBoundingClientRect(), m = document.createElement("div"); m.className = "bkdrop bkadrop"; m.setAttribute("role", "listbox"); m.btn = b;
-  m.innerHTML = [0, 7, 10, 30].map((d) => `<button type="button" role="option" aria-selected="${d === v}" data-d="${d}" class="${d === v ? "on" : ""}"><span>${d ? d + "일마다" : "끔"}</span>${d === v ? "<small>✓</small>" : ""}</button>`).join("") + `<p>${t ? "마지막 백업 " + (t.getMonth() + 1) + "월 " + t.getDate() + "일" : "아직 백업한 적 없음"}</p>`;
-  m.style.left = Math.round(Math.max(12, Math.min(r.left, innerWidth - 192))) + "px"; if (low() >= H) m.style.top = Math.round(r.bottom + 4) + "px"; else m.style.bottom = Math.round(innerHeight - r.top + 4) + "px";
-  m.addEventListener("click", (ev) => { const o = ev.target.closest("button"); if (!o) return; bkDropClose(); setPut("autoBk", +o.dataset.d); renderSettings(); haptic(); });
-  document.body.appendChild(m); BK_DROP = m; addEventListener("scroll", bkDropClose, { capture: true, once: true, passive: true }); }
 function bkAuto() {
   const d = +setGet("autoBk") || 0; if (!d || !APP || !APP.dlSave) return; if (ST.working || CAMV.el) { setTimeout(bkAuto, 60000); return; } const o = bkaGet(), now = Date.now(), sum = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; return h; };
   if (!o.at) { try { localStorage.setItem(BKA, JSON.stringify({ at: now, n: 0 })); } catch (e) {} return; }   /* 처음 켠 날부터 셈 */
