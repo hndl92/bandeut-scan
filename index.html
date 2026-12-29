@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.10.12";</script>
+<script>self.WEB_VER = "2.10.13";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -131,16 +131,13 @@ html:root:root:root .btn:not(.primary):not(#_):active { box-shadow: inset 0 0 0 
 html:root:root:root .btn.primary:not(#_):active { box-shadow: inset 0 0 0 100px rgba(0, 0, 0, .16), inset 0 2px 5px rgba(0, 0, 0, .3) !important; }
 /* (12-23 사용자) 고르는 칸은 이제 미끄러지는 판이라 누를 때 물들던 효과는 없음 */
 :where(button:not(.btn):not(.switch):not(.seg *), [role="button"]):active { opacity: .72; }
-.ts-div { height: 1px; margin: 4px 12px; background: var(--line); }
 .si.off { opacity: .32; pointer-events: none; }
 body.camon *, body.camon *::before, body.camon *::after { animation-play-state: paused !important; }   /* (12-17 20:29 사용자: 카메라 발열) 카메라가 덮고 있는 동안 첫 화면 그림 움직임(14초 되풀이) 등은 멈춤 */
-.ts-hd { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 14px; background: none; border: 0; color: var(--fg); font: inherit; font-size: 15px; cursor: pointer; text-align: left; }
-.ts-hd b { font-weight: 600; } .ts-hd span { margin-left: auto; color: color-mix(in srgb, var(--fg) 65%, transparent); font-size: 14px; }
-.ts-hd::after { content: ""; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; margin-left: 4px; }
-.ts-hd[aria-expanded="true"]::after { transform: rotate(-135deg) translate(-2px, -2px); }
-.seg.ts-cat { display: flex; margin: 0 12px 12px; } .ts-cat button { flex: 1 1 0; min-width: 0; }
+/* (12-29 18:05 · 19:41 사용자) 접힌 테마 = 지금 고른 재질 하나만 보이는 한 줄. 누르면 아래 판이 펼쳐지고, 고른 뒤에도 펼친 채. 다시 누르면 접힘 */
+.ts-hd { width: 100%; background: none; border: 0; color: var(--fg); font: inherit; text-align: left; cursor: pointer; } .ts-hd .si-c { gap: 10px; } .ts-hd .sw { box-sizing: border-box; flex: 1 1 0; min-width: 0; height: 40px; border-radius: 9px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); } .ts-hd .nm { flex: none; min-width: 3.2em; text-align: center; font-size: .92rem; font-weight: 600; white-space: nowrap; }
+.ts-hd .cv { flex: none; width: 8px; height: 8px; margin: -5px 3px 0 0; border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor; transform: rotate(45deg); opacity: .6; } .ts-hd[aria-expanded="true"] .cv { transform: rotate(225deg); margin-top: 4px; }
 /* (12-29 17:01 사용자) 테마 칸: 종류 8 · 색(동그라미) · 재질 두 줄 */
-.tp { padding: 12px 8px 14px; }
+.tp { padding: 6px 8px 14px; }
 .tp .swn { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0; color: var(--fg); background: none; border: 0; cursor: pointer; font-family: inherit; white-space: nowrap; } .tp .swn[aria-pressed="true"] { font-weight: 600; }
 .tp .sw { box-sizing: border-box; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); } .tp :is(.swn[aria-pressed="true"] .sw, .tp-c .sw[aria-pressed="true"]) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
 .ts-row { display: flex; } .ts-row .swn { flex: 1 1 0; font-size: 11.5px; } .ts-row .sw { width: 34px; height: 34px; border-radius: 9px; }
@@ -2409,232 +2406,6 @@ function picQuad(src) {                                    // src 화소 기준 
   self.PICQ_LOG = { kind, skip, ms: Math.round(performance.now() - T0) };
   return out;
 }
-/* ---------- 새 표지 찾기(문서 · 표지의 네 모서리) - 앱 엔진 bd_cover2.cpp 와 같은 셈 ----------
-   후보(선 · 윤곽 · 덩어리 · 모델 · 사진 끝)를 점수판 하나로 채점하고, 둘씩 다른 변만 맞대결시켜 1등을 고른 뒤, 변을 따라가 모서리를 맞춤. 기준은 모두 사진에서 잰 범위의 몫.
-   쓰는 법: COV2.find(cv RGB 사진, 모델 네모 또는 null) → { q: 네 모서리(사진 밖일 수 있음 - 크기의 10% 까지), kind: "line/사진 끝을 쓴 변 수" · "model" } - 늘 네모를 돌려줌
-   ★ 아이폰판: 아직 부르는 곳이 없음 - 앱 엔진(bd_cover2.cpp)에 넣은 여섯 가지(0.4% 묶기 · 휜 변 · 심판 · 인쇄선 · 모델 조건)를 옮긴 뒤 이을 것 */
-const COV2 = (() => {
-  const P = {
-    minLen: 0.25, amin: 0.12, tilt: 46,                   // 선의 최소 길이(사진 짧은 쪽) · 네모의 최소 넓이 · 가로/세로로 볼 기울기
-    pE: 0.30, pC: 0.055, pL: 0.06, kN: 3,                 // 선: 경계 밝기 · 경계 색 · 안팎 색 차이(네모 둘레 범위) · 잡티 배수
-    pE5: 0.35, pC5: 0.091,                                // 윤곽 · 덩어리: 경계 밝기 · 경계 색
-    pW: 0.035, wide: 2.5, wE: 0.7, wS: 0.05, gS: 4,       // 변 따라가기: 살피는 폭(긴 변) · 띠 끝에 닿은 변만 넓힐 배수 · 경계 세기의 무게 · 급히 꺾이는 것 막기 · 세기의 윗값
-    pm: 0.6, eIn: 2,                                      // 사진 끝 변마다 곱 · 사진 끝 변이 보는 깊이(화소)
-    wG: 3, wO: 2, wB: 0.5, two: 2,                        // 점수: 빈 곳 · 지나서 이어짐 · 두 선 사이의 종이색 · 사진 끝이 두 변인 네모의 색 무게 배수
-    gM: 0.5, gA: 0.7, qT: 0.15, mnF: 0.7, meF: 0.85, mar: 3,   // 후보 문턱(약한 변 · 평균) · 빠른 길에서 봐주는 깎임 · 마지막 문턱(약한 변 · 평균) · 색 비교 여유
-    out: 0.1, dd: 0.012, nR: 3, tilt9: 0.7,               // 사진 밖 꼭짓점을 봐주는 거리 · 선 양옆에서 색을 보는 거리(긴 변) · 사진 끝 가까이에서 줄여 볼 거리(화소) · 그늘 평면이 맞아야 할 점의 몫
-    same: 0.012, half: 0.5, long: 0.25,                   // 맞대결: 같은 변으로 보는 거리(긴 변) · 두 변만 다를 때의 비중 · 더 길게 쓴 부분을 온전히 셀 길이(변의 몫)
-    snap: 0.012, snapE: 0.6, snapC: 3, snapG: 1.5,        // 선 자리 맞추기: 움직이는 폭 · 이미 이만큼 얹혔으면 안 함 · 한 점의 윗값 · 가로지르는 거리(화소)
-    pile: 0.012, pileK: 0.5,                              // 나란히 붙은 선 거르기
-    armL: 0.1, armT: 0.5, run: 0.05, fit: 0.8,            // 모서리 조각: 팔 길이(짧은 쪽) · 이어진 몫 · 봐주는 끊김 · 뻗은 길이와 변 길이가 맞는 정도
-    edgeIn: 0.5, edgeL: 0.03, nJ: 60 };                   // 사진 끝에서 잘린 변: 안쪽 종이색이 이어진 몫 · 가까운 진짜 선으로 바꿀 거리 · 채점할 네모의 수
-  const PI = Math.PI, hy = Math.hypot, sgn = (v) => (v > 0 ? 1 : v < 0 ? -1 : v), md3 = (a, b, c) => Math.sqrt(a * a + b * b + c * c);
-  // 밝기 · 색을 소수점까지 둔 Lab(L 0~255, a · b 는 128 이 가운데)
-  function labF(rgb, ks) { const f = new CV.Mat(), o = new CV.Mat(); rgb.convertTo(f, CV.CV_32F, 1 / 255); if (ks > 1) CV.GaussianBlur(f, f, new CV.Size(ks, ks), 0); CV.cvtColor(f, o, CV.COLOR_RGB2Lab); f.delete(); const a = Float32Array.from(o.data32F); o.delete(); for (let i = 0; i < a.length; i += 3) { a[i] *= 2.55; a[i + 1] += 128; a[i + 2] += 128; } return a; }
-  // ---- 기준: RG = 밝기 범위(1~99%), HI = 밝은 끝(99%), NS = 잡티(이웃과 다른 만큼의 가운데 값)
-  const BK = 8, bkOf = (v) => Math.min(256 * BK - 1, Math.max(0, (v * BK) | 0));
-  function range99(h, n) { let c = 0, lo = 0, hi = 255 * BK; for (let i = 0; i < 256 * BK; i++) { c += h[i]; if (c <= 0.01 * n) lo = i + 1; if (c <= 0.99 * n) hi = i + 1; } return [Math.max(20, (hi - lo) / BK), hi / BK]; }
-  function refOf(raw, soft, W, H) { const h = new Int32Array(256 * BK), N = W * H; let n = 0; for (let i = 0; i < N; i += 3) { h[bkOf(soft[3 * i])]++; n++; } const [RG, hi] = range99(h, n), g = [];
-    for (let y = 1; y < H - 1; y += 2) for (let x = 1; x < W - 1; x += 2) { const i = 3 * (y * W + x); g.push(Math.abs(raw[i] - 0.5 * (raw[i - 3] + raw[i + 3]))); } const G = Float32Array.from(g).sort(); return { RG, HI: Math.max(20, hi), NS: G[G.length >> 1] }; }
-  // 경계선(8비트 0/255): l1 · l2 = 밝기의 낮은 · 높은 기준, c1 · c2 = 색
-  function edgesOf(lab, W, H, l1, l2, c1, c2) { const N = W * H, t = new CV.Mat(H, W, CV.CV_32F), dx = new CV.Mat(), dy = new CV.Mat(), o = new CV.Mat(), out = new Uint8Array(N); for (let k = 0; k < 3; k++) { const T = t.data32F; for (let i = 0, j = k; i < N; i++, j += 3) T[i] = lab[j]; CV.Sobel(t, dx, CV.CV_16S, 1, 0, 3, 16); CV.Sobel(t, dy, CV.CV_16S, 0, 1, 3, 16); CV.Canny1(dx, dy, o, 16 * (k ? c1 : l1), 16 * (k ? c2 : l2)); const D = o.data; for (let i = 0; i < N; i++) if (D[i]) out[i] = 255; } del(t, dx, dy, o); return out; }
-  const mid4 = (q) => [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4];
-  const inQ = (q, x, y) => { let s = 0; for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], c = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); if (s === 0) s = c; else if (s * c < 0) return false; } return true; };
-  // 그 네모와 둘레(1.2배)의 기준: 안팎 색 차이
-  function locTh(lab, W, H, q, NS) { const c = mid4(q), g = q.map((p) => [c[0] + (p[0] - c[0]) * 1.2, c[1] + (p[1] - c[1]) * 1.2]), h = new Int32Array(256 * BK); let n = 0; for (let y = 4; y < H; y += 6) for (let x = 4; x < W; x += 6) if (inQ(g, x, y)) { h[bkOf(lab[3 * (y * W + x)])]++; n++; } return Math.max(P.pL * range99(h, n)[0], P.kN * NS); }
-  // ---- 윤곽 · 덩어리
-  const outOf = (q, W, H) => q.some((p) => p[0] < -2 || p[1] < -2 || p[0] > W + 1 || p[1] > H + 1);
-  function shapeOk(q) { let sg = 0; for (let i = 0; i < 4; i++) { const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4], ux = a[0] - b[0], uy = a[1] - b[1], vx = c[0] - b[0], vy = c[1] - b[1], cr = ux * vy - uy * vx, l = hy(ux, uy) * hy(vx, vy); if (!l) return false; const s = sgn(cr); if (sg && s !== sg) return false; sg = s; const an = Math.acos(clamp((ux * vx + uy * vy) / l, -1, 1)) * 57.2958; if (an < 50 || an > 130) return false; } return true; }
-  function refineQ(L7, W, H, q, R, gap, th) {              // 변마다 둘레에서 가장 또렷한 자리로 옮김
-    const c = mid4(q), ln = [], at = (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= W || y >= H ? -1 : 3 * (y * W + x); };
-    for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], L = hy(dx, dy) + 1e-9; let nx = dy / L, ny = -dx / L; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
-      let use = []; for (let j = 0; j < 20; j++) { const u = 0.08 + 0.84 * j / 19, px = a[0] + dx * u, py = a[1] + dy * u; let has = false, bt = 0, bd = th; for (let t = -R; t <= R; t++) { const A = at(px + nx * (t - gap), py + ny * (t - gap)), B = at(px + nx * (t + gap), py + ny * (t + gap)); if (A < 0 || B < 0) continue; const d = md3(L7[A] - L7[B], L7[A + 1] - L7[B + 1], L7[A + 2] - L7[B + 2]); if (d > bd) { bd = d; bt = t; has = true; } } if (has) use.push([px + nx * bt, py + ny * bt]); }
-      if (use.length < 6) return q; for (let it = 0; it < 2; it++) { let mx = 0, my = 0, xx = 0, xy = 0, yy = 0; for (const p of use) { mx += p[0] / use.length; my += p[1] / use.length; } for (const p of use) { const X = p[0] - mx, Y = p[1] - my; xx += X * X; xy += X * Y; yy += Y * Y; } const g = 0.5 * Math.atan2(2 * xy, xx - yy), f = { mx, my, ux: Math.cos(g), uy: Math.sin(g) }, keep = it ? [] : use.filter((p) => Math.abs(-(p[0] - mx) * f.uy + (p[1] - my) * f.ux) <= 2.5); if (it || keep.length < 6) { ln.push(f); break; } use = keep; } }
-    const out = []; let mv = 0; for (let i = 0; i < 4; i++) { const A = ln[(i + 3) % 4], B = ln[i], den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 0.2) return q; const t = ((B.mx - A.mx) * B.uy - (B.my - A.my) * B.ux) / den; out.push([A.mx + A.ux * t, A.my + A.uy * t]); mv = Math.max(mv, hy(out[i][0] - q[i][0], out[i][1] - q[i][1])); } return mv > 3 * R ? q : out; }
-  function quadsOf(E, W, H) {                               // 경계선 → 윤곽 네모와 덩어리 네모
-    const A = W * H, out = [], e0 = new CV.Mat(H, W, CV.CV_8U), e = new CV.Mat(), k3 = CV.Mat.ones(3, 3, CV.CV_8U), k5 = CV.Mat.ones(5, 5, CV.CV_8U); e0.data.set(E);
-    const each = (m, mode, f) => { const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(m, cs, hi, mode, CV.CHAIN_APPROX_SIMPLE); for (let i = 0; i < cs.size(); i++) { const c = cs.get(i); try { f(c); } catch (x) {} c.delete(); } del(cs, hi); };
-    CV.dilate(e0, e, k3); CV.morphologyEx(e, e, CV.MORPH_CLOSE, k5);
-    each(e, CV.RETR_LIST, (c) => { if (CV.contourArea(c) < 0.02 * A) return; const q = orderQuad(quadFromContour(c)), a = Math.abs(polyArea(q)); if (a < 0.03 * A || a > 0.9 * A || outOf(q, W, H)) return; out.push({ q, blob: false }); });
-    CV.morphologyEx(e0, e, CV.MORPH_CLOSE, k5); const D = e.data.slice(), bg = new Uint8Array(A), st = new Int32Array(A); let sp = 0; const push = (i) => { if (!bg[i] && !D[i]) { bg[i] = 1; st[sp++] = i; } };
-    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); } for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); } while (sp) { const i = st[--sp], x = i % W; if (x > 0) push(i - 1); if (x < W - 1) push(i + 1); if (i >= W) push(i - W); if (i < A - W) push(i + W); }
-    for (let i = 0; i < A; i++) bg[i] = bg[i] ? 0 : 255; openDisk(bg, W, H, 5); e0.data.set(bg);
-    each(e0, CV.RETR_EXTERNAL, (c) => { const ca = CV.contourArea(c); if (ca < 0.03 * A || ca > 0.9 * A) return; const q = orderQuad(quadFromContour(c)), qa = Math.abs(polyArea(q)); if (!qa || ca / qa < 0.88 || !shapeOk(q) || outOf(q, W, H)) return; out.push({ q, blob: true }); });
-    del(e0, e, k3, k5); return out; }
-  // ---- 방향값으로 선 만들기: 경계 점마다 제 방향 → 같은 방향으로 이어진 토막 → 같은 줄의 끊긴 토막 잇기. 길이 = 토막 길이의 합
-  const sgFit = (s) => { const mx = s.sx / s.n, my = s.sy / s.n, a = s.xx / s.n - mx * mx, b = s.xy / s.n - mx * my, c = s.yy / s.n - my * my, th = 0.5 * Math.atan2(2 * b, a - c); s.nx = -Math.sin(th); s.ny = Math.cos(th); if (s.ny < 0 || (s.ny === 0 && s.nx < 0)) { s.nx = -s.nx; s.ny = -s.ny; } s.rho = s.nx * mx + s.ny * my; }, sgT = (s, x, y) => -s.ny * x + s.nx * y;
-  function sgSplit(p, out, dep) {                           // p = [x, y, …]. 휜 토막은 가장 벗어난 곳에서 둘로
-    const n = p.length >> 1; if (n < 8) return; const s = { n, sx: 0, sy: 0, xx: 0, xy: 0, yy: 0, len: 0 }; for (let i = 0; i < 2 * n; i += 2) { const x = p[i], y = p[i + 1]; s.sx += x; s.sy += y; s.xx += x * x; s.xy += x * y; s.yy += y * y; } sgFit(s);
-    const t = new Float64Array(n), o = new Uint32Array(n); for (let i = 0; i < n; i++) { t[i] = sgT(s, p[2 * i], p[2 * i + 1]); o[i] = i; } o.sort((a, b) => t[a] - t[b]); const r = new Int32Array(2 * n); for (let i = 0; i < n; i++) { r[2 * i] = p[2 * o[i]]; r[2 * i + 1] = p[2 * o[i] + 1]; }
-    const ax = r[0], ay = r[1], bx = r[2 * n - 2], by = r[2 * n - 1], L = hy(bx - ax, by - ay) + 1e-9; let md = 0, mi = 0; for (let i = 3; i + 3 < n; i++) { const d = Math.abs((bx - ax) * (r[2 * i + 1] - ay) - (by - ay) * (r[2 * i] - ax)) / L; if (d > md) { md = d; mi = i; } }
-    if (md > 3 && dep < 6 && mi > 8 && mi + 8 < n) { sgSplit(r.subarray(0, 2 * mi), out, dep + 1); sgSplit(r.subarray(2 * mi), out, dep + 1); return; }
-    s.t0 = sgT(s, ax, ay); s.t1 = sgT(s, bx, by); s.len = s.t1 - s.t0 + 1; out.push(s); }
-  const OFS = { PW: 0, t: null };
-  function segLines(E, lab, W, H, minLen) {
-    const PW = W + 8, NP = PW * (H + 8), aA = new Float32Array(NP).fill(-1), aC = new Float32Array(NP), aS = new Float32Array(NP); let pt = []; const mg = [];
-    if (OFS.PW !== PW) { OFS.PW = PW; OFS.t = []; for (let b = 0; b <= 64; b++) { const t = -PI / 2 + PI * b / 64, mx = Math.cos(t), my = Math.sin(t), L = []; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (Math.abs(dx * mx + dy * my) <= 1.17) L.push(dx, dy, dy * PW + dx); OFS.t.push(Int32Array.from(L)); } }   // 방향(64칸)마다 볼 자리
-    const W3 = 3 * W; for (let y = 1; y < H - 1; y++) for (let x = 1, i = y * W + 1; x < W - 1; x++, i++) { if (!E[i]) continue; let gx = 0, gy = 0, m = 0; for (let k = 0; k < 3; k++) { const j = 3 * i + k, u = j - W3, v = j + W3, ax = (lab[u + 3] + 2 * lab[j + 3] + lab[v + 3]) - (lab[u - 3] + 2 * lab[j - 3] + lab[v - 3]), ay = (lab[v - 3] + 2 * lab[v] + lab[v + 3]) - (lab[u - 3] + 2 * lab[u] + lab[u + 3]), q = (k ? 16 : 1) * (ax * ax + ay * ay); if (!k || q > m) { m = q; gx = ax; gy = ay; } }
-      if (!(m > 0)) continue; let a = Math.atan2(gy, gx); if (a < 0) a += PI; const p = (y + 4) * PW + x + 4; aA[p] = a; aC[p] = Math.cos(2 * a); aS[p] = Math.sin(2 * a); mg.push(Math.fround(m)); pt.push(i); }
-    { const K = new Float32Array(mg), o = new Uint32Array(K.length); for (let i = 0; i < o.length; i++) o[i] = i; o.sort((a, b) => K[b] - K[a] || a - b); pt = Array.from(o, (i) => pt[i]); }   // 센 순서로(같으면 앞 자리 먼저)
-    const S = []; for (const s0 of pt) { const X0 = s0 % W, Y0 = (s0 / W) | 0, p0 = (Y0 + 4) * PW + X0 + 4; if (aA[p0] < 0) continue; const q = [p0], pp = [X0, Y0]; let cs = aC[p0], sn = aS[p0], rr = 0.88 * Math.sqrt(cs * cs + sn * sn); aA[p0] = -2;
-      for (let h = 0; h < q.length; h++) { const i = q[h], x0 = pp[2 * h], y0 = pp[2 * h + 1], ma = 0.5 * Math.atan2(sn, cs), mx = Math.cos(ma), my = Math.sin(ma), T = OFS.t[((ma + PI / 2) * (64 / PI) + 0.5) | 0];
-        for (let f = 0; f < T.length; f += 3) { const j = i + T[f + 2]; if (aA[j] < 0) continue; const dx = T[f], dy = T[f + 1]; if (Math.abs(dx * mx + dy * my) > 1.05) continue; const c = aC[j], s = aS[j]; if (c * cs + s * sn < rr) continue; cs += c; sn += s; rr = 0.88 * Math.sqrt(cs * cs + sn * sn); aA[j] = -2; q.push(j); pp.push(x0 + dx, y0 + dy); } }
-      if (q.length >= 8) sgSplit(Int32Array.from(pp), S, 0); }
-    const D = Math.max(W, H), G = S.filter((s) => s.len >= 0.018 * D).sort((a, b) => b.len - a.len), used = new Uint8Array(G.length), out = [];
-    for (let i = 0; i < G.length; i++) { if (used[i]) continue; const c = { ...G[i] }; used[i] = 1; let more = true; if (c.len < 0.04 * D) break;
-      while (more) { more = false; for (let j = i + 1; j < G.length; j++) { if (used[j]) continue; const o = G[j]; if (Math.abs(c.nx * o.nx + c.ny * o.ny) < Math.cos(Math.max(2.5, 100 / o.len) * PI / 180)) continue;
-          const x0 = o.nx * o.rho - o.ny * o.t0, y0 = o.ny * o.rho + o.nx * o.t0, x1 = o.nx * o.rho - o.ny * o.t1, y1 = o.ny * o.rho + o.nx * o.t1; let a = sgT(c, x0, y0), b = sgT(c, x1, y1); if (a > b) [a, b] = [b, a];
-          const gap = Math.max(a - c.t1, c.t0 - b); if (gap > Math.max(0.05 * D, 0.35 * (c.t1 - c.t0)) || gap < -0.3 * o.len) continue; const tol = 0.004 * D + 0.012 * Math.max(0, gap); if (Math.abs(c.nx * x0 + c.ny * y0 - c.rho) > tol || Math.abs(c.nx * x1 + c.ny * y1 - c.rho) > tol) continue;
-          const px0 = c.nx * c.rho - c.ny * c.t0, py0 = c.ny * c.rho + c.nx * c.t0, px1 = c.nx * c.rho - c.ny * c.t1, py1 = c.ny * c.rho + c.nx * c.t1; for (const k of ["n", "sx", "sy", "xx", "xy", "yy", "len"]) c[k] += o[k]; sgFit(c); const T = [sgT(c, px0, py0), sgT(c, px1, py1), sgT(c, x0, y0), sgT(c, x1, y1)]; c.t0 = Math.min(...T); c.t1 = Math.max(...T); used[j] = 1; more = true; } }
-      if (c.len >= minLen) out.push(c); }
-    return out.sort((a, b) => b.len - a.len); }
-  const isect = (a, b) => { const det = a.nx * b.ny - a.ny * b.nx; return Math.abs(det) < 1e-9 ? null : [(a.rho * b.ny - a.ny * b.rho) / det, (a.nx * b.rho - a.rho * b.nx) / det]; };
-  const lineOf = (a, b) => { const L = hy(b[0] - a[0], b[1] - a[1]) + 1e-9, c = { nx: -(b[1] - a[1]) / L, ny: (b[0] - a[0]) / L, border: false, len: L, tot: 0, r0: 0, r1: 0 }; if (c.ny < 0 || (c.ny === 0 && c.nx < 0)) { c.nx = -c.nx; c.ny = -c.ny; } c.rho = c.nx * a[0] + c.ny * a[1]; return c; };
-  // 1280 사진의 Lab(3x3 평균)을 볼 점만 계산해 둠: +41(검정이 0 이 되게) · 색 1.5배까지 한 값
-  let LIN = null; const cbf = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-  function lazy(rgb) { if (!LIN) { LIN = new Float64Array(2296); for (let i = 0; i < 2296; i++) { const v = i / 2295; LIN[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); } }
-    const W = rgb.cols, H = rgb.rows, D = rgb.data.slice(), O = new Float32Array(3 * W * H), on = new Uint8Array(W * H), W3 = 3 * W;
-    return { W, H, O, at: (X, Y) => { const i = Y * W + X, j = 3 * i; if (!on[i]) { on[i] = 1; const S = (k) => { let s = 0; for (let v = j - W3 + k; v <= j + W3 + k; v += W3) s += D[v - 3] + D[v] + D[v + 3]; return LIN[s]; }, r = S(0), g = S(1), b = S(2), x = cbf((0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.950456), y = 0.212671 * r + 0.715160 * g + 0.072169 * b, fy = cbf(y), z = cbf((0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.088754);
-      O[j] = 2.55 * (y > 0.008856 ? 116 * fy - 16 : 903.3 * y) + 41; O[j + 1] = 750 * (x - fy); O[j + 2] = 300 * (fy - z); } return j; } }; }
-
-  function coverQuad(LB, W, H, R0, big, srcW, srcH, extra, quick, model) {
-    const sc = Math.min(1, 512 / Math.max(srcW, srcH)), D = Math.max(W, H), DG = hy(W, H), MS = Math.min(W, H), RG = R0.RG, NS = R0.NS, cH = P.pC * R0.HI;
-    let TH = Math.max(P.pL * 0.891 * RG, P.kN * NS);         // 안팎 색 차이. 네모를 채점할 때는 그 네모 둘레에서 잰 것으로 바꿈
-    const E = edgesOf(LB, W, H, Math.max(P.pE * RG * 25 / 60, 5 * NS), Math.max(P.pE * RG, 12 * NS), cH * 6 / 14, cH);
-    const dd = Math.max(2, Math.round(P.dd * D)), nR = P.nR, NT = Math.ceil(DG) + 2, idx = (t) => clamp(Math.round((t + DG) / 2), 0, NT);
-    const col = (x, y, o) => { const X = Math.round(x), Y = Math.round(y); if (!(X >= 1 && Y >= 1 && X <= W - 2 && Y <= H - 2)) return false; let l = 0, a = 0, b = 0; for (let j = -1; j <= 1; j++) { let k = 3 * ((Y + j) * W + X - 1); for (let m = 0; m < 3; m++, k += 3) { l += LB[k]; a += LB[k + 1]; b += LB[k + 2]; } } o[0] = l / 9; o[1] = a / 9; o[2] = b / 9; return true; };
-    const side1 = (x, y, nx, ny, s, o) => { for (let d = dd; d >= nR; d--) if (col(x + s * nx * d, y + s * ny * d, o)) return true; return false; };   // 변에서 dd 떨어진 색. 사진 밖이면 남은 만큼만 가까이
-    const dE = (p, q) => md3(p[0] - q[0], 1.5 * (p[1] - q[1]), 1.5 * (p[2] - q[2])), uA = new Float64Array(3), uB = new Float64Array(3), eAt = (x, y) => { const u = Math.round(x), v = Math.round(y); return u >= 0 && v >= 0 && u < W && v < H && E[v * W + u] > 0; };
-    const prof = (c) => { c.tx = -c.ny; c.ty = c.nx; c.x0 = c.nx * c.rho; c.y0 = c.ny * c.rho; const OK = c.OK = new Int32Array(NT + 1), VA = c.VA = new Int32Array(NT + 1), ED = c.ED = new Int32Array(NT + 1); let tot = 0, run = 0, rs = -DG; for (let i = 0; i < NT; i++) { const t = -DG + i * 2, x = c.x0 + c.tx * t, y = c.y0 + c.ty * t; let ok = 0, va = 0, on = false;
-        if (x >= 0 && y >= 0 && x < W && y < H && side1(x, y, c.nx, c.ny, 1, uA) && side1(x, y, c.nx, c.ny, -1, uB)) { va = 1; if (dE(uA, uB) > TH) ok = 1; for (let o = -1; o <= 1 && !on; o++) on = eAt(x + c.nx * o, y + c.ny * o); }
-        OK[i + 1] = OK[i] + ok; VA[i + 1] = VA[i] + va; ED[i + 1] = ED[i] + (on ? 1 : 0); if (va) { if (run <= 0) rs = t; run = Math.max(0, run + (ok ? 1 : -1.5)); if (run > tot) { tot = run; c.r0 = rs; c.r1 = t; } } } c.tot = tot; };
-    const tOf = (c, p) => (p[0] - c.x0) * c.tx + (p[1] - c.y0) * c.ty, share = (c, a, b, need) => { if (a > b) [a, b] = [b, a]; const i0 = idx(a), i1 = idx(b), v = c.VA[i1] - c.VA[i0]; return v >= need ? (c.OK[i1] - c.OK[i0]) / v : -1; };
-    const AX = Math.cos(P.tilt * PI / 180), A = W * H, ANG = 22, BL = [[0, 1, 0], [0, 1, H - 1], [1, 0, 0], [1, 0, W - 1]].map((r) => ({ nx: r[0], ny: r[1], rho: r[2], border: true, len: 0, tot: 0 }));
-    const make = (h1, v2, h2, v1) => { const l = [h1, v2, h2, v1], q = [], bd = [false, false, false, false]; let nb = 0, nout = 0; for (let i = 0; i < 4; i++) { const p = isect(l[(i + 3) % 4], l[i]); if (!p) return null; q.push(p); if (l[i].border) { bd[i] = true; nb++; } } if (nb > 3) return null;
-      for (let i = 0; i < 4; i++) { const p = q[i], lim = l[i].border || l[(i + 3) % 4].border ? 0.02 : P.out; if (p[0] < -lim * W || p[1] < -lim * H || p[0] > (1 + lim) * W || p[1] > (1 + lim) * H) return null; if (p[0] < -0.02 * W || p[1] < -0.02 * H || p[0] > 1.02 * W || p[1] > 1.02 * H) nout++; } if (nout > 2) return null; const ar = Math.abs(polyArea(q)) / A; if (ar < P.amin || ar > (nb ? 0.995 : 0.92)) return null;
-      for (let i = 0; i < 4; i++) { const p = q[(i + 3) % 4], o = q[i], r = q[(i + 1) % 4], ux = p[0] - o[0], uy = p[1] - o[1], vx = r[0] - o[0], vy = r[1] - o[1]; if (ux * vy - uy * vx >= 0) return null; if (Math.abs(Math.acos(clamp((ux * vx + uy * vy) / (hy(ux, uy) * hy(vx, vy) + 1e-9), -1, 1)) * 57.2958 - 90) > ANG) return null; }
-      const S = [1, 1, 1, 1]; let mn = 9, me = 0, n = 0; for (let i = 0; i < 4; i++) { if (bd[i]) continue; const a = tOf(l[i], q[i]), b = tOf(l[i], q[(i + 1) % 4]), m = 0.06 * Math.abs(b - a); S[i] = Math.max(0, share(l[i], Math.min(a, b) + m, Math.max(a, b) - m, 8)); mn = Math.min(mn, S[i]); me += S[i]; n++; }
-      return { q, L: l, bd, nb, ar, S, mn, me: me / n, gs: [[0, 0], [0, 0], [0, 0], [0, 0]], os: [0, 0, 0, 0], evs: [0, 0, 0, 0], pcs: [0, 0, 0, 0], ev: 0, pc: 0, gap: 0, over: 0 }; };
-    const copy = (x) => ({ ...x, bd: x.bd.slice(), S: x.S.slice(), gs: x.gs.map((g) => g.slice()), os: x.os.slice(), evs: x.evs.slice(), pcs: x.pcs.slice() });
-    // ---- 점수판. onAt: 0 못 봄 · 1 안 이어짐 · 2 이어짐
-    const onAt = (l, X, Y, tl) => { if (!side1(X, Y, l.nx, l.ny, 1, uA) || !side1(X, Y, l.nx, l.ny, -1, uB)) return 0; if (dE(uA, uB) <= TH) return 1; for (let o = -tl; o <= tl; o++) if (eAt(X + l.nx * o, Y + l.ny * o)) return 2; return 1; };
-    // 간격: 모서리에서 그 변의 선이 처음 또렷해질 때까지 비어 있는 길이(변 길이의 몫, 여덟 곳의 합)
-    const gapOf = (x) => { let sum = 0; for (const g of x.gs) g[0] = g[1] = 0; for (let i = 0; i < 4; i++) if (!x.bd[i]) for (let z = 0; z < 2; z++) { const a = x.q[(i + z) % 4], b = x.q[(i + 1 - z) % 4], n = Math.max(30, hy(b[0] - a[0], b[1] - a[1]) * 0.5) | 0, need = Math.max(4, 0.03 * n) | 0; let run = 0, miss = 0, hit = false; for (let k = 0; k < n; k++) { const t = 0.5 * k / n, r = onAt(x.L[i], a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, dd); if (!r) continue; miss++; run = r === 2 ? run + 1 : 0; if (run >= need) { hit = true; miss -= need; break; } } sum += x.gs[i][z] = hit ? 0.5 * miss / n : miss ? 0.5 : 0; } return sum; };
-    // 지나서 이어짐: 한 변의 두 옆변이 모서리를 지나서도 같이 이어진 길이 = 반쪽만 잡은 네모
-    const overOf = (x) => { const ex = [[0, 0], [0, 0], [0, 0], [0, 0]]; for (let i = 0; i < 4; i++) if (!x.bd[i]) for (let z = 0; z < 2; z++) { const a = x.q[(i + z) % 4], b = x.q[(i + 1 - z) % 4], L = hy(b[0] - a[0], b[1] - a[1]) + 1e-9, ux = (a[0] - b[0]) / L, uy = (a[1] - b[1]) / L, n = Math.max(10, 0.25 * L) | 0; let last = 0, off = 0; for (let k = 0; k < n; k++) { const r = onAt(x.L[i], a[0] + ux * (k + dd), a[1] + uy * (k + dd), 2); if (!r) break; if (r === 2) { last = k + 1; off = 0; } else if (++off > 4) break; } ex[i][z] = 0.25 * Math.min(1, last / n); } let s = 0; for (let i = 0; i < 4; i++) s += x.os[i] = 2 * Math.min(ex[(i + 3) % 4][1], ex[(i + 1) % 4][0]); return s; };
-    // 그 네모 둘레의 밝기 범위로 기준을 바꾸고 네 변을 다시 잼. 바깥이 절반도 안 보이는 변은 사진 끝으로 침
-    const local = (x) => { TH = locTh(LB, W, H, x.q, NS); let mn = 9, me = 0, nr = 0; for (let i = 0; i < 4; i++) if (!x.bd[i]) { const a = x.q[i], b = x.q[(i + 1) % 4], l = x.L[i], m = Math.max(12, hy(b[0] - a[0], b[1] - a[1]) / 3) | 0; let ok = 0, v = 0; for (let k = 0; k < m; k++) { const t = 0.06 + 0.88 * (k + 0.5) / m, X = a[0] + (b[0] - a[0]) * t, Y = a[1] + (b[1] - a[1]) * t; if (!side1(X, Y, l.nx, l.ny, 1, uA) || !side1(X, Y, l.nx, l.ny, -1, uB)) continue; v++; if (dE(uA, uB) > TH) ok++; }
-        if (v < 0.5 * m && x.nb < 3) { x.bd[i] = true; x.nb++; x.S[i] = 1; continue; } if (v >= 4) x.S[i] = ok / v; mn = Math.min(mn, x.S[i]); me += x.S[i]; nr++; } if (nr) { x.mn = mn; x.me = me / nr; } };
-    const bl = (q, u, v) => [(1 - v) * ((1 - u) * q[0][0] + u * q[1][0]) + v * ((1 - u) * q[3][0] + u * q[2][0]), (1 - v) * ((1 - u) * q[0][1] + u * q[1][1]) + v * ((1 - u) * q[3][1] + u * q[2][1])];
-    // 그늘 고르게 펴기: 네모 안 9x9 점의 밝기(로그)에 기울어진 평면을 맞춤(절댓값 오차로). 종이가 고르게 기운 것이 맞을 때만
-    const tiltOf = (q) => { const c = mid4(q), S = [], o = [0, 0, 0]; for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const p = bl(q, 0.1 + 0.1 * i, 0.1 + 0.1 * j); if (col(p[0], p[1], o)) S.push([(p[0] - c[0]) / D, (p[1] - c[1]) / D, Math.log(o[0] + 41)]); } if (S.length < 40) return null; let a = 0, b = 0, m = 0; const w = new Float64Array(S.length).fill(1);
-      for (let it = 0; it < 12; it++) { const M = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; S.forEach((s, i) => { const z = [s[0], s[1], 1]; for (let r = 0; r < 3; r++) { for (let k = 0; k < 3; k++) M[r][k] += w[i] * z[r] * z[k]; M[r][3] += w[i] * z[r] * s[2]; } }); M[0][0] += 1e-6; M[1][1] += 1e-6;
-        for (let k = 0; k < 3; k++) { let pv = k; for (let r = k + 1; r < 3; r++) if (Math.abs(M[r][k]) > Math.abs(M[pv][k])) pv = r; [M[k], M[pv]] = [M[pv], M[k]]; if (Math.abs(M[k][k]) < 1e-12) return null; for (let r = 0; r < 3; r++) if (r !== k) { const f = M[r][k] / M[k][k]; for (let g = k; g < 4; g++) M[r][g] -= f * M[k][g]; } }
-        a = M[0][3] / M[0][0]; b = M[1][3] / M[1][1]; m = M[2][3] / M[2][2]; S.forEach((s, i) => { w[i] = 1 / Math.max(0.01, Math.abs(s[2] - a * s[0] - b * s[1] - m)); }); }
-      return S.filter((s) => Math.abs(s[2] - a * s[0] - b * s[1] - m) < 0.05).length < P.tilt9 * S.length ? null : { a, b, c }; };
-    // 비교용 색: 밝기 +41, 색 1.5배. 그늘 평면으로 나눔. 못 보면 null
-    const colF = (T, X, Y) => { const o = [0, 0, 0]; if (!col(X, Y, o)) return null; const k = T ? Math.exp(-(T.a * (X - T.c[0]) + T.b * (Y - T.c[1])) / D) : 1; o[0] = (o[0] + 41) * k; o[1] = 1.5 * (o[1] - 128) * k; o[2] = 1.5 * (o[2] - 128) * k; return o; };
-    // 색: 변 바로 안쪽 띠의 색이 네모 안쪽 색들보다 바깥 색들에 가까운 몫(가장 나쁜 변). 양쪽에 다 있는 색은 근거 아님
-    const colorOf = (x, T) => { const q = x.q, inn = [], ou = [], c = mid4(q); for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const p = bl(q, 0.1 + 0.1 * i, 0.1 + 0.1 * j), o = colF(T, p[0], p[1]); if (o) inn.push(o); }
-      const strip = (i, off, n, O) => { const l = x.L[i], a = q[i], b = q[(i + 1) % 4], sg = (c[0] - a[0]) * l.nx + (c[1] - a[1]) * l.ny > 0 ? 1 : -1; for (let k = 0; k < n; k++) { const t = 0.06 + 0.88 * (k + 0.5) / n, X = a[0] + (b[0] - a[0]) * t, Y = a[1] + (b[1] - a[1]) * t; let o = colF(T, X + sg * l.nx * off, Y + sg * l.ny * off); if (!o && off === -dd) for (let d = dd - 1; d >= nR && !o; d--) o = colF(T, X - sg * l.nx * d, Y - sg * l.ny * d); if (o) O.push(o); } };
-      for (let i = 0; i < 4; i++) if (!x.bd[i]) for (let m = 1; m <= 3; m++) strip(i, -m * dd, 14, ou);
-      const n2 = (z) => z[0] * z[0] + z[1] * z[1] + z[2] * z[2], near3 = (V, c, shade) => { const nc = n2(c); let d0 = 1e9, d1 = 1e9, d2 = 1e9; for (const z of V) { const a = z[0] - c[0], b = z[1] - c[1], g = z[2] - c[2]; let r = a * a + b * b + g * g; if (shade) { const nz = n2(z); if (nc < nz && nc > 0.09 * nz) { const k = Math.sqrt(nc / nz), X = c[0] - k * z[0], Y = c[1] - k * z[1], w = c[2] - k * z[2]; r = Math.min(r, X * X + Y * Y + w * w); } } if (r < d2) { d2 = r; if (d2 < d1) [d1, d2] = [d2, d1]; if (d1 < d0) [d0, d1] = [d1, d0]; } } return Math.sqrt(d2); };
-      x.pc = 0; const mar = P.mar * TH / 14; for (let i = 0; i < 4; i++) { const s = []; strip(i, x.bd[i] ? P.eIn : dd, 16, s); x.pcs[i] = 0; if (!s.length) continue; let b = 0; for (const c of s) if (near3(ou, c, true) + mar < near3(inn, c, false)) b++; x.pcs[i] = b / s.length; x.pc = Math.max(x.pc, x.pcs[i]); } };
-    // 두 선 사이는 종이: 마주 보는 두 변 사이 가운데의 색을 종이색으로 보고, 나머지 변의 바로 안쪽은 그 색이고 바깥은 아닌가. 사진 끝 변은 안쪽만 봄
-    const evOf = (x, T) => { x.ev = 0; const q = x.q, T2 = TH * TH; for (let a = 0; a < 2; a++) { const rf = [], at = (w, z) => { const p = a ? bl(q, w, z) : bl(q, z, w); return colF(T, p[0], p[1]); }; for (let i = 0; i < 8; i++) for (let j = 0; j < 14; j++) { const c = at(0.3 + 0.4 * i / 7, 0.08 + 0.84 * j / 13); if (c) rf.push(c); }
-        const frac = (w0, w1) => { let n = 0, m = 0; for (let i = 0; i < 3; i++) for (let j = 0; j < 14; j++) { const c = at(w0 + (w1 - w0) * i / 2, 0.08 + 0.84 * j / 13); if (!c) continue; n++; let k = 0; for (const r of rf) { const a0 = c[0] - r[0], a1 = c[1] - r[1], a2 = c[2] - r[2]; if (a0 * a0 + a1 * a1 + a2 * a2 < T2 && ++k >= 3) break; } if (k >= 3) m++; } return [n ? m / n : 0, n >= 14]; };
-        for (let s = 0; s < 2; s++) { const side = a ? (s ? 1 : 3) : (s ? 2 : 0), i = frac(s ? 0.96 : 0.04, s ? 0.985 : 0.015)[0]; if (x.bd[side]) x.evs[side] = i; else { const o = frac(s ? 1.02 : -0.02, s ? 1.05 : -0.05); x.evs[side] = o[1] ? i - o[0] : 0; } x.ev += x.evs[side] / 4; } } };
-    const judge = (x) => { local(x); const T = tiltOf(x.q); colorOf(x, T); x.gap = gapOf(x); x.over = overOf(x); evOf(x, T); }, mul = (v, nb) => v * (v > 0 ? Math.pow(P.pm, nb) : 1), score = (x) => mul(x.mn + x.me - (x.nb === 2 ? P.two : 1) * x.pc - P.wG * x.gap - P.wO * x.over + P.wB * x.ev, x.nb);
-    // 다른 변끼리만 맞대결: 같이 쓰는 변(두 끝이 상대 변의 직선에서 1.2% 안)은 빼고, 다른 변에만 같은 채점식을 매김
-    const off = (l, p) => Math.abs(l.nx * p[0] + l.ny * p[1] - l.rho), same = (a, b, i) => { if (a.bd[i] !== b.bd[i]) return false; if (a.bd[i]) return true; for (let z = 0; z < 2; z++) if (off(a.L[i], b.q[(i + z) % 4]) > P.same * D || off(b.L[i], a.q[(i + z) % 4]) > P.same * D) return false; return true; };
-    const part = (x, y, F) => { let mn = 9, me = 0, pc = 0, ev = 0, gap = 0, ov = 0, nw = 0, nr = 0, nb = 0; for (let i = 0; i < 4; i++) { for (let z = 0; z < 2; z++) { const c = (i + z) % 4; if (F[c] || F[(c + 3) % 4]) gap += x.gs[i][z]; } if (!F[i]) continue; ov += x.os[i]; pc = Math.max(pc, x.pcs[i]); ev += x.evs[i]; if (x.bd[i]) nb++; else { mn = Math.min(mn, x.S[i]); me += x.S[i]; nr++; } }
-      for (let i = 0; i < 4; i++) if (!F[i] && !x.bd[i]) for (let z = 0; z < 2; z++) { const c = x.L[i], a = tOf(c, x.q[(i + z) % 4]), o = tOf(c, x.q[(i + 1 - z) % 4]), b = tOf(c, y.q[(i + z) % 4]); if ((a - b) * (a > o ? 1 : -1) <= P.same * D) continue; const e = share(c, a, b, 8); if (e < 0) continue; const w = Math.min(1, Math.abs(a - b) / Math.max(1, Math.abs(a - o)) / P.long); mn = Math.min(mn, 1 - w * (1 - e)); me += w * e; nw += w; }   // 같은 선을 이쪽만 더 길게 쓴 부분이 이어져 있는 몫
-      if (!nr && nw <= 0) { mn = 1; me = 1; } else me /= nr + nw; return mul(mn + me - (x.nb === 2 ? P.two : 1) * pc - P.wG * gap - P.wO * ov + P.wB * ev / 4, nb); };
-    const duel = (a, b) => { const F = [0, 1, 2, 3].map((i) => !same(a, b, i)), n = F.filter(Boolean).length; if (!n) return 0; if (n > 2) return score(a) - score(b); const v = part(a, b, F) - part(b, a, F); return n === 2 ? P.half * v + (1 - P.half) * (score(a) - score(b)) : v; };
-    const sq = (q) => q.map((p) => [p[0] * sc, p[1] * sc]), quadL = (q) => q.map((p, i) => { const c = lineOf(p, q[(i + 1) % 4]); prof(c); return c; });
-    // 빠른 길: 윤곽과 덩어리가 같은 네모를 말하면 먼저 채점함. 깎인 것이 거의 없으면 선 찾기를 건너뜀
-    let cands = [], fast = false; for (const q0 of quick) { const x = make(...quadL(sq(q0))); if (!x) continue; judge(x); if (x.mn >= 0.9 && x.pc + x.gap + x.over <= P.qT) { cands = [x]; fast = true; break; } }
-    if (!fast) {
-      let cl = [], ex = [];                                 // 선 후보: 방향으로 이은 선 + 윤곽 · 덩어리 네모의 네 변 + 사진의 네 끝
-      const near = (o, c, d, r) => { const dot = o.nx * c.nx + o.ny * c.ny; return Math.abs(dot) > d && Math.abs(o.rho - sgn(dot) * c.rho) < r * D; };
-      for (const g of segLines(E, LB, W, H, 0.12 * MS)) if (!cl.some((c) => near(c, g, 0.99905, 0.006))) cl.push({ nx: g.nx, ny: g.ny, rho: g.rho, len: g.len, border: false, tot: 0, r0: 0, r1: 0 });
-      for (const q0 of extra) { const q = sq(q0); for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], c = lineOf(a, b); if (c.len < P.minLen * MS || (a[0] < 6 && b[0] < 6) || (a[1] < 6 && b[1] < 6) || (a[0] > W - 7 && b[0] > W - 7) || (a[1] > H - 7 && b[1] > H - 7)) continue; if (![cl, ex].some((V) => V.some((o) => near(o, c, 0.9998, 0.004) && o.len >= P.minLen * MS))) ex.push(c); } }
-      for (const c of cl) prof(c); for (const c of ex) prof(c);
-      // 선 자리 맞추기: 이어진 구간에서 두 끝을 ±1.2% 안으로 움직여 보며, 선을 가로지르는 색 차이의 합이 가장 큰 자리로 옮김
-      { const R = Math.max(2, Math.ceil(P.snap * D / 0.5)), K = 2 * R + 1, bil = (x, y, o) => { if (x < 1 || y < 1 || x > W - 2.01 || y > H - 2.01) return false; const X = x | 0, Y = y | 0, fx = x - X, fy = y - Y, a = 3 * (Y * W + X), b = a + 3 * W; for (let k = 0; k < 3; k++) o[k] = (1 - fy) * ((1 - fx) * LB[a + k] + fx * LB[a + k + 3]) + fy * ((1 - fx) * LB[b + k] + fx * LB[b + k + 3]); return true; };
-        const snap = (c) => { const L = c.r1 - c.r0; if (c.tot <= 0 || L < 0.1 * MS) return; { const i0 = idx(c.r0), i1 = idx(c.r1); if (c.ED[i1] - c.ED[i0] >= P.snapE * (i1 - i0)) return; } const n = clamp(L / 4, 16, 80) | 0, tb = new Float32Array(n * K); for (let i = 0; i < n; i++) { const t = c.r0 + L * (i + 0.5) / n, x = c.x0 + c.tx * t, y = c.y0 + c.ty * t; for (let k = 0; k < K; k++) { const o = (k - R) * 0.5, p = o + P.snapG, m = o - P.snapG; if (bil(x + c.nx * p, y + c.ny * p, uA) && bil(x + c.nx * m, y + c.ny * m, uB)) tb[i * K + k] = Math.min(P.snapC, dE(uA, uB) / TH); } }
-          const val = (a, b) => { let s = 0; for (let i = 0; i < n; i++) s += tb[i * K + ((a + (b - a) * (i + 0.5) / n + 0.5) | 0)]; return s; }; let ba = R, bb = R, bv = val(R, R); for (let it = 0; it < 4 * R; it++) { let na = ba, nb = bb, nv = bv; for (let u = -2; u <= 2; u++) for (let w = -2; w <= 2; w++) { const a = ba + u, b = bb + w; if (a < 0 || b < 0 || a >= K || b >= K) continue; const v = val(a, b); if (v > nv * 1.0001) { nv = v; na = a; nb = b; } } if (na === ba && nb === bb) break; ba = na; bb = nb; bv = nv; }
-          if (ba === R && bb === R) return; const oa = (ba - R) * 0.5, ob = (bb - R) * 0.5, m = lineOf([c.x0 + c.tx * c.r0 + c.nx * oa, c.y0 + c.ty * c.r0 + c.ny * oa], [c.x0 + c.tx * c.r1 + c.nx * ob, c.y0 + c.ty * c.r1 + c.ny * ob]); c.nx = m.nx; c.ny = m.ny; c.rho = m.rho; c.tot = 0; prof(c); };
-        for (const c of cl) snap(c); for (const c of ex) snap(c);
-        // 옮긴 뒤 한 자리에 겹친 선은 하나만
-        const on = (a, b) => [a.r0, a.r1].every((t) => off(b, [a.x0 + a.tx * t, a.y0 + a.ty * t]) <= 0.002 * D), a1 = [], a2 = [], put = (O, c) => { for (const V of [a1, a2]) for (const o of V) if (o.tot > 0 && c.tot > 0 && on(c, o) && on(o, c)) { o.len = Math.max(o.len, c.len); return; } O.push(c); }; for (const c of cl) put(a1, c); for (const c of ex) put(a2, c); cl = a1; ex = a2; }
-      // 나란히 붙은 선들 가운데 경계에 가장 많이 얹힌 것만 남김
-      { const hits = (c, a, b) => Math.abs(c.ED[idx(b)] - c.ED[idx(a)]), keep = []; for (const c of [...cl, ...ex].map((c) => [c, hits(c, c.r0, c.r1)]).sort((a, b) => b[1] - a[1])) { const l = c[0]; let dup = false; if (l.tot > 0) { const p = [l.x0 + l.tx * l.r0, l.y0 + l.ty * l.r0], q = [l.x0 + l.tx * l.r1, l.y0 + l.ty * l.r1]; dup = keep.some((k) => off(k, p) <= P.pile * D && off(k, q) <= P.pile * D && P.pileK * hits(k, tOf(k, p), tOf(k, q)) > c[1]); } if (dup) l.len = 0; else keep.push(l); } ex = ex.filter((c) => c.len > 0); }
-      const pick = (f) => cl.filter((c) => Math.abs(c[f]) >= AX && c.len >= P.minLen * MS).sort((a, b) => b.tot - a.tot).slice(0, 16).concat(ex.filter((c) => Math.abs(c[f]) >= AX)), yAt = (l) => (l.rho - l.nx * W / 2) / l.ny, xAt = (l) => (l.rho - l.ny * H / 2) / l.nx;
-      const hz = [BL[0], ...pick("ny").sort((a, b) => yAt(a) - yAt(b)), BL[1]], vt = [BL[2], ...pick("nx").sort((a, b) => xAt(a) - xAt(b)), BL[3]];
-      // 모서리 조각: 가로 h 와 세로 v 가 만나는 곳에서 두 팔이 실제로 이어진 몫(0 왼위 1 오른위 2 오른아래 3 왼아래)과, 거기서 끊기지 않고 뻗은 길이(0 오른쪽 1 왼쪽 2 아래 3 위)
-      const nh = hz.length, nv = vt.length, Rn = new Float64Array(nh * nv * 4), CK = [[], [], [], []], cutN = Math.max(4, P.run * MS / 2);
-      const arm = (c, t, s) => { if (c.border) return 1; for (let m = 1; m <= 3; m++) { const v = share(c, t, t + s * P.armL * MS * m, 6); if (v >= 0) return v; } return 0.5; };
-      const runOf = (c, t, s) => { if (c.border) return 1e9; let i = clamp(Math.round((t + DG) / 2), 0, NT - 1); const i0 = i, OK = c.OK, VA = c.VA; let z = 0, mx = 0, be = i0, seen = false; for (; i >= 0 && i < NT; i += s) { if (VA[i + 1] === VA[i]) { if (seen) break; continue; } seen = true; z += OK[i + 1] > OK[i] ? 1 : -1; if (z > mx) { mx = z; be = i; } if (mx - z > cutN) break; } return Math.abs(be - i0) * 2; };
-      for (let h = 0; h < nh; h++) for (let v = 0; v < nv; v++) { const a = hz[h], b = vt[v], p = isect(a, b); if (!p) continue; const l = a.border || b.border ? 0.02 : P.out; if (p[0] < -l * W || p[1] < -l * H || p[0] > (1 + l) * W || p[1] > (1 + l) * H || Math.abs(a.nx * b.nx + a.ny * b.ny) > Math.sin(ANG * PI / 180)) continue;
-        const sh = a.tx > 0 ? 1 : -1, sv = b.ty > 0 ? 1 : -1, ta = a.border ? 0 : tOf(a, p), tb = b.border ? 0 : tOf(b, p), hr = arm(a, ta, sh), hl = arm(a, ta, -sh), vd = arm(b, tb, sv), vu = arm(b, tb, -sv), r = (h * nv + v) * 4; Rn[r] = runOf(a, ta, sh); Rn[r + 1] = runOf(a, ta, -sh); Rn[r + 2] = runOf(b, tb, sv); Rn[r + 3] = runOf(b, tb, -sv); [[hr, vd], [hl, vd], [hl, vu], [hr, vu]].forEach((z, k) => { if (Math.min(z[0], z[1]) >= P.armT) CK[k].push([h, v]); }); }
-      // 합치기: 마주 보는 두 모서리 → 한 번에 네 변. 네 변의 길이가 모서리에서 뻗은 길이와 맞는 것만
-      const seen = new Set(), one = (L, r) => (r > 1e8 ? 1 : r <= 0 ? 0 : Math.min(L / r, r / L)), tryQ = (a, b, c, d) => { if (a >= b || c >= d) return; const key = ((a * nh + b) * nv + c) * nv + d; if (seen.has(key)) return; seen.add(key); const x = make(hz[a], vt[d], hz[b], vt[c]); if (!x || x.mn < P.gM || x.me < P.gA) return; const rn = (h, v, k) => Rn[(h * nv + v) * 4 + k], q = x.q, R = [[rn(a, c, 0), rn(a, d, 1)], [rn(a, d, 2), rn(b, d, 3)], [rn(b, d, 1), rn(b, c, 0)], [rn(b, c, 3), rn(a, c, 2)]]; let m = 0; for (let i = 0; i < 4; i++) { const L = hy(q[(i + 1) % 4][0] - q[i][0], q[(i + 1) % 4][1] - q[i][1]) + 1e-9; m += Math.max(one(L, R[i][0]), one(L, R[i][1])) / 4; } if (m >= P.fit) cands.push(x); };
-      for (const i of CK[0]) for (const j of CK[2]) tryQ(i[0], j[0], i[1], j[1]); for (const i of CK[1]) for (const j of CK[3]) tryQ(i[0], j[0], j[1], i[1]);
-    }
-    const all = fast ? [] : cands.map(copy);
-    if (!fast && cands.length) { const b0 = (x) => (x.mn + x.me) * Math.pow(P.pm, x.nb), K = []; cands.sort((a, b) => b0(b) - b0(a)); for (const x of cands) { if (K.length >= P.nJ) break; if (!K.some((k) => k.q.every((p, i) => hy(p[0] - x.q[i][0], p[1] - x.q[i][1]) < 0.012 * D))) K.push(x); }   // 거의 같은 네모는 하나만
-      for (const x of K) judge(x); cands = K.sort((a, b) => score(b) - score(a)); }
-    // 둘씩 모두 겨뤄, 가장 나쁜 맞대결의 결과가 가장 나은 것이 1등
-    if (!fast && cands.length > 1) { const n = cands.length, w = new Float64Array(n).fill(9); for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const v = duel(cands[i], cands[j]); w[i] = Math.min(w[i], v); w[j] = Math.min(w[j], -v); } cands = cands.map((x, i) => [x, w[i]]).sort((a, b) => b[1] - a[1]).map((z) => z[0]); }
-    let best = cands[0] || null, byModel = false, keepBest = false; const weak = (x) => x.mn < P.mnF || x.me < P.meF;
-    if (!best || weak(best)) {                              // 못 찾음 = 종이가 사진 밖으로 나감: 사진 끝을 깎지 않고, 찾은 선 + 사진 끝으로 만든 네모끼리 다시 겨룸
-      let L = []; for (const y of all) { if (!y.nb) local(y); if (y.nb >= 1 && !weak(y) && (y.nb < 3 || y.ar >= 0.5)) L.push(y); } L = L.sort((a, b) => b.mn + b.me - a.mn - a.me).slice(0, 60);
-      const cut = (x) => x.bd.every((b, i) => !b || x.evs[i] >= P.edgeIn), s1 = (x) => x.mn + x.me - x.pc - P.wG * x.gap - P.wO * x.over + P.wB * x.ev; let top = null, bs = 0; for (const x of L) { judge(x); if (weak(x) || !cut(x)) continue; const v = s1(x); if (v > bs) { bs = v; top = x; } }   // 잘린 변이면 안쪽 색이 사진 끝까지 이어져야 함
-      if (top && model) { const m = make(...quadL(orderQuad(sq(model)))); if (m) { judge(m); if (s1(m) > bs) top = null; } }
-      if (top) for (let it = 0; it < 4; it++) { let nx = null, nb = -1e9; for (const y of L) { if (y === top || y.nb >= top.nb || weak(y) || !cut(y)) continue; let ok = true; for (let i = 0; i < 4 && ok; i++) { if (top.bd[i] && !y.bd[i]) { if (y.S[i] < P.mnF) ok = false; } else if (!same(top, y, i)) ok = false; } for (let i = 0; i < 4 && ok; i++) if (hy(y.q[i][0] - top.q[i][0], y.q[i][1] - top.q[i][1]) > P.edgeL * D) ok = false; if (ok && s1(y) > nb) { nb = s1(y); nx = y; } } if (!nx) break; top = nx; bs = nb; }   // 사진 끝을 쓴 변 옆(3% 안)에 진짜 선이 있고 나머지 변이 같으면 그 선으로
-      if (top && best && best.nb === 0 && s1(best) > bs) { top = null; keepBest = true; }   // 문턱에 걸린 1등(네 변이 다 선)도 버리지 않고 같은 점수로 겨룸
-      if (top) best = top; }
-    if (!keepBest && (!best || weak(best))) {               // 못 찾음 → 모델이 준 네모가 있으면 그것에서 시작
-      if (!model) return { q: [[0, 0], [srcW - 1, 0], [srcW - 1, srcH - 1], [0, srcH - 1]], nb: 4 }; best = { q: orderQuad(sq(model)), bd: [false, false, false, false], nb: 0 }; byModel = true; }
-
-    // ---- 변 따라가기: 고른 네모의 변마다 안팎 색이 갈리는 자리를 이어 가고, 끝부분끼리 만나는 점을 모서리로
-    const out = best.q.map((p) => [(p[0] + 0.5) / sc - 0.5, (p[1] + 0.5) / sc - 0.5]); TH = locTh(LB, W, H, best.q, NS); const l2 = lazy(big), s2 = Math.min(1, 1280 / Math.max(srcW, srcH)), k2 = s2 / sc, W2 = l2.W, H2 = l2.H, D2 = Math.max(W2, H2), V = l2.O, th2 = TH * TH;
-    const px = (x, y) => { const X = Math.round(x), Y = Math.round(y); return X < 1 || Y < 1 || X > W2 - 2 || Y > H2 - 2 ? -1 : l2.at(X, Y); }, dst = (i, j) => { const x = V[i] - V[j], y = V[i + 1] - V[j + 1], z = V[i + 2] - V[j + 2]; return x * x + y * y + z * z; };   // 색은 자리 번호로 들고 다님(-1 = 못 봄)
-    const Q = best.q.map((p) => [(p[0] + 0.5) * k2 - 0.5, (p[1] + 0.5) * k2 - 0.5]), C = mid4(Q), N = 64, inn = []; for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const p = bl(Q, 0.1 + 0.1 * i, 0.1 + 0.1 * j), c = px(p[0], p[1]); if (c >= 0) inn.push(c); }
-    const Z = [null, null, null, null], wid = [P.pW, P.pW, P.pW, P.pW], norm = (i) => Math.sqrt(V[i] * V[i] + V[i + 1] * V[i + 1] + V[i + 2] * V[i + 2]);
-    const side = (i, pw) => { const NO = Math.round(pw * D2 / 2), M = 2 * NO + 1, a = Q[i], B = Q[(i + 1) % 4], L = hy(B[0] - a[0], B[1] - a[1]), u = [(B[0] - a[0]) / L, (B[1] - a[1]) / L]; let n = [u[1], -u[0]]; if (((a[0] + B[0]) / 2 - C[0]) * n[0] + ((a[1] + B[1]) / 2 - C[1]) * n[1] < 0) n = [-n[0], -n[1]]; const z = { L, a, u, n, vis: [], p: [], hit: false };
-      const at = (t, o) => px(a[0] + (B[0] - a[0]) * t + n[0] * o, a[1] + (B[1] - a[1]) * t + n[1] * o), bg = [], bn = []; for (let k = 0; k < 24; k++) for (let m = 0; m < 3; m++) { const c = at((k + 0.5) / 24, (pw + 0.012 * (m + 0.5)) * D2); if (c >= 0) { bg.push(c); bn.push(norm(c)); } }   // 바탕: 띠 바로 바깥의 색들
-      const xt = [0, 1].map((e) => Array.from({ length: M }, (_, o) => { const d = (o - NO) * 2, s = e ? L + 0.05 * D2 : -0.05 * D2; return at(0, d) < 0 ? -1 : px(a[0] + u[0] * s + n[0] * d, a[1] + u[1] * s + n[1] * d); }));   // 두 모서리를 지난 자리의 색(같은 깊이)
-      const goes = (c, o) => xt.every((X) => { for (let j = Math.max(0, o - 4); j <= Math.min(M - 1, o + 4); j++) if (X[j] >= 0 && dst(c, X[j]) < th2) return true; return false; });   // 선 바깥의 띠가 같은 색으로 양쪽 모서리를 지나서도 이어지면 바탕
-      const F = new Float32Array(N * M).fill(-1e6), ln = new Int32Array(M + 6), ev = new Float32Array(M); let seen = 0;
-      for (let k = 0; k < N; k++) { const t = (k + 0.5) / N; for (let o = 0; o < M + 6; o++) ln[o] = at(t, (o - 3 - NO) * 2); let sOut = 0, nv = 0;
-        for (let o = 0; o < M; o++) { ev[o] = 0; const c = ln[o + 3]; if (c < 0) continue; nv++; if (bg.length < 8) continue; if (o >= NO && goes(c, o)) { ev[o] = 1; sOut += 1; continue; } let di = 1e9, d0 = 1e9, d1 = 1e9, d2 = 1e9; for (const q of inn) { const d = dst(c, q); if (d < di) di = d; } const nc = norm(c);
-          for (let g = 0; g < bg.length; g++) { const q = bg[g], nq = bn[g]; let d = dst(c, q); if (nc < nq && nc > 0.3 * nq) { const s = nc / nq, x = V[c] - V[q] * s, y = V[c + 1] - V[q + 1] * s, w = V[c + 2] - V[q + 2] * s; d = Math.min(d, x * x + y * y + w * w); } if (d < d2) { d2 = d; if (d2 < d1) [d1, d2] = [d2, d1]; if (d1 < d0) [d0, d1] = [d1, d0]; } }   // 바탕이 어두워진 것(그림자)도 바탕
-          di = Math.sqrt(di); const db = Math.sqrt(d2); let e = (di - db) / (di + db + TH); if (db > TH && e > 0) e = 0; ev[o] = e; sOut += ev[o]; }   // 바탕에 없는 색은 바탕이 아님
-        if (nv < ((M / 3) | 0)) continue; seen++; z.vis.push(k); let sIn = 0;
-        for (let o = 0; o < M; o++) { if (ln[o + 3] < 0) continue; sIn += ev[o]; let g = 0; const A = ln[o + 2], b = ln[o + 4]; if (A >= 0 && b >= 0) { const two = ln[o + 1] >= 0 && ln[o + 5] >= 0, A1 = two ? ln[o + 1] : A, b1 = two ? ln[o + 5] : b; g = md3((V[A] + V[A1] - V[b] - V[b1]) / 2, (V[A + 1] + V[A1 + 1] - V[b + 1] - V[b1 + 1]) / 2, (V[A + 2] + V[A1 + 2] - V[b + 2] - V[b1 + 2]) / 2); } F[k * M + o] = (sOut - 2 * sIn + ev[o]) / nv + P.wE * Math.min(1, g / (P.gS * TH)); } }
-      if (seen < N / 2) return null;
-      let S = F.slice(0, M), T = new Float32Array(M); const bk = new Int8Array(N * M); if (S[NO] < -1e5) S.fill(0); for (let k = 1; k < N; k++) { let any = false; for (let o = 0; o < M; o++) if (F[k * M + o] > -1e5) { any = true; break; } for (let o = 0; o < M; o++) { let bv = -1e9, bi = 0; for (let d = -4; d <= 4; d++) { const j = o + d; if (j < 0 || j >= M) continue; const v = S[j] - P.wS * d * d; if (v > bv) { bv = v; bi = d; } } T[o] = bv + (any ? Math.max(F[k * M + o], -5) : 0); bk[k * M + o] = bi; } [S, T] = [T, S]; }
-      let o = 0; for (let j = 1; j < M; j++) if (S[j] > S[o]) o = j; const pa = new Int32Array(N); for (let k = N - 1; k >= 0; k--) { pa[k] = o; o += bk[k * M + o]; }
-      let hit = 0; for (let k = 0; k < N; k++) { const t = (k + 0.5) / N, o0 = (pa[k] - NO) * 2; let g = 0, bo = 0; for (let d = -2; d <= 2; d++) { const A = at(t, o0 + d - 2), b = at(t, o0 + d + 2); if (A >= 0 && b >= 0) { const e = dst(A, b); if (e > g) { g = e; bo = d; } } } z.p.push([t * L, o0 + bo]); hit += pa[k] >= M - 2; } z.hit = hit >= 3; return z; };   // 한 화소까지 맞춤
-    for (let i = 0; i < 4; i++) { if (best.bd[i]) continue; Z[i] = side(i, P.pW); if (!Z[i] || !Z[i].hit) continue; const w = side(i, P.pW * P.wide); if (w && !w.hit) { Z[i] = w; wid[i] = P.pW * P.wide; } }   // 따라간 선이 띠의 바깥 끝에 닿은 변만 한 번 더 넓게
-    // 변의 끝부분(4분의 1, 사진 안에 보이는 곳) 가운데 가장 많은 점이 한 줄에 놓이는 선. 둥근 모서리의 점들은 줄에서 빠짐
-    const endLine = (i, tail) => { const z = Z[i]; if (!z) return lineOf(Q[i], Q[(i + 1) % 4]); const m = N / 4, v = z.vis; let s0 = tail ? N - m : 0; if (v.length >= m) s0 = tail ? Math.min(N - m, Math.max(0, v[v.length - 1] + 1 - m)) : Math.min(N - m, v[0]); const p = z.p.slice(s0, s0 + m), tol = 0.0012 * D2; let bn = 0, be = 1e9, k = 0, c = 0;
-      for (let a = 0; a < m; a++) for (let b = a + 4; b < m; b++) { const kk = (p[b][1] - p[a][1]) / (p[b][0] - p[a][0]), c0 = p[a][1] - kk * p[a][0]; let n = 0, e = 0; for (const r of p) { const d = Math.abs(r[1] - kk * r[0] - c0); if (d <= tol) { n++; e += d; } } if (n > bn || (n === bn && e < be)) { bn = n; be = e; k = kk; c = c0; } }
-      let sx = 0, sy = 0, xx = 0, xy = 0, n = 0; for (const r of p) { if (Math.abs(r[1] - k * r[0] - c) > tol) continue; n++; sx += r[0]; sy += r[1]; xx += r[0] * r[0]; xy += r[0] * r[1]; } const den = n * xx - sx * sx; if (n >= 3 && den > 1e-9) { k = (n * xy - sx * sy) / den; c = (sy - k * sx) / n; } const w = (t) => { const o = k * t + c; return [z.a[0] + z.u[0] * t + z.n[0] * o, z.a[1] + z.u[1] * t + z.n[1] * o]; }; return lineOf(w(0), w(z.L)); };
-    for (let i = 0; i < 4; i++) { const h = (i + 3) % 4; if (!Z[i] && !Z[h]) continue; const p = isect(endLine(h, true), endLine(i, false)); if (!p || hy(p[0] - Q[i][0], p[1] - Q[i][1]) > 1.5 * Math.max(wid[i], wid[h]) * D2) continue; out[i] = [(p[0] + 0.5) / s2 - 0.5, (p[1] + 0.5) / s2 - 0.5]; }
-    for (let i = 0; i < 4; i++) { const e = best.bd[i] || best.bd[(i + 3) % 4] ? 0 : P.out; out[i] = [clamp(out[i][0], -e * srcW, (1 + e) * srcW - 1), clamp(out[i][1], -e * srcH, (1 + e) * srcH - 1)]; }
-    return { q: orderQuad(out), nb: byModel ? -1 : best.nb }; }
-
-  function find(src, model) {
-    const W = src.cols, H = src.rows, own = [], shr = (m, L) => { const s = L / Math.max(W, H); if (s >= 1) return m; const o = new CV.Mat(); CV.resize(m, o, new CV.Size(Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s))), 0, 0, CV.INTER_AREA); own.push(o); return o; };
-    try { const big = shr(src, 1280), a = shr(big, 512), w = a.cols, h = a.rows, lab = labF(a, 3), R = refOf(labF(a, 1), lab, w, h), L7 = labF(a, 7), c5 = P.pC5 * R.HI, k = Math.min(1, 512 / Math.max(W, H));   // 기준은 여기서 한 번만 잼
-      const c0 = quadsOf(edgesOf(labF(a, 5), w, h, Math.max(P.pE5 * R.RG * 30 / 70, 5 * R.NS), Math.max(P.pE5 * R.RG, 12 * R.NS), c5 * 8 / 20, c5), w, h), rf = c0.map((c) => orderQuad(refineQ(L7, w, h, c.q, 10, 2, locTh(L7, w, h, c.q, R.NS)))), back = (q) => q.map((p) => [p[0] / k, p[1] / k]);
-      const qk = rf.filter((q, i) => c0[i].blob && rf.some((r, j) => !c0[j].blob && q.every((p, z) => hy(p[0] - r[z][0], p[1] - r[z][1]) <= 0.03 * Math.max(w, h)))).map(back), r = coverQuad(lab, w, h, R, big, W, H, rf.map(back), qk, model || null);
-      return { q: r.q, kind: r.nb < 0 ? "model" : "line/" + r.nb }; } finally { for (const m of own) m.delete(); } }
-  return { P, find };
-})();
 function coverQuadSafe(src) { try { return picQuad(src); } catch (e) { console.warn("cover", e); try { return coverQuad(src); } catch (e2) { return null; } } }
 /* 그림 쪽(표지·포스터·안내문·지폐 - 종이 바탕이 아닌 쪽) 흐름 (12-07 시제품 walkproto·edgeproto2 → 작업본, 사용자: "지금 이 상태로 다음 빌드에 넣고")
    ① 네 변 검사: 변을 따라 안·밖 색이 바뀌는 자리가 매끈한 곡선 하나 위에 놓이는지 + 한 변만 바깥 색이 다른지
@@ -5141,16 +4912,32 @@ function natFree(key) { const s = NAT.sess.get(key); if (s && !s.scan && !(NAT.h
 const KEEPS = { all: new Map(), tm: 0 };
 /* 화면의 장들(과 그 반대쪽 색)이 안 쓰는 결과를 앱에서 지움: 결과를 보여 주고 6초 뒤, 일이 없을 때 */
 function keepTidy() { clearTimeout(KEEPS.tm); if (!KEEPS.all.size) return; KEEPS.tm = setTimeout(() => {
-  if (ST.working || HUE.job || PG.list.some((P) => P.turning)) return keepTidy(); const live = new Set(), t = performance.now(), gone = [];
+  if (ST.working || HUE.job || self.BOOK_SAVING || self.XTRA_BUSY || PG.list.some((P) => P.turning)) return keepTidy(); const live = new Set(), t = performance.now(), gone = [];
   for (const P of PG.list) { if (P.keep) live.add(P.keep.id); for (const k in P.alt || {}) if (P.alt[k] && P.alt[k].keep) live.add(P.alt[k].keep.id); }
   for (const [id, at] of KEEPS.all) if (!live.has(id) && t - at > 5000) { gone.push(id); KEEPS.all.delete(id); } if (gone.length) keepOp("keepdrop", gone).catch(() => {}); }, 6000); }
 const keepOp = (op, a) => { const rid = "kp" + (NAT.seq++); return natWait(rid, 30000, () => AndroidBridge.natOp("k", rid, JSON.stringify({ op, a, rot: 0 })), op); };
-function keepNew(o) { KEEPS.all.set(o.id, performance.now()); return { id: o.id, st: o.st }; }
+function keepNew(o) { KEEPS.all.set(o.id, performance.now()); return { id: o.id, st: o.st, tc: o.tc }; }   /* tc = 칠한 보정 세기(문서 · 책만. 그림은 없음) */
+const tcNow = () => self.TC_K ?? 1;
 async function keepMake(K, kind, st, turn) {           // → JPEG(blob, .nat = 앱 안의 자리) 또는 null
-  try { const a = String(await keepOp("keepmake", [K.id, kind === "bw" ? 1 : 0, st, turn || 0])).split(" "); if (a[0] !== "ok") { console.warn("keep", a.join(" ")); return null; }
+  try { const a = String(await keepOp("keepmake", [K.id, kind === "bw" ? 1 : 0, st, turn || 0, tcNow()])).split(" "); if (a[0] !== "ok") { console.warn("keep", a.join(" ")); return null; }
     const g = await fetch("/nat/" + a[1]); if (!g.ok) return null; const b = await g.blob(); b.nat = a[1]; return b; } catch (e) { console.warn("keep", e); return null; } }
 const keepBase = (K, turn) => ({ get color() { return this.c1 || (this.c1 = keepMake(K, "color", 1, turn)); } });   /* 보통 색은 달라고 할 때 한 번만 */
-function keepTake(P, m) { const K = P.keep = keepNew(m.keep), key = "color" + K.st; m.jpg.nat = m.keep.f;   /* (일꾼을 거치며 떨어진 자리를 다시 붙임) */ P.kT = 0; P.base = keepBase(K, 0); if (K.st === 1) P.base.c1 = Promise.resolve(m.jpg); else P.cache[key] = Promise.resolve(m.jpg); P.ready[key] = true; }
+function keepTake(P, m) { const K = P.keep = keepNew(m.keep), key = "color" + K.st; m.jpg.nat = m.keep.f;   /* (일꾼을 거치며 떨어진 자리를 다시 붙임) */ P.kT = 0; P.base = keepBase(K, 0); if (K.tc != null && K.tc !== tcNow()) { K.tc = tcNow(); return; }   /* 처리하는 사이에 보정 세기를 바꿈: 볼 때 새 세기로 만듦 */ if (K.st === 1) P.base.c1 = Promise.resolve(m.jpg); else P.cache[key] = Promise.resolve(m.jpg); P.ready[key] = true; }
+/* (12-30 05:17 사용자) 설정의 보정 세기를 바꾸면 이미 나온 결과도 새 세기로 다시 칠함(앱이 들고 있는 문서 · 책 장만). 보던 장은 새 그림을 풀어 둔 뒤 한 번에 바꾸고,
+   나머지 장과 미리 만든 반대쪽 색은 지난 그림만 버려 두면 볼 때 · 저장할 때 새 세기로 만들어짐. 자동 저장은 다시 하지 않음([저장]은 다시 눌림) */
+async function keepRetone() {
+  const tc = tcNow(), P = curPage(), old = (o) => !!(o && o.keep && o.keep.tc != null && o.keep.tc !== tc);
+  const fresh = (o) => { o.keep.tc = tc; for (const m of [o.cache, o.ready]) for (const k in m || {}) if (k.startsWith("color")) delete m[k]; o.base = keepBase(o.keep, o.kT || 0); };
+  for (const Q of PG.list) { for (const k in Q.alt || {}) { const a = Q.alt[k]; if (old(a)) { fresh(a); hueDrop(a); } if (a && a.keep) a.tc = tc; } if (Q !== P && old(Q)) fresh(Q); }
+  while (P && P.turning) await new Promise((r) => setTimeout(r, 60));
+  if (!old(P)) { savedUi(); return; } const K = P.keep, st = P.strength, t = P.kT || 0;
+  if (P.view !== "color") { fresh(P); if (ST.res === P.res && ST.urls && ST.urls.color) { URL.revokeObjectURL(ST.urls.color); ST.urls.color = null; ST.blobs.color = null; } savedUi(); return; }
+  const b = await keepMake(K, "color", st, t); if (!b) return; const url = URL.createObjectURL(b); try { const im = new Image(); im.src = url; await im.decode(); P.toneIm = im; } catch (e) {}
+  if (P.keep !== K || (P.kT || 0) !== t || P.strength !== st || P.turning || tcNow() !== tc) { URL.revokeObjectURL(url); P.toneIm = null; if (P.keep === K && tcNow() === tc) return keepRetone(); return; }
+  fresh(P); if (st === 1) P.base.c1 = Promise.resolve(b); else P.cache["color" + st] = Promise.resolve(b); P.ready["color" + st] = true;
+  const as = P.asRes === P.res; P.res = { ...P.res }; if (as) P.asRes = P.res;
+  if (curPage() === P && !$("vResult").hidden && ST.view === "color") { ST.res = P.res; setUrls(); ST.urls.color = url; ST.blobs.color = b; ++BUILD; showView(false); } else P.preU = { v: "color", st, url, b, res: P.res };
+  P.toneIm = null; }
 const imgArg = async (b, again) => (b.nat && !again ? "nat:" + b.nat : blobB64(b));
 async function appImg(b, go) { let r = String(go(await imgArg(b))); if (b.nat && r.startsWith("err")) r = String(go(await imgArg(b, true))); return r; }   /* 자리로 안 되면(파일이 없어졌으면) 전처럼 그림째로 */
 if (typeof importScripts !== "function") setTimeout(() => { if (natCan()) keepOp("keepnew", []).catch(() => {}); }, 0);
@@ -5159,7 +4946,7 @@ async function natRun(key, file, job) {                  // (화면 쪽에서만
   let s = null;
   if (job.op === "kind" || job.op === "kindp" || job.op === "pcorn" || job.op === "cov2" || job.op === "bpage" || job.op === "c3d" || job.op === "b3d" || job.op === "bauto" || job.op === "bblocks" || job.op === "crop" || job.op === "camcut" || job.op === "near" || job.op === "oldc" || job.op === "pick" || job.op === "pv" || job.op === "ahead") {   /* (v2.9.1) 같은 사진(앱이 한 번 푼 것)으로: 종류 살피기 · 모델에 줄 조각 · 모델 뒤 다듬기 */
     try { s = natSess(key, file); await s.fed; if (!AndroidBridge.natOp) return { fail: "noop" };
-      const rid = s.id + "o" + (NAT.seq++), t1 = performance.now(), st = String(await natWait(rid, 30000, () => AndroidBridge.natOp(s.id, rid, JSON.stringify(job)), job.op)), a = st.split(" "), run = Math.round(performance.now() - t1), ms = { feed: s.feedMs, pick: natHow(s), run, eng: +a[a.length - 1] || 0 };
+      const rid = s.id + "o" + (NAT.seq++), t1 = performance.now(), st = String(await natWait(rid, 30000, () => AndroidBridge.natOp(s.id, rid, JSON.stringify(job.keep ? { ...job, op: job.op + (job.keep === 1 ? "n" : "v") } : job)), job.op)), a = st.split(" "), run = Math.round(performance.now() - t1), ms = { feed: s.feedMs, pick: natHow(s), run, eng: +a[a.length - 1] || 0 };
       if (job.op === "ahead") return a[0] === "ok" ? { ok: true, ms } : { fail: st.slice(0, 40), ms };
       if (job.op === "oldc") return a[0] === "ok" ? { ok: true, find: +a[1], ms } : { fail: st.slice(0, 40), ms };   /* (v2.9.26) 옛 방식 모서리 미리 */
       if (job.op === "pick") return a[0] === "ok" && a.length >= 9 ? { old: a[1] === "1", s: [+a[2], +a[3]], far: +a[4], wait: +a[5], find: +a[6], sc: +a[7], ms } : { fail: st.slice(0, 40), ms };   /* (v2.9.26) 모델과 옛 방식 가운데 고르기 */
@@ -5176,8 +4963,9 @@ async function natRun(key, file, job) {                  // (화면 쪽에서만
         clearTimeout(s.timer); s.timer = setTimeout(() => natEnd(key), 180000);   /* 고치는 동안 사진을 다시 풀지 않게 조금 더 들고 있음 */
         if (a[0] !== "ok") return { fail: st.slice(0, 40), ms }; const r = await natGet(s.id, (job.op === "c3d" ? "c3" : "b3") + job.a[0] + ".json"); return r.ok ? { v: await r.json(), ms } : { fail: "get", ms }; }
       if (job.op === "bpage") {   /* (4단계 4c ①) "ok W H ms" / "nul 넘김 ms" + bp<이름표>.json · _tru.bin · _bw8.bin */
-        if (a[0] !== "ok" && a[0] !== "nul") return { fail: st.slice(0, 40), ms }; const tag = Math.floor(job.a[0]), t2 = performance.now(), rj = await natGet(s.id, "bp" + tag + ".json"); if (!rj.ok) return { fail: "get", ms }; const I = await rj.json();
+        if (a[0] !== "ok" && a[0] !== "nul") return { fail: st.slice(0, 40), ms }; const tag = Math.floor(job.a[0]), t2 = performance.now(), jf = a[0] === "ok" && a.length === 5 ? a[3] : null, jq = jf ? fetch("/nat/" + jf) : null, rj = await natGet(s.id, "bp" + tag + ".json"); if (!rj.ok) return { fail: "get", ms }; const I = await rj.json();
         if (a[0] === "nul") return { nul: true, hand: !!I.hand, info: I, ms };
+        if (jf) { const r = await jq; if (!r.ok || !I.keep) return { fail: "get", ms }; const jpg = await r.blob(); ms.get = Math.round(performance.now() - t2); return { info: I, jpg, ms }; }   /* (12-29) 책도 문서처럼: 결과는 앱이 들고 있고 JPEG 만 받음 */
         const [rt, rb] = await Promise.all([natGet(s.id, "bp" + tag + "_tru.bin"), natGet(s.id, "bp" + tag + "_bw8.bin")]); if (!rt.ok || !rb.ok) return { fail: "get", ms }; const tru = await rt.arrayBuffer(), bw8 = await rb.arrayBuffer(); ms.get = Math.round(performance.now() - t2);
         return { info: I, tru, bw8, ms }; }
       if (job.op === "cov2") {   /* 새 표지 찾기 "okc W H 네모8 종이몫 점수 사진끝변수 찾음 따라가기전네모8 cw ch 진짜경계 찾기 재기 풀기 줄이기 모두" */
@@ -5288,7 +5076,7 @@ function natFin(oq, g, refine) {
 }
 async function natDocPre() {                               // 문서 · 그림 모서리를 앱 엔진에 시켜 받아 둠 → autoCorners 가 그대로 씀. [그림]으로 바꾼 문서 쪽은 pcorn 의 네모만 찾기
   NAT.dc = null; const P = ST.imgPage, img = ST.img, src = ST.src; if (self.NO_NAT_DAUTO || !src || !img) return null;
-  if (cov2On() && P && P.file && natTypeOk(P.file)) { const rot = ST.rot, W = src.width, H = src.height, o = await cov2Find({ file: P.file, natKey: natKeyP(P), rot }).catch(() => ({ fail: "오류" }));   /* 새 표지 찾기: [자동 맞춤] · 돌린 뒤 다시 찾기도 같은 찾기로(종류는 안 바꿈) */
+  if (cov2On() && P && P.file && c2Type(P.file)) { const rot = ST.rot, W = src.width, H = src.height, o = await cov2Find({ file: P.file, natKey: natKeyP(P), rot }).catch(() => ({ fail: "오류" }));   /* 새 표지 찾기: [자동 맞춤] · 돌린 뒤 다시 찾기도 같은 찾기로(종류는 안 바꿈) */
     if (!o.fail && ST.img === img && ST.rot === rot && ST.src && ST.src.width === W && ST.src.height === H) { NAT.dc = { img, rot, W, H, r: { corners: orderQuad(o.q.map((p) => [p[0] * W / o.W, p[1] * H / o.H])), uncertain: !o.found, found: o.found, out: true } }; return NAT.dc; } }
   const bare = !!(P && P.picTone && !P.flat && !self.NO_COVERQ), rot = ST.rot, W = src.width, H = src.height, r = await natCornersAsk(!!(P && P.flat) || bare, bare);   /* bare: [그림]으로 바꾼 문서 쪽 - 네모만 찾고 테두리는 안 따라감(웹 autoCorners 와 같은 차례) */ if (r && ST.img === img && ST.rot === rot && ST.src && ST.src.width === W && ST.src.height === H) NAT.dc = { img, rot, W, H, r }; return NAT.dc;
 }
@@ -5327,14 +5115,14 @@ function natOutline(oq, m0, h0) {
 }
 async function natPage2d(srcCanvas, quad, longSide, opts) {
   const nf = ST.natFile; if (!natOn() || self.NO_NAT_BOOK || self.WIPE_TEXT || !opts || !opts.block || !(nf && ST.img && ST.natImg === ST.img && srcCanvas === ST.src && (!nf.type || /^image\/(jpeg|png)$/.test(nf.type)))) return null;   /* (natFileOk 는 책 모드를 막아 둔 것이라 여기서 따로 봄) */ let a; try { a = natBkFlat(quad, longSide, opts); } catch (e) { return null; } if (a.some((v) => !Number.isFinite(v))) return null;
-  const tN = performance.now(), tag = (NAT.bp = (NAT.bp || 0) + 1), r = await natAsk(natKey(), ST.natFile, { op: "bpage", a: [tag + natTcK() / 1000, srcCanvas.width, srcCanvas.height].concat(a), rot: ((ST.rot % 360) + 360) % 360 });
+  const tN = performance.now(), tag = (NAT.bp = (NAT.bp || 0) + 1), r = await natAsk(natKey(), ST.natFile, { op: "bpage", keep: self.BK_KEEP || 0, a: [tag + natTcK() / 1000, srcCanvas.width, srcCanvas.height].concat(a), rot: ((ST.rot % 360) + 360) % 360 });
   if (!r || r.fail || !r.info) { self.NAT_FAIL = { why: "책 쪽: " + String((r && r.fail) || "?").slice(0, 30), ms: Math.round(performance.now() - tN) }; return null; }
   const I = r.info, log = Object.assign({}, I.log || {}, { native: true, natMs: Object.assign({ all: Math.round(performance.now() - tN) }, r.ms || {}) });
   if (r.nul) { if (r.hand) { self.NAT_FAIL = { why: "책 쪽: " + String(log.why || "?").slice(0, 30), ms: Math.round(performance.now() - tN) }; return null; } D3.page2dLog = log; return { r: null }; }   // (웹도 같은 까닭으로 null 을 냄)
-  const N = I.W * I.H, tru = new Uint8ClampedArray(r.tru), bw8 = new Uint8Array(r.bw8); if (!(N > 0) || tru.length !== 4 * N || bw8.length !== N) return null;
+  const N = I.W * I.H, kp = I.keep || null, tru = kp ? null : new Uint8ClampedArray(r.tru), bw8 = kp ? null : new Uint8Array(r.bw8); if (!(N > 0) || (kp ? !r.jpg : tru.length !== 4 * N || bw8.length !== N)) return null;
   D3.page2dLog = log; D3.log = { kind: "2d", book2d: log, total: log.total };
-  const out = { W: I.W, H: I.H, ng: null, nc: null, black: I.black, xh: I.xh, rows: [{}], guides: { rulesH: [], tlines: I.photo ? [] : (I.tlines || []), rulesV: [] }, tru, frame: I.frame, native: true, natBands: I.bands || null };
-  if (I.photo) { out.photo = true; out.bw8 = bw8; out.black = 0; } else out.bw8n = bw8;
+  const out = { W: I.W, H: I.H, ng: null, nc: null, black: I.black, xh: I.xh, rows: [{}], guides: { rulesH: [], tlines: I.photo ? [] : (I.tlines || []), rulesV: [] }, tru, frame: I.frame, native: true, natBands: I.bands || null }; if (kp) Object.assign(out, { keep: kp, jpg: r.jpg, rich: !!I.rich });
+  if (I.photo) { out.photo = true; out.bw8 = bw8; out.black = 0; } else if (!kp) out.bw8n = bw8;
   return { r: out };
 }
 const natTcK = () => Math.max(0, Math.min(100, Math.round(100 - 100 * (self.TC_K ?? 1))));   /* 앱 엔진에 넘기는 보정 세기 = 100 - 세기(%). 쪽마다의 값은 일꾼이 받을 때 self.TC_K 에 둠(pageTcK) */
@@ -5346,7 +5134,7 @@ async function runScanNat(srcCanvas, corners, longSide, progress, opts) {   // �
   const tN1 = performance.now(), I = r.info, N = I.W * I.H, kp = I.keep || null, tru = kp ? null : new Uint8ClampedArray(r.tru); if (!(N > 0) || (kp ? !r.jpg : tru.length !== 4 * N)) return null; if (opts.auto) opts.auto(I.whole, I.toPic || null);
   self.RS_T = I.rs || {}; self.NAT_T = { put: r.ms.put, pick: r.ms.pick, open: r.ms.eng.open, scan: r.ms.eng.scan, tone: r.ms.eng.tone, write: r.ms.eng.write + (r.ms.eng.jpg || 0), get: r.ms.get, run: r.ms.run, at: [tN, tN1].map((v) => performance.timeOrigin + v), thr: I.thr, par: I.par, fuse: I.fuse, icc: I.icc }; self.LAST_W0 = I.w0; self.CV_LOG = { mode: ["flat", "smooth", "free"][I.stiff] || null, native: true }; self.FLAT_LOG = { kept: I.kept, native: true }; self.ORIENT_LOG = { deg: I.orient, native: true };
   const x3 = I.engine === "3d" ? { engine: "3d", net: I.net && I.net.L ? { q: corners.map((p) => [Math.round(p[0]), Math.round(p[1])]), L: I.net.L, M: I.net.M } : null, cx: !!(I.cx && I.cx.on) } : null; if (I.hyb && I.hyb.late && I.rows && I.rows.length) I.rows[I.rows.length - 1].late = 1; self.HYB_T3 = x3 ? Object.assign({ native: true, cx: x3.cx ? 1 : 0, its: I.hits || null }, I.hyb || {}) : null;   /* (4단계 4b) 많이 휜 장: 앱 엔진의 3D 종이 면 길 - 웹 runScanHyb 와 같은 결과 모양 */
-  const big = kp ? { tru: null, keep: kp, jpg: r.jpg, rich: !!I.rich } : { tru }, bw = kp || !(I.photo || I.fin) ? null : new Uint8Array(r.bw8); if (bw && bw.length !== N) return null;
+  const big = Object.assign(kp ? { tru: null, keep: kp, jpg: r.jpg, rich: !!I.rich } : { tru }, opts.book ? { natBands: I.bands || null, wipe: I.wipe ? Object.assign({ native: true }, I.wipe) : undefined } : null), bw = kp || !(I.photo || I.fin) ? null : new Uint8Array(r.bw8); if (bw && bw.length !== N) return null;
   if (I.photo) return { W: I.W, H: I.H, ng: null, nc: null, black: 0, xh: I.xh, rows: I.rows, guides: { rulesH: [], tlines: [], rulesV: [] }, bw8: bw, photo: true, orient: I.orient, native: true, ...(x3 || {}), ...big };
   if (I.fin) return Object.assign({ W: I.W, H: I.H, ng: null, nc: null, black: I.black, xh: I.xh, rows: I.rows, guides: I.guides, bw8n: bw, orient: I.orient, native: true }, x3, big);   // 흑백 판까지 앱 엔진이 만듦(웹의 renderToneFull(r, 1) → bw8 과 같은 계산)
   const ng = new Float32Array(r.ng); if (ng.length !== N) return null;
@@ -5398,6 +5186,8 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
     try { GPU.ph = gpuRGB(rgb); const g = gpuCut(GPU.ph, rgb.cols, rgb.rows, W, H, inv3(MpA), null, null); GPU.gl.deleteTexture(g.tex); warped = g.m; }
     catch (e) { gpuFail(e); gpuFree(); }
   }
+  let net3 = null; if (!warped && opts.flat && opts.pic3 && self.CX && !self.NO_CX) {   // 그림용 3D(앱 엔진 bd_scan 의 pic3 와 같음). 못 맞추면 아래 2D 로
+    progress(20, "외곽선 따라가는 중"); await nextFrame(); try { const kh = srcCanvas.width / src0.width, r = self.CX.picWarp(rgb, corners, longSide, ST.f35, opts.hold3 && opts.hold3.length ? opts.hold3.map((v, i) => (i && (i - 1) % 3 ? v * kh : v)) : null); warped = r.im; W = r.W; H = r.H; if (r.net) net3 = { q: corners0.map((p) => [Math.round(p[0]), Math.round(p[1])]), L: r.net.map((l) => l.map((p) => [+(p[0] / kh).toFixed(1), +(p[1] / kh).toFixed(1)])), M: r.net.map((l) => !!l.mj) }; } catch (e) { console.warn("그림 3D", e); warped = null; } }
   if (!warped && opts.flat) {                            // 그림: 휜 변이 있으면 테두리 곡선에 맞춘 면으로 폄 (picFlatMap - 없으면 null)
     let pf = null; try { pf = picFlatMap(rgb, corners, W, H, ST.f35); } catch (e) { console.warn("edgeflat", e); pf = null; }
     if (pf) { warped = new CV.Mat(); CV.remap(rgb, warped, pf.MX, pf.MY, CV.INTER_CUBIC, CV.BORDER_REPLICATE, new CV.Scalar()); del(pf.MX, pf.MY); }
@@ -5417,18 +5207,21 @@ async function runScan(srcCanvas, corners, longSide, progress, opts = {}) {
   RSL('paper');
   // (v2.10.2) '어두운 곳이 많으면 사진으로' 판정은 없앰 - 문서/그림은 앞에서(종류 살피기 · 종이 전체) 정하고, 손으로 고른 것도 그대로 따름. 그림(opts.flat)만 여기서 그림 색으로 끝냄
   {
+    let deg3 = 0; if (opts.flat && opts.pic3 && !opts.noOrient) {   // 손으로 [그림]을 고른 문서: 글자가 눕거나 거꾸로면 문서 길처럼 세움
+      const ks = Math.max(W, H) * 0.5 >= 900 ? 0.5 : 1; let sm = base; if (ks < 1) { sm = new CV.Mat(); CV.resize(base, sm, new CV.Size(Math.round(W * ks), Math.round(H * ks)), 0, 0, CV.INTER_AREA); } deg3 = docOrient(sm, detect(sm)).deg || 0; if (sm !== base) sm.delete(); if (deg3) { const o = new CV.Mat(); CV.rotate(base, o, deg3 === 90 ? CV.ROTATE_90_CLOCKWISE : deg3 === 180 ? CV.ROTATE_180 : CV.ROTATE_90_COUNTERCLOCKWISE); base.delete(); base = o; W = base.cols; H = base.rows; N = W * H; } }
+    const x3 = net3 ? { net: net3, orient: deg3 } : {};
     if (opts.flat && opts.docTone) {                       // 색만 문서 색(결과 화면 [또렷]): 글자 크기를 반 크기 사본에서 재고, 문서 길의 끝과 같은 셈 (앱 엔진 bd_scan.cpp 의 docTone)
       progress(84, "색 보정 중"); await nextFrame(); photo.delete(); const ks = Math.max(W, H) * 0.5 >= 900 ? 0.5 : 1; let sm = base; if (ks < 1) { sm = new CV.Mat(); CV.resize(base, sm, new CV.Size(Math.round(W * ks), Math.round(H * ks)), 0, 0, CV.INTER_AREA); }
       const xhT = detect(sm).xh / (sm.cols / W); if (sm !== base) sm.delete(); const gray = new CV.Mat(); CV.cvtColor(base, gray, CV.COLOR_RGB2GRAY); const bgg = background(gray, xhT), G = gray.data, ng = new Float32Array(N); for (let i = 0; i < N; i++) { const v = G[i] / Math.max(bgg[i], 1); ng[i] = v < 0 ? 0 : v > 1.2 ? 1.2 : v; } gray.delete();
       const black = histPercentile(ng, (v) => v < 0.75, 8) ?? 0.3, tru = trueColor(base, xhT, black); base.delete(); RSL('doctone');
-      return { W, H, ng, nc: null, black, xh: xhT, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru };
+      return { W, H, ng, nc: null, black, xh: xhT, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru, ...x3 };
     }
     const cover = opts.flat && !self.COVER_DOC;            // 앞표지: 밝은 표지도 종이처럼 희게 만들지 않음 (빛을 세게 비춘 듯 바래던 것)
     if (cover) {
       progress(84, "색 보정 중"); await nextFrame();
       photo.delete();
       const out = photoFinish(base, self.COVER_FIN || "fit"); base.delete(); RSL('photofin');   // (picTone: 결과 화면 [그림] - 종이가 아닌 쪽도 그림 색으로)
-      return { W, H, ng: null, nc: null, black: 0, xh: 20, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru: out.rgba, bw8: out.bw8, photo: true };
+      return { W, H, ng: null, nc: null, black: 0, xh: 20, rows: [{}], guides: { rulesH: [], tlines: [], rulesV: [] }, tru: out.rgba, bw8: out.bw8, photo: true, ...x3 };
     } }
 
   // the lines are found and the page's shape worked out on a smaller copy (like the 책 pages: a fraction of the
@@ -6246,7 +6039,7 @@ function resFit() {
   if (split) { const pg = $("pagerR"), last = pg && !pg.hidden && !document.body.classList.contains("pgin") && !document.body.classList.contains("pgbot") ? pg : $("viewBar"); document.documentElement.style.setProperty("--splitTop", Math.round(last.getBoundingClientRect().bottom - v.getBoundingClientRect().top + 8) + "px"); }
   const np = split, pgr = $("pagerR"), low = np && !(pgr && !pgr.hidden && pgr.getClientRects().length), full = bot - top - padT - padB - used, availH = Math.max(80, full - (low ? 11 : split ? 14 : 20))   /* (12-17) 나뉜 카드: 내용판 높이(= 자리 - 8) 안에서 위·아래 13px씩(좌우 13px과 같게) */, availW = v.clientWidth - padL - padR;
   const im = $("outImg"), cv = $("outCv"), useCv = cv && !cv.hidden && cv.width, nw = useCv ? cv.width : im.naturalWidth, nh = useCv ? cv.height : im.naturalHeight;
-  TRN.aw = availW; TRN.ah = availH;
+  TRN.aw = availW; TRN.ah = availH; TRN.low = low;
   const shW = nw && nh ? Math.floor(Math.min(availW, availH * nw / nh)) : 0; sh.style.width = shW ? shW + "px" : "";
   /* (12-28 19:13 사용자) 세로로 꽉 차는 종이(남는 높이가 5% 안)는 아래 끝을 메시지 바 아래 끝(= 칸의 아래 끝)과 똑같이. 짧은 종이는 가운데 그대로. 여러 장은 넘김 줄이 그 자리라 줄 위까지 */
   const snap = low && shW && full - 11 - shW * nh / nw <= full * 0.05; sh.style.marginBottom = snap ? "0" : ""; sh.style.top = snap ? v.clientTop + "px" : "";   /* 칸의 투명한 테두리 1px 까지 */
@@ -6462,17 +6255,26 @@ function drawPreview() {
   c.width = Math.round(dw * dpr); c.height = Math.round(dh * dpr); c.style.width = dw + "px"; c.style.height = dh + "px";
   bed.style.width = dw + "px"; bed.style.margin = "0 auto";
   pvDraw(c);
-  AZ.s = 1; AZ.x = AZ.y = 0; $("bedWrap").style.transform = ""; $("adjZoomReset").hidden = true;   // a new photo / turn: full view
+  AZ.s = 1; AZ.x = AZ.y = 0; AZ.rm = null; zView(bed, AZ, 10, $("adjZoomReset"), 10); $("bedWrap").style.transform = "";   // a new photo / turn: full view
   $("ov").setAttribute("viewBox", `${-ST.om} ${-ST.om} ${vw} ${vh}`);
   drawHandles();
 }
 /* zoom on the corner screen: the photo with its corners and lines, like the result picture */
+/* (12-30 사용자) 확대하면 보이는 칸도 같이 커짐: 처음 사진 크기의 칸 안에 갇히지 않고 내용판 끝까지(rm = 칸 밖으로 넓힐 수 있는 폭 [위, 오른쪽, 아래, 왼쪽]). 칸 자체는 그대로 두고 보이는 테두리만 바꿔 손가락 자리 셈은 전과 같음.
+   그림이 아직 내용판보다 작은 쪽은 가운데에 맞춰 커지고, 내용판을 넘으면 그때부터 그 쪽도 끌어서 봄. 수정(AZ) · 결과(ZM) 화면이 같이 씀 */
+const zAx = (p, W, s, a, b) => W * s < W + a + b ? -a * (W * s - W) / (a + b) : clamp(p, W + b - W * s, -a);
+function zView(el, Z, rd, btn, pad) {
+  const W = el.clientWidth, H = el.clientHeight, [t, r, b, l] = Z.rm || [0, 0, 0, 0]; Z.s = clamp(Z.s, 1, 8); Z.x = zAx(Z.x, W, Z.s, l, r); Z.y = zAx(Z.y, H, Z.s, t, b);
+  const on = Z.s > 1, T = Math.max(Z.y, -t), R = Math.min(Z.x + W * Z.s, W + r), B = Math.min(Z.y + H * Z.s, H + b), L = Math.max(Z.x, -l); Z.v = on ? [T, R, B, L] : null;
+  el.style.overflow = on ? "visible" : ""; el.style.clipPath = on ? `inset(${T}px ${W - R}px ${H - B}px ${L}px round ${rd}px)` : ""; btn.style.top = on ? pad + T + "px" : ""; btn.style.right = on ? pad + W - R + "px" : ""; btn.hidden = !on;
+}
 const AZ = { s: 1, x: 0, y: 0 };
+function adjRoom() { const b = $("bed"), h = Math.max(0, (ADJAV.h - b.clientHeight) / 2), w = Math.max(0, (ADJAV.w - b.clientWidth) / 2); return document.body.classList.contains("adjfit") ? [h, w, h, w] : null; }   /* 사진은 늘 내용판 가운데 */
+function adjView() { const r = $("bed").getBoundingClientRect(), v = AZ.v; return v ? { left: r.left + v[3], top: r.top + v[0], right: r.left + v[1], bottom: r.top + v[2] } : r; }   /* 지금 보이는 칸(화면 자리) */
 function adjZoomApply() {
-  const b = $("bed"), W = b.clientWidth, H = b.clientHeight;
-  AZ.s = clamp(AZ.s, 1, 8); AZ.x = clamp(AZ.x, W - W * AZ.s, 0); AZ.y = clamp(AZ.y, H - H * AZ.s, 0);
+  if (!AZ.v) AZ.rm = adjRoom(); zView($("bed"), AZ, 10, $("adjZoomReset"), 10);
   $("bedWrap").style.transform = AZ.s === 1 ? "" : `translate(${AZ.x}px, ${AZ.y}px) scale(${AZ.s})`;
-  $("adjZoomReset").hidden = AZ.s === 1; drawHandles();
+  drawHandles();
   clearTimeout(AZ.t); AZ.t = setTimeout(sharpPv, 150);
 }
 function adjZoomReset() { AZ.s = 1; AZ.x = 0; AZ.y = 0; adjZoomApply(); }
@@ -6798,7 +6600,8 @@ function refitNow() {
 const E3 = { gen: 0, busy: false, dirty: null, drag: null, bar: null, sw: false, bk: new Map(), bt: 0, bq: new Set() };
 const cx3Can = () => natCan() || !!self.CX;   /* (v2.10.4 12-26 17:36 사용자) 문서 · 책은 늘 새 3D - 설정 스위치 셋(새 3D · 문서 3D · 책 3D)은 없앰 */
 /* (12-28 14:30 사용자) 새 표지 찾기: 켜면 새 찾기 → 찾은 네모 안을 세 단계로 한 번 재서 문서/그림 → 문서용 3D / 그림용 3D. 끄면 전과 똑같음(가운데 보기 → 문서/그림 → 지금 찾기). 앱 엔진에서만(아이폰은 나중). 책 스캔 · 카메라 테두리는 안 바꿈 */
-const cov2On = () => !NAT.wk && natOn() && ST.mode !== "3d" && !COVMK && !COVT;
+const c2Web = () => !natCan() && !!self.C2 && !self.NO_C2WEB && !self.NO_WORKER && !WK.dead;   /* (12-29 18:18 사용자) 아이폰도 새 표지 찾기: 웹 엔진 일꾼이 함 */
+const cov2On = () => !NAT.wk && (natOn() || c2Web()) && ST.mode !== "3d" && !COVMK && !COVT;
 const pic3On = (P) => !!(P && P.flat && P.f3) && cov2On();   /* 이 그림을 3D 로 펴나 */
 /* 아이폰(앱 엔진 없음): 미리보기 계산을 일꾼에 부탁. 일꾼이 없으면 화면에서. o = { f35, tn, q, hold } 또는 { f35, b: { quad, long, po } } → { v } */
 async function look3Web(file, rot, src, o) {
@@ -7326,14 +7129,14 @@ function scheduleSnap() {
     E3.dirty = E3.dirty || new Set(); E3.dirty.add(sd);
   };
   const drawLoupe = (p, e) => {
-    const r = ov.getBoundingClientRect(), bedR = $("bed").getBoundingClientRect(), ctx = loupe.getContext("2d"), z = Math.max(3 * r.width / AZ.s, 1.5 * r.width) / pvW(), half = loupe.width / 2;
+    const r = ov.getBoundingClientRect(), bedR = $("bed").getBoundingClientRect(), V = adjView(), ctx = loupe.getContext("2d"), z = Math.max(3 * r.width / AZ.s, 1.5 * r.width) / pvW(), half = loupe.width / 2;
     const span = loupe.width / z * (window.devicePixelRatio || 1) / 2;
     ctx.clearRect(0, 0, loupe.width, loupe.height); ctx.save(); ctx.beginPath(); ctx.arc(half, half, half, 0, Math.PI * 2); ctx.clip();
     ctx.drawImage(ST.src, p[0] - span, p[1] - span, span * 2, span * 2, 0, 0, loupe.width, loupe.height);
     ctx.strokeStyle = "#ff5a1f"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(half, half - 18); ctx.lineTo(half, half + 18); ctx.moveTo(half - 18, half); ctx.lineTo(half + 18, half); ctx.stroke(); ctx.restore();
     let lx = e.clientX - bedR.left - 59, ly = e.clientY - bedR.top - 150;
-    if (ly < 4) ly = e.clientY - bedR.top + 40;
-    loupe.style.left = clamp(lx, 4, bedR.width - 122) + "px"; loupe.style.top = ly + "px";
+    if (ly < V.top - bedR.top + 4) ly = e.clientY - bedR.top + 40;
+    loupe.style.left = clamp(lx, V.left - bedR.left + 4, V.right - bedR.left - 122) + "px"; loupe.style.top = ly + "px";
   };
   // fingers on the photo: one finger drags a corner or a side bar (or scrolls / turns the page, or pans when
   // zoomed in); two fingers zoom; a double tap zooms in there or back to the full photo
@@ -7375,7 +7178,7 @@ function scheduleSnap() {
   };
   /* (v2.10.4 12-26 사용자) 사진 끝에 붙은 모서리 · 막대는 절반이 사진 밖이라 안 잡혔음 → 사진 둘레 바깥 26px 까지의 손길도, 바로 안쪽 끝에 모서리나 막대가 있으면 그것을 잡은 것으로 */
   const PAD = 26, padHit = (x, y, on) => { if ($("vAdjust").hidden || !ST.corners || !ST.src || (on && on.closest && on.closest("#ov, button, input, label, a, .setv, .lm-sheet, [role=dialog]"))) return null;
-    const o = ov.getBoundingClientRect(), b = $("bed").getBoundingClientRect(), L = Math.max(o.left, b.left), T = Math.max(o.top, b.top), R = Math.min(o.right, b.right), B = Math.min(o.bottom, b.bottom); if (x > L && x < R && y > T && y < B) return null; if (x < L - PAD || x > R + PAD || y < T - PAD || y > B + PAD) return null;
+    const o = ov.getBoundingClientRect(), b = adjView(), L = Math.max(o.left, b.left), T = Math.max(o.top, b.top), R = Math.min(o.right, b.right), B = Math.min(o.bottom, b.bottom); if (x > L && x < R && y > T && y < B) return null; if (x < L - PAD || x > R + PAD || y < T - PAD || y > B + PAD) return null;
     const h = document.elementFromPoint(clamp(x, L + 1, R - 1), clamp(y, T + 1, B - 1)), t = h && h.closest && h.closest("#ov .hit"); if (!t) return null; const d = t.dataset; return d.i !== undefined || d.s !== undefined || d.e3b !== undefined || d.e3p !== undefined || d.bk !== undefined || d.bs !== undefined || d.g !== undefined ? t : null; };
   document.addEventListener("pointerdown", (e) => { const t = padHit(e.clientX, e.clientY, e.target); if (t) down(e, t); });
   document.addEventListener("touchstart", (e) => { if ($("vAdjust").hidden || e.touches.length !== 1) return; const c = e.touches[0]; if (pts.size && e.cancelable && !e.target.closest("#ov") && padHit(c.clientX, c.clientY, e.target)) e.preventDefault(); }, { passive: false });
@@ -8001,14 +7804,14 @@ async function scanParts(P, oq, an, prog) {
           const b3 = !nb && self.CX && !self.NO_CX ? await CX.page3d(ST.src, reg.quad, ST.long, prog, po) : null;   /* 책은 늘 3D, 못 맞춘 쪽만 아래 책 2D */
           rk = nb ? nb.r : b3 || await D3.page2d(ST.src, reg.quad, ST.long, prog, po); logs.push(b3 ? CX.log : D3.page2dLog);
           /* (v2.7.33 12-13 330쪽 손가락) 글 있는 쪽도 가장자리에 닿은 손가락·그림자·물체를 지움 - 글 쪽은 여백이 있어 가장자리에 닿는 것은 글이 아님. WIPE_TEXT_OFF = 안 함 */
-          if (rk && self.WIPE_TEXT && !P.blocksEdited) {   /* (12-13 시험: 131쪽 그림자 속 글자까지 지워져 기본 끔 - 다음 판에서 글줄 보호와 함께) */ try { const w = wipeEdge(rk, true); if (w && logs.length) logs[logs.length - 1].wipe = w; } catch (e) { console.error(e); } } }
+          if (rk && self.WIPE_TEXT && !rk.keep && !P.blocksEdited) {   /* (12-13 시험: 131쪽 그림자 속 글자까지 지워져 기본 끔 - 다음 판에서 글줄 보호와 함께) */ try { const w = wipeEdge(rk, true); if (w && logs.length) logs[logs.length - 1].wipe = w; } catch (e) { console.error(e); } } }
         else logs.push({ why: b.why || b.kind });
         const q = b.kind === "page" ? (b.page || b.q) : b.q;
-        if (!rk) { rk = await runScan(ST.src, q, ST.long, prog, { noOrient: true, book: true, wipe: b.kind === "page" && !self.B2_NOWIPE }); if (logs.length) logs[logs.length - 1].native = !!(rk && rk.native);   /* (4c) 앱 엔진 먼저(가장자리 지우기까지), 안 되면 웹 */
+        if (!rk) { rk = await runScan(ST.src, q, ST.long, prog, { noOrient: true, book: true, wipe: b.kind === "page" && !self.B2_NOWIPE, natBw: !!self.BK_KEEP, keep: self.BK_KEEP || 0 }); if (logs.length) logs[logs.length - 1].native = !!(rk && rk.native);   /* (4c) 앱 엔진 먼저(가장자리 지우기까지), 안 되면 웹 */
           if (b.kind === "page") { try { const w = rk && rk.native ? (rk.wipe || null) : rk && rk.photo ? null : wipeEdge(rk); if (w && logs.length) logs[logs.length - 1].wipe = w; } catch (e) { console.error(e); } } }   // (책: the photo is turned before, by its spread) squared up by its corners (a box round a figure, a few words)
         // 저장은 덩어리(본문 + 머리말·쪽 번호, 여백 없이) 그대로 - 책 전체 맞춤(글자 크기·칸·첫 줄)은 넘겨보기·PDF에서 (bookFit).
         // 그 맞춤에 쓰는 본문 폭: 펼침면의 넓은 본문 상자 기준 (그림·표만 있는 쪽도 옆 쪽 본문과 같은 비율로)
-        if (!rk || (!rk.ng && !rk.tru)) continue;
+        if (!rk || (!rk.ng && !rk.tru && !rk.keep)) continue;
         const px = wOf(q) / rk.W, tw = refPaper ? refPaper * (1 - 2 * mB) / px : b.page ? wOf(b.page) * (1 - 2 * mB) / px : rk.W;
         if (self.BOOK_A4PAGE) { const pk = D3.bookExact(rk, { pxPhoto: px, refPaperPhoto: refPaper || (b.page ? wOf(b.page) : null), outLong: Math.round(1.15 * ST.long) }); if (pk) res.push(pk); }   // (시험용: 예전처럼 A4 쪽으로)
         else { rk.book = { blk: blkOf(rk, tw, b.kind, b.ext) }; res.push(rk); }
@@ -8285,6 +8088,7 @@ function wkMain() {
   };
   // a page's outputs as finishPage makes them on the screen's thread (the 흑백 plane, colour share, the 컬러본)
   const finishOut = async (r) => {
+    if (r.keep) return { out: { res: { W: r.W, H: r.H, black: r.black, xh: r.xh, rows: r.rows, guides: r.guides, photo: !!r.photo, engine: r.engine, orient: r.orient || 0, net: r.net || null, cx: !!r.cx, book: r.book || null }, pix: null, bw8: null, colorful: r.rich, colorBlob: null, keep: r.keep, jpg: r.jpg }, tr: [] };   /* (12-29) 앱이 들고 있는 쪽: 여기서 할 일 없음 */
     const T = r.tru, N = r.W * r.H, bw8 = new Uint8Array(N);
     if (r.photo) bw8.set(r.bw8);
     else if (r.bw8n && r.bw8n.length === N) { bw8.set(r.bw8n); r.ng = r.nc = null; }   /* (4단계) 흑백 판까지 앱 엔진이 만든 쪽 */
@@ -8315,6 +8119,7 @@ function wkMain() {
   // its page or both pages of the spread made, each finished as a page
   const bookJob0 = async (m, prog) => {
     const id = m.id, tJob = performance.now(), g0 = GPU.used; WARN.length = 0; prog(1, "사진 여는 중"); for (const k of LOGS) self[k] = null;
+    self.BK_KEEP = self.BOOK_A4PAGE || self.WIPE_TEXT ? 0 : m.keep || 0;   /* (12-29 21:39 사용자) 책 쪽도 앱이 들고 있고 JPEG 만: 1 보통 · 1.8 선명 */
     ST.mode = "3d"; ST.wholePage = !!m.whole; ST.bookOne = m.one || null; if (m.long) ST.long = m.long; const tO0 = performance.now(); await open(m.file, m.rot, m.WH && m.corners && m.blocks && m.natKey && natOn() && !self.NO_BOOK_LATE ? m.WH : null, m.WH && m.corners && m.blocks && m.natKey && natOn() && !self.NO_BOOK_LATE ? 2 : 0); if (m.natKey && natOn()) ST.natKey = m.natKey; const tO1 = performance.now();   /* natKey: 이 사진의 이름표 - 찾기 · 두 쪽 만들기가 같은 것을 써서 앱이 사진을 한 번만 받고 한 번만 풂 */
     if (!self.F35_LATE) { let f0 = m.f35; if (f0 === undefined) { try { f0 = self.S3 && S3.exifF35 ? S3.exifF35(await m.file.slice(0, 262144).arrayBuffer()) : null; } catch (e) { f0 = null; } } ST.f35 = f0; }   /* (v2.7.33) 모서리 찾기 전에 이 사진의 초점거리 */
     if (m.sz) { await needPix(); post({ type: "sz", id, W: ST.src.width, H: ST.src.height, thumb: thumb16(ST.src) }); }
@@ -8405,6 +8210,16 @@ function wkMain() {
       const cr = m.corners ? { corners: m.corners, uncertain: false, found: true } : ((!self.HINTN ? await natCornersAsk(!!m.cover) : null) || await cornersA(m.keep && photo ? photo.rgba || (photo.rgba = CV.imread(ST.src)) : null, !!m.cover)); const tF = performance.now(); let pv = null;   /* (v2.9.0) 문서 모서리: 앱 엔진 먼저, 안 되면 웹 */
       if (m.pv) { try { pv = await preview(orderQuad(cr.corners)); } catch (e) { console.warn("preview", e); } }
       post({ type: "corners", id, ...cr, pv, W: ST.src.width, H: ST.src.height, warn: WARN.slice(0, 5), tm: { open: tO - tC, find: tF - tO, pv: performance.now() - tF, natC: self.NAT_CMS || null, pt: self.PT_LOG } }); self.NAT_CMS = null; return;   /* tm: 이 일의 시간(시험 데이터 줄) */
+    }
+    if (m.type === "cov2") {   /* (12-29, 아이폰) 새 표지 찾기 + 그 안의 종이 몫(앱 엔진 "cov2" 와 같은 부탁 · 같은 답). a = [0] 찾기 · [1, 네모 8(0~1), 진짜 경계인 몫도] 준 네모만 재기 · [2, x0 y0 x1 y1, L] 모델에 줄 조각만. 찾기에서 점수가 낮으면 사진 전체 조각(긴 변 a[1])도 같이 */
+      const tJ = performance.now(); await open(m.file, m.rot); const tO = performance.now(); if (!photo.rgba) photo.rgba = CV.imread(ST.src); const g = photo.rgba, W = g.cols, H = g.rows, a = m.a, given = a[0] === 1;
+      /* 앱 엔진의 cropOf 와 같음: 화소를 모두 평균 내어(INTER_AREA) 줄임. 캔버스로 한 번에 줄이면 거칠어 모델이 옆 선을 잡음(12-29 공기청정기) */
+      const cut = (x0, y0, x1, y1, L) => { const bh = Math.round(1600 * H / W), sw = (x1 - x0) * 1600, sh = (y1 - y0) * bh, k = Math.min(1, L / Math.max(sw, sh)), w = Math.max(16, Math.round(sw * k)), h = Math.max(16, Math.round(sh * k)), X = Math.max(0, Math.floor(x0 * W)), Y = Math.max(0, Math.floor(y0 * H)), rw = Math.min(W, Math.max(X + 1, Math.ceil(x1 * W))) - X, rh = Math.min(H, Math.max(Y + 1, Math.ceil(y1 * H))) - Y, r = g.roi(new CV.Rect(X, Y, rw, rh)), o = new CV.Mat(); CV.resize(r, o, new CV.Size(w, h), 0, 0, w < rw ? CV.INTER_AREA : CV.INTER_LINEAR); const buf = Uint8Array.from(o.data).buffer; r.delete(); o.delete(); return { w, h, buf }; };
+      if (a[0] === 2) { const c = cut(a[1], a[2], a[3], a[4], a[5]); post({ type: "cov2", id, w: c.w, h: c.h, buf: c.buf, ms: { run: Math.round(performance.now() - tJ) } }, [c.buf]); return; }
+      const need = !given || a[9] > 0; let rgb = null, f, real = -1, crop = null; if (need) { rgb = new CV.Mat(); CV.cvtColor(g, rgb, CV.COLOR_RGBA2RGB); }
+      const tR = performance.now(); try { if (given) { const q = orderQuad([0, 1, 2, 3].map((i) => [a[1 + 2 * i] * W, a[2 + 2 * i] * H])); f = { q, raw: q, score: 0, nb: 0, found: true, t: null }; if (need) real = C2.real(rgb, q); } else f = C2.find(rgb); } finally { if (rgb) rgb.delete(); }
+      if (!given && a[1] > 0 && (!f.found || f.score < C2.ASK)) crop = cut(0, 0, 1, 1, a[1]);
+      const tF = performance.now(), s1 = f.found ? lightShare(null, f.q, { data: photo.rgba.data, W, H }, true) : -1, tS = performance.now(), r0 = Math.round; post({ type: "cov2", id, W, H, q: f.q, raw: f.raw, s1, score: f.score, nb: f.nb, found: f.found, real, crop, ms: { find: r0(tF - tR), share: r0(tS - tF), dec: r0(tO - tJ), mid: r0(tR - tO), feed: 0, run: r0(tS - tJ), st: f.t && f.t.map(r0) } }, crop ? [crop.buf] : []); return;
     }
     if (m.type === "pick") {   /* (12-24, 아이폰) nq = 모델 + 다듬기 네모(0~1), corners = 옛 방식 네모 → 종이 끝에 더 잘 맞는 쪽 (앱 엔진 "pick" 과 같음) */
       const t0 = performance.now(); await open(m.file, m.rot); if (!photo.rgba) photo.rgba = CV.imread(ST.src); const g = photo.rgba, W = g.cols, H = g.rows, q = m.nq.map((p) => [p[0] * W, p[1] * H]), o = m.corners; let far = 1e9, k0 = 0;
@@ -8621,7 +8436,7 @@ const SETTINGS = [
   { group: "화면", key: "glwOn", kind: "switch", label: "완료 빛", def: true, apply: () => { try { glowUi(true); } catch (e) {} if (SETS.open) renderSettings(); } },   /* (12-25 19:54 사용자) 끄면 빛이 전혀 안 나옴 */
   { group: "화면", key: "msgOn", kind: "switch", label: "메시지", def: false, apply: () => { MSG.key = ""; msgRender(true); try { pgRight(); } catch (e) {} dockRoom(); } },   /* (12-29 17:01 사용자) 처음 값 끔 */
   { group: "스캔", key: "tcK", kind: "seg", row: 1, label: "보정 세기", def: 1,   /* (12-29 12:15 사용자) 갤러리 · 카메라 구분 없이 하나로, 처음 값 강하게 */ options: [[0.7, "보통"], [1, "강하게"]],
-    apply: (v) => { self.TC_K = v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { TC_K: v } }); } },   /* (12-17 00:51 사용자: 결과가 센 빛을 쬔 것처럼 지나치게 환함) 문서 결과의 보정 세기 - 강하게 = 예전 그대로, 낮출수록 원래 사진의 톤·밝은 디테일이 돌아옴(trueColor 끝에서 섞음). 다음에 처리하는 쪽부터 */
+    apply: (v) => { self.TC_K = v; for (const x of WK.pool) if (x.alive) x.w.postMessage({ type: "flags", flags: { TC_K: v } }); keepRetone().catch((e) => console.warn("retone", e)); } },   /* (12-17 00:51 사용자: 결과가 센 빛을 쬔 것처럼 지나치게 환함) 문서 결과의 보정 세기 - 강하게 = 진하기 그대로. 보통 = 앱: 같은 곡선을 약하게(bd_keep.cpp WEAK, 12-30 05:17) · 아이폰(웹 엔진): 보정 70% + 찍은 색 30%. 앱은 보던 결과도 다시 칠함(keepRetone), 아이폰은 다음에 처리하는 쪽부터 */
   { group: "스캔", key: "bkCam", kind: "seg", row: 1, label: "책 모드", def: "live", soon: ["fixed"], options: [["live", "손으로"], ["fixed", "스탠드"]] },   /* 손으로 = 들고 찍음, 스탠드 = 전용 스탠드에 얹어 놓고 찍음(12-29 17:01 사용자: 라이브 · 고정에서 이름 바꿈). 자리만: 스탠드 모드를 만들면 soon 을 빼고 카메라가 setGet("bkCam") 을 봄 */
 /* (12-25 03:01 사용자) 동시 처리는 3장으로 고정 - 항목 뺌(SET_FIX.wkN) */
   // (S23: no gain with one engine, the first page 1.2-1.5 s later with three - off unless chosen)
@@ -8820,7 +8635,9 @@ function themeBox(box, el, items) {   /* (12-29 17:01 사용자) 한 판에 이�
   const col = items.find((x) => x.key === "theme"), base = items.find((x) => x.key === "mat"), mats = items.filter((x) => x.store === "mat"), fc = items.find((x) => x.key === "fcol"), cur = setGet("mat") || "flat", fv = THEME_FAB[cur];
   const groups = [{ label: "기본", opts: base.options.slice(0, 1) }, { label: "유리", opts: base.options.slice(1) }, ...["종이", "가죽", "직물", "나무", "석재", "금속"].map((n) => mats.find((x) => x.label === n)).filter(Boolean).map((x) => ({ label: x.label, opts: x.options }))];   /* (12-18 18:26 사용자) 순서: 기본·유리·종이·가죽·직물·나무·석재·금속 */
   const gOf = groups.find((g) => g.opts.some((o) => o[0] === cur)) || groups[0], rep = (g) => { const k = setGet("lm_" + g.label); return g.opts.some((o) => o[0] === k) ? k : g.opts[0][0]; };   /* 종류의 대표 = 마지막으로 고른 것(없으면 첫째) */
-  const line = (cls, name) => { const d = el("div", cls); d.setAttribute("role", "group"); d.setAttribute("aria-label", name); tp.append(d); return d; }, tp = el("div", "tp"); box.append(tp);
+  const line = (cls, name) => { const d = el("div", cls); d.setAttribute("role", "group"); d.setAttribute("aria-label", name); tp.append(d); return d; }, tp = el("div", "tp");
+  { const h = el("button", "si r2 ts-hd"), c = el("div", "si-c"), s = el("span", "sw"), o = gOf.opts.find((x) => x[0] === cur) || gOf.opts[0]; h.type = "button"; h.setAttribute("aria-expanded", String(!!SETS.themeOpen)); h.setAttribute("aria-label", "테마 " + o[2]); if (cur === "flat") s.style.background = "var(--accent)"; else s.dataset.m = matReal(cur);   /* 기본은 무늬가 없으니 고른 색으로 */ c.append(s, el("span", "nm", o[2]), el("i", "cv")); h.append(el("div", "si-l", "테마"), c); h.onclick = () => { SETS.themeOpen = !SETS.themeOpen; renderSettings(); haptic(); }; box.append(h); if (!SETS.themeOpen) return; }
+  box.append(tp);
   const pick = (cls, on, m, name, fn) => { const b = el("button", cls); b.type = "button"; b.setAttribute("aria-pressed", String(on)); const s = el("span", "sw"); s.dataset.m = m; b.append(s, el("span", null, name)); b.onclick = () => { fn(); renderSettings(); haptic(); }; return b; };
   const top = line("ts-row", "재질 종류"); for (const g of groups) top.append(pick("swn", g === gOf, matReal(g === gOf ? cur : rep(g)), g.label, () => { if (g !== gOf) setPut("mat", rep(g)); }));
   const cs = line("tp-c", "색"), off = !fv && !THEME_COL.includes(cur), eff = fv ? fabCol(cur) : off ? null : setGet("theme"); if (off) { cs.classList.add("off"); cs.setAttribute("aria-disabled", "true"); }   /* 색을 쓰지 않는 재질은 흐리게(자리는 그대로라 아래 줄이 안 움직임) */
@@ -8904,7 +8721,7 @@ function renderSettings() {
 function openSettings() {
   if (SETS.open) { closeSettings(); return; }
   SETS.ret = ["vStart", "vAdjust", "vResult"].find((id) => !$(id).hidden) || "vStart";
-  renderSettings(); SETS.open = true; setTitle(true); show("vSettings", true); $("bSet").setAttribute("aria-pressed", "true");
+  SETS.themeOpen = false; renderSettings(); SETS.open = true; setTitle(true); show("vSettings", true); $("bSet").setAttribute("aria-pressed", "true");
   if (CAMV.el) { CAMV.el.style.display = "none"; SETS.cam = true; }   /* (12-17 13:36 사용자: 카메라 화면에서 설정이 안 열림 - 설정이 카메라 밑에 열렸음) 카메라는 닫지 않고 가림(찍은 것 그대로), 설정을 닫으면 다시 보임 */
 }
 function setTitle(on) { const h = document.querySelector(".brand h1"); if (h && h.firstChild) h.firstChild.data = on ? "설정" : "반듯 스캔"; document.body.classList.toggle("seton", on); }   /* 설정을 여는 동안 제목 줄 = 설정 */
@@ -9613,15 +9430,23 @@ function pageTurn(P, deg) {
    점수가 1.5 밑이거나 못 찾았을 때만 모델을 부름: 못 찾았으면 모델 네모, 찾았으면 모델이 확실하고(0.9) 긴 변의 15% 넘게 다르고 모델 네모의 변이 진짜 경계일 때만(0.6) 모델 네모(변 따라가기 없이 그대로). 둘 다 못 찾으면 사진 전체 */
 const c2Shape = (q) => [0, 1, 2, 3].every((i) => { const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4], x = a[0] - b[0], y = a[1] - b[1], u = c[0] - b[0], v = c[1] - b[1], n = Math.acos(Math.max(-1, Math.min(1, (x * u + y * v) / (Math.hypot(x, y) * Math.hypot(u, v) + 1e-9)))) * 57.2958; return n >= 50 && n <= 130; });
 const C2ASK = 1.5, C2CONF = 0.9, C2FAR = 0.15, C2REAL = 0.6;
+const c2Type = (f) => c2Web() || natTypeOk(f);
+/* 앱 엔진에 하던 부탁(cov2 · crop)을 아이폰에서는 일꾼이. 모델에 줄 조각도 앱처럼 일꾼이 열어 둔 사진에서 평균 내어 줄임 */
+async function c2Run(P, job) {
+  if (!c2Web()) return natRun(natKeyP(P), P.file, job);
+  await wkEnsure(); const x = wkPick(P.file); if (!x) return { fail: "일꾼 없음" };
+  const r = await new Promise((res) => wkSend(x, { type: "cov2", file: P.file, rot: job.rot, a: job.op === "crop" ? [2, ...job.a] : job.a }, { kind: "cov2", end: res })); if (!r || r.type !== "cov2") return { fail: String((r && r.msg) || "일꾼").slice(0, 30) };
+  r.ms.eng = r.ms.run; r.ms.get = 0; return r;
+}
 async function cov2Model(P, rot, crop, L) {
   const t0 = performance.now(); if (!mlgOn() || !(await Promise.race([mlgStart(), new Promise((r) => setTimeout(() => r(false), 8000))]))) { L.mwhy = "준비 안 됨"; return null; } L.mready = Math.round(performance.now() - t0);
-  const ask = async (B, c) => { if (!c) { const r = await natRun(natKeyP(P), P.file, { op: "crop", a: [...B, 384], rot }); if (!r || r.fail) { L.mwhy = (r && r.fail) || "?"; return null; } c = r; } const m = await mlgAsk(MLG.ml, { type: "frame", w: c.w, h: c.h, buf: c.buf }, [c.buf], 3000); return m && m.q ? { q: m.q.map((p) => [B[0] + p[0] * (B[2] - B[0]), B[1] + p[1] * (B[3] - B[1])]), score: m.score } : null; };
+  const ask = async (B, c) => { if (!c) { const r = await c2Run(P, { op: "crop", a: [...B, 384], rot }); if (!r || r.fail) { L.mwhy = (r && r.fail) || "?"; return null; } c = r; } const m = await mlgAsk(MLG.ml, { type: "frame", w: c.w, h: c.h, buf: c.buf }, [c.buf], 3000); return m && m.q ? { q: m.q.map((p) => [B[0] + p[0] * (B[2] - B[0]), B[1] + p[1] * (B[3] - B[1])]), score: m.score } : null; };
   const m1 = await ask([0, 0, 1, 1], crop); if (!m1) { L.mwhy = L.mwhy || "모델이 못 찾음"; L.tMl = Math.round(performance.now() - t0); return null; }
   const xs = m1.q.map((p) => p[0]), ys = m1.q.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pw = 0.3 * (x1 - x0), ph = 0.3 * (y1 - y0);
   const m2 = await ask([Math.max(0, x0 - pw), Math.max(0, y0 - ph), Math.min(1, x1 + pw), Math.min(1, y1 + ph)], null) || m1; L.tMl = Math.round(performance.now() - t0); L.mconf = +(m1.score || 0).toFixed(2); return { q: m2.q, conf: m1.score || 0 };
 }
 async function cov2Find(P) {
-  const t0 = performance.now(), rot = ((P.rot % 360) + 360) % 360, run = (a) => natRun(natKeyP(P), P.file, { op: "cov2", a, rot });
+  const t0 = performance.now(), rot = ((P.rot % 360) + 360) % 360, run = (a) => c2Run(P, { op: "cov2", a, rot });
   const given = P.corners && P.wkDims ? P.corners.map((p) => [p[0] / P.wkDims[0], p[1] / P.wkDims[1]]) : P.hintN && !rot ? P.hintN : null, L = {};
   const r = await run(given ? [1, ...given.flat()] : [0, mlgOn() ? 384 : 0]); if (!r || r.fail) return { fail: String((r && r.fail) || "?").slice(0, 30) };
   const o = { rot, given: !!given, W: r.W, H: r.H, q: r.q, s1: r.s1, found: true, how: given ? "받은 네모" : "새 찾기", L }; Object.assign(L, { at: t0, score: given ? null : +r.score.toFixed(2), nb: r.nb, find: r.ms.find, share: r.ms.share, dec: r.ms.dec, mid: r.ms.mid, feed: r.ms.feed, get: r.ms.get || 0, run: r.ms.run, eng: r.ms.eng, st: given ? null : r.ms.st || null, first: Math.round(performance.now() - t0) });
@@ -9632,7 +9457,7 @@ async function cov2Find(P) {
   L.ms = Math.round(performance.now() - t0); return o;
 }
 async function cov2Kind(P) {   /* 찾은 것을 그 장에 적음. false = 앱 엔진이 못 함(전의 길로) */
-  if (P.half || !natTypeOk(P.file)) return false; const p0 = P.c2P; P.c2P = null; const o = await (p0 || cov2Find(P)); if (o.fail) { P.c2Fail = o.fail; return false; } if (((P.rot % 360) + 360) % 360 !== o.rot) return true; if (P.corners && !o.given) return true;
+  if (P.half || !c2Type(P.file)) return false; const p0 = P.c2P; P.c2P = null; const o = await (p0 || cov2Find(P)); if (o.fail) { P.c2Fail = o.fail; return false; } if (((P.rot % 360) + 360) % 360 !== o.rot) return true; if (P.corners && !o.given) return true;
   const pic = o.s1 != null && o.s1 < autoTh(); P.c2 = o.L; P.mlTried = true; if (!o.rot) P.natWH = [o.W, o.H]; P.autoLog = { pic, c0: null, s1: o.s1 == null ? null : +o.s1.toFixed(2), how: o.how, ms: o.L.ms, c2: o.L }; (self.AUTO_LOG = self.AUTO_LOG || []).push(P.autoLog);
   const put = () => { const c = orderQuad(o.q); Object.assign(P, { corners: c, auto: c.map((p) => p.slice()), uncertain: !o.found, pins: [], gutter: null, an: null, blocks: null, bans: null, blocksEdited: false, wkFound: o.found, wkShown: false, unchecked: true, wkDims: [o.W, o.H] }); if (ST.imgPage === P) { ST.imgPage = null; ST.img = null; } };
   { const l = P.cam && P.cam.live, a = l && l.pq; if (a && !o.rot && !o.given) { let m = 1e9; const q = orderQuad(o.q); for (let k = 0; k < 4; k++) m = Math.min(m, Math.max(...[0, 1, 2, 3].map((i) => Math.hypot(q[i][0] - a[(i + k) % 4][0] * o.W, q[i][1] - a[(i + k) % 4][1] * o.H)))); l.far = +(100 * m / Math.max(o.W, o.H)).toFixed(1); l.farHow = o.how; } }   /* (12-28 16:25 사용자) 시험 데이터: 찍기 직전 화면의 상자와 찍은 뒤 찾은 모서리의 차이(가장 먼 모서리, 긴 변의 %) */
@@ -9700,7 +9525,7 @@ async function wkBook0(P, k, n, show, list = PG.list) {
   const t0 = performance.now();
   const call = (y, msg, mine) => new Promise((res) => wkSend(y, msg, { kind: msg.type, end: res,
     prog: mine ? (p, txt) => show.prog(P, k, p, txt) : null, preview: mine ? (blob, qn) => show.preview(P, k, blob, false, qn) : null, sz: (s) => { P.wkSz = s; wkSizeFrom(P, s); } }));
-  const job = (Q) => ({ type: "book", natKey: P.bkKey || null, tcK: pageTcK(Q), file: Q.file, rot: Q.rot, long: ST.long, f35: Q.f35, handTurned: !!Q.handTurned, retry: !!Q.wkRetried, corners: Q.corners || null, auto: Q.auto || null,
+  const job = (Q) => ({ type: "book", keep: natCan() ? (Q.strength === 1 ? 1 : 1.8) : 0, natKey: P.bkKey || null, tcK: pageTcK(Q), file: Q.file, rot: Q.rot, long: ST.long, f35: Q.f35, handTurned: !!Q.handTurned, retry: !!Q.wkRetried, corners: Q.corners || null, auto: Q.auto || null,
     uncertain: !!Q.uncertain, pins: Q.pins || [], gutter: Q.gutter || null, blocks: Q.blocks || null, blocksEdited: !!Q.blocksEdited, half: Q.half || null, axisDone: !!Q.axisDone, orientPass: Q.orientPass || 0, whole: !!Q.whole, one: Q.camOne || null, WH: Q.srcWH && Q.srcWH[2] === Q.rot ? Q.srcWH.slice(0, 2) : null });
   const fail = (m) => { if (m.type === "fail" && !m.crash) { if (m.blank) { P.err = true; P.errBlank = true; P.res = null; return true; } console.warn("worker book", m.msg); } return m.crash ? "crash" : false; };
   if (!P.corners && !self.NO_BOOK_FIND) {
@@ -9737,7 +9562,7 @@ async function wkBook0(P, k, n, show, list = PG.list) {
 // its spread (the right one as its twin, as processPage makes them)
 function wkTakeOut(P, o, m, t0) {
   P.bw8 = o.bw8; P.bw8z = null; P.cache = {}; P.ready = {}; P.origP = null; P.colorful = o.colorful;
-  const T = o.pix; P.base = { color: o.colorBlob ? Promise.resolve(o.colorBlob) : pageColor(P, T, o.res.W, o.res.H) };
+  const T = o.pix; P.keep = null; P.kT = 0; if (o.keep) keepTake(P, o); else P.base = { color: o.colorBlob ? Promise.resolve(o.colorBlob) : pageColor(P, T, o.res.W, o.res.H) };
   if (T) { P.pix = T; P.base.color.then(() => { if (P.pix === T && curPage() !== P) P.pix = null; }, () => {}); }
   if (PG.dec && PG.dec.P === P) PG.dec = null;
   P.res = o.res; P.view = "color"; P.engine = ST.mode; P.orient = o.res.orient || 0; P.sec = m.sec; P.wsec = (performance.now() - t0) / 1000; P.tDone = performance.now(); P.gpu = m.gpu || 0; P.gpuBad = !!m.gpuBad; P.split = false;
@@ -10256,7 +10081,7 @@ const KIND_KEEP = ["keep", "kT", "res", "base", "bw8", "bw8z", "cache", "ready",
    ㉡ 결과를 보고 1.2초 지나면 그 장의 반대쪽 색을 화면에 올릴 그림까지 미리 만들어 둠(hueLater) → 누르면 바꿔 끼우기만. ㉠ 그 전에 누르면 만들어지는 대로 바꿈.
    만드는 일은 전과 같은 일꾼 · 같은 부탁(wkScan quiet)이라 결과가 같음. 미리 만든 것은 보고 있는 장 하나만 둠 */
 const HUE = { job: null, pre: null, tm: 0 };
-const hueCan = (P) => !!P && !!P.res && !!P.file && !P.err && !P.half && !P.turning && ST.mode !== "3d" && !COVMK && !self.BOOK_SAVING && natOn() && natTypeOk(P.file);
+const hueCan = (P) => !!P && !!P.res && !!P.file && !P.err && !P.half && !P.turning && ST.mode !== "3d" && !COVMK && !self.BOOK_SAVING && (natCan() ? natOn() && natTypeOk(P.file) : !self.NO_WORKER && !WK.dead && WK.pool.some((x) => x.alive));   /* (12-29 18:18 사용자) 아이폰도: 웹 엔진 일꾼이 뒤에서 만듦 */
 function hueShadow(P, to) { return Object.assign({}, P, { hue: to === kindOf(P) ? null : to, kindHand: true, hueWant: null, ts: {}, alt: null, viewKeep: null, cache: {}, ready: {}, pix: null, bw8z: null, natKey: P.natKey || natKeyP(P) }); }
 const hueAlt = (P, to) => { const a = P.alt && P.alt[to]; return a && a.key === keyOf(hueShadow(P, to)) && a.tc === pageTcK(P) ? a : null; };
 function hueDrop(a) { if (a && a.pic) { try { URL.revokeObjectURL(a.pic.url); } catch (e) {} a.pic = null; } }
@@ -10288,7 +10113,7 @@ async function kindSet(P, pic) {
   if ((hueOf(P) === "pic") === pic) return; haptic(); const t0 = performance.now(), had = hueAlt(P, to);
   if (had && (had.pic || !hueCan(P))) { hueSwap(P, to, had); HUE.last = ["바로", Math.round(performance.now() - t0)]; return; }
   if (hueCan(P) || had) { P.hueWant = to; kindUi(P); const a = await hueJob(P, to); if (P.hueWant !== to) return; if (a && !ST.working) { hueSwap(P, to, a); HUE.last = ["만들어서", Math.round(performance.now() - t0)]; return; } P.hueWant = null; if (ST.working || curPage() !== P) { kindUi(curPage()); return; } }
-  /* 앱 엔진이 없거나(아이폰) 짧은 길이 안 되면 전처럼 다시 폄 */
+  /* 일꾼이 없거나 짧은 길이 안 되면 전처럼 다시 폄 */
   const from = hueOf(P); P.alt = P.alt || {}; { const o = { key: keyOf(P), tc: pageTcK(P) }; for (const k of KIND_KEEP) o[k] = P[k]; P.alt[from] = o; }
   P.hue = to === kindOf(P) ? null : to; P.kindHand = true; kindUi(P);
   if (ST.imgPage === P) { ST.imgPage = null; ST.img = null; }   // (이 화면의 사본에는 엔진이 찾은 모서리가 없을 수 있음: scanAll의 stash가 그것으로 이 쪽 모서리를 지우지 않게)
@@ -10336,17 +10161,19 @@ $("showGuides").onchange = () => { if ($("showGuides").checked) lateLook(); draw
 
 /* pinch / double-tap zoom and drag on the result image */
 const ZM = { s: 1, x: 0, y: 0 };
+function resRoom() {                                       /* 세로로 긴 종이가 꽉 찼을 때와 같은 자리까지 */
+  if (!document.body.classList.contains("resfit") || !TRN.ah) return null; const v = $("zoomView"), p = $("vResult"), e = Math.max(0, TRN.ah - v.clientHeight), w = Math.max(0, (TRN.aw - v.clientWidth) / 2);
+  const b = TRN.low ? clamp(p.getBoundingClientRect().bottom - p.clientTop - v.getBoundingClientRect().bottom, 0, e) : e / 2; return [e - b, w, b, w]; }
 function zoomApply() {
-  const v = $("zoomView"), W = v.clientWidth, H = v.clientHeight;
-  ZM.s = clamp(ZM.s, 1, 8);
-  ZM.x = clamp(ZM.x, W - W * ZM.s, 0); ZM.y = clamp(ZM.y, H - H * ZM.s, 0);
+  if (!ZM.v) ZM.rm = resRoom(); zView($("zoomView"), ZM, 4, $("zoomReset"), 18);
   $("zoomWrap").style.transform = ZM.s === 1 ? "" : `translate(${ZM.x}px, ${ZM.y}px) scale(${ZM.s})`;
-  $("zoomReset").hidden = ZM.s === 1; if (ZM.s !== 1 && TRN.lift && TRN.many) trnLand(true);   /* (떠 있을 때 확대하면 바로 내려놓음) */
+  if (ZM.s !== 1 && TRN.lift && TRN.many) trnLand(true);   /* (떠 있을 때 확대하면 바로 내려놓음) */
   if ($("showGuides").checked) { clearTimeout(ZM.t); ZM.t = setTimeout(drawGuides, 150); }
 }
 function zoomReset() { ZM.s = 1; ZM.x = 0; ZM.y = 0; zoomApply(); }
 function zoomAt(px, py, s2) { const s1 = ZM.s; s2 = clamp(s2, 1, 8); ZM.x = px - (px - ZM.x) * s2 / s1; ZM.y = py - (py - ZM.y) * s2 / s1; ZM.s = s2; zoomApply(); }
 $("zoomReset").onclick = () => { zoomReset(); haptic(); };
+{ const re = () => { if (ZM.s > 1) { ZM.v = null; zoomApply(); } }; addEventListener("resize", re); $("outImg").addEventListener("load", re); }   /* 확대한 채 그림이나 화면 크기가 바뀌면 다시 잼 */
 (function setupZoom() {
   const v = $("zoomView"); let pinch = null, pan = null, lastTap = 0, tapPos = null, moved = false;
   const rel = (t) => { const r = v.getBoundingClientRect(); return [t.clientX - r.left, t.clientY - r.top]; };
@@ -10458,7 +10285,7 @@ async function saveBlob(blob, name) {                    // -> "ok" | "perm" | "
 }
 const SAVE_MSG = { again: "저장할 이미지가 준비됐습니다. 저장 버튼을 한 번 더 눌러 주세요.", perm: "저장 권한을 묻는 창에서 허용을 누른 뒤 다시 저장해 주세요.", declined: "저장을 취소했습니다.", rate: "저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요.", no: "이 화면에서는 저장 버튼을 쓸 수 없습니다. 이미지를 길게 눌러 저장하세요." };
 /* (12-28 14:27 사용자) 한 번 저장한 것은 ✓ 를 계속 보이고 단추를 잠금. 그 장을 고치면(모서리 · 돌리기 · 종류 · 또렷/자연 · 원본/컬러/흑백) 다른 그림이라 다시 열림 */
-const saveSig = (P) => P && P.res ? JSON.stringify([P.key, P.view || "color", hueOf(P), P.strength ?? null, P.sec]) : "";   /* sec: 다시 스캔한 결과를 가려냄 */
+const saveSig = (P) => P && P.res ? JSON.stringify([P.key, P.view || "color", hueOf(P), P.strength ?? null, P.sec, (P.view || "color") === "color" && P.keep && P.keep.tc != null ? P.keep.tc : null]) : "";   /* sec: 다시 스캔한 결과를 가려냄 */
 const savedNow = (P) => !!(P && P.res && P.savSig && P.savSig === saveSig(P)), docSaves = () => ST.mode !== "3d" && !COVMK;
 function savedUi() { if (self.SAVING) return; const P = curPage(), on = docSaves() && savedNow(P), left = docSaves() ? PG.list.filter((Q) => Q.res && !savedNow(Q)).length : 1, b = $("bSave"), a = $("bSaveAll"), n = PG.list.length;
   b.classList.toggle("svtick", on); if (on) b.disabled = true; else if (docSaves() && !(ST.working && !(BATCH.browse && ready(P)))) b.disabled = false;
@@ -10471,7 +10298,7 @@ async function camKeepGo(P) { try { const f = P && P.file; if (!f || !(P.cam || 
   const r = String(APP.saveImageTo(await blobB64(f), `반듯스캔_${STAMP1 || stamp()}${PG.list.length > 1 ? "_p" + String(k + 1).padStart(2, "0") : ""}_카메라.jpg`, "", DIR_CAM)); if (!r.startsWith("ok")) { CAMKEPT.delete(f); console.warn("cam keep", r); } } catch (e) { console.warn("cam keep", e); } }
 /* 앱에 한 장 저장. 자동으로 저장했던 장을 고쳐서 다시 저장하면 새 파일을 만들지 않고 앞의 것을 바꿈 */
 async function savePage(P, k, auto) {
-  const view = P.view || "color", blob = await pageBlob(P, view); if (!blob) return "err"; const sig = saveSig(P);
+  const view = P.view || "color", sig = saveSig(P), blob = await pageBlob(P, view); if (!blob) return "err";
   if (APP && APP.saveImageTo) { const o = view === "orig", was = o ? null : P.savAuto && P.savUri ? P : null, name = was && P.savNm ? P.savNm.replace(/_[^_]*\.jpg$/, `_${NM_KIND[view] || view}.jpg`) : pageName(k, view);   /* 원본은 늘 따로(자동으로 저장한 스캔본을 원본으로 덮던 것). 컬러본 ↔ 흑백본으로 바꿔 덮을 때는 이름 끝도 같이 */
     const r = await appImg(blob, (d) => APP.saveImageTo(d, name, was ? P.savUri : "", o ? DIR_ORIG : "")); if (r.startsWith("ok:")) { if (o) P.savSig = sig; else { P.savUri = r.slice(3); P.savNm = name; savedPut(P, sig, auto || P.savAuto); await camKeepGo(P); } return "ok"; } return r === "perm" ? "perm" : r.slice(4) || "err"; }
   const r = await saveBlob(blob, pageName(k, view)); if (r === "ok") savedPut(P, sig, auto); return r;
@@ -11114,6 +10941,7 @@ async function bookExport(title, from, a4) {
 }
 // a page's small grey picture (48 x 68), to tell the same page photographed again
 async function pageThumb(P) {
+  if (P && P.keep) { try { const a = String(await keepOp("keepthumb", [P.keep.id, P.kT || 0])).split(" "), t = a[0] === "ok" ? a[1].split(",").map(Number) : null; if (t && t.length === 48 * 68) return t; console.warn("thumb", a[0]); } catch (e) { console.warn("thumb", e); } }   /* 앱이 들고 있는 쪽: 앱이 같은 셈으로 */
   const a = await bw8Of(P); if (!a || !P.res) return null;
   const W = P.res.W, H = P.res.H, tw = 48, th = 68, t = new Array(tw * th);
   for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
@@ -12502,7 +12330,7 @@ async function bookExtraNow(file, kind, title, made) {
     if (cover && APP && APP.photoClean) { try { APP.photoClean(title, `${fileSafe(title)}_0_표지`, `${fileSafe(title)}_0_표지.jpg`); } catch (e) {} }   // (예전 판의 '_0_표지_시각' 사진들)
     msg = titleRead ? `표지에서 제목을 읽었습니다 · 틀리면 [수정]으로 고치세요` : renamed ? `표지에서 제목을 읽어 책 이름을 바꿨습니다: 「${title}」` : cover ? `「${title}」에 앞표지를 ${had.kids && had.kids.some((k) => k.kind === "cover") ? "바꿔 " : ""}넣었습니다` : `「${title}」에 목차 ${items.length}쪽을 넣었습니다`;
   } catch (e) { console.warn("book extra", e); msg = String(e && e.message || e); bad = true; }
-  self.XTRA_BUSY = null; bookRecount(); bookUi(); pop(msg, bad); return !bad;
+  self.XTRA_BUSY = null; keepTidy(); bookRecount(); bookUi(); pop(msg, bad); return !bad;
 }
 /* 앞표지 칸: [표지 만들기] 카메라 / [표지 고르기] 갤러리 - 둘 다 문서 화면으로: 표지 방식으로 바로 만들어 결과를 보여 주고
    ([수정]으로 고칠 수 있음), [표지 넣기]를 눌러야 책의 앞표지가 바뀜 */
@@ -12626,7 +12454,7 @@ async function tocFromMade(title, made) {
     const mm = booksAll()[title] || {};
     msg = [move.length ? `본문 ${move.length}쪽을 목차로 옮겼습니다` : "", put.length ? `목차 ${put.length}쪽을 넣었습니다` : ""].filter(Boolean).join(" · ") + ` · 목차 ${mm.toc || 0}쪽 · 본문 ${mm.body || 0}쪽`;
   } catch (e) { console.warn("toc made", e); msg = String(e && e.message || e); bad = true; }
-  self.XTRA_BUSY = null; bookRecount(); bookUi(); pop(msg, bad); return !bad;
+  self.XTRA_BUSY = null; keepTidy(); bookRecount(); bookUi(); pop(msg, bad); return !bad;
 }
 // 책에 저장: the body pages of this result added to the book, in order, nothing asked; a page the same as the one
 // before it (the book's last page, or the page before it here) is left out; pages put in this book already are not again
@@ -13349,8 +13177,8 @@ function rdcEnd() {
   }
 
   /* flat page -> photo coordinates for every output pixel (computed on a 4 px grid, interpolated) */
-  function pageMaps(model, W, H, sx, sy, ox, oy) {       // output pixel (x, y) shows page point (x sx + ox, y sy + oy)
-    const g = 4, gw = Math.ceil((W - 1) / g) + 1, gh = Math.ceil((H - 1) / g) + 1, GX = new Float32Array(gw * gh), GY = new Float32Array(gw * gh);
+  function pageMaps(model, W, H, sx, sy, ox, oy, g = 4) {       // output pixel (x, y) shows page point (x sx + ox, y sy + oy). g: 면을 계산하는 칸(화소), 사이는 이어 채움
+    const gw = Math.ceil((W - 1) / g) + 1, gh = Math.ceil((H - 1) / g) + 1, GX = new Float32Array(gw * gh), GY = new Float32Array(gw * gh);
     for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const p = model.proj(model.surf(i * g * sx + ox, j * g * sy + oy).X); GX[j * gw + i] = p[0]; GY[j * gw + i] = p[1]; }
     const MX = new CV.Mat(H, W, CV.CV_32F), MY = new CV.Mat(H, W, CV.CV_32F), X = MX.data32F, Y = MY.data32F;
     for (let y = 0; y < H; y++) {
@@ -15648,7 +15476,7 @@ function rdcEnd() {
   CX.dirStat = (o, W, H) => { const M = Math.max(W, H), d = o.t.map((c) => { let a = Infinity, b = -Infinity; for (const y of c.c) { if (y < a) a = y; if (y > b) b = y; } return (b - a) / M; }); return { n: d.length, p50: d.length ? percentile(d, 50) : 0, p75: d.length ? percentile(d, 75) : 0, p90: d.length ? percentile(d, 90) : 0 }; };
   CX.go = (s) => s.n >= 5 && s.p75 > 0.006;
   /* ---------------- 외곽선 따라가기 (bd_edge) ---------------- */
-  const AB = [[0, 1], [1, 2], [3, 2], [0, 3]], PINW = 0.5, NEAR0 = 0.015, FREE3 = 0.10, AGAIN = 0.012, PAL0 = 0.45, PAL1 = 0.3, NARROW = 0.006, SAME = 0.004, W_COL = 1, W_RGH = 0.3, W_STR = 0.05, W_DST = 0.03, W_SURE = 0.3, W_STEP = 0.3, RANGE = 0.13, BEND = 0.25, CAP = 6;
+  const AB = [[0, 1], [1, 2], [3, 2], [0, 3]], PINW = 0.5, NEAR0 = 0.015, FREE3 = 0.10, AGAIN = 0.012, PAL0 = 0.45, PAL1 = 0.3, NARROW = 0.006, SAME = 0.004, W_COL = 1, W_RGH = 0.3, W_STR = 0.05, W_DST = 0.03, W_SURE = 0.3, W_STEP = 0.3, W_TIE = 0.05, NEARER = 0.005, RANGE = 0.13, BEND = 0.25, CAP = 6;
   function bestPath(c, N, n, r, m) {
     let J = new Float32Array(n).fill(1e9), Q = new Float32Array(n); const B = new Int8Array(N * n); for (let o = r - m; o <= r + m; o++) J[o] = c[o];
     for (let x = 1; x < N; x++) { const X = x * n; for (let o = 0; o < n; o++) { let v = J[o], k = 0, t; if (o > 0 && (t = J[o - 1] + BEND) < v) { v = t; k = -1; } if (o + 1 < n && (t = J[o + 1] + BEND) < v) { v = t; k = 1; } if (o > 1 && (t = J[o - 2] + 2 * BEND) < v) { v = t; k = -2; } if (o + 2 < n && (t = J[o + 2] + 2 * BEND) < v) { v = t; k = 2; } Q[o] = v + c[X + o]; B[X + o] = k; } const z = J; J = Q; Q = z; }
@@ -15733,6 +15561,7 @@ function rdcEnd() {
       const duel = (x, y) => { let col = band(x, y); if (Math.abs(col) < 0.25) col = 0; return W_COL * col + (x.q - y.q) - W_RGH * (Math.max(0, x.rough - 0.008) - Math.max(0, y.rough - 0.008)) / 0.01 - W_DST * (x.far - y.far) / 0.01; };
       let bi = A.findIndex((l) => l.id === 1); if (A[0].s.ok || bi < 0) bi = 0; let best = -1e9;
       A.forEach((x, c) => { if (!x.s.ok) return; let w = 9; A.forEach((y, o) => { if (o === c || !y.s.ok) return; const T = duel(x, y) + (x.id === 0 ? W_STR : 0) - (y.id === 0 ? W_STR : 0); if (far >= SAME) w = Math.min(w, T); }); if (w > best + 1e-9) { best = w; bi = c; } });
+      if (A[bi].s.ok) { let nb = bi; for (let c = 0; c < A.length; c++) if (c !== bi && A[c].s.ok && A[c].id) { const T = duel(A[bi], A[c]); if (far >= 2 * SAME && T < W_TIE && A[c].far < A[nb].far - NEARER) nb = c; } bi = nb; }   // 거의 비기면(W_TIE 안) 받은 선에 뚜렷이 더 가까운 후보로: 스스로 못 가리면 표지 찾기가 준 자리를 믿음(12-29 21:08 사용자). 선을 잘못 고르는 사진이 나오면 새3D 문서 "선을 잘못 고를 때 다시 볼 것"부터
       if (A[bi].id === 0) for (let c = 0; c < A.length; c++) if (A[c].s.ok && A[c].id) { duel(A[bi], A[c]); if (far < SAME) { bi = c; break; } }
       let sure = 9; for (let c = 0; c < A.length; c++) if (c !== bi && A[c].s.ok) { const T = duel(A[bi], A[c]); if (far > 2 * SAME) sure = Math.min(sure, T); }
       E.s[i] = { ...A[bi].s, from: A[bi].id }; E.s[i].sure = E.s[i].ok && sure > W_SURE; }
@@ -15849,6 +15678,16 @@ function rdcEnd() {
     progress(20, "외곽선 따라가는 중"); await nextFrame(); const ed = CX.traceEdges(photo, qt, holdTurn(holdOf(hold), k, 1)); if (!ed.n && !must) return null;
     const ks = Math.min(1, 3400 / Math.max(photo.cols, photo.rows)); let ph = photo; if (ks < 1) { ph = new CV.Mat(); CV.resize(photo, ph, sz(Math.round(photo.cols * ks), Math.round(photo.rows * ks)), 0, 0, CV.INTER_AREA); } const kq = ph.cols / photo.cols; if (ph !== photo) photo.delete();
     const r = await CX.runScan(ph, longSide, f35, scaled(ed, kq), progress); r.kq = kq; r.ok = ed.s.map((s) => s.ok ? 1 : 0); return r; };
+  // 그림용 3D (bd_hyb2 의 picWarp): 글을 안 보고 네 변만으로 종이 면을 한 번에 맞춰 펌. 돌려줌: { im(RGB Mat), W, H, net, bend }
+  CX.picWarp = function (photo, q0, longSide, f35, hold) {
+    const T0 = now(), ed = CX.traceEdges(photo, q0, holdOf(hold)), T1 = now(), PW = photo.cols, PH = photo.rows, cx = PW / 2, cy = PH / 2, f = f35 > 0 ? f35 / 43.27 * Math.hypot(PW, PH) : 0.72 * Math.max(PW, PH), [tl, tr, br, bl] = ed.q, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), w0 = (dist(tr, tl) + dist(br, bl)) / 2, h0 = (dist(bl, tl) + dist(br, tr)) / 2, sc = longSide / Math.max(w0, h0), W = Math.round(w0 * sc), H = Math.round(h0 * sc);
+    const { I } = persp(ed.q, W, H), m = new Model(W - 1, H - 1, 8, 10, f, cx, cy); m.Lt = (H - 1) * 1.04; Object.assign(m, poseFromH(I, f, cx, cy)); const cor = [{ s: 0, tb: false, px: tl[0], py: tl[1], w: 4 }, { s: m.Wp, tb: false, px: tr[0], py: tr[1], w: 4 }, { s: m.Wp, tb: true, px: br[0], py: br[1], w: 4 }, { s: 0, tb: true, px: bl[0], py: bl[1], w: 4 }], obs = [];
+    ed.s.forEach((s, e) => { if (!s.ok) return; const hor = e % 2 === 0; for (const p of sampleEdge(s, 60)) obs.push({ hor, k: 0, q: p[0] * (hor ? m.Wp : m.Hp), px: p[1], py: p[2], w: 4, e: e + 1 }); });
+    if (!obs.length) for (let e = 0; e < 4; e++) for (let i = 0; i < 20; i++) { const a = ed.q[[0, 1, 3, 0][e]], b = ed.q[[1, 2, 2, 3][e]], u = (i + 0.5) / 20, hor = e % 2 === 0; obs.push({ hor, k: 0, q: u * (hor ? m.Wp : m.Hp), px: a[0] * (1 - u) + b[0] * u, py: a[1] * (1 - u) + b[1] * u, w: 4, e: e + 1 }); }   // 따라간 변이 하나도 없으면 네 모서리를 이은 곧은 변으로
+    fitFast(m, obs, cor, 1, [0], { wIso: 20, lam: 0.05, iters: 25, tol: 1e-3 }); const T2 = now(), Wo = Math.round(m.Wp) + 1, Ho = Math.round(m.Hp) + 1; if (!(Wo > 20 && Ho > 20 && Wo < 3 * W && Ho < 3 * H)) throw new Error("fit"); const { MX, MY } = pageMaps(m, Wo, Ho, 1, 1, 0, 0, 16);
+    const X = MX.data32F, Y = MY.data32F, D = photo.data, v = [[], [], []], g = []; for (let y = 0; y < Ho; y += 12) for (let x = 0; x < Wo; x += 12) { const a = Math.round(X[y * Wo + x]), b = Math.round(Y[y * Wo + x]); if (a < 0 || b < 0 || a >= PW || b >= PH) continue; const o = 3 * (b * PW + a); g.push(0.299 * D[o] + 0.587 * D[o + 1] + 0.114 * D[o + 2]); for (let k = 0; k < 3; k++) v[k].push(D[o + k]); }
+    let paper = new CV.Scalar(255, 255, 255, 255); if (g.length > 10) { const g60 = percentile256(g, 60), c = v.map((l) => percentile256(l.filter((_, i) => g[i] >= g60), 50)); paper = new CV.Scalar(c[0], c[1], c[2], 255); }
+    const im = new CV.Mat(); CV.remap(photo, im, MX, MY, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); del(MX, MY); CX.log = { pic3: 1, edges: Math.round(T1 - T0), fit: Math.round(T2 - T1), warp: Math.round(now() - T2) }; return { im, W: Wo, H: Ho, net: netOf(m), bend: ed.bend }; };
   // 원본 해상도 사진(긴 변 4096 까지, 두 쪽이면 한 번만 - RDC.full). 작업본보다 크지 않으면 null
   CX.fullPhoto = function (srcCanvas) { if (srcCanvas !== ST.src || !ST.img || self.NO_FULLRES) return null; const im = ST.img, fr = Math.min(1, 4096 / Math.max(im.naturalWidth, im.naturalHeight)), rr = ST.rot % 360, w = Math.round(im.naturalWidth * fr), h = Math.round(im.naturalHeight * fr); if (!(Math.max(w, h) > Math.max(srcCanvas.width, srcCanvas.height) * 1.05)) return null;
     const fk = RDC.on ? RDC.full : null; if (fk && fk.im === im && fk.rr === rr && fk.w === w && fk.h === h) return { m: fk.m, keep: true }; const c = document.createElement("canvas"); c.width = (rr % 180) ? h : w; c.height = (rr % 180) ? w : h; const x = c.getContext("2d"); x.translate(c.width / 2, c.height / 2); x.rotate(rr * Math.PI / 180); x.drawImage(im, -w / 2, -h / 2, w, h);
@@ -15892,6 +15731,222 @@ function rdcEnd() {
     } catch (e) { console.warn("책 3D", e); CX.log = { b3: "err " + ((e && e.message) || e) }; return null; } finally { del(photoS, pH, MX, MY, cur); } };
 })();
 /*@NEW3D_END*/
+/*@C2*/
+/* ---- 4. 새 표지 찾기 - 앱 엔진(bd_cover2.cpp)을 그대로 옮긴 것 (12-29 18:18 사용자: 아이폰에도) ----
+   후보(선 · 윤곽 · 덩어리 · 사진 끝)를 점수판 하나로. 기준은 모두 사진에서 잰 범위의 몫. 값과 차례는 C++ 과 같음 - 고칠 때 둘 다.
+   C2.find(rgb Mat) → { q(네 모서리, 사진 화소. 사진 밖일 수 있음), raw(변 따라가기 전), score, nb(사진 끝을 쓴 변), found, t(단계 ms) } · C2.real(rgb, q) = 네 변이 진짜 경계인 몫 */
+(function () {
+  const C2 = self.C2 = { ASK: 1.5 }, PI = Math.PI, min = Math.min, max = Math.max, abs = Math.abs, rnd = Math.round, sqrt = Math.sqrt, clp = (v, a, b) => (v < a ? a : v > b ? b : v), hyp = (a, b) => sqrt(a * a + b * b), now = () => performance.now();
+  const P = { minLen: 0.25, amin: 0.12, tilt: 46, pE: 0.30, pC: 0.055, pL: 0.06, kN: 3, pE5: 0.35, pC5: 0.091, pW: 0.035, wide: 2.5, wE: 0.7, wS: 0.05, gS: 4, pm: 0.6, eIn: 2, wG: 3, wO: 2, wB: 0.5, two: 2, gM: 0.5, gA: 0.7, qT: 0.15, mnF: 0.7, meF: 0.85, mar: 3, out: 0.1, dd: 0.012, nR: 3, tilt9: 0.7,
+    same: 0.012, half: 0.5, long: 0.25, snap: 0.012, snapE: 0.6, snapC: 3, snapG: 1.5, armL: 0.1, armT: 0.5, run: 0.05, fit: 0.8, edgeIn: 0.5, edgeL: 0.03, dup: 0.012, dup2: 0.004, bT: 0.15, bM: 0.7, bD: 0.05, wC: 0.5, rL: 0.15, jD: 0.5, jN: 10, real: 0.5, weak: 1.5, sLen: 0.15, sA: 0.04, sS: 1.6, sR: 0.6 };
+  const OP0 = { walk: true, nJ: 60, nB: 40, cont: 2 }; let OP = OP0; const LM = { len: P.minLen, area: P.amin };
+  const sz = (w, h) => new CV.Size(w, h);
+  // 밝기 · 색을 소수점까지 둔 Lab(L 0~255, a · b 는 128 이 가운데). 돌려줌: { m: Mat(CV_32FC3), d: 그 값 }
+  function labF(rgb, ks) { const f = new CV.Mat(), o = new CV.Mat(); rgb.convertTo(f, CV.CV_32F, 1 / 255); if (ks > 1) CV.GaussianBlur(f, f, sz(ks, ks), 0); CV.cvtColor(f, o, CV.COLOR_RGB2Lab); f.delete(); const p = o.data32F; for (let i = 0, n = p.length; i < n; i += 3) { p[i] *= 2.55; p[i + 1] += 128; p[i + 2] += 128; } return o; }
+  /* 보는 곳만 색을 바꿈(32화소 칸마다 처음 볼 때 한 번). 값은 [밝기 + 41, 1.5 x (a - 128), 1.5 x (b - 128)] 로 담아 둠 */
+  function lazyLab(src) { const W = src.cols, H = src.rows, tw = (W + 31) >> 5, on = new Uint8Array(tw * ((H + 31) >> 5)), p = new Float32Array(3 * W * H), f = new CV.Mat(), t = new CV.Mat(), k3 = sz(3, 3);
+    const make = (tx, ty) => { const x0 = tx << 5, y0 = ty << 5, w = min(32, W - x0), h = min(32, H - y0), gx = max(0, x0 - 1), gy = max(0, y0 - 1), gw = min(W, x0 + w + 1) - gx, gh = min(H, y0 + h + 1) - gy, g = src.roi(new CV.Rect(gx, gy, gw, gh)); g.convertTo(f, CV.CV_32F, 1 / 255); g.delete(); CV.blur(f, f, k3); CV.cvtColor(f, t, CV.COLOR_RGB2Lab); const d = t.data32F;
+      for (let y = 0; y < h; y++) { let a = 3 * ((y + y0 - gy) * gw + x0 - gx), b = 3 * ((y + y0) * W + x0); for (let x = 0; x < w; x++, a += 3, b += 3) { p[b] = 2.55 * d[a] + 41; p[b + 1] = 1.5 * d[a + 1]; p[b + 2] = 1.5 * d[a + 2]; } } };
+    return { W, H, p, px(x, y) { const X = rnd(x), Y = rnd(y); if (X < 1 || Y < 1 || X > W - 2 || Y > H - 2) return -1; const c = (Y >> 5) * tw + (X >> 5); if (!on[c]) { on[c] = 1; make(X >> 5, Y >> 5); } return 3 * (Y * W + X); }, end() { f.delete(); t.delete(); } }; }
+  // ---- 사진에서 재는 세 값: RG 밝기 범위(1~99%) · HI 밝은 끝 · NS 잡티
+  const BK = 8, bkOf = (v) => min(256 * BK - 1, max(0, (v * BK) | 0));
+  function range99(h, n) { let c = 0, lo = 0, hi = 255 * BK; for (let i = 0; i < 256 * BK; i++) { c += h[i]; if (c <= 0.01 * n) lo = i + 1; if (c <= 0.99 * n) hi = i + 1; } return [max(20, (hi - lo) / BK), hi / BK]; }
+  function refOf(rgb, L) { const h = new Int32Array(256 * BK); let n = 0; for (let i = 0; i < L.length; i += 9) { h[bkOf(L[i])]++; n++; } const [RG, hi] = range99(h, n), W = rgb.cols, H = rgb.rows, hn = (H - 1) >> 1, od = new CV.Mat(hn, W, CV.CV_8UC3), s = rgb.data, d = od.data; for (let k = 0; k < hn; k++) d.set(s.subarray(3 * W * (2 * k + 1), 3 * W * (2 * k + 2)), 3 * W * k);
+    const lr = labF(od, 1), q = lr.data32F, g = new Float32Array(hn * ((W - 1) >> 1)); od.delete(); let m = 0; for (let k = 0; k < hn; k++) { const p = 3 * W * k; for (let x = 1; x < W - 1; x += 2) g[m++] = abs(q[p + 3 * x] - 0.5 * (q[p + 3 * (x - 1)] + q[p + 3 * (x + 1)])); } lr.delete(); const gs = g.subarray(0, m).sort(); return { RG, HI: max(20, hi), NS: gs[m >> 1] }; }
+  function edgesOf(lab, l1, l2, c1, c2) { const ch = new CV.MatVector(); CV.split(lab, ch); const e = new CV.Mat(), dx = new CV.Mat(), dy = new CV.Mat(), o = new CV.Mat(); for (let i = 0; i < 3; i++) { const t = ch.get(i); CV.Sobel(t, dx, CV.CV_16S, 1, 0, 3, 16); CV.Sobel(t, dy, CV.CV_16S, 0, 1, 3, 16); t.delete(); CV.Canny1(dx, dy, i ? o : e, 16 * (i ? c1 : l1), 16 * (i ? c2 : l2), false); if (i) CV.bitwise_or(e, o, e); } ch.delete(); dx.delete(); dy.delete(); o.delete(); return e; }
+  const insideQ = (q, x, y) => { let s = 0; for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) & 3], c = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); if (s === 0) s = c; else if (s * c < 0) return false; } return true; };
+  const mid4 = (q) => [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4];
+  // 그 네모와 둘레(1.2배)의 기준: 안팎 색 차이
+  const HB = new Int32Array(256 * BK); function locTh(lab, W, H, q, NS) { const c = mid4(q), g = q.map((p) => [c[0] + (p[0] - c[0]) * 1.2, c[1] + (p[1] - c[1]) * 1.2]); HB.fill(0); let n = 0; const x0 = min(g[0][0], g[1][0], g[2][0], g[3][0]), x1 = max(g[0][0], g[1][0], g[2][0], g[3][0]), y0 = min(g[0][1], g[1][1], g[2][1], g[3][1]), y1 = max(g[0][1], g[1][1], g[2][1], g[3][1]);
+    for (let y = 4; y < H; y += 6) { if (y < y0 || y > y1) continue; for (let x = 4; x < W; x += 6) if (x >= x0 && x <= x1 && insideQ(g, x, y)) { HB[bkOf(lab[3 * (y * W + x)])]++; n++; } } return max(P.pL * range99(HB, n)[0], P.kN * NS); }
+  // ---- 윤곽 · 덩어리
+  const outOf = (q, W, H) => q.some((p) => p[0] < -2 || p[1] < -2 || p[0] > W + 1 || p[1] > H + 1);
+  const shapeOk = (q) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = q[(i + 3) & 3], b = q[i], c = q[(i + 1) & 3], ux = a[0] - b[0], uy = a[1] - b[1], vx = c[0] - b[0], vy = c[1] - b[1], l = hyp(ux, uy) * hyp(vx, vy); if (!l) return false; const s = Math.sign(ux * vy - uy * vx); if (sg && s !== sg) return false; sg = s; const an = Math.acos(clp((ux * vx + uy * vy) / l, -1, 1)) * 57.2958; if (an < 50 || an > 130) return false; } return true; };
+  function refineQ(L7, W, H, q, R, gap, th) { const c = mid4(q), ln = [], col = (x, y) => { x = rnd(x); y = rnd(y); return x < 0 || y < 0 || x >= W || y >= H ? -1 : 3 * (y * W + x); };
+    for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) & 3], dx = b[0] - a[0], dy = b[1] - a[1], L = hyp(dx, dy) + 1e-9; let nx = dy / L, ny = -dx / L; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+      let use = []; for (let j = 0; j < 20; j++) { const u = 0.08 + 0.84 * j / 19, px = a[0] + dx * u, py = a[1] + dy * u; let has = false, bt = 0, bd = th; for (let t = -R; t <= R; t++) { const A = col(px + nx * (t - gap), py + ny * (t - gap)); if (A < 0) continue; const B = col(px + nx * (t + gap), py + ny * (t + gap)); if (B < 0) continue; const u0 = L7[A] - L7[B], u1 = L7[A + 1] - L7[B + 1], u2 = L7[A + 2] - L7[B + 2], d = sqrt(u0 * u0 + u1 * u1 + u2 * u2); if (d > bd) { bd = d; bt = t; has = true; } } if (has) use.push([px + nx * bt, py + ny * bt]); }
+      if (use.length < 6) return q; for (let it = 0; it < 2; it++) { let mx = 0, my = 0, sxx = 0, sxy = 0, syy = 0; for (const p of use) { mx += p[0] / use.length; my += p[1] / use.length; } for (const p of use) { const X = p[0] - mx, Y = p[1] - my; sxx += X * X; sxy += X * Y; syy += Y * Y; } const g = 0.5 * Math.atan2(2 * sxy, sxx - syy), f = [mx, my, Math.cos(g), Math.sin(g)]; const keep = it ? [] : use.filter((p) => abs(-(p[0] - mx) * f[3] + (p[1] - my) * f[2]) <= 2.5); if (it || keep.length < 6) { ln.push(f); break; } use = keep; } }
+    const out = []; let mv = 0; for (let i = 0; i < 4; i++) { const A = ln[(i + 3) & 3], B = ln[i], den = A[2] * B[3] - A[3] * B[2]; if (abs(den) < 0.2) return q; const t = ((B[0] - A[0]) * B[3] - (B[1] - A[1]) * B[2]) / den; out.push([A[0] + A[2] * t, A[1] + A[3] * t]); mv = max(mv, hyp(out[i][0] - q[i][0], out[i][1] - q[i][1])); } return mv > 3 * R ? q : out; }
+  const cntQuad = (c) => { let q = null; try { q = orderQuad(quadFromContour(c)); } catch (e) {} return q; };
+  function contours(E, W, H) { const e = new CV.Mat(), k3 = CV.Mat.ones(3, 3, CV.CV_8U), k5 = CV.Mat.ones(5, 5, CV.CV_8U); CV.dilate(E, e, k3); CV.morphologyEx(e, e, CV.MORPH_CLOSE, k5); k3.delete(); k5.delete(); const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(e, cs, hi, CV.RETR_LIST, CV.CHAIN_APPROX_SIMPLE); e.delete(); hi.delete(); const A = W * H, out = [];
+    for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), q = CV.contourArea(c) < 0.02 * A ? null : cntQuad(c); c.delete(); if (!q) continue; const a = abs(polyArea(q)); if (a < 0.03 * A || a > 0.9 * A || outOf(q, W, H)) continue; out.push({ q, blob: false }); } cs.delete(); return out; }
+  function blobs(E0, W, H) { const e = new CV.Mat(), k5 = CV.Mat.ones(5, 5, CV.CV_8U); CV.morphologyEx(E0, e, CV.MORPH_CLOSE, k5); k5.delete(); const E = e.data, N = W * H, bg = new Uint8Array(N), st = new Int32Array(N); let sp = 0; const push = (i) => { if (!bg[i] && !E[i]) { bg[i] = 1; st[sp++] = i; } };
+    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); } for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); } while (sp) { const i = st[--sp], x = i % W; if (x > 0) push(i - 1); if (x < W - 1) push(i + 1); if (i >= W) push(i - W); if (i < N - W) push(i + W); } e.delete();
+    const m = new CV.Mat(H, W, CV.CV_8U), M = m.data; for (let i = 0; i < N; i++) M[i] = bg[i] ? 0 : 255; openDisk(M, W, H, 5); const cs = new CV.MatVector(), hi = new CV.Mat(); CV.findContours(m, cs, hi, CV.RETR_EXTERNAL, CV.CHAIN_APPROX_SIMPLE); m.delete(); hi.delete(); const out = [];
+    for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), ca = CV.contourArea(c), q = ca < 0.03 * N || ca > 0.9 * N ? null : cntQuad(c); c.delete(); if (!q) continue; const qa = abs(polyArea(q)); if (!qa || ca / qa < 0.88 || !shapeOk(q) || outOf(q, W, H)) continue; out.push({ q, blob: true }); } cs.delete(); return out; }
+  // ---- 선: 경계 점마다 제 방향 → 같은 방향으로 이어진 토막 → 같은 줄의 끊긴 토막 잇기
+  const isect = (anx, any, ar, bnx, bny, br) => { const det = anx * bny - any * bnx; return abs(det) < 1e-9 ? null : [(ar * bny - any * br) / det, (anx * br - ar * bnx) / det]; };
+  const sgNew = () => ({ n: 0, sx: 0, sy: 0, sxx: 0, sxy: 0, syy: 0, len: 0, nx: 0, ny: 0, rho: 0, t0: 0, t1: 0 });
+  const sgFit = (s) => { const n = s.n, mx = s.sx / n, my = s.sy / n, a = s.sxx / n - mx * mx, b = s.sxy / n - mx * my, c = s.syy / n - my * my, th = 0.5 * Math.atan2(2 * b, a - c); s.nx = -Math.sin(th); s.ny = Math.cos(th); if (s.ny < 0 || (s.ny === 0 && s.nx < 0)) { s.nx = -s.nx; s.ny = -s.ny; } s.rho = s.nx * mx + s.ny * my; };
+  const sgT = (s, x, y) => -s.ny * x + s.nx * y;
+  function sgSplit(X, Y, out, dep) { const m = X.length; if (m < 8) return; const s = sgNew(); for (let i = 0; i < m; i++) { const x = X[i], y = Y[i]; s.sx += x; s.sy += y; s.sxx += x * x; s.sxy += x * y; s.syy += y * y; } s.n = m; sgFit(s);
+    const o = new Array(m), t = new Float64Array(m); for (let i = 0; i < m; i++) { o[i] = i; t[i] = sgT(s, X[i], Y[i]); } o.sort((a, b) => t[a] - t[b]); const ax = X[o[0]], ay = Y[o[0]], bx = X[o[m - 1]], by = Y[o[m - 1]], L = hyp(bx - ax, by - ay) + 1e-9; let md = 0, mi = 0;
+    for (let i = 3; i + 3 < m; i++) { const d = abs((bx - ax) * (Y[o[i]] - ay) - (by - ay) * (X[o[i]] - ax)) / L; if (d > md) { md = d; mi = i; } }
+    if (md > 3 && dep < 6 && mi > 8 && mi + 8 < m) { const a = o.slice(0, mi), b = o.slice(mi); sgSplit(a.map((i) => X[i]), a.map((i) => Y[i]), out, dep + 1); sgSplit(b.map((i) => X[i]), b.map((i) => Y[i]), out, dep + 1); return; }
+    s.t0 = t[o[0]]; s.t1 = t[o[m - 1]]; s.len = s.t1 - s.t0 + 1; out.push(s); }
+  let OF = null, OFW = 0;
+  function segLines(e, d, W, H, minLen) { const N = W * H, PW = W + 8, NA = PW * (H + 8), aa = new Float32Array(NA).fill(-1), ac = new Float32Array(NA), as = new Float32Array(NA), mg = new Float32Array(N), pt0 = new Int32Array(N); let n = 0;
+    if (OFW !== PW) { OFW = PW; OF = []; for (let b = 0; b <= 64; b++) { const t = -PI / 2 + PI * b / 64, mx = Math.cos(t), my = Math.sin(t), l = []; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (abs(dx * mx + dy * my) <= 1.05 + 0.12) l.push(dx, dy, dy * PW + dx); OF.push(Int32Array.from(l)); } }
+    const W3 = 3 * W; for (let y = 1; y < H - 1; y++) for (let x = 1, i = y * W + 1; x < W - 1; x++, i++) { if (!e[i]) continue; let gx = 0, gy = 0, m = 0; for (let k = 0; k < 3; k++) { const j = 3 * i + k, u = j - W3, v = j + W3, ax = (d[u + 3] + 2 * d[j + 3] + d[v + 3]) - (d[u - 3] + 2 * d[j - 3] + d[v - 3]), ay = (d[v - 3] + 2 * d[v] + d[v + 3]) - (d[u - 3] + 2 * d[u] + d[u + 3]), q = (k ? 16 : 1) * (ax * ax + ay * ay); if (!k || q > m) { m = q; gx = ax; gy = ay; } } if (!(m > 0)) continue; let a = Math.atan2(gy, gx); if (a < 0) a += PI; const p = (y + 4) * PW + x + 4; aa[p] = a; ac[p] = Math.cos(2 * a); as[p] = Math.sin(2 * a); mg[i] = m; pt0[n++] = i; }
+    let a = new Int32Array(n), b = new Int32Array(n), ka = new Uint32Array(n), kb = new Uint32Array(n); { const u = new Uint32Array(mg.buffer), ct = new Uint32Array(3 * 2048); for (let i = 0; i < n; i++) { const k = ~u[pt0[i]] >>> 0; ka[i] = k; a[i] = pt0[i]; ct[k & 2047]++; ct[2048 + ((k >>> 11) & 2047)]++; ct[4096 + (k >>> 22)]++; }   // 센 순서로(같으면 앞 자리 먼저)
+      for (let h = 0; h < 3; h++) { let z = 0; const o = 2048 * h; for (let i = 0; i < 2048; i++) { const t = ct[o + i]; ct[o + i] = z; z += t; } for (let i = 0; i < n; i++) { const w = ct[o + ((ka[i] >>> (11 * h)) & 2047)]++; kb[w] = ka[i]; b[w] = a[i]; } let t = a; a = b; b = t; t = ka; ka = kb; kb = t; } }
+    const S = [], q = new Int32Array(n), qx = new Int32Array(n), qy = new Int32Array(n);
+    for (let s_ = 0; s_ < n; s_++) { const s0 = a[s_], x0_ = s0 % W, y0_ = (s0 / W) | 0, p0 = (y0_ + 4) * PW + x0_ + 4; if (aa[p0] < 0) continue; let m = 1, cs = ac[p0], sn = as[p0], rr = 0.88 * sqrt(cs * cs + sn * sn); q[0] = p0; qx[0] = x0_; qy[0] = y0_; aa[p0] = -2;
+      for (let h = 0; h < m; h++) { const i = q[h], x0 = qx[h], y0 = qy[h], ma = 0.5 * Math.atan2(sn, cs), mx = Math.cos(ma), my = Math.sin(ma), of = OF[((ma + PI / 2) * (64 / PI) + 0.5) | 0];
+        for (let f = 0; f < of.length; f += 3) { const j = i + of[f + 2]; if (aa[j] < 0) continue; const dx = of[f], dy = of[f + 1]; if (abs(dx * mx + dy * my) > 1.05) continue; const c = ac[j], s = as[j]; if (c * cs + s * sn < rr) continue; cs += c; sn += s; rr = 0.88 * sqrt(cs * cs + sn * sn); aa[j] = -2; q[m] = j; qx[m] = x0 + dx; qy[m++] = y0 + dy; } }
+      if (m >= 8) sgSplit(Array.from(qx.subarray(0, m)), Array.from(qy.subarray(0, m)), S, 0); }
+    const D = max(W, H), G = S.filter((s) => s.len >= 0.018 * D).sort((u, v) => v.len - u.len), used = new Uint8Array(G.length), out = [];
+    for (let i = 0; i < G.length; i++) { if (used[i]) continue; const c = Object.assign({}, G[i]); used[i] = 1; if (c.len < 0.04 * D) break; let more = true;
+      while (more) { more = false; for (let j = i + 1; j < G.length; j++) { if (used[j]) continue; const o = G[j]; if (abs(c.nx * o.nx + c.ny * o.ny) < Math.cos(max(2.5, 100 / o.len) * PI / 180)) continue;
+        const x0 = o.nx * o.rho - o.ny * o.t0, y0 = o.ny * o.rho + o.nx * o.t0, x1 = o.nx * o.rho - o.ny * o.t1, y1 = o.ny * o.rho + o.nx * o.t1; let u = sgT(c, x0, y0), v = sgT(c, x1, y1); if (u > v) { const t = u; u = v; v = t; }
+        const gap = max(u - c.t1, c.t0 - v); if (gap > max(0.05 * D, 0.35 * (c.t1 - c.t0)) || gap < -0.3 * o.len) continue; const tol = 0.004 * D + 0.012 * max(0, gap); if (abs(c.nx * x0 + c.ny * y0 - c.rho) > tol || abs(c.nx * x1 + c.ny * y1 - c.rho) > tol) continue;
+        const px0 = c.nx * c.rho - c.ny * c.t0, py0 = c.ny * c.rho + c.nx * c.t0, px1 = c.nx * c.rho - c.ny * c.t1, py1 = c.ny * c.rho + c.nx * c.t1; for (const k of ["n", "sx", "sy", "sxx", "sxy", "syy", "len"]) c[k] += o[k]; sgFit(c); const ts = [sgT(c, px0, py0), sgT(c, px1, py1), sgT(c, x0, y0), sgT(c, x1, y1)]; c.t0 = min(...ts); c.t1 = max(...ts); used[j] = 1; more = true; } }
+      if (c.len >= minLen) out.push(c); }
+    return out.sort((u, v) => v.len - u.len); }
+  const cpX = (x) => ({ ok: x.ok, q: x.q.slice(), L4: x.L4.slice(), L5: x.L5.slice(), kp: x.kp.slice(), bd: x.bd.slice(), S: x.S.slice(), gs: x.gs.map((g) => g.slice()), os: x.os.slice(), evs: x.evs.slice(), pcs: x.pcs.slice(), co: x.co.slice(), cs: x.cs, nout: x.nout, nb: x.nb, ev: x.ev, pc: x.pc, gap: x.gap, over: x.over, ar: x.ar, mn: x.mn, me: x.me });
+  const inB = new Float64Array(3 * 256), ouB = new Float64Array(3 * 256), sB = new Float64Array(3 * 64);
+  function cover(rgb512, lab3, R0, big, srcW, srcH, extra, quick, R9) { let T0 = now(); const lap = (k) => { const n = now(); R9.t[k] += n - T0; T0 = n; };
+    const sc = min(1, 512 / max(srcW, srcH)), W = rgb512.cols, H = rgb512.rows, D = max(W, H), DG = hyp(W, H), MS = min(W, H), LB = lab3.data32F.slice(), RG = R0.RG, NS = R0.NS, e2 = max(P.pE * RG, 12 * NS), e1 = max(P.pE * RG * 25 / 60, 5 * NS), c2_ = P.pC * R0.HI, c1 = c2_ * 6 / 14; let TH = max(P.pL * 0.891 * RG, P.kN * NS);
+    const eM = edgesOf(lab3, e1, e2, c1, c2_), E = eM.data.slice(); eM.delete(); const dd = max(2, rnd(P.dd * D)), nR = P.nR, outM = P.out, ST2 = 2, NT = Math.ceil(2 * DG / ST2) + 2; let M9; { const m9 = new CV.Mat(); CV.blur(lab3, m9, sz(3, 3)); M9 = m9.data32F.slice(); m9.delete(); }
+    const col = (x, y) => { const X = rnd(x), Y = rnd(y); return X < 1 || Y < 1 || X > W - 2 || Y > H - 2 ? -1 : 3 * (Y * W + X); };   // 둘레 9칸의 색 평균이 있는 자리(없으면 -1)
+    const side1 = (x, y, nx, ny, s) => { let c = col(x + s * nx * dd, y + s * ny * dd); if (c >= 0) return c; for (let d = dd - 1; d >= nR; d--) { c = col(x + s * nx * d, y + s * ny * d); if (c >= 0) return c; } return -1; };
+    const dE = (i, j) => { const l = M9[i] - M9[j], a = 1.5 * (M9[i + 1] - M9[j + 1]), b = 1.5 * (M9[i + 2] - M9[j + 2]); return sqrt(l * l + a * a + b * b); };
+    const eOn = (x, y, nx, ny, tl) => { for (let o = -tl; o <= tl; o++) { const u = rnd(x + nx * o), v = rnd(y + ny * o); if (u >= 0 && v >= 0 && u < W && v < H && E[v * W + u]) return true; } return false; };
+    const prof = (c) => { c.tx = -c.ny; c.ty = c.nx; c.x0 = c.nx * c.rho; c.y0 = c.ny * c.rho; const OK = c.OK = new Int32Array(NT + 1), VA = c.VA = new Int32Array(NT + 1), ED = c.ED = new Int32Array(NT + 1); let tot = 0, run = 0, rs = -DG;
+      for (let i = 0; i < NT; i++) { const t = -DG + i * ST2, x = c.x0 + c.tx * t, y = c.y0 + c.ty * t; let ok = 0, va = 0; if (x >= 0 && y >= 0 && x < W && y < H) { const a = side1(x, y, c.nx, c.ny, 1); if (a >= 0) { const b = side1(x, y, c.nx, c.ny, -1); if (b >= 0) { va = 1; if (dE(a, b) > TH) ok = 1; } } }
+        OK[i + 1] = OK[i] + ok; VA[i + 1] = VA[i] + va; ED[i + 1] = ED[i] + (va && eOn(x, y, c.nx, c.ny, 1) ? 1 : 0); if (va) { if (run <= 0) rs = t; run = max(0, run + (ok ? 1 : -1.5)); if (run > tot) { tot = run; c.r0 = rs; c.r1 = t; } } } c.tot = tot; };
+    const mkL = (nx, ny, rho, len, border) => ({ nx, ny, rho, len, border: !!border, tx: 0, ty: 0, x0: 0, y0: 0, tot: 0, OK: null, VA: null, ED: null, r0: 0, r1: 0 });
+    const tOf = (c, p) => (p[0] - c.x0) * c.tx + (p[1] - c.y0) * c.ty, idx = (t) => clp(rnd((t + DG) / ST2), 0, NT);
+    const sup = (c, p, q) => { let a = tOf(c, p), b = tOf(c, q); if (a > b) { const t = a; a = b; b = t; } const m = 0.06 * (b - a), i0 = idx(a + m), i1 = idx(b - m), v = c.VA[i1] - c.VA[i0]; return v >= 8 ? (c.OK[i1] - c.OK[i0]) / v : 0; };
+    const lineOf = (a, b) => { const L = hyp(b[0] - a[0], b[1] - a[1]) + 1e-9; let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L; if (ny < 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; } return mkL(nx, ny, nx * a[0] + ny * a[1], L); };
+    const TOPN = 16, AX = Math.cos(P.tilt * PI / 180), A = W * H, ANG = 22, BL = [mkL(0, 1, 0, 0, 1), mkL(0, 1, H - 1, 0, 1), mkL(1, 0, 0, 0, 1), mkL(1, 0, W - 1, 0, 1)];
+    const make = (h1, v2, h2, v1) => { const l = [h1, v2, h2, v1], q = [], bd = [false, false, false, false]; let nb = 0, nout = 0; for (let i = 0; i < 4; i++) { const a = l[(i + 3) & 3], b = l[i], p = isect(a.nx, a.ny, a.rho, b.nx, b.ny, b.rho); if (!p) return null; q.push(p); if (b.border) { bd[i] = true; nb++; } } if (nb > 3) return null;
+      for (let i = 0; i < 4; i++) { const p = q[i], lim = l[i].border || l[(i + 3) & 3].border ? 0.02 : max(0.02, outM); if (p[0] < -lim * W || p[1] < -lim * H || p[0] > (1 + lim) * W || p[1] > (1 + lim) * H) return null; if (p[0] < -0.02 * W || p[1] < -0.02 * H || p[0] > 1.02 * W || p[1] > 1.02 * H) nout++; } if (nout > 2) return null; const ar = abs(polyArea(q)) / A; if (ar < LM.area || ar > (nb ? 0.995 : 0.92)) return null;
+      for (let i = 0; i < 4; i++) { const p = q[(i + 3) & 3], o = q[i], r = q[(i + 1) & 3], ux = p[0] - o[0], uy = p[1] - o[1], vx = r[0] - o[0], vy = r[1] - o[1]; if (ux * vy - uy * vx >= 0) return null; const an = Math.acos(clp((ux * vx + uy * vy) / (hyp(ux, uy) * hyp(vx, vy) + 1e-9), -1, 1)) * 57.2958; if (abs(an - 90) > ANG) return null; }
+      const S = [1, 1, 1, 1]; let mn = 9, me = 0, n = 0; for (let i = 0; i < 4; i++) { if (bd[i]) continue; S[i] = sup(l[i], q[i], q[(i + 1) & 3]); mn = min(mn, S[i]); me += S[i]; n++; }
+      return { ok: true, q, L4: l, L5: [null, null, null, null], kp: [null, null, null, null], bd, S, gs: [[0, 0], [0, 0], [0, 0], [0, 0]], os: [0, 0, 0, 0], evs: [0, 0, 0, 0], pcs: [0, 0, 0, 0], co: [0, 0, 0, 0], cs: 0, nout, nb, ev: 0, pc: 0, gap: 0, over: 0, ar, mn, me: me / n }; };
+    // 변 위의 자리 [x, y, 선]. 휜 변(L5)이면 앞 모서리 ~ 교차점은 L4, 그 뒤는 L5
+    const eAt = (x, i, t) => { const a = x.q[i], b = x.q[(i + 1) & 3]; if (!x.L5[i]) return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, x.L4[i]]; const K = x.kp[i], la = hyp(K[0] - a[0], K[1] - a[1]) + 1e-9, lb = hyp(b[0] - K[0], b[1] - K[1]) + 1e-9, s = t * (la + lb); return s < la ? [a[0] + (K[0] - a[0]) * s / la, a[1] + (K[1] - a[1]) * s / la, x.L4[i]] : [K[0] + (b[0] - K[0]) * (s - la) / lb, K[1] + (b[1] - K[1]) * (s - la) / lb, x.L5[i]]; };
+    const Lz = (x, i, z) => (z && x.L5[i] ? x.L5[i] : x.L4[i]);
+    const warp = (x, u, v) => { const q = x.q; let X = (1 - v) * ((1 - u) * q[0][0] + u * q[1][0]) + v * ((1 - u) * q[3][0] + u * q[2][0]), Y = (1 - v) * ((1 - u) * q[0][1] + u * q[1][1]) + v * ((1 - u) * q[3][1] + u * q[2][1]); for (let i = 0; i < 4; i++) if (x.L5[i]) { const t = clp(i === 0 ? u : i === 1 ? v : i === 2 ? 1 - u : 1 - v, 0, 1), w = i === 0 ? 1 - v : i === 1 ? u : i === 2 ? v : 1 - u, a = q[i], b = q[(i + 1) & 3], e = eAt(x, i, t); X += w * (e[0] - a[0] - (b[0] - a[0]) * t); Y += w * (e[1] - a[1] - (b[1] - a[1]) * t); } return [X, Y]; };
+    // ---- 점수판
+    const onAt = (l, X, Y, tl) => { const a = side1(X, Y, l.nx, l.ny, 1); if (a < 0) return -1; const b = side1(X, Y, l.nx, l.ny, -1); if (b < 0) return -1; return dE(a, b) > TH && eOn(X, Y, l.nx, l.ny, tl) ? 1 : 0; };   // -1 못 봄
+    const gapOf = (x) => { let sum = 0; for (let i = 0; i < 4; i++) { x.gs[i][0] = x.gs[i][1] = 0; if (x.bd[i]) continue; for (let z = 0; z < 2; z++) { const a = x.q[(i + z) & 3], b = x.q[(i + 1 - z) & 3], n = max(30, hyp(b[0] - a[0], b[1] - a[1]) * 0.5) | 0, need = max(4, 0.03 * n) | 0; let run = 0, miss = 0, hit = false; for (let k = 0; k < n; k++) { const t = 0.5 * k / n; let on; if (x.L5[i]) { const p = eAt(x, i, z ? 1 - t : t); on = onAt(p[2], p[0], p[1], dd); } else on = onAt(x.L4[i], a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, dd); if (on < 0) continue; miss++; run = on ? run + 1 : 0; if (run >= need) { hit = true; miss -= need; break; } } const g = hit ? 0.5 * miss / n : miss >= need ? 0.5 : 0; sum += g; x.gs[i][z] = g; } } return sum; };
+    const overOf = (x) => { const ex = [[0, 0], [0, 0], [0, 0], [0, 0]]; for (let i = 0; i < 4; i++) if (!x.bd[i]) for (let z = 0; z < 2; z++) { const a = x.q[(i + z) & 3], b = x.L5[i] ? x.kp[i] : x.q[(i + 1 - z) & 3], L = hyp(b[0] - a[0], b[1] - a[1]) + 1e-9, ux = (a[0] - b[0]) / L, uy = (a[1] - b[1]) / L, n = max(10, 0.25 * L) | 0, l = Lz(x, i, z); let last = 0, off = 0; for (let k = 0; k < n; k++) { const on = onAt(l, a[0] + ux * (k + dd), a[1] + uy * (k + dd), 2); if (on < 0) break; if (on) { last = k + 1; off = 0; } else if (++off > 4) break; } ex[i][z] = 0.25 * min(1, last / n); }
+      let s = 0; for (let i = 0; i < 4; i++) s += x.os[i] = 2 * min(ex[(i + 3) & 3][1], ex[(i + 1) & 3][0]); return s; };
+    const local = (x) => { TH = locTh(LB, W, H, x.q, NS); let mn = 9, me = 0, nr = 0; for (let i = 0; i < 4; i++) if (!x.bd[i]) { const a = x.q[i], b = x.q[(i + 1) & 3], m = max(12, hyp(b[0] - a[0], b[1] - a[1]) / 3) | 0; let ok = 0, v = 0; for (let k = 0; k < m; k++) { const p = eAt(x, i, 0.06 + 0.88 * (k + 0.5) / m), l = p[2], u = side1(p[0], p[1], l.nx, l.ny, 1); if (u < 0) continue; const w = side1(p[0], p[1], l.nx, l.ny, -1); if (w < 0) continue; v++; if (dE(u, w) > TH) ok++; } if (v < 0.5 * m && x.nb < 3) { x.bd[i] = true; x.nb++; x.S[i] = 1; continue; } if (v >= 4) x.S[i] = ok / v; mn = min(mn, x.S[i]); me += x.S[i]; nr++; } if (nr) { x.mn = mn; x.me = me / nr; } };
+    // 그늘 고르게 펴기: 네모 안 9x9 점의 밝기(로그)에 기운 평면
+    const tiltOf = (q) => { const c = mid4(q), X = [], Y = [], Z = []; for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const u = 0.1 + 0.1 * i, v = 0.1 + 0.1 * j, x = (1 - v) * ((1 - u) * q[0][0] + u * q[1][0]) + v * ((1 - u) * q[3][0] + u * q[2][0]), y = (1 - v) * ((1 - u) * q[0][1] + u * q[1][1]) + v * ((1 - u) * q[3][1] + u * q[2][1]), k = col(x, y); if (k >= 0) { X.push((x - c[0]) / D); Y.push((y - c[1]) / D); Z.push(Math.log(M9[k] + 41)); } } const n = X.length; if (n < 40) return null;
+      let a = 0, b = 0, m = 0; const w = new Float64Array(n).fill(1); for (let it = 0; it < 12; it++) { const M = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; for (let i = 0; i < n; i++) { const x = X[i], y = Y[i], z = Z[i], k = w[i]; M[0][0] += k * x * x; M[0][1] += k * x * y; M[0][2] += k * x; M[0][3] += k * x * z; M[1][1] += k * y * y; M[1][2] += k * y; M[1][3] += k * y * z; M[2][2] += k; M[2][3] += k * z; } M[1][0] = M[0][1]; M[2][0] = M[0][2]; M[2][1] = M[1][2]; M[0][0] += 1e-6; M[1][1] += 1e-6;
+        for (let c0 = 0; c0 < 3; c0++) { let pv = c0; for (let r = c0 + 1; r < 3; r++) if (abs(M[r][c0]) > abs(M[pv][c0])) pv = r; const t = M[c0]; M[c0] = M[pv]; M[pv] = t; if (abs(M[c0][c0]) < 1e-12) return null; for (let r = 0; r < 3; r++) if (r !== c0) { const f = M[r][c0] / M[c0][c0]; for (let k = c0; k < 4; k++) M[r][k] -= f * M[c0][k]; } } a = M[0][3] / M[0][0]; b = M[1][3] / M[1][1]; m = M[2][3] / M[2][2]; for (let i = 0; i < n; i++) w[i] = 1 / max(0.01, abs(Z[i] - a * X[i] - b * Y[i] - m)); }
+      let k = 0; for (let i = 0; i < n; i++) if (abs(Z[i] - a * X[i] - b * Y[i] - m) < 0.05) k++; return k < P.tilt9 * n ? null : { a, b, cx: c[0], cy: c[1] }; };
+    // 그 자리의 색(그늘을 편 것)을 B 의 n 번째에 [밝기 + 41, 1.5a, 1.5b] 로 담음. 사진 밖이면 false
+    const put = (T, X, Y, B, n) => { const c = col(X, Y); if (c < 0) return false; let l = M9[c] + 41, a = 1.5 * (M9[c + 1] - 128), b = 1.5 * (M9[c + 2] - 128); if (T) { const k = Math.exp(-(T.a * (X - T.cx) + T.b * (Y - T.cy)) / D); l *= k; a *= k; b *= k; } B[3 * n] = l; B[3 * n + 1] = a; B[3 * n + 2] = b; return true; };
+    // 셋째로 가까운 색까지의 거리. shade = 어두워진 것(그림자)도 같은 색
+    const near3 = (B, n, cl, ca, cb, shade) => { const nc = cl * cl + ca * ca + cb * cb; let d0 = 1e18, d1 = 1e18, d2 = 1e18; for (let i = 0, e = 3 * n; i < e; i += 3) { const zl = B[i], za = B[i + 1], zb = B[i + 2]; let a = zl - cl, b = za - ca, g = zb - cb, r = a * a + b * b + g * g; if (shade) { const nz = zl * zl + za * za + zb * zb; if (nc < nz && nc > 0.09 * nz) { const k = sqrt(nc / nz); a = cl - k * zl; b = ca - k * za; g = cb - k * zb; const s = a * a + b * b + g * g; if (s < r) r = s; } } if (r < d2) { if (r < d1) { d2 = d1; if (r < d0) { d1 = d0; d0 = r; } else d1 = r; } else d2 = r; } } return sqrt(d2); };
+    const colorOf = (x, T) => { let ni = 0, no = 0; const c = mid4(x.q); for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const p = warp(x, 0.1 + 0.1 * i, 0.1 + 0.1 * j); if (put(T, p[0], p[1], inB, ni)) ni++; }
+      const strip = (i, off, n, B, m) => { for (let k = 0; k < n; k++) { const p = eAt(x, i, 0.06 + 0.88 * (k + 0.5) / n), l = p[2], sg = (c[0] - p[0]) * l.nx + (c[1] - p[1]) * l.ny > 0 ? 1 : -1; let ok = put(T, p[0] + sg * l.nx * off, p[1] + sg * l.ny * off, B, m); if (!ok && off === -dd) for (let d = dd - 1; d >= nR && !ok; d--) ok = put(T, p[0] - sg * l.nx * d, p[1] - sg * l.ny * d, B, m); if (ok) m++; } return m; };
+      for (let i = 0; i < 4; i++) if (!x.bd[i]) for (let m = 1; m <= 3; m++) no = strip(i, -m * dd, 14, ouB, no);
+      x.pc = 0; const mar = P.mar * TH / 14; for (let i = 0; i < 4; i++) { const n = strip(i, x.bd[i] ? P.eIn : dd, 16, sB, 0); x.pcs[i] = 0; if (!n) continue; let b = 0; for (let k = 0; k < n; k++) { const l = sB[3 * k], u = sB[3 * k + 1], v = sB[3 * k + 2]; if ((no >= 3 ? near3(ouB, no, l, u, v, true) : 31622.8) + mar < (ni >= 3 ? near3(inB, ni, l, u, v, false) : 31622.8)) b++; } x.pcs[i] = b / n; x.pc = max(x.pc, x.pcs[i]); } };
+    const evOf = (x, T) => { x.ev = 0; for (let a = 0; a < 2; a++) { let nr = 0; for (let i = 0; i < 8; i++) for (let j = 0; j < 14; j++) { const w = 0.3 + 0.4 * i / 7, z = 0.08 + 0.84 * j / 13, p = a ? warp(x, w, z) : warp(x, z, w); if (put(T, p[0], p[1], inB, nr)) nr++; }
+      const T2 = TH * TH, frac = (w0, w1) => { let n = 0, m = 0; for (let i = 0; i < 3; i++) for (let j = 0; j < 14; j++) { const w = w0 + (w1 - w0) * i / 2, z = 0.08 + 0.84 * j / 13, p = a ? warp(x, w, z) : warp(x, z, w); if (!put(T, p[0], p[1], sB, 0)) continue; n++; const l = sB[0], u = sB[1], v = sB[2]; let k = 0; for (let r = 0, e = 3 * nr; r < e; r += 3) { const d0 = l - inB[r], d1 = u - inB[r + 1], d2 = v - inB[r + 2]; if (d0 * d0 + d1 * d1 + d2 * d2 < T2 && ++k >= 3) break; } if (k >= 3) m++; } return [n ? m / n : 0, n >= 14]; };
+      for (let s = 0; s < 2; s++) { const side = a ? (s ? 1 : 3) : (s ? 2 : 0), i = frac(s ? 0.96 : 0.04, s ? 0.985 : 0.015)[0]; if (x.bd[side]) x.evs[side] = i; else { const o = frac(s ? 1.02 : -0.02, s ? 1.05 : -0.05); x.evs[side] = o[1] ? i - o[0] : 0; } x.ev += x.evs[side] / 4; } } };
+    // 모서리 바깥 종이색(심판)
+    const cornOf = (x) => { x.cs = 0; const T = tiltOf(x.q), ct = mid4(x.q); let nbg = 0; for (let i = 0; i < 4; i++) if (!x.bd[i]) for (let k = 0; k < 10; k++) { const p = eAt(x, i, 0.3 + 0.4 * (k + 0.5) / 10), l = p[2], g = (p[0] - ct[0]) * l.nx + (p[1] - ct[1]) * l.ny > 0 ? 1 : -1; for (let d = 1; d <= 3; d++) if (put(T, p[0] + g * l.nx * d * dd, p[1] + g * l.ny * d * dd, ouB, nbg)) nbg++; }
+      for (let c = 0; c < 4; c++) { x.co[c] = 0; const j = (c + 3) & 3; if (x.bd[c] && x.bd[j]) continue; const u0 = c === 1 || c === 2 ? 1 : 0, v0 = c >= 2 ? 1 : 0, su = u0 ? -1 : 1, sv = v0 ? -1 : 1; let ni = 0; for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) { const p = warp(x, u0 + su * (0.04 + 0.0525 * a), v0 + sv * (0.04 + 0.0525 * b)); if (put(T, p[0], p[1], inB, ni)) ni++; } if (ni < 10) continue;
+        const o = x.q[c]; let n = 0, m = 0; const look = (X, Y) => { if (!put(T, X, Y, sB, 0)) return; n++; const l = sB[0], u = sB[1], v = sB[2]; let k = 0; for (let r = 0; r < 3 * ni; r += 3) { const d0 = l - inB[r], d1 = u - inB[r + 1], d2 = v - inB[r + 2]; if (sqrt(d0 * d0 + d1 * d1 + d2 * d2) < TH && ++k >= 3) break; } if (k >= 3 && (nbg < 6 || near3(inB, ni, l, u, v, false) < near3(ouB, nbg, l, u, v, true))) m++; };
+        const od = []; for (let s = 0; s < 2; s++) { const i = s ? j : c, l = Lz(x, i, s), g = (o[0] - ct[0]) * l.nx + (o[1] - ct[1]) * l.ny > 0 ? 1 : -1, v = [g * l.nx, g * l.ny]; od.push(v); if (x.bd[i]) continue; for (let k = 0; k < 6; k++) { const t = P.rL * (k + 0.5) / 6, p = eAt(x, i, s ? 1 - t : t); for (let d = 1; d <= 2; d++) look(p[0] + v[0] * d * dd, p[1] + v[1] * d * dd); } }
+        if (!x.bd[c] && !x.bd[j]) for (let a = 1; a <= 2; a++) for (let b = 1; b <= 2; b++) look(o[0] + (od[0][0] * a + od[1][0] * b) * dd, o[1] + (od[0][1] * a + od[1][1] * b) * dd); if (n >= 8) x.co[c] = m / n; x.cs += x.co[c]; } };
+    const realOf = (x) => realSides((i, t) => { const p = eAt(x, i, t); return [p[0], p[1], p[2].nx, p[2].ny]; }, x.bd, col, M9, dd, TH);
+    const judge = (x) => { local(x); const T = tiltOf(x.q); colorOf(x, T); x.gap = gapOf(x); x.over = overOf(x); evOf(x, T); };
+    const PM = [1, P.pm, P.pm ** 2, P.pm ** 3, P.pm ** 4], score = (x) => { const v = x.mn + x.me - (x.nb === 2 ? P.two : 1) * x.pc - P.wG * x.gap - P.wO * x.over + P.wB * x.ev - P.wC * x.cs; return v * (v > 0 ? PM[x.nb] : 1); };
+    const same = (a, b, i) => { if (a.bd[i] !== b.bd[i]) return false; if (a.bd[i]) return true; for (let z = 0; z < 2; z++) { const l = Lz(a, i, z), m = Lz(b, i, z), p = b.q[(i + z) & 3], q = a.q[(i + z) & 3]; if (abs(l.nx * p[0] + l.ny * p[1] - l.rho) > P.same * D || abs(m.nx * q[0] + m.ny * q[1] - m.rho) > P.same * D) return false; } return true; };
+    let wm = 1; const more = (x, y, i, z) => { const c = Lz(x, i, z), a = tOf(c, x.q[(i + z) & 3]), o = tOf(c, x.L5[i] ? x.kp[i] : x.q[(i + 1 - z) & 3]), b = tOf(c, y.q[(i + z) & 3]), sg = a > o ? 1 : -1; if ((a - b) * sg <= P.same * D) return -1; const i0 = idx(min(a, b)), i1 = idx(max(a, b)), v = c.VA[i1] - c.VA[i0]; wm = abs(a - b) / max(1, abs(a - o)); return v >= 8 ? (c.OK[i1] - c.OK[i0]) / v : -1; };
+    const part = (x, y, F) => { let mn = 9, me = 0, pc = 0, ev = 0, gap = 0, ov = 0, nw = 0, nr = 0, nb = 0, cz = 0; for (let c = 0; c < 4; c++) if (F[c] || F[(c + 3) & 3]) cz += x.co[c]; for (let i = 0; i < 4; i++) { for (let z = 0; z < 2; z++) { const c = (i + z) & 3; if (F[c] || F[(c + 3) & 3]) gap += x.gs[i][z]; } if (!F[i]) continue; ov += x.os[i]; pc = max(pc, x.pcs[i]); ev += x.evs[i]; if (x.bd[i]) nb++; else { mn = min(mn, x.S[i]); me += x.S[i]; nr++; } } for (let i = 0; i < 4; i++) if (!F[i] && !x.bd[i]) for (let z = 0; z < 2; z++) { const e = more(x, y, i, z); if (e >= 0) { const w = min(1, wm / P.long); mn = min(mn, 1 - w * (1 - e)); me += w * e; nw += w; } } if (!nr && nw <= 0) { mn = 1; me = 1; } else me /= nr + nw;
+      const v = mn + me - (x.nb === 2 ? P.two : 1) * pc - P.wG * gap - P.wO * ov + P.wB * ev / 4 - P.wC * cz; return v * (v > 0 ? PM[nb] : 1); };
+    const duel = (a, b) => { const F = [false, false, false, false]; let n = 0; for (let i = 0; i < 4; i++) { F[i] = !same(a, b, i); n += F[i] ? 1 : 0; } if (!n) return 0; if (n > 2) return score(a) - score(b); const dv = part(a, b, F) - part(b, a, F); return n === 2 ? P.half * dv + (1 - P.half) * (score(a) - score(b)) : dv; };
+    lap(1); let cands = [], fast = false; for (const q0 of quick) { const q = q0.map((p) => [p[0] * sc, p[1] * sc]), l = [0, 1, 2, 3].map((i) => lineOf(q[i], q[(i + 1) & 3])); l.forEach(prof); const x = make(l[0], l[1], l[2], l[3]); if (!x) continue; judge(x); if (x.mn >= 0.9 && x.pc + x.gap + x.over <= P.qT) { cands = [x]; fast = true; break; } }
+    let cl = [], ex = [], hz = [], vt = [];
+    if (!fast) {
+      for (const g of segLines(E, LB, W, H, 0.12 * MS)) if (!cl.some((c) => { const dot = c.nx * g.nx + c.ny * g.ny; return abs(dot) > 0.99905 && abs(c.rho - Math.sign(dot) * g.rho) < 0.006 * D; })) cl.push(mkL(g.nx, g.ny, g.rho, g.len));
+      for (const q0 of extra) { const q = q0.map((p) => [p[0] * sc, p[1] * sc]); for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) & 3], c = lineOf(a, b); if (c.len < LM.len * MS || (a[0] < 6 && b[0] < 6) || (a[1] < 6 && b[1] < 6) || (a[0] > W - 7 && b[0] > W - 7) || (a[1] > H - 7 && b[1] > H - 7)) continue; const du = (o) => { const dot = o.nx * c.nx + o.ny * c.ny; return abs(dot) > 0.9998 && abs(o.rho - Math.sign(dot) * c.rho) < 0.004 * D && o.len >= LM.len * MS; }; if (!cl.some(du) && !ex.some(du)) ex.push(c); } }
+      cl.forEach(prof); ex.forEach(prof);
+      // 선 자리 맞추기
+      { const R_ = max(2, Math.ceil(P.snap * D / 0.5)) | 0, K_ = 2 * R_ + 1, u3 = new Float64Array(3), v3 = new Float64Array(3), tb = new Float32Array(80 * K_);
+        const bil = (x, y, o) => { if (x < 1 || y < 1 || x > W - 2.01 || y > H - 2.01) return false; const X = x | 0, Y = y | 0, fx = x - X, fy = y - Y, a = 3 * (Y * W + X), b = a + 3 * W; for (let k = 0; k < 3; k++) o[k] = (1 - fy) * ((1 - fx) * LB[a + k] + fx * LB[a + k + 3]) + fy * ((1 - fx) * LB[b + k] + fx * LB[b + k + 3]); return true; };
+        const snap = (c) => { const L_ = c.r1 - c.r0; if (c.tot <= 0 || L_ < 0.1 * MS) return; { const i0 = idx(c.r0), i1 = idx(c.r1); if (c.ED[i1] - c.ED[i0] >= P.snapE * (i1 - i0)) return; } const n = clp(L_ / 4, 16, 80) | 0; tb.fill(0, 0, n * K_); for (let i = 0; i < n; i++) { const t = c.r0 + L_ * (i + 0.5) / n, x = c.x0 + c.tx * t, y = c.y0 + c.ty * t; for (let k = 0; k < K_; k++) { const o = (k - R_) * 0.5; if (bil(x + c.nx * (o + P.snapG), y + c.ny * (o + P.snapG), u3) && bil(x + c.nx * (o - P.snapG), y + c.ny * (o - P.snapG), v3)) { const d0 = u3[0] - v3[0], d1 = 1.5 * (u3[1] - v3[1]), d2 = 1.5 * (u3[2] - v3[2]); tb[i * K_ + k] = min(P.snapC, sqrt(d0 * d0 + d1 * d1 + d2 * d2) / TH); } } }
+          const val = (a, b) => { let s = 0; for (let i = 0; i < n; i++) s += tb[i * K_ + ((a + (b - a) * (i + 0.5) / n + 0.5) | 0)]; return s; }; let ba = R_, bb = R_, bv = val(ba, bb); for (let it = 0; it < 4 * R_; it++) { let na = ba, nb = bb, nv = bv; for (let u = -2; u <= 2; u++) for (let w = -2; w <= 2; w++) { const a = ba + u, b = bb + w; if (a < 0 || b < 0 || a >= K_ || b >= K_) continue; const v = val(a, b); if (v > nv * 1.0001) { nv = v; na = a; nb = b; } } if (na === ba && nb === bb) break; ba = na; bb = nb; bv = nv; }
+          if (ba === R_ && bb === R_) return; const oa = (ba - R_) * 0.5, ob = (bb - R_) * 0.5, m = lineOf([c.x0 + c.tx * c.r0 + c.nx * oa, c.y0 + c.ty * c.r0 + c.ny * oa], [c.x0 + c.tx * c.r1 + c.nx * ob, c.y0 + c.ty * c.r1 + c.ny * ob]); c.nx = m.nx; c.ny = m.ny; c.rho = m.rho; c.tot = 0; prof(c); };
+        cl.forEach(snap); ex.forEach(snap); const sm = (a, b) => { for (let z = 0; z < 2; z++) { const t = z ? a.r1 : a.r0, x = a.x0 + a.tx * t, y = a.y0 + a.ty * t; if (abs(b.nx * x + b.ny * y - b.rho) > 0.002 * D) return false; } return true; };
+        const a1 = [], a2 = [], add = (O, c) => { for (const V of [a1, a2]) for (const o of V) if (o.tot > 0 && c.tot > 0 && sm(c, o) && sm(o, c)) { o.len = max(o.len, c.len); return; } O.push(c); }; for (const c of cl) add(a1, c); for (const c of ex) add(a2, c); cl = a1; ex = a2; }
+      lap(1); const yAt = (l) => (l.rho - l.nx * W / 2) / l.ny, xAt = (l) => (l.rho - l.ny * H / 2) / l.nx; for (const c of cl) if (c.len >= LM.len * MS) { if (abs(c.ny) >= AX) hz.push(c); if (abs(c.nx) >= AX) vt.push(c); } hz = hz.sort((a, b) => b.tot - a.tot).slice(0, TOPN); vt = vt.sort((a, b) => b.tot - a.tot).slice(0, TOPN); for (const c of ex) { if (abs(c.ny) >= AX) hz.push(c); if (abs(c.nx) >= AX) vt.push(c); }
+      hz.sort((a, b) => yAt(a) - yAt(b)); vt.sort((a, b) => xAt(a) - xAt(b)); hz.unshift(BL[0]); hz.push(BL[1]); vt.unshift(BL[2]); vt.push(BL[3]);
+      // 모서리 조각과 뻗은 길이 → 마주 보는 두 모서리로 네모
+      { const nh = hz.length, nv = vt.length, Rn = new Float64Array(nh * nv * 4), CK = [[], [], [], []], lim = max(0.02, outM), SA = Math.sin(ANG * PI / 180);
+        const arm = (c, p, s) => { if (c.border) return 1; const t = tOf(c, p); for (let m = 1; m <= 3; m++) { const u = t + s * P.armL * MS * m, i0 = idx(min(t, u)), i1 = idx(max(t, u)), v = c.VA[i1] - c.VA[i0]; if (v >= 6) return (c.OK[i1] - c.OK[i0]) / v; } return 0.5; };
+        const runOf = (c, p, s) => { if (c.border) return 1e9; let i = clp(rnd((tOf(c, p) + DG) / ST2), 0, NT - 1); const d = s > 0 ? 1 : -1, i0 = i, cut = max(4, P.run * MS / ST2); let z = 0, mx = 0, be = i0, sn = 0; for (; i >= 0 && i < NT; i += d) { if (c.VA[i + 1] === c.VA[i]) { if (sn > 0) break; continue; } sn++; z += c.OK[i + 1] > c.OK[i] ? 1 : -1; if (z > mx) { mx = z; be = i; } if (mx - z > cut) break; } return abs(be - i0) * ST2; };
+        for (let h = 0; h < nh; h++) for (let v = 0; v < nv; v++) { const a = hz[h], b = vt[v], p = isect(a.nx, a.ny, a.rho, b.nx, b.ny, b.rho); if (!p) continue; const l_ = a.border || b.border ? 0.02 : lim; if (p[0] < -l_ * W || p[1] < -l_ * H || p[0] > (1 + l_) * W || p[1] > (1 + l_) * H || abs(a.nx * b.nx + a.ny * b.ny) > SA) continue; const sh = a.tx > 0 ? 1 : -1, sv = b.ty > 0 ? 1 : -1, hr = arm(a, p, sh), hl = arm(a, p, -sh), vd = arm(b, p, sv), vu = arm(b, p, -sv), r = 4 * (h * nv + v); Rn[r] = runOf(a, p, sh); Rn[r + 1] = runOf(a, p, -sh); Rn[r + 2] = runOf(b, p, sv); Rn[r + 3] = runOf(b, p, -sv); if (min(hr, vd) >= P.armT) CK[0].push([h, v]); if (min(hl, vd) >= P.armT) CK[1].push([h, v]); if (min(hl, vu) >= P.armT) CK[2].push([h, v]); if (min(hr, vu) >= P.armT) CK[3].push([h, v]); }
+        const seen = new Set(), rn = (h, v, k) => Rn[4 * (h * nv + v) + k], one = (L, r) => (r > 1e8 ? 1 : r <= 0 ? 0 : min(L / r, r / L)), fit = (L, a, b) => max(one(L, a), one(L, b));
+        const tryQ = (a, b, c, d) => { if (a >= b || c >= d) return; const key = ((a * nh + b) * nv + c) * nv + d; if (seen.has(key)) return; seen.add(key); const x = make(hz[a], vt[d], hz[b], vt[c]); if (!x || x.mn < P.gM || x.me < P.gA) return; const e = [0, 1, 2, 3].map((i) => hyp(x.q[(i + 1) & 3][0] - x.q[i][0], x.q[(i + 1) & 3][1] - x.q[i][1]) + 1e-9);
+          if ((fit(e[0], rn(a, c, 0), rn(a, d, 1)) + fit(e[1], rn(a, d, 2), rn(b, d, 3)) + fit(e[2], rn(b, d, 1), rn(b, c, 0)) + fit(e[3], rn(b, c, 3), rn(a, c, 2))) / 4 < P.fit) return; cands.push(x); };
+        for (const i of CK[0]) for (const j of CK[2]) tryQ(i[0], j[0], i[1], j[1]); for (const i of CK[1]) for (const j of CK[3]) tryQ(i[0], j[0], j[1], i[1]); } }
+    const all = fast ? [] : cands.map(cpX);
+    if (!fast && cands.length) { const b0 = (x) => (x.mn + x.me) * PM[x.nb], far = (x, k) => { let d = 0; for (let i = 0; i < 4; i++) d = max(d, hyp(x.q[i][0] - k.q[i][0], x.q[i][1] - k.q[i][1])); return d / D; }; cands.sort((a, b) => b0(b) - b0(a)); const K = [], grp = [], head = [];
+      for (const x of cands) { let g = -1; for (let h = 0; h < head.length; h++) if (far(x, K[head[h]]) < P.dup) { g = h; break; } if (g < 0) { if (head.length >= OP.nJ) continue; head.push(K.length); grp.push(head.length - 1); K.push(cpX(x)); continue; } let sm = false; for (let i = 0; i < K.length && !sm; i++) if (grp[i] === g && far(x, K[i]) < P.dup2) sm = true; if (sm) continue; grp.push(g); K.push(cpX(x)); }
+      // 휜 변 잇기
+      if (OP.nB > 0) { const B1 = [], bend = (x, y, i) => { const a = x.L4[i], b = y.L4[i]; if (a.border || b.border) return; const Kp = isect(a.nx, a.ny, a.rho, b.nx, b.ny, b.rho); if (!Kp) return; const p = x.q[i], q = y.q[(i + 1) & 3], dx = q[0] - p[0], dy = q[1] - p[1], t = ((Kp[0] - p[0]) * dx + (Kp[1] - p[1]) * dy) / (dx * dx + dy * dy + 1e-9); if (t < P.bT || t > 1 - P.bT) return; const s1 = sup(a, p, Kp), s2 = sup(b, Kp, q); if (min(s1, s2) < P.bM) return; const la = hyp(Kp[0] - p[0], Kp[1] - p[1]), lb = hyp(q[0] - Kp[0], q[1] - Kp[1]), S = (s1 * la + s2 * lb) / (la + lb); if (S < max(x.S[i], y.S[i]) + P.bD) return;
+          const r = cpX(x); r.q[(i + 1) & 3] = q; r.L5[i] = b; r.kp[i] = Kp; r.S[i] = S; let mn = 9, me = 0, n = 0; for (let k = 0; k < 4; k++) if (!r.bd[k]) { mn = min(mn, r.S[k]); me += r.S[k]; n++; } r.mn = mn; r.me = me / n; r.ar = abs(polyArea(r.q)) / A; B1.push(r); }, in_ = (p) => p[0] > -.02 * W && p[1] > -.02 * H && p[0] < 1.02 * W && p[1] < 1.02 * H;
+        for (const x of cands) for (let i = 0; i < 4; i++) { if (x.bd[i]) continue; const pv = Lz(x, (i + 3) & 3, 1), nx = Lz(x, (i + 1) & 3, 0); for (const l of (i & 1 ? vt : hz)) { if (l.border || l === x.L4[i]) continue; const p0 = isect(pv.nx, pv.ny, pv.rho, l.nx, l.ny, l.rho), p1 = p0 && isect(l.nx, l.ny, l.rho, nx.nx, nx.ny, nx.rho); if (!p1) continue; const i1 = in_(p1), i0 = in_(p0); if (!i0 && !i1) continue; { const c = x.L4[i], K = isect(c.nx, c.ny, c.rho, l.nx, l.ny, l.rho); if (!K) continue; const a = x.q[i], b = x.q[(i + 1) & 3], u = ((K[0] - a[0]) * (b[0] - a[0]) + (K[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + 1e-9); if (u < -0.2 || u > 1.2) continue; }   /* 두 선이 변 안에서 안 만나면 볼 것 없음(아래에서 15 ~ 85% 로 다시 봄) */ const y = Object.assign({}, x, { L4: x.L4.slice(), q: x.q.slice(), S: x.S.slice() }); y.L4[i] = l; y.q[i] = p0; y.q[(i + 1) & 3] = p1; y.S[i] = sup(l, p0, p1); if (i1) bend(x, y, i); if (i0) bend(y, x, i); } }
+        B1.sort((a, b) => b0(b) - b0(a)); const U = []; for (const x of B1) { if (U.length >= OP.nB) break; if (!U.some((u) => far(x, u) < P.dup2)) U.push(x); } for (const x of U) K.push(x); }
+      for (const x of K) judge(x); K.sort((a, b) => score(b) - score(a)); cands = K; }
+    lap(2); let low0 = false;
+    if (!fast && cands.length > 1) { const n = cands.length, w = new Float64Array(n).fill(9); for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const v = duel(cands[i], cands[j]); w[i] = min(w[i], v); w[j] = min(w[j], -v); } cands = cands.map((x, i) => i).sort((a, b) => w[b] - w[a]).map((i) => cands[i]);
+      const S = [0]; for (let j = 1; j < cands.length && S.length < P.jN; j++) if (duel(cands[0], cands[j]) < P.jD) S.push(j); if (S.length > 1) { for (const j of S) { TH = locTh(LB, W, H, cands[j].q, NS); cornOf(cands[j]); } let b = 0, bv = -1e9; for (const a of S) { let v = 9; for (const c of S) if (a !== c) v = min(v, duel(cands[a], cands[c])); if (v > bv + 1e-12) { bv = v; b = a; } } for (const j of S) { cands[j].cs = 0; cands[j].co.fill(0); } if (b) { const t = cands[0]; cands[0] = cands[b]; cands[b] = t; } } }
+    let best = cands.length ? cands[0] : null; lap(3); let keep = false; if (!fast && best && best.nb < 3) { TH = locTh(LB, W, H, best.q, NS); const r = realOf(best); low0 = r >= 0 && r < P.real; }
+    if (!best || best.mn < P.mnF || best.me < P.meF || low0) {   // 종이가 사진 밖으로 나감: 찾은 선 + 사진 끝
+      let Ee = []; for (const y of all) { if (!y.nb) local(y); if (y.nb >= 1 && y.mn >= P.mnF && y.me >= P.meF && (y.nb < 3 || y.ar >= 0.5)) Ee.push(y); } Ee = Ee.sort((a, b) => b.mn + b.me - a.mn - a.me).slice(0, 60); const cut = (x) => { for (let i = 0; i < 4; i++) if (x.bd[i] && x.evs[i] < P.edgeIn) return false; return true; }, s1 = (x) => x.mn + x.me - x.pc - P.wG * x.gap - P.wO * x.over + P.wB * x.ev; let top = null, bs = 0; for (const x of Ee) { judge(x); if (x.mn < P.mnF || x.me < P.meF || !cut(x)) continue; const v = s1(x); if (v > bs) { bs = v; top = x; } }
+      if (top) for (let it = 0; it < 4; it++) { let nx = null, nb = -1e9; for (const y of Ee) { if (y === top || y.nb >= top.nb || y.mn < P.mnF || y.me < P.meF || !cut(y)) continue; let ok = true; for (let i = 0; i < 4 && ok; i++) { if (top.bd[i] && !y.bd[i]) { if (y.S[i] < P.mnF) ok = false; } else if (!same(top, y, i)) ok = top.bd[i] === y.bd[i] && top.bd[i]; } for (let i = 0; i < 4 && ok; i++) if (hyp(y.q[i][0] - top.q[i][0], y.q[i][1] - top.q[i][1]) > P.edgeL * D) ok = false; if (ok && s1(y) > nb) { nb = s1(y); nx = y; } } if (!nx) break; top = nx; bs = nb; }
+      if (top && best && best.nb === 0 && s1(best) > bs) { top = null; keep = true; } if (top) { best = top; cands = [best]; } }
+    lap(4); if (best) { best.cs = 0; R9.raw = best.q.map((p) => [p[0] / sc, p[1] / sc]); } R9.score = best ? score(best) : -9; R9.nb = best ? best.nb : 4; R9.found = !!best && (keep || (best.mn >= P.mnF && best.me >= P.meF));
+    if (!R9.found) { R9.q = [[0, 0], [srcW - 1, 0], [srcW - 1, srcH - 1], [0, srcH - 1]]; R9.nb = 4; return; } const toS = (p) => [(p[0] + 0.5) / sc - 0.5, (p[1] + 0.5) / sc - 0.5]; if (!OP.walk) { R9.q = best.q.map(toS); return; }
+    // ---- 변 따라가기(1280 사진에서)
+    const l2 = lazyLab(big), out = best.q.map(toS); TH = locTh(LB, W, H, best.q, NS); const s2 = min(1, 1280 / max(srcW, srcH)), k2 = s2 / sc, V = l2.p, px = l2.px, W2 = l2.W, H2 = l2.H, D2 = max(W2, H2), th = TH, dst = (i, j) => { const x = V[i] - V[j], y = V[i + 1] - V[j + 1], z = V[i + 2] - V[j + 2]; return x * x + y * y + z * z; }, Q = best.q.map((p) => [(p[0] + 0.5) * k2 - 0.5, (p[1] + 0.5) * k2 - 0.5]), C = mid4(Q), NTs = 64, ST = 2, ins = [];
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const u = 0.1 + 0.1 * i, v = 0.1 + 0.1 * j, c = px((1 - v) * ((1 - u) * Q[0][0] + u * Q[1][0]) + v * ((1 - u) * Q[3][0] + u * Q[2][0]), (1 - v) * ((1 - u) * Q[0][1] + u * Q[1][1]) + v * ((1 - u) * Q[3][1] + u * Q[2][1])); if (c >= 0) ins.push(c); }
+    const Z = [null, null, null, null], wid = [P.pW, P.pW, P.pW, P.pW];
+    const side = (i, pw) => { const NO = rnd(pw * D2 / ST), M = 2 * NO + 1, z = Z[i] = { ok: false, vis: [], p: [] }, Aa = Q[i], Bb = Q[(i + 1) & 3]; z.L = hyp(Bb[0] - Aa[0], Bb[1] - Aa[1]); z.a = Aa; z.u = [(Bb[0] - Aa[0]) / z.L, (Bb[1] - Aa[1]) / z.L]; z.n = [z.u[1], -z.u[0]]; if (((Aa[0] + Bb[0]) / 2 - C[0]) * z.n[0] + ((Aa[1] + Bb[1]) / 2 - C[1]) * z.n[1] < 0) z.n = [-z.n[0], -z.n[1]];
+      let kt = 0.5, ko = 0; if (best.L5[i]) { const kx = (best.kp[i][0] + 0.5) * k2 - 0.5 - Aa[0], ky = (best.kp[i][1] + 0.5) * k2 - 0.5 - Aa[1]; kt = clp((kx * z.u[0] + ky * z.u[1]) / z.L, 0.01, 0.99); ko = kx * z.n[0] + ky * z.n[1]; } const dl = (t) => (ko === 0 ? 0 : t < kt ? ko * max(0, t) / kt : ko * max(0, 1 - t) / (1 - kt)), at = (t, o) => { o += dl(t); return px(Aa[0] + (Bb[0] - Aa[0]) * t + z.n[0] * o, Aa[1] + (Bb[1] - Aa[1]) * t + z.n[1] * o); };
+      const bg = []; for (let k = 0; k < 24; k++) for (let m = 0; m < 3; m++) { const c = at((k + 0.5) / 24, (pw + 0.012 * (m + 0.5)) * D2); if (c >= 0) bg.push(c); } const bn = bg.map((c) => sqrt(V[c] * V[c] + V[c + 1] * V[c + 1] + V[c + 2] * V[c + 2]));
+      const xt = [0, 1].map((e) => { const r = new Int32Array(M), f = e ? z.L + 0.05 * D2 : -0.05 * D2; for (let o = 0; o < M; o++) { const d = (o - NO) * ST; r[o] = at(0, d) >= 0 ? px(Aa[0] + z.u[0] * f + z.n[0] * d, Aa[1] + z.u[1] * f + z.n[1] * d) : -1; } return r; }), th2 = th * th;
+      const goes = (c, o) => { for (let e = 0; e < 2; e++) { let hit = false; for (let d = -4; d <= 4 && !hit; d++) { const j = o + d; if (j >= 0 && j < M && xt[e][j] >= 0 && dst(c, xt[e][j]) < th2) hit = true; } if (!hit) return false; } return true; };
+      const F = new Float32Array(NTs * M).fill(-1e6), ln = new Int32Array(M + 6), ev = new Float64Array(M); let seen = 0;
+      for (let k = 0; k < NTs; k++) { const t = (k + 0.5) / NTs; for (let o = 0; o < M + 6; o++) ln[o] = at(t, (o - 3 - NO) * ST);
+        for (let o = 0; o < M; o++) { ev[o] = 0; const c = ln[o + 3]; if (c < 0 || bg.length < 8) continue; if (o >= NO && goes(c, o)) { ev[o] = 1; continue; } let di = 1e9; for (const q of ins) { const d = dst(c, q); if (d < di) di = d; } const cl_ = V[c], ca = V[c + 1], cb = V[c + 2], nc = sqrt(cl_ * cl_ + ca * ca + cb * cb); let d0 = 1e9, d1 = 1e9, d2 = 1e9;
+          for (let j = 0; j < bg.length; j++) { const q = bg[j]; let d = dst(c, q); const nq = bn[j]; if (nc < nq && nc > 0.3 * nq) { const s = nc / nq, x = cl_ - V[q] * s, y = ca - V[q + 1] * s, w = cb - V[q + 2] * s, r = x * x + y * y + w * w; if (r < d) d = r; } if (d < d2) { if (d < d1) { d2 = d1; if (d < d0) { d1 = d0; d0 = d; } else d1 = d; } else d2 = d; } } di = sqrt(di); const db = sqrt(d2); ev[o] = (di - db) / (di + db + th); if (db > th && ev[o] > 0) ev[o] = 0; }
+        let sIn = 0, sOut = 0, nv = 0; for (let o = 0; o < M; o++) if (ln[o + 3] >= 0) { sOut += ev[o]; nv++; } if (nv < ((M / 3) | 0)) continue; seen++; z.vis.push(k);
+        for (let o = 0; o < M; o++) { if (ln[o + 3] < 0) continue; sIn += ev[o]; let g = 0; const a = ln[o + 2], b = ln[o + 4]; if (a >= 0 && b >= 0) { const a2 = ln[o + 1], b2 = ln[o + 5]; if (a2 >= 0 && b2 >= 0) { const x = (V[a] + V[a2] - V[b] - V[b2]) / 2, y = (V[a + 1] + V[a2 + 1] - V[b + 1] - V[b2 + 1]) / 2, w = (V[a + 2] + V[a2 + 2] - V[b + 2] - V[b2 + 2]) / 2; g = sqrt(x * x + y * y + w * w); } else g = sqrt(dst(a, b)); } F[k * M + o] = (sOut - 2 * sIn + ev[o]) / nv + P.wE * min(1, g / (P.gS * th)); } }
+      if (seen < NTs / 2) return false; let S = F.slice(0, M), T = new Float32Array(M); const bk = new Int8Array(NTs * M); if (S[NO] < -1e5) S.fill(0);
+      for (let k = 1; k < NTs; k++) { let any = false; for (let o = 0; o < M; o++) if (F[k * M + o] > -1e5) { any = true; break; } for (let o = 0; o < M; o++) { let bv = -1e9, bi = 0; for (let d = -4; d <= 4; d++) { const j = o + d; if (j < 0 || j >= M) continue; const v = S[j] - P.wS * d * d; if (v > bv) { bv = v; bi = d; } } T[o] = bv + (any ? max(F[k * M + o], -5) : 0); bk[k * M + o] = bi; } const t = S; S = T; T = t; }
+      let o = 0; for (let j = 1; j < M; j++) if (S[j] > S[o]) o = j; const pa = new Int32Array(NTs); for (let k = NTs - 1; k >= 0; k--) { pa[k] = o; o += bk[k * M + o]; } z.ok = true; let hit = 0; for (let k = 0; k < NTs; k++) { if (pa[k] >= M - 2) hit++; const t = (k + 0.5) / NTs; let of = (pa[k] - NO) * ST, bg_ = 0, bo = 0; for (let d = -2; d <= 2; d++) { const a = at(t, of + d - 2), b = at(t, of + d + 2); if (a >= 0 && b >= 0) { const g = dst(a, b); if (g > bg_) { bg_ = g; bo = d; } } } of += bo; z.p.push([t * z.L, of + dl(t)]); } return hit >= 3; };
+    for (let i = 0; i < 4; i++) { if (best.bd[i]) continue; if (!side(i, P.pW)) continue; const kp = Z[i], h2 = side(i, P.pW * P.wide); if (h2 || !Z[i].ok) Z[i] = kp; else wid[i] = P.pW * P.wide; }
+    const endLine = (i, tail) => { const z = Z[i]; if (!z || !z.ok) return lineOf(Q[i], Q[(i + 1) & 3]); const m = NTs / 4; let s0 = tail ? NTs - m : 0; if (z.vis.length >= m) s0 = tail ? min(NTs - m, max(0, z.vis[z.vis.length - 1] + 1 - m)) : min(NTs - m, z.vis[0]); const tol = 0.0012 * D2; let bn = 0, be = 1e9, bk = 0, bc = 0;
+      for (let a = 0; a < m; a++) for (let b = a + 4; b < m; b++) { const p = z.p[s0 + a], q = z.p[s0 + b], k = (q[1] - p[1]) / (q[0] - p[0]), c0 = p[1] - k * p[0]; let n = 0, e = 0; for (let j = 0; j < m; j++) { const r = abs(z.p[s0 + j][1] - k * z.p[s0 + j][0] - c0); if (r <= tol) { n++; e += r; } } if (n > bn || (n === bn && e < be)) { bn = n; be = e; bk = k; bc = c0; } }
+      let sx = 0, sy = 0, xx = 0, xy = 0, n = 0; for (let j = 0; j < m; j++) { const p = z.p[s0 + j]; if (abs(p[1] - bk * p[0] - bc) > tol) continue; n++; sx += p[0]; sy += p[1]; xx += p[0] * p[0]; xy += p[0] * p[1]; } const den = n * xx - sx * sx; if (n >= 3 && den > 1e-9) { bk = (n * xy - sx * sy) / den; bc = (sy - bk * sx) / n; } const w = (t) => { const o = bk * t + bc; return [z.a[0] + z.u[0] * t + z.n[0] * o, z.a[1] + z.u[1] * t + z.n[1] * o]; }; return lineOf(w(0), w(z.L)); };
+    for (let i = 0; i < 4; i++) { const j = (i + 3) & 3; if (!(Z[i] && Z[i].ok) && !(Z[j] && Z[j].ok)) continue; const a = endLine(j, true), b = endLine(i, false), p = isect(a.nx, a.ny, a.rho, b.nx, b.ny, b.rho); if (!p || hyp(p[0] - Q[i][0], p[1] - Q[i][1]) > 1.5 * max(wid[i], wid[j]) * D2) continue; out[i] = [(p[0] + 0.5) / s2 - 0.5, (p[1] + 0.5) / s2 - 0.5]; }
+    l2.end(); R9.q = orderQuad(out.map((p, i) => { const e = best.bd[i] || best.bd[(i + 3) & 3] ? 0 : outM; return [clp(p[0], -e * srcW, (1 + e) * srcW - 1), clp(p[1], -e * srcH, (1 + e) * srcH - 1)]; })); lap(5); }
+  // 네 변에서 1.8 ~ 4.7%(긴 변) 떨어진 양쪽의 밝은 바탕색이 다른 자리의 몫. 인쇄선이면 양쪽이 같은 종이색이라 낮음
+  function realSides(eAt, bd, col, V, dd, TH) { let sum = 0, n = 0; const NT = 48, WN = 3, S = new Int32Array(NT * 10); for (let i = 0; i < 4; i++) { if (bd && bd[i]) continue; for (let k = 0; k < NT; k++) { const p = eAt(i, 0.06 + 0.88 * (k + 0.5) / NT); for (let d = 0; d < 5; d++) { const o = dd * (1.5 + 0.6 * d); S[10 * k + d] = col(p[0] + p[2] * o, p[1] + p[3] * o); S[10 * k + 5 + d] = col(p[0] - p[2] * o, p[1] - p[3] * o); } }
+    let ok = 0, v = 0; for (let k = WN; k < NT - WN; k += 2) { const br = [-1, -1]; for (let s = 0; s < 2; s++) { const z = []; for (let m = -WN; m <= WN; m++) for (let d = 0; d < 5; d++) { const c = S[10 * (k + m) + 5 * s + d]; if (c >= 0) z.push(c); } if (z.length < 14) continue; z.sort((a, b) => V[a] - V[b]); br[s] = z[(0.8 * z.length) | 0]; } if (br[0] < 0 || br[1] < 0) continue; v++; const l = V[br[0]] - V[br[1]], a = 1.5 * (V[br[0] + 1] - V[br[1] + 1]), b = 1.5 * (V[br[0] + 2] - V[br[1] + 2]); if (sqrt(l * l + a * a + b * b) > TH) ok++; } if (v >= 5) { sum += ok / v; n++; } } return n ? sum / n : -1; }
+  const shrink = (m, L) => { const s = L / max(m.cols, m.rows); if (s >= 1) return m; const o = new CV.Mat(); CV.resize(m, o, sz(max(1, rnd(m.cols * s)), max(1, rnd(m.rows * s))), 0, 0, CV.INTER_AREA); return o; };
+  C2.find = function (src, op) { OP = Object.assign({}, OP0, op || {}); const T0 = now(), W = src.cols, H = src.rows, big = shrink(src, 1280), a = shrink(big, 512), lab = labF(a, 3), R = refOf(a, lab.data32F); let exC = null, qkC = null, t0 = now() - T0;
+    const cont = () => { if (exC) return; const w = a.cols, h = a.rows, m7 = labF(a, 7), L7 = m7.data32F.slice(), m5 = labF(a, 5), e2 = max(P.pE5 * R.RG, 12 * R.NS), c = P.pC5 * R.HI, E = edgesOf(m5, max(P.pE5 * R.RG * 30 / 70, 5 * R.NS), e2, c * 8 / 20, c); m7.delete(); m5.delete(); const k = min(1, 512 / max(W, H)), c0 = contours(E, w, h).concat(blobs(E, w, h)); E.delete(); const back = (q) => q.map((p) => [p[0] / k, p[1] / k]), rf = c0.map((o) => orderQuad(refineQ(L7, w, h, o.q, 10, 2, locTh(L7, w, h, o.q, R.NS)))), lim = 0.03 * max(w, h), same = (p, q) => p.every((u, i) => hyp(u[0] - q[i][0], u[1] - q[i][1]) <= lim);
+      qkC = []; c0.forEach((o, i) => { if (o.blob && c0.some((z, j) => !z.blob && same(rf[i], rf[j]))) qkC.push(back(rf[i])); }); exC = rf.map(back); };
+    const run = (ct) => { const t1 = now(); if (ct) cont(); const f = { q: null, raw: [[0, 0], [0, 0], [0, 0], [0, 0]], score: -9, nb: 4, found: false, two: false, t: [t0 + now() - t1, 0, 0, 0, 0, 0] }; t0 = 0; cover(a, lab, R, big, W, H, ct ? exC : [], ct ? qkC : [], f); return f; };
+    LM.len = P.minLen; LM.area = P.amin; const weak = (f) => !f.found || f.score < P.weak, small = (f) => { if (!f.found || f.score < P.sS) return false; const q = orderQuad(f.q); if (abs(polyArea(q)) >= P.amin * W * H) return false; for (let i = 0; i < 4; i++) if (hyp(q[i][0] - q[(i + 1) & 3][0], q[i][1] - q[(i + 1) & 3][1]) < P.sLen * min(W, H)) return false; return C2.real(src, f.q) >= P.sR; }, add = (f, g) => { f.t = f.t.map((v, i) => v + g.t[i]); f.two = true; return f; };
+    const far = (f, ct) => { if (!weak(f)) return f; LM.area = P.sA; LM.len = P.sLen; const g = run(ct); LM.area = P.amin; LM.len = P.minLen; return small(g) ? add(g, f) : add(f, g); }; let r; try { if (OP.cont !== 1) r = far(run(OP.cont === 2), OP.cont === 2); else { const f1 = run(false); r = weak(f1) ? far(add(run(true), f1), true) : f1; } } finally { lab.delete(); if (a !== big) a.delete(); if (big !== src) big.delete(); } return r; };
+  C2.real = function (rgb, q0) { const s = min(1, 512 / max(rgb.cols, rgb.rows)), a = shrink(rgb, 512), lab = labF(a, 3), R = refOf(a, lab.data32F), V = lab.data32F.slice(), W = a.cols, H = a.rows; lab.delete(); if (a !== rgb) a.delete(); const q = orderQuad(q0.map((p) => [p[0] * s, p[1] * s])), TH = locTh(V, W, H, q, R.NS), dd = max(2, rnd(P.dd * max(W, H)));
+    return realSides((i, t) => { const u = q[i], v = q[(i + 1) & 3], l = hyp(v[0] - u[0], v[1] - u[1]) + 1e-9; return [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, -(v[1] - u[1]) / l, (v[0] - u[0]) / l]; }, null, (x, y) => { const X = rnd(x), Y = rnd(y); return X < 1 || Y < 1 || X > W - 2 || Y > H - 2 ? -1 : 3 * (Y * W + X); }, V, dd, TH); };
+})();
+/*@C2_END*/
 
 </script>
 <script>
