@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="반듯스캔">
 <style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>self.WEB_VER = "2.10.14";</script>
+<script>self.WEB_VER = "2.10.15";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -82,23 +82,15 @@ body.hdrbk .appbar .brand .logo { display: none; } body.hdrbk .appbar-in { justi
 .logo svg { width: 26px; height: 30px; display: block; }
 h1 { font-size: 1.42rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin: 0; color: var(--bar-fg); white-space: nowrap; }
 .by { font-size: .74rem; font-weight: 500; color: var(--bar-sub); letter-spacing: .06em; margin: 3px 0 0; }
-.engine { flex: none; font-size: .76rem; color: var(--bar-fg); display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.13); padding: 5px 11px 5px 9px; border-radius: 99px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: #ffd37a; }
-.dot.ok { background: #7ff0b8; }
-.dot.err { background: #ff8a80; }
 body:not(.hdrold) .appbar-in { min-height: 56px; height: 56px; padding-top: 0; padding-bottom: 0; padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
 body:not(.hdrold) .brand { gap: 10px; } body:not(.hdrold) .logo { width: 34px; height: 34px; border-radius: 9px; } body:not(.hdrold) .logo svg { width: 20px; height: 23px; }
 body:not(.hdrold) h1 { font-size: 1.24rem; } body:not(.hdrold) .by { display: none; }
-body:not(.hdrold) .engine { padding: 0; background: transparent; width: 22px; height: 22px; justify-content: center; } body:not(.hdrold) .engine #engineTxt { display: none; }
-/* (12-29 16:39 사용자) 제목 줄 점: 번짐 없는 또렷한 점이 거의 꺼졌다 켜지게 천천히 깜박임(계속 켜져 있으면 구멍 난 것 같음). 노랑(.busy) = 시킨 일 = 사진 처리, 파랑 = 앱이 알아서 하는 일(엔진 불러오기 · 예열 · 결과 뒤에 만드는 것). 켜고 끄기 = dotWake */
-body:not(.hdrold) .engine .dot { width: 9px; height: 9px; }
-body:not(.hdrold) .engine .dot:not(.err) { background: #8fc6ff; animation: dotb 1.8s ease-in-out infinite; }
-body:not(.hdrold) .engine .dot.busy:not(.err) { background: #ffd37a; animation-delay: -.45s; }
-body:not(.hdrold) .engine.lt .dot:not(.err) { background: #3f8fe6; } body:not(.hdrold) .engine.lt .dot.busy:not(.err) { background: #e8941c; }   /* 밝은 바탕(톱니가 검은 테마): 옅은 색이 묻혀서 조금 진하게 */
-body:not(.hdrold):not(.dotshow) .engine .dot.ok:not(.busy):not(.prep) { visibility: hidden; animation: none; }   /* (v2.7.29) 할 일이 없으면 점 없음 */
-@keyframes dotb { 0%, 100% { opacity: .06; } 50% { opacity: .9; } }
+/* (12-30 12:34 · 13:00 사용자) 하는 일이 있으면 제목 줄의 톱니가 천천히 쭉 돌고 색이 반만 물듦(점은 없앰). 노랑(.y) = 시킨 일 = 사진 처리, 파랑(.b) = 앱이 알아서 하는 일(엔진 불러오기 · 예열 · 결과 뒤에 만드는 것). 켜고 끄기 = gearWake. .lt = 밝은 제목 줄(톱니가 검음): 옅은 색이 묻혀서 조금 진하게 */
+#bSet path { transition: fill .45s; }
+#bSet.y { --gc: #ffd37a; } #bSet.b { --gc: #8fc6ff; } #bSet.lt.y { --gc: #e8941c; } #bSet.lt.b { --gc: #3f8fe6; }
+#bSet:is(.y, .b) path { fill: color-mix(in srgb, currentColor 50%, var(--gc)); }
+html:is([data-mat="l_tan"], [data-mat="f_flanM"], [data-mat="f_cordoM"], [data-mat="f_cordoC"], [data-mat="f_knitM"], [data-mat="f_ribM"], [data-mat="f_ribB"]) #bSet.lt.y path { fill: color-mix(in srgb, currentColor 72%, var(--gc)); }   /* 누런 바탕: 반만 물들이면 바탕 색과 같아져 묻힘 */
 body:not(.hdrold) .iconbtn { width: 44px; height: 44px; margin-right: -2px; }
-@media (max-width: 360px) { .engine #engineTxt { display: none; } }
 p { margin: 0; }
 .lede { color: var(--muted); font-size: .92rem; }
 
@@ -230,9 +222,10 @@ html:root body.noplate.adjfit #vAdjust:not(#_):not(#_):not(#_):not(#_) { backgro
 html:root body.noplate.cardsplit.resfit #vResult { overflow: clip; overflow-clip-margin: 28px; }
 /* (12-28 19:05 사용자: 2번, 써 보고 바꿀 수 있음) 재질 위에 놓인 종이: 바짝 붙은 얇은 그림자. 떠 있는 동안(.up)은 종이에 붙은 그림자를 옅게 - 바닥의 큰 그림자(.trnbox.far)가 맡음 */
 body.noplate.resfit #zoomView { box-shadow: 0 0 0 .5px rgba(0, 0, 0, .1), 0 1px 2px rgba(0, 0, 0, .3), 0 3px 7px rgba(0, 0, 0, .2); }
+html[data-mat="s_rivet"] body.noplate.resfit #zoomView { box-shadow: 0 0 0 .5px rgba(60, 74, 88, .3), 0 1px 2px rgba(20, 30, 40, .34), 0 4px 11px rgba(20, 30, 40, .26); }
 html:is([data-mat^="l_"], [data-mat^="w_"], [data-mat^="f_"], [data-mat="s_gun"], [data-mat="basalt"], [data-mat="brick"], [data-mat="sagoseok"], [data-mat="kraft"]) body.noplate.resfit #zoomView { box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 3px 8px rgba(0, 0, 0, .42); }
 html:root body.noplate.resfit #vResult #zoomView.up { box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 1px 5px rgba(0, 0, 0, .12); }
-.glwbg { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .35s ease-out, background-color .35s ease; } .glwbg.on { opacity: 1; } body.glwb { background-color: transparent !important; } .glwfl { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; } .glwfl > i { position: absolute; inset: 0; opacity: 0; }   /* (body 의 짧은 바탕이 빛을 가리지 않게 - 같은 색이 html 에도 있음) */
+.glwbg { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .35s ease-out, background-color .35s ease; } .glwbg.on { opacity: 1; } body.glwb { background-color: transparent !important; } .glwfl { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; } .glwfl > i { position: absolute; opacity: 0; border-radius: 8px; }   /* (body 의 짧은 바탕이 빛을 가리지 않게 - 같은 색이 html 에도 있음) */
 html:root body.resfit #vResult:not(#_):not(#_) #sheet:not(#_):not(#_) { background: none !important; }   /* (12-28 18:46 사용자) 재질 테마가 종이 자리에 깔던 거의 흰 바탕 - 종이가 떠 있을 때 밑에 보였음 */
 body.resfit #vResult #sheet { box-shadow: none !important; }   /* 재질 테마의 판 그림자가 종이 그림자와 두 겹이던 것 - 종이 그림자(#zoomView) 하나만 */
 .pnb { grid-column: span 4; display: grid; grid-template-columns: 29px 1fr 29px; align-items: stretch; min-height: 42px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
@@ -338,9 +331,6 @@ td.after { color: var(--good); font-weight: 600; }
 .foot-in { display: block; text-align: center; }   /* each line centred on its own */
 /* header right: engine state and the settings button (the state's words give way first on a narrow phone) */
 .bar-r { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; }
-.bar-r .engine { flex: 0 1 auto; min-width: 0; overflow: hidden; }
-#engineTxt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 400px) { #engineTxt { display: none; } .bar-r .engine { padding: 9px; } }
 .iconbtn { flex: none; appearance: none; border: 0; width: 42px; height: 42px; margin-right: -8px; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--bar-fg); cursor: pointer; }
 .iconbtn svg { width: 24px; height: 24px; }
 .iconbtn:hover, .iconbtn[aria-pressed="true"] { background: rgba(255,255,255,.16); }
@@ -967,7 +957,7 @@ html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_r
 html:is([data-mat="steel"],[data-mat="s_gun"],[data-mat="s_perf"],[data-mat="s_rivet"]) .switch:not([aria-checked="true"]){background:linear-gradient(180deg,#aab3bd,#c3cad2) !important;box-shadow:inset 0 1px 2px rgba(0,0,0,.3)}
 html:root[data-mat="s_gun"]{--bg:#31363c;--line:#5d6670;background:#31363c !important} html:root[data-mat="s_gun"] body::before{background:repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,rgba(0,0,0,.10) 1px 3px),linear-gradient(180deg,#4b5159,#31363c) !important}html:root[data-mat="s_gun"] :is(#vStart.panel,.sg,.vb2,.dock){background:repeating-linear-gradient(0deg,rgba(255,255,255,.45) 0 1px,rgba(0,0,0,.03) 1px 3px),linear-gradient(180deg,#f4f6f7,#dde1e5) !important;border:1px solid #5d6670 !important;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.22) !important;border-radius:8px !important} html:root[data-mat="s_gun"] .dock{border-radius:8px 8px 0 0 !important}html:root[data-mat="s_gun"] .dock{background:repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,rgba(0,0,0,.10) 1px 3px),linear-gradient(180deg,#565d66,#3a4047) !important}html:root[data-mat="s_gun"] .btn:not(.primary){background:linear-gradient(180deg,#727a84,#4c535b) !important;border:1px solid #22262b !important;color:#f3f5f7 !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important;border-radius:7px !important} html:root[data-mat="s_gun"] .btn.primary{border-radius:7px !important}html:root[data-mat="s_gun"] .seg{border-radius:8px !important} html:root[data-mat="s_gun"] .seg button{border-radius:6px !important} html:root[data-mat="s_gun"] .msgbar,html:root[data-mat="s_gun"] .logo{border-radius:7px !important}html:root[data-mat="s_gun"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg){background:linear-gradient(180deg,#24282d,#343a41) !important} html:root[data-mat="s_gun"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg) button[aria-pressed="true"]{background:linear-gradient(180deg,#7d8690,#59616a) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important;color:#f3f5f7 !important}html:root[data-mat="s_gun"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg) button{color:#f3f5f7 !important} html:root[data-mat="s_gun"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg) button:not([aria-pressed="true"]){opacity:.7}html:root[data-mat="s_gun"] .setv :is(h2,.sg-t,.sg-n){color:#e9ecef !important;text-shadow:0 1px 2px rgba(0,0,0,.5)}html:root[data-mat="s_gun"] .dock{border-color:#23272c !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 -3px 10px rgba(0,0,0,.4) !important}
 html:root[data-mat="s_perf"]{--bg:#bcc3cb;--line:#8a949f;background:#bcc3cb !important} html:root[data-mat="s_perf"] body::before{background:radial-gradient(circle at 50% 42%,rgba(18,22,26,.42) 0 1.6px,rgba(18,22,26,.12) 1.8px,rgba(255,255,255,.5) 2.1px 2.6px,transparent 2.9px) 0 0/11px 11px,radial-gradient(circle at 50% 42%,rgba(18,22,26,.42) 0 1.6px,rgba(18,22,26,.12) 1.8px,rgba(255,255,255,.5) 2.1px 2.6px,transparent 2.9px) 5.5px 5.5px/11px 11px,linear-gradient(180deg,#d5dae0,#bcc3cb) !important}html:root[data-mat="s_perf"] :is(#vStart.panel,.sg,.vb2,.dock){background:radial-gradient(circle,rgba(30,36,42,.20) 0 1.1px,rgba(255,255,255,.55) 1.3px 1.7px,transparent 1.9px) 0 0/8px 8px,linear-gradient(180deg,#f9fafb,#e1e5ea) !important;border:1px solid #8a949f !important;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.22) !important;border-radius:8px !important} html:root[data-mat="s_perf"] .dock{border-radius:8px 8px 0 0 !important}html:root[data-mat="s_perf"] .btn:not(.primary){background:linear-gradient(180deg,#fff,#d6dbe1) !important;border:1px solid #88929e !important;color:#1d2126 !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important;border-radius:7px !important} html:root[data-mat="s_perf"] .btn.primary{border-radius:7px !important}html:root[data-mat="s_perf"] .seg{border-radius:8px !important} html:root[data-mat="s_perf"] .seg button{border-radius:6px !important} html:root[data-mat="s_perf"] .msgbar,html:root[data-mat="s_perf"] .logo{border-radius:7px !important}html:root[data-mat="s_perf"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg){background:linear-gradient(180deg,#aab3bd,#c3cad2) !important} html:root[data-mat="s_perf"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg) button[aria-pressed="true"]{background:linear-gradient(180deg,#fff,#dfe3e8) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important}html:root[data-mat="s_perf"] .setv :is(h2,.sg-t,.sg-n){text-shadow:0 0 2px #fff,0 0 5px #fff,0 0 9px rgba(255,255,255,.9) !important}html:root[data-mat="s_perf"] .appbar{background:radial-gradient(circle at 50% 42%,rgba(18,22,26,.42) 0 1.6px,rgba(18,22,26,.12) 1.8px,rgba(255,255,255,.5) 2.1px 2.6px,transparent 2.9px) 0 0/11px 11px,radial-gradient(circle at 50% 42%,rgba(18,22,26,.42) 0 1.6px,rgba(18,22,26,.12) 1.8px,rgba(255,255,255,.5) 2.1px 2.6px,transparent 2.9px) 5.5px 5.5px/11px 11px,linear-gradient(180deg,color-mix(in srgb,var(--bar) 82%,#fff),var(--bar) 50%,color-mix(in srgb,var(--bar) 80%,#000)) !important}
-html:root[data-mat="s_rivet"]{--bg:#98a1ab;--line:#6f7984;background:#98a1ab !important} html:root[data-mat="s_rivet"] body::before{background:radial-gradient(circle at 12px 9px,#b9c1c9 0 1.1px,#a3acb6 1.5px 3.1px,rgba(0,0,0,.28) 3.3px 4.1px,transparent 4.5px) 0 var(--rvY,0px)/100% var(--rvP,200px),radial-gradient(circle at 12px calc(100% - 7px),#b9c1c9 0 1.1px,#a3acb6 1.5px 3.1px,rgba(0,0,0,.28) 3.3px 4.1px,transparent 4.5px) 0 var(--rvY,0px)/100% var(--rvP,200px),radial-gradient(circle at calc(100% - 12px) 9px,#b9c1c9 0 1.1px,#a3acb6 1.5px 3.1px,rgba(0,0,0,.28) 3.3px 4.1px,transparent 4.5px) 0 var(--rvY,0px)/100% var(--rvP,200px),radial-gradient(circle at calc(100% - 12px) calc(100% - 7px),#b9c1c9 0 1.1px,#a3acb6 1.5px 3.1px,rgba(0,0,0,.28) 3.3px 4.1px,transparent 4.5px) 0 var(--rvY,0px)/100% var(--rvP,200px),linear-gradient(rgba(0,0,0,.30) 0 1px,rgba(255,255,255,.45) 1px 2px,transparent 2px) 0 var(--rvY,0px)/100% var(--rvP,200px),repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 1px,rgba(0,0,0,.04) 1px 3px),linear-gradient(180deg,#b9c0c8,#98a1ab) !important}html:root[data-mat="s_rivet"] :is(#vStart.panel,.sg,.vb2,.dock){background:linear-gradient(transparent,transparent),linear-gradient(180deg,#f6f8f9,#dde2e7) !important;border:1px solid #6f7984 !important;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.22) !important;border-radius:5px !important} html:root[data-mat="s_rivet"] .dock{border-radius:5px 5px 0 0 !important}html:root[data-mat="s_rivet"] .btn:not(.primary){background:linear-gradient(180deg,#fdfdfe,#cfd5dc) !important;border:1px solid #6f7984 !important;color:#1d2126 !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important;border-radius:4px !important} html:root[data-mat="s_rivet"] .btn.primary{border-radius:4px !important}html:root[data-mat="s_rivet"] .seg{border-radius:5px !important} html:root[data-mat="s_rivet"] .seg button{border-radius:3px !important} html:root[data-mat="s_rivet"] .msgbar,html:root[data-mat="s_rivet"] .logo{border-radius:4px !important}html:root[data-mat="s_rivet"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg){background:linear-gradient(180deg,#8d97a2,#a9b2bc) !important} html:root[data-mat="s_rivet"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg) button[aria-pressed="true"]{background:linear-gradient(180deg,#fff,#dfe3e8) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important}html:root[data-mat="s_rivet"] :is(#vStart.panel,.setv .sg){background:radial-gradient(circle at 11px 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at 11px calc(100% - 11px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 11px) 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 11px) calc(100% - 11px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),linear-gradient(180deg,#f6f8f9,#dde2e7) !important;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(0,0,0,.18),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important} html:root[data-mat="s_rivet"] .dock{background:radial-gradient(circle at 11px 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 11px) 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),linear-gradient(180deg,#eef1f4,#cfd5dc) !important;box-shadow:inset 0 1px 0 #fff,0 -3px 8px rgba(0,0,0,.35) !important} html:root[data-mat="s_rivet"] .btn{box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important}html:root[data-mat="s_rivet"] .appbar{background:repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 1px,rgba(0,0,0,.05) 1px 3px),linear-gradient(180deg,color-mix(in srgb,var(--bar) 82%,#fff),var(--bar) 50%,color-mix(in srgb,var(--bar) 80%,#000)) !important}html:root[data-mat="s_rivet"] .setv :is(h2,.sg-t,.sg-n){text-shadow:0 0 2px #fff,0 0 5px #fff,0 0 9px rgba(255,255,255,.9) !important}
+html:root[data-mat="s_rivet"]{--bg:#d2d8dd;--line:#6f7984;background:#d2d8dd !important} html:root[data-mat="s_rivet"] body::before{background:radial-gradient(circle at 12px 9px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.36) 3.4px 4.2px,transparent 4.6px) 0 var(--rvY,0px)/100% var(--rvP,200px),radial-gradient(circle at 12px calc(100% - 7px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.36) 3.4px 4.2px,transparent 4.6px) 0 var(--rvY,0px)/100% var(--rvP,200px),radial-gradient(circle at calc(100% - 12px) 9px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.36) 3.4px 4.2px,transparent 4.6px) 0 var(--rvY,0px)/100% var(--rvP,200px),radial-gradient(circle at calc(100% - 12px) calc(100% - 7px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.36) 3.4px 4.2px,transparent 4.6px) 0 var(--rvY,0px)/100% var(--rvP,200px),linear-gradient(rgba(40,52,64,.34) 0 1px,rgba(255,255,255,.95) 1px 2px,transparent 2px) 0 var(--rvY,0px)/100% var(--rvP,200px),linear-gradient(180deg,#e2e6ea,#c3cad1) !important}html:root[data-mat="s_rivet"] :is(#vStart.panel,.sg,.vb2,.dock){background:linear-gradient(transparent,transparent),linear-gradient(180deg,#f6f8f9,#dde2e7) !important;border:1px solid #6f7984 !important;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.22) !important;border-radius:5px !important} html:root[data-mat="s_rivet"] .dock{border-radius:5px 5px 0 0 !important}html:root[data-mat="s_rivet"] .btn:not(.primary){background:linear-gradient(180deg,#fdfdfe,#cfd5dc) !important;border:1px solid #6f7984 !important;color:#1d2126 !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important;border-radius:4px !important} html:root[data-mat="s_rivet"] .btn.primary{border-radius:4px !important}html:root[data-mat="s_rivet"] .seg{border-radius:5px !important} html:root[data-mat="s_rivet"] .seg button{border-radius:3px !important} html:root[data-mat="s_rivet"] .msgbar,html:root[data-mat="s_rivet"] .logo{border-radius:4px !important}html:root[data-mat="s_rivet"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg){background:linear-gradient(180deg,#8d97a2,#a9b2bc) !important} html:root[data-mat="s_rivet"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg) button[aria-pressed="true"]{background:linear-gradient(180deg,#fff,#dfe3e8) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important}html:root[data-mat="s_rivet"] :is(#vStart.panel,.setv .sg){background:radial-gradient(circle at 11px 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at 11px calc(100% - 11px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 11px) 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 11px) calc(100% - 11px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),linear-gradient(180deg,#f6f8f9,#dde2e7) !important;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(0,0,0,.18),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important} html:root[data-mat="s_rivet"] .dock{background:radial-gradient(circle at 11px 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 11px) 11px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),linear-gradient(180deg,#eef1f4,#cfd5dc) !important;box-shadow:inset 0 1px 0 #fff,0 -3px 8px rgba(0,0,0,.35) !important} html:root[data-mat="s_rivet"] .btn{box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important}html:root[data-mat="s_rivet"] .appbar{background:repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 1px,rgba(0,0,0,.05) 1px 3px),linear-gradient(180deg,color-mix(in srgb,var(--bar) 82%,#fff),var(--bar) 50%,color-mix(in srgb,var(--bar) 80%,#000)) !important}html:root[data-mat="s_rivet"] .setv :is(h2,.sg-t,.sg-n){text-shadow:0 0 2px #fff,0 0 5px #fff,0 0 9px rgba(255,255,255,.9) !important}
 html:root[data-mat="m_checker"]{--bg:#bcc3cb;--line:#6f7984;background:#bcc3cb !important} html:root[data-mat="m_checker"] body::before{background:linear-gradient(var(--bodyov),var(--bodyov)),var(--tx) center/cover,linear-gradient(180deg,#d5dae0,#bcc3cb) !important}html:root[data-mat="m_checker"] :is(#vStart.panel,.sg,.vb2,.dock){background:linear-gradient(transparent,transparent),linear-gradient(180deg,#f6f8f9,#dde2e7) !important;border:1px solid #6f7984 !important;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.22) !important;border-radius:8px !important} html:root[data-mat="m_checker"] .dock{border-radius:8px 8px 0 0 !important}html:root[data-mat="m_checker"] .btn:not(.primary){background:linear-gradient(180deg,#fff,#d6dbe1) !important;border:1px solid #88929e !important;color:#1d2126 !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important;border-radius:7px !important} html:root[data-mat="m_checker"] .btn.primary{border-radius:7px !important}html:root[data-mat="m_checker"] .seg{border-radius:8px !important} html:root[data-mat="m_checker"] .seg button{border-radius:6px !important} html:root[data-mat="m_checker"] .msgbar,html:root[data-mat="m_checker"] .logo{border-radius:7px !important}html:root[data-mat="m_checker"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg){background:linear-gradient(180deg,#8d97a2,#a9b2bc) !important} html:root[data-mat="m_checker"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg) button[aria-pressed="true"]{background:linear-gradient(180deg,#fff,#dfe3e8) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important}html:root[data-mat="m_checker"] .setv :is(h2,.sg-t,.sg-n){text-shadow:0 0 2px #fff,0 0 5px #fff,0 0 9px rgba(255,255,255,.9) !important}
 html:root[data-mat="m_galv"]{--bg:#bcc3cb;--line:#6f7984;background:#bcc3cb !important} html:root[data-mat="m_galv"] body::before{background:linear-gradient(var(--bodyov),var(--bodyov)),var(--tx) center/cover,linear-gradient(180deg,#d5dae0,#bcc3cb) !important}html:root[data-mat="m_galv"] :is(#vStart.panel,.sg,.vb2,.dock){background:linear-gradient(transparent,transparent),linear-gradient(180deg,#f6f8f9,#dde2e7) !important;border:1px solid #6f7984 !important;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.22) !important;border-radius:8px !important} html:root[data-mat="m_galv"] .dock{border-radius:8px 8px 0 0 !important}html:root[data-mat="m_galv"] .btn:not(.primary){background:linear-gradient(180deg,#fff,#d6dbe1) !important;border:1px solid #88929e !important;color:#1d2126 !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important;border-radius:7px !important} html:root[data-mat="m_galv"] .btn.primary{border-radius:7px !important}html:root[data-mat="m_galv"] .seg{border-radius:8px !important} html:root[data-mat="m_galv"] .seg button{border-radius:6px !important} html:root[data-mat="m_galv"] .msgbar,html:root[data-mat="m_galv"] .logo{border-radius:7px !important}html:root[data-mat="m_galv"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg){background:linear-gradient(180deg,#8d97a2,#a9b2bc) !important} html:root[data-mat="m_galv"] :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg) button[aria-pressed="true"]{background:linear-gradient(180deg,#fff,#dfe3e8) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 1px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.25) !important}html:root[data-mat="m_galv"] .setv :is(h2,.sg-t,.sg-n){text-shadow:0 0 2px #fff,0 0 5px #fff,0 0 9px rgba(255,255,255,.9) !important}
 /* --- 무늬 재질 공통(html[data-tx]): 바탕·아래 단추 묶음·단추·고르기 줄 = 무늬, 글이 놓이는 상자 = 밝은 종이색. 값은 재질마다 변수로 */
@@ -1471,7 +1461,6 @@ html:root:not([data-mz]) body #vStart:not(#_):not(#_):not(#_):not(#_):not(#_):no
       <div><h1>반듯 스캔<small class="titlever" id="titleVer"></small></h1><p class="by">by njaykim</p></div>
     </div>
     <div class="bar-r">
-      <span class="engine" id="engine"><span class="dot" id="engineDot"></span><span id="engineTxt">스캔 엔진 불러오는 중</span></span>
       <button class="iconbtn" id="bSet" type="button" aria-label="설정" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M19.26 9.75 L22.00 9.97 L22.00 14.03 L19.26 14.25 L18.72 15.55 L20.50 17.64 L17.64 20.50 L15.55 18.72 L14.25 19.26 L14.03 22.00 L9.97 22.00 L9.75 19.26 L8.45 18.72 L6.36 20.50 L3.50 17.64 L5.28 15.55 L4.74 14.25 L2.00 14.03 L2.00 9.97 L4.74 9.75 L5.28 8.45 L3.50 6.36 L6.36 3.50 L8.45 5.28 L9.75 4.74 L9.97 2.00 L14.03 2.00 L14.25 4.74 L15.55 5.28 L17.64 3.50 L20.50 6.36 L18.72 8.45 Z M15.30 12 a3.30 3.30 0 1 0 -6.60 0 a3.30 3.30 0 1 0 6.60 0 Z"/></svg></button>
     </div>
   </div>
@@ -1682,14 +1671,15 @@ function waitCV() {
     })();
   });
 }
+const GEAR = { iv: 0, n: 0, since: 0, on: 0, from: performance.now(), eng: "", k: "", a: null };   // 제목 줄 톱니(gearTick). eng = 엔진: "" 불러오는 중 · ok · err
 waitCV().then(() => {
   if (self.CVT) CVT.t.ready = Math.round(performance.now());   // (시간 표시)
   try { if (self.cv && typeof cv.parallel_pthreads_set_threads_num === "function") cv.parallel_pthreads_set_threads_num(1); } catch (e) {}   // (v2.7.17 스레드 판: 화면 쪽은 1)
-  $("engineDot").className = "dot ok"; $("engineTxt").textContent = "스캔 엔진 준비됨"; if (!$("vStart").hidden) modeInfo(); else msgRender();
+  GEAR.eng = "ok"; if (!$("vStart").hidden) modeInfo(); else msgRender();
   setTimeout(() => { if (typeof wkPrep === "function") wkPrep(); }, 300);
   if (ST.src && !$("vAdjust").hidden) { (typeof natBookPre === "function" ? natBookPre() : Promise.resolve()).then(() => { autoCorners(); if (typeof stash === "function") stash(); $("bScan").disabled = false; }); }
 }).catch(() => {
-  $("engineDot").className = "dot err"; $("engineTxt").textContent = "엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요"; msgRender();
+  GEAR.eng = "err"; msgRender();
 });
 
 /*@ENGINE*/
@@ -5872,7 +5862,7 @@ function adjFit() {
   ADJAV.w = v.clientWidth - padL - padR; ADJAV.h = Math.max(120, bot - top - padT - padB - used); cardMsg(v, dk, np); return ADJAV;
 }
 function startMsgFit() {                                  // (v2.7.28) 첫 화면도 알림을 떠 있는 띠로: 단추 바로 위 8, 그림·책 목록은 그 위로 (startFit이 띠 자리를 빼고 잼)
-  const B = document.body; B.classList.toggle("sfsplit", !self.START_OLD); B.classList.toggle("cardsplit", !self.CARD_ONE); B.classList.toggle("msground", !self.MSG_FLAT); B.classList.toggle("pgslim", !self.PG_FAT); B.classList.toggle("pgin", !self.PG_OUT); B.classList.toggle("pgbot", !self.PG_TOP); B.classList.toggle("vbtwo", !self.VB_ONE); B.classList.toggle("dotshow", !!self.DOT_SHOW); B.classList.toggle("vbbox", !!self.VB_BOX); B.classList.toggle("setbackshow", !!self.SET_BACK_SHOW); B.classList.toggle("msgfix", !self.MSG_FLOAT && !($("vStart") && !$("vStart").hidden && !self.RES_OLD && setGet("msgShow") === false));   /* 첫 화면은 떠 있는 띠 */ B.classList.toggle("msgoff", setGet("msgShow") === false); B.classList.toggle("msgslim", !!self.MSG_SLIM && !self.MSG_FLOAT); B.classList.toggle("msgsep", !!self.MSG_SEP && !self.MSG_FLOAT);
+  const B = document.body; B.classList.toggle("sfsplit", !self.START_OLD); B.classList.toggle("cardsplit", !self.CARD_ONE); B.classList.toggle("msground", !self.MSG_FLAT); B.classList.toggle("pgslim", !self.PG_FAT); B.classList.toggle("pgin", !self.PG_OUT); B.classList.toggle("pgbot", !self.PG_TOP); B.classList.toggle("vbtwo", !self.VB_ONE); B.classList.toggle("vbbox", !!self.VB_BOX); B.classList.toggle("setbackshow", !!self.SET_BACK_SHOW); B.classList.toggle("msgfix", !self.MSG_FLOAT && !($("vStart") && !$("vStart").hidden && !self.RES_OLD && setGet("msgShow") === false));   /* 첫 화면은 떠 있는 띠 */ B.classList.toggle("msgoff", setGet("msgShow") === false); B.classList.toggle("msgslim", !!self.MSG_SLIM && !self.MSG_FLOAT); B.classList.toggle("msgsep", !!self.MSG_SEP && !self.MSG_FLOAT);
   B.classList.toggle("msgline", !!(self.MSG_LINE ?? "inset") && !self.MSG_FLOAT);   /* 12-10 02:54 사용자: 글자만 + 가로선(단추 폭), 32 기본 */ B.classList.toggle("msglfull", self.MSG_LINE === "full"); B.classList.toggle("msgtint", self.MSG_BG === "tint"); B.classList.toggle("msgwhite", self.MSG_BG === "white"); document.documentElement.style.setProperty("--mbh", (self.MSG_H || 32) + "px"); /* 12-10 02:06 사용자: C안 기본(얇게, 그림 상자 안). 예전 self.PG_FAT·PG_OUT */
   const v = $("vStart"), on = v && !v.hidden && !self.RES_OLD; B.classList.toggle("sfit", !!on);
   if (on) { const dk = $("startDock"), top = v.getBoundingClientRect().top; v.style.minHeight = Math.max(0, Math.round(dk.getBoundingClientRect().top - (B.classList.contains("msgsep") ? 0 : 8) - top)) + "px"; cardMsg(v, dk); }
@@ -5941,8 +5931,25 @@ function trnLand(cut) {                                     // 떠 있던 것을
     const n = document.createElement("div"), nd = F.fall + 260; n.className = "trnbox near"; $("sheet").append(n); trnRun(n, [{ opacity: 0, easing: G }, { opacity: 1, offset: F.fall / nd, easing: "ease-out" }, { opacity: 0 }], { duration: nd, fill: "none" }, () => n.remove());
     const g = TRN.g; if (g && g.isConnected) { g.style.transform = "none"; g.animate(K, o); } }
 }
-/* 종이 뒤의 빛. 테두리 선처럼 보이지 않게 가장자리의 또렷한 띠 없이 넓은 번짐 두 겹만. 어두운 바탕 재질(가죽 · 나무 · 금속 · 돌 · 천)은 테마색 그대로면 그림자처럼 보여 바탕보다 밝은 빛으로 */
-const GLW_T = { to: 0, t: 0 }, GLW_B = 0.5;   /* (12-29 04:31 사용자) 백라이트 = 1번(종이 둘레 바탕이 샥 밝아졌다 스르르) · 밝기 50% 로 고정. 2 ~ 5번은 없앰 */
+/* 종이 뒤의 완료 빛. (12-30 12:25 사용자) 바탕을 덮어 탈색시키던 것 → 바탕에 비치는 빛: 덮지 않고 색 닷지(바탕 색 x 밝기)로 얹어 재질의 결과 색이 그대로 밝아짐. 바탕이 거의 흰 재질은 더 밝아질 수 없어 곱하기로 빛 색만 물들이고 종이 바로 둘레는 희게.
+   빛 색은 재질마다: 금속 · 돌 · 검정 · 회색 = 푸르스름한 흰빛, 나무 · 가죽 · 천 = 그 재질의 색을 밝게, 기본 · 유리 · 수채화 = 고른 테마색. 모양은 종이 네모에서 퍼짐(그림자 세 겹, 가장자리 띠 없음) */
+const GLW_T = { to: 0, t: 0 };
+/* 재질마다 화면에 보이는 바탕의 평균 색(재서 적은 값). 새 재질을 넣으면 여기에도 - 없으면 --bg 로 */
+const GLW_BASE = Object.fromEntries("basalt:484a4e brick:754839 f_cordoB:866447 f_cordoC:af8457 f_cordoE:3b5342 f_cordoG:8e8c8a f_cordoK:cfc0a8 f_cordoM:b18a49 f_cordoN:37435f f_cordoP:bf9591 f_cordoS:7d8a70 f_cordoW:78403e f_cordoX:322f32 f_denim2B:5b6e90 f_denim2G:7d7f83 f_denim2K:d6cab4 f_denim2L:8aa1c4 f_denim2N:3a476a f_denim2O:74765c f_denim2X:3e3d42 f_flanB:273f4e f_flanG:a9a39a f_flanK:a7a39e f_flanM:7f6434 f_flanR:672d2b f_flanU:2b3c5d f_flanW:ab8f6e f_knitB:7a5a3d f_knitC:4a474b f_knitE:364d3b f_knitG:82807e f_knitK:b2a998 f_knitM:a27a30 f_knitN:2c3958 f_knitP:a98381 f_knitW:6a2b2f f_ribB:816b53 f_ribC:424244 f_ribE:3b4a39 f_ribG:747371 f_ribK:a29b8b f_ribM:96702c f_ribN:283551 f_ribP:987775 f_ribW:63292c f_ribX:242325 f_tweed2B:826e60 f_tweed2C:545252 f_tweed2E:596c5f f_tweed2G:7a7775 f_tweed2K:b5a894 f_tweed2N:5d6276 f_tweed2O:757359 f_tweed2W:7a5355 granite:b3afaa grid:eff0ec hanji:e7e3d0 kraft:c1a072 l_black:232122 l_brown:4d3020 l_ostrich:a8602d l_suede:b3b1ad l_tan:b7814c linen:e9e5df m_checker:d2d7da m_galv:b4babf marble:f2f4f4 s_gun:3d4249 s_perf:c1c7cd s_rivet:d3d8dd sagoseok:827f77 steel:d3d6dc terrazzo:e3e0d7 w_bamboo:d3b67c w_ebony:3d2c1d w_hinoki:e5cc9e w_mahog:6e301e w_oak:c3a279 w_yteak:caa36f".split(" ").map((v) => v.split(":")));
+const okLin = (v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, okGam = (v) => v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+function okLch(c) { const [r, g, b] = c.map(okLin), l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s; return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(A, B), Math.atan2(B, A)]; }
+function lchRgb(L, C, h) { const A = C * Math.cos(h), B = C * Math.sin(h), l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((v) => okGam(Math.min(1, Math.max(0, v)))); }
+function glowCol() {                                        // 이 테마의 빛: [얹는 방법, 색] 하나 또는 둘
+  const D = document.documentElement, mat = D.dataset.mat || "", ac = hexRgb((getComputedStyle(document.body).getPropertyValue("--accent").trim().match(/^#[0-9a-f]{6}$/i) || ["#0f6b5c"])[0]), own = !mat || /^(glass|wcolor)/.test(mat);
+  const bg = GLW_BASE[mat] ? "#" + GLW_BASE[mat] : (getComputedStyle(D).getPropertyValue("--bg").trim().match(/^#[0-9a-f]{6}$/i) || ["#eef0ee"])[0], b = mat === "l_croc" ? ac.map((v) => v * 0.7) : hexRgb(bg);
+  const [L, C, H] = okLch(b), a = okLch(ac), blue = 4.5, stone = /^(s_|m_|steel|marble|granite|basalt|terrazzo|sagoseok)/.test(mat), gray = own ? a[1] < 0.03 : stone || (C < 0.0125 && mat !== "linen");
+  const h = gray ? blue : own ? a[2] : H, css = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(" ")})`;
+  if (L > 0.915) { const T = lchRgb(L - 0.012, gray ? 0.036 : own ? 0.05 : 0.052, h); return [["multiply", css(T.map((v, i) => Math.min(1, v / b[i]))), 1], ["screen", "rgb(255 255 255)", 0]]; }
+  const T = lchRgb(Math.min(0.968, L + 0.15 + 0.1 * (1 - L)), gray ? 0.018 + 0.035 * L : Math.min(0.13, Math.max(0.04, C * 1.2 + 0.012)), h); return [["color-dodge", css(b.map((v, i) => Math.min(0.75, Math.max(0, 1 - v / Math.max(T[i], 0.004))))), 1]];
+}
 /* 끝날 때 1초쯤만. 확인할 쪽(주황) · 실패(빨강)는 바탕에 옅게 남음 */
 function glowUi(show) {
   if (show === true) { GLW_T.to = performance.now() + 1500; GLW_T.run = 0; }   // (설정에서 켤 때)
@@ -5952,22 +5959,18 @@ function glowUi(show) {
   if (bg && (!on || brief)) bg.classList.remove("on"); if (!on) return;
   if (TRN.fallTo && now < TRN.fallTo - 4) return;
   clearTimeout(GLW_T.t); if (brief) GLW_T.t = setTimeout(() => { try { glowUi(); } catch (e) {} }, GLW_T.to - now + 20);
-  const mat = document.documentElement.dataset.mat || "", dark = /^(l_|w_|s_|m_|f_|steel|granite|basalt|sagoseok|brick|terrazzo|kraft)/.test(mat), A = (a) => +(a * GLW_B).toFixed(3);
-  const [h, s1, l] = trnTint(), c = k === "err" ? "224 70 58" : k === "warn" ? (dark ? "255 158 56" : "247 144 40") : null, C = c ? (a) => `rgb(${c} / ${a})` : dark ? (a) => (/^(l_|w_|kraft)/.test(mat) ? `rgb(255 218 128 / ${a})` : s1 < 30 || /^(s_|m_|steel)/.test(mat) ? `rgb(150 212 255 / ${a})` : `hsl(${h} ${Math.max(60, s1)}% 74% / ${a})`) : s1 < 16 ? (a) => `hsl(207 88% 56% / ${a})` : (a) => `hsl(${h} ${s1}% ${Math.max(l, 46)}% / ${a})`;   /* (12-25 10:52 사용자) 테마색이 무채색인 밝은 재질(대리석 · 한지 · 모눈 등)은 회색 빛이라 안 보였음 → 하늘색. 노랑 · 주황은 확인할 쪽(주황)과 헷갈림 */
-  if (!brief) { let e = bg; if (!e) { e = document.createElement("div"); e.className = "glwbg"; document.body.prepend(e); } e.style.background = C(A(dark ? 0.26 : 0.2)); e.dataset.k = k; if (getComputedStyle(document.body).backgroundImage === "none") document.body.classList.add("glwb"); requestAnimationFrame(() => e.classList.add("on")); return; }
-  if (GLW_T.run && now < GLW_T.run) return; GLW_T.run = now + 1200; let e = document.querySelector("body > .glwfl"); if (!e) { e = document.createElement("div"); e.className = "glwfl"; e.appendChild(document.createElement("i")); document.body.prepend(e); }   /* 바탕 층에 그려 종이 · 단추 뒤 */
-  if (getComputedStyle(document.body).backgroundImage === "none") document.body.classList.add("glwb"); const zv = $("zoomView"), zr = zv.getBoundingClientRect(), zt = new DOMMatrix(getComputedStyle(zv).transform), w = zv.offsetWidth, h2 = zv.offsetHeight; if (w < 20) return;
-  glowPlate(e.firstChild, C, A, dark, { x: zr.left + zr.width / 2 - zt.e - w / 2, y: zr.top + zr.height / 2 - zt.f - h2 / 2, w, h: h2 });   /* 내려앉는 동안 재도 제자리 크기 */
+  if (getComputedStyle(document.body).backgroundImage === "none") document.body.classList.add("glwb");
+  if (!brief) { const dark = /^(l_|w_|s_|m_|f_|steel|granite|basalt|sagoseok|brick|terrazzo|kraft)/.test(document.documentElement.dataset.mat || ""); let e = bg; if (!e) { e = document.createElement("div"); e.className = "glwbg"; document.body.prepend(e); } e.style.background = `rgb(${k === "err" ? "224 70 58" : dark ? "255 158 56" : "247 144 40"} / ${dark ? 0.13 : 0.1})`; e.dataset.k = k; requestAnimationFrame(() => e.classList.add("on")); return; }
+  if (GLW_T.run && now < GLW_T.run) return; GLW_T.run = now + 1200;
+  const zv = $("zoomView"), zr = zv.getBoundingClientRect(), zt = new DOMMatrix(getComputedStyle(zv).transform), w = zv.offsetWidth, h2 = zv.offsetHeight; if (w < 20) return;
+  glowPlate(glowCol(), { x: zr.left + zr.width / 2 - zt.e - w / 2, y: zr.top + zr.height / 2 - zt.f - h2 / 2, w, h: h2 });   /* 내려앉는 동안 재도 제자리 크기 */
 }
-// 켜질 때 0.15초, 꺼질 때 0.9초. 종이 둘레가 가장 밝고 화면 끝으로 갈수록 옅음
-function glowPlate(e, C, A, dark, z) {
-  const cx = z.x + z.w / 2, cy = z.y + z.h / 2, R = `${Math.round(z.w / 2 + 150)}px ${Math.round(z.h / 2 + 150)}px at ${cx}px ${cy}px`; e.style.background = dark ? `radial-gradient(${R}, rgb(255 255 255 / ${A(0.7)}) 55%, ${C(A(0.42))} 75%, ${C(A(0.2))})` : `radial-gradient(${R}, ${C(A(0.42))} 55%, ${C(A(0.26))} 75%, ${C(A(0.12))})`;
-  e.animate([{ opacity: 0, easing: "ease-out" }, { opacity: 1, offset: 0.143, easing: "cubic-bezier(.35,0,.5,1)" }, { opacity: 0 }], { duration: 1050, fill: "forwards" }).finished.then((a) => { e.style.background = ""; a.cancel(); }, () => {});
-}
-function trnTint() {                                        // 테마색을 같은 색상으로 밝게(짙은 테마색 그대로면 빛이 아니라 액자처럼 보임)
-  const m = /^#([0-9a-f]{6})$/i.exec(getComputedStyle($("sheet")).getPropertyValue("--accent").trim()); if (!m) return [168, 75, 42]; const n = parseInt(m[1], 16), R = (n >> 16) / 255, G = (n >> 8 & 255) / 255, B = (n & 255) / 255, x = Math.max(R, G, B), y = Math.min(R, G, B), c = x - y, l = (x + y) / 2, s = c ? c / (1 - Math.abs(2 * l - 1)) : 0;
-  const h = !c ? 0 : x === R ? ((G - B) / c + 6) % 6 : x === G ? (B - R) / c + 2 : (R - G) / c + 4; if (s >= 0.16 && h * 60 >= 15 && h * 60 <= 60) return [Math.max(34, Math.round(h * 60)), 95, 62];   /* (갈색 바탕 재질: 호박빛으로 더 밝게) */
-  return [Math.round(h * 60), Math.round(100 * (s < 0.16 ? s : Math.max(s, 0.62))), Math.round(100 * Math.min(0.62, Math.max(l, h * 60 > 70 && h * 60 < 190 ? 0.42 : 0.54)))];
+// 켜질 때 0.15초, 꺼질 때 0.9초. 종이 둘레가 가장 밝고 화면 끝으로 갈수록 옅음. 바탕 층에 그려 종이 · 단추 뒤
+function glowPlate(K, z) {
+  for (const e of document.querySelectorAll("body > .glwfl")) e.remove();
+  document.body.prepend(...K.map(([how, c, wide]) => { const e = document.createElement("div"), i = document.createElement("i"); e.className = "glwfl"; e.style.mixBlendMode = how; const S = (b, s, a) => `0 0 ${b}px ${s}px ${c.replace(")", " / " + a + ")")}`;
+    Object.assign(i.style, { left: z.x + 3 + "px", top: z.y + 3 + "px", width: z.w - 6 + "px", height: z.h - 6 + "px", boxShadow: (wide ? [S(26, 12, 0.5), S(90, 44, 0.45), S(190, 120, 0.4)] : [S(18, 8, 0.75), S(44, 16, 0.55)]).join(",") }); e.append(i);
+    i.animate([{ opacity: 0, easing: "ease-out" }, { opacity: 1, offset: 0.143, easing: "cubic-bezier(.35,0,.5,1)" }, { opacity: 0 }], { duration: 1050, fill: "forwards" }).finished.then(() => e.remove(), () => {}); return e; }));
 }
 /* (12-25 19:54 사용자) 여러 장 · 책도: 처리하는 동안 떠 있다가(자른 사진이나 결과가 보일 때부터) 모두 끝나면 보고 있는 쪽이 한 번 떨어짐. 끝난 뒤에 띄웠다 내리지 않음(커졌다 줄어 흔들려 보임) */
 function trnHold() { const P = curPage(); if (TRN.on || TRN.lift || TRN.run || TRN.still || self.NO_TRN || !ST.working || !P || COVMK || $("vResult").hidden || !$("vAdjust").hidden || document.hidden || !$("zoomReset").hidden || !(ready(P) || (BATCH.prev && BATCH.prev.get(P)))) return; trnLift(TRN_RISE); TRN.many = true; }
@@ -6087,7 +6090,7 @@ function msgNow() {
     if (COVMK && PG.list.length === 1) return { k: "", i: "i", t: "맞으면 [표지 넣기] · 모서리·방향은 [수정]" };
     if (TB.end > 0) return msgDone();
   }
-  if (!CV) return $("engineDot").classList.contains("err") ? { k: "err", t: "스캔 엔진을 불러오지 못했습니다" } : { k: "", i: "spin", t: "스캔 엔진을 준비하는 중…" };
+  if (!CV) return GEAR.eng === "err" ? { k: "err", t: "스캔 엔진을 불러오지 못했습니다" } : { k: "", i: "spin", t: "스캔 엔진을 준비하는 중…" };
   if (self.XTRA_BUSY) return { k: "", i: "spin", t: self.XTRA_BUSY.t };
   if (on("vStart") && ST.mode === "3d") { const t = bookTitleNow(), typed = !!$("bkIn").value.trim(), m = booksAll()[t];
     return m ? { k: "", i: "i", t: `「${t}」에 이어서 넣습니다` } : typed ? { k: "", i: "i", t: `새 책 「${t}」으로 넣습니다` } : { k: "", i: "i", t: "제목을 비우면 처음 넣을 때 날짜·시각으로 정합니다" }; }
@@ -7397,7 +7400,7 @@ let ADJ_ID = 0;
 async function enterAdjust(k, buzz) {   // buzz: a button asked for it - a light buzz once it is done
   if (!(ST.mode === "3d" && !self.BOOK3D) && PG.list[k] && PG.list[k].half === "R" && PG.list.includes(PG.list[k].twin)) k = PG.list.indexOf(PG.list[k].twin);   // a spread's corners are on its left page
   const P = PG.list[k], id = ++ADJ_ID; PG.cur = k; P.seen = true; SNAP_ID++;
-  P.view = "color";                                                  // back on the result after a correction: the 컬러본 again
+  adjSnap(P); P.view = "color";                                      // back on the result after a correction: the 컬러본 again
   await loadPageSrc(P); if (id !== ADJ_ID) return; ST.res = null;
   ST.corners = P.corners; ST.auto = P.auto; ST.uncertain = P.uncertain; ST.pins = P.pins || []; ST.gutter = P.gutter || null; ST.an = P.an || null; ST.blocks = P.blocks || null; ST.bans = P.bans || null; ST.blocksEdited = !!P.blocksEdited; ST.snap = [];
   ST.half = ST.mode === "3d" && !self.BOOK3D && P.half && P.twin && PG.list.includes(P.twin) ? P.half : null;   // 책 2D: this screen is one page of a spread
@@ -7470,6 +7473,15 @@ $("bDrop").onclick = () => {
   if (!PG.list.length) { show("vStart"); return; }
   enterAdjust(Math.min(PG.cur, PG.list.length - 1), true);
 };
+/* (12-30 12:14 사용자) 수정 화면에서 뒤로 = 왔던 결과 화면. 스캔하지 않고 나가는 것이라 옮긴 모서리 · 방향 · 고른 문서/그림은 결과를 만든 값으로 되돌림. 결과가 하나도 없으면(새 사진) false → 첫 화면 */
+const ADJ_F = ["rot", "corners", "auto", "uncertain", "pins", "gutter", "blocks", "bans", "blocksEdited", "e3"];
+function adjSnap(P) { if (!P.res || (P.adj0 && P.adj0.res === P.res && P.key !== keyOf(P))) return; const o = {}; try { for (const f of ADJ_F) o[f] = P[f] && typeof P[f] === "object" ? structuredClone(P[f]) : P[f]; } catch (e) { console.warn("adj snap", e); return; } P.adj0 = { res: P.res, view: P.view, an: P.an, o }; }
+function adjBack() {
+  const L = PG.list, has = (P) => ready(P); let k = has(L[PG.cur]) ? PG.cur : -1; for (let d = 1; k < 0 && d < L.length; d++) k = has(L[PG.cur - d]) ? PG.cur - d : has(L[PG.cur + d]) ? PG.cur + d : -1; if (k < 0) return false;
+  stash(); ++ADJ_ID;
+  for (const P of L) { const a = P.adj0; if (!a || a.res !== P.res || !P.res) continue; adjKindBack(P); if (P.key !== keyOf(P)) { Object.assign(P, a.o, { an: a.an }); ST.img = null; ST.imgPage = null; } P.view = a.view; P.adj0 = null; }
+  showResultPage(k); return true;
+}
 window.appBack = () => {
   if (SETS.open) { closeSettings(); return true; }
   if (ST.working) { if (!$("vAdjust").hidden && BATCH.browse) { ready(curPage()) ? showResultPage(PG.cur) : (show("vResult"), pendingView()); } return true; }
@@ -7487,7 +7499,7 @@ window.appBack = () => {
     }
     show("vAdjust"); enterAdjust(PG.cur); return true;
   }
-  if (!$("vAdjust").hidden) { if (COVMK) { coverMakeEnd(); return true; } show("vStart"); return true; }
+  if (!$("vAdjust").hidden) { if (COVMK) { coverMakeEnd(); return true; } if (adjBack()) return true; show("vStart"); return true; }
   return false;
 };
 // a quarter turn: in 문서 mode the corners already found are turned with the photo (finding them again took
@@ -7601,7 +7613,7 @@ function placeWorkBox() {
 addEventListener("scroll", placeWorkBox, { passive: true }); addEventListener("resize", placeWorkBox);
 /* the result view doubles as the progress view: the photo (dimmed) with the stage over it,
    the slim bar above it, every control off until the scan is done */
-function setWorking(on) { ST.working = on; try { $("engineDot").classList.toggle("busy", on); } catch (e) {} if (!on) { BATCH.browse = false; BATCH.pages = null; for (const P of PG.list) P.queued = false; } resultUi(); timeTick(on); }
+function setWorking(on) { ST.working = on; gearWake(); if (!on) { BATCH.browse = false; BATCH.pages = null; for (const P of PG.list) P.queued = false; } resultUi(); timeTick(on); }
 // 문서: the pages are made in the workers one after another; the first one done is shown at once and the finished
 // ones can be looked at, saved and corrected ([수정]) while the rest are still being made (BATCH.browse)
 const BATCH = { browse: false, pages: null, next: 0, kick: null, act: null, prev: null };
@@ -8529,7 +8541,7 @@ function themeLay() {                                     // (12-17 18:39·18:41
   for (const d of docks) d.style.setProperty("box-shadow", [...ins, ...flip].join(", ") || "none", "important");
 }
 addEventListener("resize", () => requestAnimationFrame(themeLay)); addEventListener("scroll", () => requestAnimationFrame(themeLay), { passive: true });
-function themeApply() { setTimeout(dotTint, 0);                                    // 고른 색·재질을 화면에: <html data-col data-mat …> (CSS는 THEME 묶음)
+function themeApply() { setTimeout(gearTint, 0);                                   // 고른 색·재질을 화면에: <html data-col data-mat …> (CSS는 THEME 묶음)
   const R = document.documentElement, col = setGet("theme") || "green", mat0 = setGet("mat") || "flat", mat = matReal(THEME_KEYS.includes(mat0) ? mat0 : ({ wcolor: "wcolor4", wcolor3: "wcolor4", parchment: "hanji", f_herring: "f_tweed", f_hound: "f_tweed", f_tweed2: "f_tweed", f_cord: "f_cordo", f_cordp: "f_cordo", f_denim: "f_denim2", f_waf: "f_tweed", w_wenge: "w_ebony" }[mat0] || "flat")),   /* (12-18) 지운 수채화 1·3 → 짜임 결(새 수채화 2) */ t = THEME_TX[mat], D = R.dataset;   // 없어진 재질(예: 자작)을 골라 둔 폰은 기본으로
   if (col === "green") delete D.col; else D.col = col;
   if (mat === "flat") { delete D.mat; R.removeAttribute("data-theme"); } else { D.mat = mat; R.setAttribute("data-theme", "light"); }   // 재질 테마는 밝은 화면으로만(어두운 화면은 기본 재질에서)
@@ -8722,21 +8734,25 @@ function natWarm3() {   /* 앱을 켜고 화면이 다 뜬 뒤 쉬는 틈에, �
 function warm3Text() { const w = WARM3; if (!w.st) return "";
   return "미리 돌리기: 앱 켠 뒤 " + (w.at / 1000).toFixed(1) + "초에 시작 · " + (w.st === 1 ? "도는 중" : w.ms + "ms(" + w.tm.join(" · ") + ")" + (w.st === 3 ? " · 그만둠: " + w.why : "")) + (w.st >= 2 && PG.list.length ? "" : ""); }
 setTimeout(() => { const go = () => { try { if (!ST.working && !PG.list.length && !TB.t0 && !CAMV.el) natWarm3(); } catch (e) {} }; if (self.requestIdleCallback) requestIdleCallback(go, { timeout: 1500 }); else go(); }, 2000);
-/* (12-29 16:39 사용자) 제목 줄 파란 점 = 앱이 알아서 하는 일. ① 켠 뒤 예열(카메라 미리 켜기 · 미리 돌리기): 바로 ② 결과가 나온 뒤 뒤에서 만드는 것(흑백 · 반대쪽 색 · 책 글자 읽기): 0.5초 넘게 걸릴 때만.
-   한 번 켜지면 한 번(1.8초)은 다 깜박이고, 꺼질 때는 흐려진 때에. 노란 점(사진 처리)이 켜지면 바로 비켜 줌. 할 일이 있을 때만 돌고(0.15초마다) 없으면 멈춤 */
-const DOT = { iv: 0, n: 0, since: 0, on: 0, from: performance.now() };
-function dotTick() {
-  const d = $("engineDot"), t = performance.now(), C = self.CAMPRE; if (!d) return;
-  const warm = !PG.list.length && !CAMV.el && ((C && C.st === 1) || WARM3.st === 1), bg = DOT.n > 0 || OCRQ.run > 0;
-  if (ST.working) { DOT.on = DOT.since = 0; d.classList.remove("prep"); return; }
-  if (!bg) DOT.since = 0; else if (!DOT.since) DOT.since = t;
-  const want = warm || (bg && t - DOT.since > 500); if (want && !DOT.on) DOT.on = t;
-  if (DOT.on && !want) { const c = (t - DOT.on) / 1800; if (c >= 0.95 && Math.abs(c - Math.round(c)) < 0.06) DOT.on = 0; }
-  d.classList.toggle("prep", !!DOT.on); if (!DOT.on && !bg && !warm && t - DOT.from > (window.AndroidBridge ? 12000 : 0)) { clearInterval(DOT.iv); DOT.iv = 0; } }
-function dotTint() { try { const c = getComputedStyle($("bSet")).color.match(/[\d.]+/g).map(Number); $("engine").classList.toggle("lt", 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] < 128); } catch (e) {} }   /* 톱니 글자색으로 바탕이 밝은지 앎 */
-function dotWake() { if (!DOT.iv) DOT.iv = setInterval(() => { try { dotTick(); } catch (e) {} }, 150); try { dotTick(); } catch (e) {} }
-if (window.AndroidBridge) setTimeout(dotWake, 0);
-setTimeout(dotTint, 0);
+/* 제목 줄 톱니(위 #bSet 스타일): 노랑 = 사진 처리 중(바로), 파랑 = 앱이 알아서 하는 일. ① 엔진 불러오기 · 켠 뒤 예열(카메라 미리 켜기 · 미리 돌리기): 바로 ② 결과가 나온 뒤 뒤에서 만드는 것(흑백 · 책 글자 읽기): 0.5초 넘게 걸릴 때만. 파랑은 켜지면 1.2초는 돎. 확인하는 일은 할 일이 있을 때만 돌고 멈춤 */
+const GEAR_SEC = 6;                                         // 한 바퀴(초)
+function gearSet(k) {                                       // "y" 노랑 · "b" 파랑 · "" 쉼
+  const b = $("bSet"); if (!b || GEAR.k === k) return; const was = GEAR.k; GEAR.k = k; b.classList.toggle("y", k === "y"); b.classList.toggle("b", k === "b"); if (was && k) return;   /* 색만 바뀜: 계속 돎 */
+  const e = b.querySelector("svg"); if (!e || !e.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const m = new DOMMatrix(getComputedStyle(e).transform), d = (Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360, T = (v) => ({ transform: `rotate(${v}deg)` }); if (GEAR.a) GEAR.a.cancel();
+  if (k) { GEAR.a = e.animate([T(d), T(d + 360)], { duration: GEAR_SEC * 1000, iterations: Infinity }); return; }
+  const to = Math.ceil((d + 12) / 45) * 45, a = GEAR.a = e.animate([T(d), T(to)], { duration: (to - d) / 360 * GEAR_SEC * 2000, easing: "cubic-bezier(.33,.67,.67,1)" }); a.finished.then(() => { if (GEAR.a === a) GEAR.a = null; }, () => {});   /* 톱니가 여덟이라 45도마다 같은 모양: 다음 자리까지 느려지며 멈춤 */
+}
+function gearTick() {
+  const t = performance.now(), C = self.CAMPRE, warm = !GEAR.eng || (!PG.list.length && !CAMV.el && ((C && C.st === 1) || WARM3.st === 1)), bg = GEAR.n > 0 || OCRQ.run > 0;
+  if (ST.working) { GEAR.on = GEAR.since = 0; gearSet("y"); return; }
+  if (!bg) GEAR.since = 0; else if (!GEAR.since) GEAR.since = t;
+  const want = warm || (bg && t - GEAR.since > 500); if (want && !GEAR.on) GEAR.on = t; if (GEAR.on && !want && t - GEAR.on > 1200) GEAR.on = 0;
+  gearSet(GEAR.on ? "b" : ""); if (!GEAR.on && !bg && !warm && t - GEAR.from > (window.AndroidBridge ? 12000 : 0)) { clearInterval(GEAR.iv); GEAR.iv = 0; } }
+function gearTint() { try { const c = getComputedStyle($("bSet")).color.match(/[\d.]+/g).map(Number); $("bSet").classList.toggle("lt", 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] < 128); } catch (e) {} }   /* 톱니 글자색으로 바탕이 밝은지 앎 */
+function gearWake() { if (!GEAR.iv) GEAR.iv = setInterval(() => { try { gearTick(); } catch (e) {} }, 150); try { gearTick(); } catch (e) {} }
+setTimeout(gearWake, 0);
+setTimeout(gearTint, 0);
 /* (12-25 02:37 사용자) 시험 기록: 켠 뒤 5초 동안 화면이 멈춘 때 · 길이 · 그때 돌던 일, 첫 손길과 반응 */
 const B5 = { lt: [], tap: null, txt: "" };
 try { if ((PerformanceObserver.supportedEntryTypes || []).includes("longtask")) new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.startTime < 5000) B5.lt.push([e.startTime, e.duration]); }).observe({ type: "longtask", buffered: true }); else B5.no = true; } catch (e) { B5.no = true; }
@@ -10003,7 +10019,7 @@ function prefetchBw(P) {
   setTimeout(async () => {
     if (curPage() !== P || ST.working) return;
     if (!P.keep) try { await decodedColor(P); } catch (e) {}                 // the first 진하게 / 연하게 then skips this step
-    if (curPage() === P && !ST.working && !P.cache["bw" + P.strength]) { DOT.n++; dotWake(); try { await pageBlob(P, "bw"); } catch (e) {} finally { DOT.n--; } }
+    if (curPage() === P && !ST.working && !P.cache["bw" + P.strength]) { GEAR.n++; gearWake(); try { await pageBlob(P, "bw"); } catch (e) {} finally { GEAR.n--; } }
   }, 400);
 }
 $("tOrig").onclick = () => { ST.view = "orig"; zoomReset(); showView(true); };
@@ -10294,7 +10310,7 @@ function ocrLangNote() {
 /* (12-25 20:38 사용자) 스캔의 동시 처리와 같은 수로 함께 읽음(wkMax: 휴대폰에 따라 1 · 2 · 3쪽). 포기 시간 = 이번 묶음에서 가장 오래 걸린 쪽의 3배(적어도 5초, 아직 읽은 쪽이 없으면 10초) */
 const OCRQ = { id: 0, wait: new Map(), run: 0, line: [], max: 0, n: 0, t0: 0, end: 0, cut: 0 };
 const ocrLanes = () => Math.max(1, Math.min(3, wkMax()));
-async function ocrLane() { while (OCRQ.run >= ocrLanes()) await new Promise((r) => OCRQ.line.push(r)); OCRQ.run++; dotWake(); }
+async function ocrLane() { while (OCRQ.run >= ocrLanes()) await new Promise((r) => OCRQ.line.push(r)); OCRQ.run++; gearWake(); }
 function ocrFree() { OCRQ.run--; const f = OCRQ.line.shift(); if (f) f(); }
 // 여러 쪽을 함께 읽음. 그 사이 뺀 쪽은 건너뜀
 async function ocrAll(pages, on) { let k = 0; const one = async () => { while (k < pages.length) { const P = pages[k++]; if (!PG.list.includes(P)) continue; await pageOcr(P); if (on) on(P); } }; await Promise.all(Array.from({ length: Math.min(ocrLanes(), pages.length) }, one)); }
