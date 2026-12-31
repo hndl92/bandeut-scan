@@ -494,7 +494,7 @@ html:root:is(:not([data-mat])):not(#_):not(#_):not(#_):not(#_):not(#_) .seg2 but
 html:root:is([data-mat="w_oak"],[data-mat="w_oak2"],[data-mat="w_mahog"],[data-mat="terrazzo"],[data-mat="basalt"],[data-mat="marble"]):not(#_):not(#_):not(#_):not(#_):not(#_) #shot{background:var(--txb) 50% 45%/max(420px,100%) auto !important}
 /* <<< 나무 · 돌 */
 /* 트위드의 고른 칸 = 덧댄 가죽(앱의 plateUi 값을 camLook 으로 받음). 옷 단추는 안 닮: 칸이 좁아 글자를 덮음 */
-html:root[data-ob="t"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .seg2 button.on{--bov:rgba(255,255,255,.04);color:#f9f0e2 !important;text-shadow:0 1px 1px rgba(0,0,0,.45) !important;border:1px solid var(--pl-oe) !important;border-radius:7px !important;box-shadow:inset 0 0 0 .6px rgba(0,0,0,.25),inset 0 1px 2px rgba(255,255,255,.08),0 .6px 0 var(--pl-od),0 1.4px 1.6px rgba(0,0,0,.45) !important}
+html:root[data-ob="t"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .seg2 button.on{--bov:rgba(255,255,255,.04);color:var(--pl-oc) !important;text-shadow:0 1px 1px var(--pl-ot) !important;border:1px solid var(--pl-oe) !important;border-radius:7px !important;box-shadow:inset 0 0 0 .6px rgba(0,0,0,.25),inset 0 1px 2px rgba(255,255,255,.08),0 .6px 0 var(--pl-od),0 1.4px 1.6px rgba(0,0,0,.45) !important}
 </style>
 </head>
 <body>
@@ -755,7 +755,7 @@ function camTheme(p) {                                    // (12-17 18:39 사용
 function camLook() {                                      // (12-30) 앱에서 바로 읽음: 판의 종류(가죽 l · 직물 f), 찍기 단추의 땀, 단추 판의 빛과 그림자. 어두운 화면이거나 못 읽으면 전처럼 이 화면이 바탕을 칠함
   const R = document.documentElement; { const c = { "#5b4a9e": "violet", "#1d4f91": "sea", "#9a4526": "maple", "#a8416a": "plum", "#2f3742": "ink" }[getComputedStyle(R).getPropertyValue("--accent").trim().toLowerCase()]; if (c) R.dataset.col = c; else delete R.dataset.col; }   /* 유리 3 의 유리 그림은 테마 색마다 따로 */
   let k = null; try { k = EMB && parent !== self && parent.camLookP ? parent.camLookP() : null; } catch (e) {}
-  R.classList.toggle("thru", !!k && !k.dark); if (!k) return; if (k.pl) R.dataset.pl = k.pl; else delete R.dataset.pl; R.dataset.su = k.su || ""; if (k.ob) { R.dataset.ob = k.ob.ob; for (const n of ["oe", "od"]) R.style.setProperty("--pl-" + n, k.ob[n]); } else delete R.dataset.ob; if (k.ring) R.style.setProperty("--rst", k.ring); if (k.sh) R.style.setProperty("--bsh", k.sh); else R.style.removeProperty("--bsh");
+  R.classList.toggle("thru", !!k && !k.dark); if (!k) return; if (k.pl) R.dataset.pl = k.pl; else delete R.dataset.pl; R.dataset.su = k.su || ""; if (k.ob) { R.dataset.ob = k.ob.ob; for (const n of ["oe", "od", "oc", "ot"]) R.style.setProperty("--pl-" + n, k.ob[n]); } else delete R.dataset.ob; if (k.ring) R.style.setProperty("--rst", k.ring); if (k.sh) R.style.setProperty("--bsh", k.sh); else R.style.removeProperty("--bsh");
 }
 function barFit() {                                       // (12-17 사용자) 아래 판 높이 = 앱의 아래 판(단추 상자)과 같게. 태블릿처럼 4:3 화면이 칸을 꽉 채우면 판을 최대한 낮춰(단추 줄이 들어가는 만큼까지) 4:3을 맞춤
   const bar = $("bar"), std = EMB && EMB.dh; if (!std) return; const card = $("card"), cs = getComputedStyle(bar), pd = parseFloat(getComputedStyle(card).paddingTop) || 0;
