@@ -62,7 +62,7 @@
   .seg2 button.on { background: #fff; color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
   #right { justify-self: end; display: flex; align-items: center; gap: 8px; height: 56px; }
   #rgt { justify-self: end; display: flex; align-items: center; }    html.emb #right { display: none; }  html.emb body.shot1 #right { display: flex; }  body.shot1 #nseg, body.one #nseg { display: none; }
-  #bar { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; }   /* (12-17 사용자) 높이는 앱 아래 판과 같게(fit) - 단추 줄은 가운데 */
+  #bar { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; }
   #cnt { font-size: 13px; color: var(--dim); } #cnt b { color: var(--fg); font-size: 16px; }
   #thumb { width: 40px; height: 52px; border-radius: 6px; border: 1px solid var(--line); background: #ccc center/cover; display: none; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; justify-self: start; }
@@ -445,7 +445,9 @@ html:root:is(:not([data-mat]),[data-mat="marble"],[data-mat="granite"],[data-mat
 /* <<< 12-31 */
 /* >>> 찍기 단추 12-31 */
 /* (12-31 10:03 · 10:15 사용자) 볼록한 광택과 반투명 링을 빼고 위가 판판한 단추로. 바깥 지름 84px 과 자리는 모든 테마가 같음. 나무 · 석재 · 금속 = 테 없이 통째, 그 밖(기본 · 유리 · 종이 · 가죽 · 직물) = 테(#well) 84px + 단추 67px */
-#row{position:relative;translate:0 -1.5px}   /* 판의 위 끝과 아래 구분선의 한가운데 */
+/* (01-01 15:41 사용자) 단추 판은 테마 · 화면 크기 · 비율과 상관없이 늘 같은 높이: 찍기 단추 84px + 위아래 16.5px = 117px, 그 밑에 내비게이션 바 자리. 카메라 화면이 안 맞으면 판이 아니라 카메라를 줄임(fit) */
+#bar:not(#_):not(#_):not(#_):not(#_){height:calc(117px + var(--sab,env(safe-area-inset-bottom,0px)));padding-top:0;padding-bottom:var(--sab,env(safe-area-inset-bottom,0px));border-top-width:0;border-bottom-width:0}
+#row{position:relative}
 #well{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;pointer-events:none} #shot:not(#_):not(#_):not(#_){border:0;width:67px;height:67px;margin:2.5px}
 html:root:not([data-mat]) #well{background:#fff;box-shadow:0 0 0 1px #c9d0cc,0 1px 3px rgba(0,0,0,.14)} html:root:not([data-mat]) #shot:not(#_):not(#_):not(#_){box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 38%,#fff)}
  
@@ -538,7 +540,7 @@ html:root:root[data-mat="f_ribX"]{--tw:240.36px;--ts:var(--tw) auto;--bw:347.08p
 html:root:root[data-mat="f_ribM"]{--tw:300.44px;--ts:var(--tw) auto;--bw:367.5px}
 /* <<< 이어 깔기 */
 /* 맑은 유리 · 색유리: 홈과 찍기 단추의 테 밑에 흰색을 깔고, 그림자는 짧고 옅게(앱과 같은 값) */
-html:root[data-mat="glass3"]{--gwh:rgba(255,255,255,.35)} html:root[data-mat="glass3"][data-gl="b"]{--gwh:rgba(255,255,255,.5)}
+html:root[data-mat="glass3"]{--gwh:rgba(255,255,255,.5)}
 html:root[data-mat="glass3"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) :is(.seg2,#well){background:var(--gwh) !important;box-shadow:0 4px 8px -3px color-mix(in srgb,var(--accent) 24%,transparent),0 1px 2px rgba(0,25,20,.14) !important} html:root[data-mat="glass3"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) :is(#shot,.seg2 button.on){box-shadow:0 1px 3px rgba(0,25,20,.16) !important}
 /* <<< 유리 셋 */
 html[data-pl="l"] #shot::after{content:"";position:absolute;inset:0;background:var(--rst) center/72px 72px no-repeat;pointer-events:none}   /* 가죽: 찍기 단추에도 한 땀 한 땀 */
@@ -816,7 +818,7 @@ function analyse(img, w, h, mode, hint) {   // hint: 엔진 일꾼이 찾은 테
 }
 
 // ---------------------------------------------------------------- 화면
-function fit() { barFit(); try { if (EMB && parent.plateLay) parent.plateLay(); } catch (e) {} { const card = $("card"), st = $("stage"), pd = parseFloat(getComputedStyle(card).paddingTop) || 0, W = card.clientWidth - 2 * pd, H = card.clientHeight - 2 * pd, ar = self.FIT_AR || (vid.videoWidth ? vid.videoWidth / vid.videoHeight : 0.75), fill = !!(EMB && EMB.dh) && W / ar > H && W / ar - H <= 1,   /* (12-17 12:54 사용자: 자르지 말고 셔터 크기는 그대로, 판 여백으로 맞추다 안 되면 카메라 화면을 줄임 → 반올림 1px만) */ w = fill ? W : Math.max(40, Math.min(W, H * ar)), h = fill ? H : w / ar;   /* (12-17 사용자) 그래도 모자라면(6 % 안) 폭을 꽉 채우고 위아래를 살짝 자름 */
+function fit() { try { if (EMB && parent.plateLay) parent.plateLay(); } catch (e) {} { const card = $("card"), st = $("stage"), pd = parseFloat(getComputedStyle(card).paddingTop) || 0, W = card.clientWidth - 2 * pd, H = card.clientHeight - 2 * pd, ar = self.FIT_AR || (vid.videoWidth ? vid.videoWidth / vid.videoHeight : 0.75), fill = !!EMB && W / ar > H && W / ar - H <= 1,   /* (12-17 12:54 사용자: 자르지 말고 카메라 화면을 줄임 → 반올림 1px만) */ w = fill ? W : Math.max(40, Math.min(W, H * ar)), h = fill ? H : w / ar;   /* (12-17 사용자) 그래도 모자라면(6 % 안) 폭을 꽉 채우고 위아래를 살짝 자름 */
     ST.cover = fill; vid.style.objectFit = fill ? "cover" : "";   /* (1214x 카메라 칸: 흰 상자 안쪽에서 비율대로 가장 크게, 위쪽 가운데. 메시지 창이 카메라 아래쪽을 덮으면 그만큼 시험 글을 위로) */
     st.style.aspectRatio = "auto"; st.style.width = Math.round(w) + "px"; st.style.height = Math.round(h) + "px";
     const zb = $("zoom").classList.contains("on") ? 62 : 0; st.style.marginTop = Math.round(Math.max(0, (H - zb - h) / 2)) + "px";   /* (12-17 사용자) 배율 띠(높이 48 + 아래 14) 위쪽까지의 가운데. 화면이 그보다 길면 위에 붙여 띠 밑까지 내려감 */ $("bot").style.bottom = 8 + Math.max(0, Math.round(12 + h - (card.clientHeight - 50))) + "px"; }
@@ -825,21 +827,12 @@ function camTheme(p) {                                    // (12-17 18:39 사용
   const R = document.documentElement, D = R.dataset, st = R.style; delete D.mat; delete D.tx; delete D.paper; delete D.st; delete D.pl;
   if (/^[a-zA-Z_0-9]+$/.test(p.mat || "") && p.mat !== "flat") { D.mat = p.mat; if (p.tx) D.tx = "1"; if (p.tx === "p") D.paper = "1"; if (p.tx === "s") D.st = "1"; if (p.tx === "S") D.st = "2"; }
   if (p.ac && /^#[0-9a-f]{6}$/i.test(p.ac)) st.setProperty("--accent", p.ac);
-  camLook(); if (EMB && +p.dh) EMB.dh = +p.dh; requestAnimationFrame(() => { try { fit(); } catch (e) {} });
+  camLook(); requestAnimationFrame(() => { try { fit(); } catch (e) {} });
 }
 function camLook() {                                      // (12-30) 앱에서 바로 읽음: 판의 종류(가죽 l · 직물 f), 찍기 단추의 땀, 단추 판의 빛과 그림자. 어두운 화면이거나 못 읽으면 전처럼 이 화면이 바탕을 칠함
   const R = document.documentElement; { const c = { "#5b4a9e": "violet", "#1d4f91": "sea", "#9a4526": "maple", "#a8416a": "plum", "#2f3742": "ink" }[getComputedStyle(R).getPropertyValue("--accent").trim().toLowerCase()]; if (c) R.dataset.col = c; else delete R.dataset.col; }   /* 유리 3 의 유리 그림은 테마 색마다 따로 */
   let k = null; try { k = EMB && parent !== self && parent.camLookP ? parent.camLookP() : null; } catch (e) {}
-  R.classList.toggle("thru", !!k && !k.dark); if (!k) return; if (k.pl) R.dataset.pl = k.pl; else delete R.dataset.pl; R.dataset.su = k.su || ""; if (k.gl) R.dataset.gl = k.gl; else delete R.dataset.gl; if (k.ob) { R.dataset.ob = k.ob.ob; for (const n of ["oe", "od", "oc", "ot"]) R.style.setProperty("--pl-" + n, k.ob[n]); } else delete R.dataset.ob; if (k.ring) R.style.setProperty("--rst", k.ring); if (k.sh) R.style.setProperty("--bsh", k.sh); else R.style.removeProperty("--bsh");
-}
-function barFit() {                                       // (12-17 사용자) 아래 판 높이 = 앱의 아래 판(단추 상자)과 같게. 태블릿처럼 4:3 화면이 칸을 꽉 채우면 판을 최대한 낮춰(단추 줄이 들어가는 만큼까지) 4:3을 맞춤
-  const bar = $("bar"), std = EMB && EMB.dh; if (!std) return; const card = $("card"), cs = getComputedStyle(bar), pd = parseFloat(getComputedStyle(card).paddingTop) || 0;
-  const minH = Math.ceil($("row").offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)), ar = self.FIT_AR || (vid.videoWidth ? vid.videoWidth / vid.videoHeight : 0.75);
-  bar.style.paddingTop = bar.style.paddingBottom = ""; bar.style.height = Math.max(minH, std) + "px"; const W = card.clientWidth - 2 * pd, H = card.clientHeight - 2 * pd, need = W / ar;
-  if (need > H) { let h = Math.round(std - (need - H));
-    if (h < minH) { bar.style.paddingTop = "4px"; bar.style.paddingBottom = "calc(" + ((EMB && EMB.sab) || 0) + "px + 4px)"; const m2 = Math.ceil($("row").offsetHeight + 8 + ((EMB && EMB.sab) || 0) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)); h = Math.max(m2, h); }   /* (12-17 12:26 사용자: 태블릿 좌우 검은 여백 → 판을 더 내려서라도 꽉 차게) 판 위아래 여백을 4px까지 */
-    bar.style.height = h + "px"; }
-  else if (H - need > 0 && H - need <= 90) bar.style.height = Math.round(std + (H - need)) + "px";   /* (12-17 12:45 사용자: 태블릿에서 폭은 꽉 차는데 위아래에 검은 띠가 남음 → 남는 높이(90px 안)는 아래 판이 가져가 위아래도 딱 맞춤. 폰처럼 많이 남으면 그대로) */
+  R.classList.toggle("thru", !!k && !k.dark); if (!k) return; if (k.pl) R.dataset.pl = k.pl; else delete R.dataset.pl; R.dataset.su = k.su || ""; if (k.ob) { R.dataset.ob = k.ob.ob; for (const n of ["oe", "od", "oc", "ot"]) R.style.setProperty("--pl-" + n, k.ob[n]); } else delete R.dataset.ob; if (k.ring) R.style.setProperty("--rst", k.ring); if (k.sh) R.style.setProperty("--bsh", k.sh); else R.style.removeProperty("--bsh");
 }
 addEventListener("resize", fit); vid.addEventListener("loadedmetadata", fit); vid.addEventListener("resize", fit);
 function vmap() {                               // 작게 줄인 좌표 → 덧그림 좌표 (영상은 화면에 contain)
@@ -1577,7 +1570,7 @@ function fpsTick() { if (!ST.run || !ST.track) return; const now = performance.n
 function fpsKick() { if (FPS.cur < 30 && !FPS.busy) fpsTick(); }   /* 움직이기 시작한 순간: 0.2초 간격 확인을 기다리지 않음 */
 const fpsReal = () => { const h = FPS.h; if (h.length < 2 || h[h.length - 1][0] - h[0][0] <= 500) return FPS.r ?? null; const a = h[0], b = h[h.length - 1]; return b[0] - a[0] > 500 ? 1000 * (b[1] - a[1]) / (b[0] - a[0]) : null; };   /* 화면에 실제로 온 장수 */
 setInterval(() => { try { fpsTick(); } catch (e) {} }, 200);
-const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 10, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", opn: +u.get("opn") || 1, one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", mln: u.get("mln") || "", trk: +u.get("trk") || 0, mlx: +u.get("mlx") || 0, egx: +u.get("egx") || 0, gys: +u.get("gys") || 0, gyi: +u.get("gyi") || 0, trs: +u.get("trs") || 0, nml: u.get("nml") === "1", c2: u.get("c2") === "1", c2c: u.get("c2c") === "1", c2x: +u.get("c2x") || 320, clm: u.get("clm") == null ? null : +u.get("clm"), sab: +u.get("sab") || 0, dh: +u.get("dh") || 0 } : null; })();
+const EMB = (() => { const u = new URLSearchParams(location.search); return u.get("app") === "1" ? { mode: u.get("mode") === "book" ? "book" : "doc", mag: +u.get("mag") || 10, sig: +u.get("sig") || 6, dbg: u.get("dbg") === "1", opn: +u.get("opn") || 1, one: u.get("one") === "1", ac: u.get("ac"), mat: u.get("mat") || "", tx: u.get("tx") || "", mln: u.get("mln") || "", trk: +u.get("trk") || 0, mlx: +u.get("mlx") || 0, egx: +u.get("egx") || 0, gys: +u.get("gys") || 0, gyi: +u.get("gyi") || 0, trs: +u.get("trs") || 0, nml: u.get("nml") === "1", c2: u.get("c2") === "1", c2c: u.get("c2c") === "1", c2x: +u.get("c2x") || 320, clm: u.get("clm") == null ? null : +u.get("clm"), sab: +u.get("sab") || 0 } : null; })();
 const embPost = (m) => { try { parent.postMessage(Object.assign({ src: "bdcam" }, m), location.origin); } catch (e) { console.warn(e); } };
 /* ---- (12-23 11:36 사용자) 실시간 시험 데이터: 카메라가 도는 동안 열과 처리량을 1초마다. 켜기 = 앱 설정 [시험 데이터 카메라](주소 lt=1). 꺼져 있으면 세는 일도 안 함
    c = 일마다 [횟수, ms] 쌓인 값 · h = 1초마다 뜬 값(3분) · off = [하나씩 재기]에서 쉬게 하는 일 */
