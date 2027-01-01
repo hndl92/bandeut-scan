@@ -23,7 +23,7 @@ html:root[data-ob="d"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):n
 html:root[data-ob="t"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .setv :is(.seg button[aria-pressed="true"],.btn:not(.danger)){color:var(--pl-oc) !important;text-shadow:0 1px 1px var(--pl-ot) !important}
 html:root[data-ob="t"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) :is(.btn:not(.setv *),.seg.modeseg button[aria-pressed="true"],:is(#viewBar,#adjDock) .seg button[aria-pressed="true"]){--bov:rgba(255,255,255,.04);color:var(--pl-oc) !important;text-shadow:0 1px 1px var(--pl-ot) !important;border:1px solid var(--pl-oe) !important;border-radius:7px !important;box-shadow:inset 0 0 0 .6px rgba(0,0,0,.25),inset 0 1px 2px rgba(255,255,255,.08),0 .6px 0 var(--pl-od),0 1.4px 1.6px rgba(0,0,0,.45) !important}
 </style>
-<script>self.WEB_VER = "2.10.24";</script>
+<script>self.WEB_VER = "2.10.25";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -4304,15 +4304,13 @@ function localField(guides, horizontal, xh, W, H) {
       };
       pts = pts.map((q) => q[3] >= 1 ? q : [q[0], q[3] * q[1] + (1 - q[3]) * at(q[0]), q[2], q[3]]);
     }
+    const rp = split ? pts.filter((q) => !q[2]).map((q) => [q[0], q[1]]) : [];   // 표선만의 몫. 줄 끝 바로 밖(옅어지는 구간)까지 넣음 - 빼면 그 몫이 글줄 몫으로 잡혀 번지며 모서리가 삐침(01-01 사용자가 짚음)
     // a row-label guide never moves a ruled line or a full text line: near one of those it is dropped
     pts = pts.filter((q) => !q[2] || !pts.some((o) => !o[2] && Math.abs(o[0] - q[0]) < q[2] * xh));
     const mg = [];                                               // lines closer than half a letter: one line
     for (const q of pts) { const l = mg[mg.length - 1]; if (l && q[0] - l[0] < 0.5 * xh) { l[0] = (l[0] * l[2] + q[0]) / (l[2] + 1); l[1] = (l[1] * l[2] + q[1]) / (l[2] + 1); l[2]++; if (!q[2]) l[3] = 0; } else mg.push([q[0], q[1], 1, q[2] ? 1 : 0]); }
     pts = mg; if (!pts.length) continue;
-    if (split) {                                                  // the ruled lines on their own (kept sharp)
-      const rp = []; for (const g of G) if (!g.weak && !Number.isNaN(g.arr[j]) && g.wt[j] >= 1) rp.push([g.T, g.arr[j]]);
-      if (rp.length) fill(rp, colR, j * M);
-    }
+    if (rp.length) fill(rp, colR, j * M);                         // the ruled lines on their own (kept sharp)
     // a text line's own reading can be thrown by a stretch of small raised or lowered letters (subscripts,
     // a smaller font): paper bends the same way under neighbouring lines, so each text line takes the
     // median of itself and up to two lines on either side (within a few lines' distance). Ruled lines keep their own.
@@ -8872,11 +8870,12 @@ const THEME_FAB = {"f_tweed": {"brown": "f_tweed2B", "grey": "f_tweed2G", "cream
 function fabCol(k) { const f = THEME_FAB[k]; if (!f) return null; const c = setGet("fc_" + k); return f[c] ? c : Object.keys(f)[0]; }   // (12-18 16:07) 직물마다 고른 색을 따로 기억. 처음엔 그 천의 첫 색(데님 = 파랑 …)
 /* 색을 고르는 가죽: 가죽 색 · 이름 · 짝이 맞는 실. 처음 = 맨 앞. 비슷한 색끼리, 밝은 것부터 (12-31 19:37 스웨이드 · 01-01 나머지) */
 const LTH = {
-  l_suede: { gray: ["#b3b1ad", "회색", "#38393c"], beige: ["#ede4d3", "연베이지", "#d3a35c"], sky: ["#8497a8", "스모키 블루", "#dcdad5"], wine: ["#6d343c", "와인", "#b9b0a2"], olive: ["#77744f", "올리브", "#d3a35c"], green: ["#34503f", "딥그린", "#d2bf9c"] },
-  l_saf: { cream: ["#e0d6c4", "크림", "#a5642f"], blue: ["#6d879d", "더스티 블루", "#efe2c6"], navy: ["#2c3a58", "남색", "#d0a25e"], wine: ["#682630", "버건디", "#dfc39c"], green: ["#22463b", "다크 그린", "#dcc27c"], black: ["#262628", "블랙", "#cd7a42"] },
+  l_suede: { gray: ["#b3b1ad", "회색", "#38393c"], beige: ["#ede4d3", "연베이지", "#b4613c"], sky: ["#8497a8", "스모키 블루", "#dcdad5"], wine: ["#6d343c", "와인", "#b9b0a2"], olive: ["#77744f", "올리브", "#d3a35c"], green: ["#34503f", "딥그린", "#d2bf9c"] },
+  l_saf: { cream: ["#e0d6c4", "크림", "#c2622f"], blue: ["#6d879d", "더스티 블루", "#efe2c6"], navy: ["#2c3a58", "남색", "#d0a25e"], wine: ["#682630", "버건디", "#dfc39c"], green: ["#22463b", "다크 그린", "#dcc27c"], black: ["#262628", "블랙", "#cd7a42"] },
   l_vin: { honey: ["#a8703c", "허니", "#cdd9c0"], brown: ["#79452d", "붉은 갈색", "#a9bccb"], choco: ["#533b34", "다크 초코", "#e0a98a"], ox: ["#66302d", "옥스블러드", "#d3ab68"], olive: ["#635f45", "올리브", "#dc8b54"], ink: ["#34312f", "먹색", "#86aca8"] },
-  l_cow: { tan: ["#b7814c", "탠", "#34465f"], cognac: ["#98502a", "코냑", "#a8cabf"], brown: ["#4d3020", "다크 브라운", "#d98b4c"], green: ["#2f4739", "포레스트 그린", "#d6ae5e"], navy: ["#2c384f", "네이비", "#dd8f78"], black: ["#232122", "블랙", "#a43b34"] } };
+  l_cow: { tan: ["#b7814c", "탠", "#1f6468"], cognac: ["#98502a", "코냑", "#a8cabf"], brown: ["#4d3020", "다크 브라운", "#d98b4c"], green: ["#2f4739", "포레스트 그린", "#d6ae5e"], navy: ["#2c384f", "네이비", "#dd8f78"], black: ["#232122", "블랙", "#a43b34"] } };
 LTH.l_ostrich = LTH.l_cow;   /* 타조 = 소가죽의 색과 실(표만 같이 씀). 고른 색은 저마다 따로 기억 */
+const CROC_TH = { green: "#dcbf7a", violet: "#d9c0a0", sea: "#e3a173", maple: "#a8cabf", plum: "#ecd6bd", ink: "#cd7a42" };   /* 악어: 테마 색마다 짝이 맞는 실 (01-02) */
 const ltKey = (m) => "fc_" + m, ltCol = (m) => LTH[m] ? (LTH[m][setGet(ltKey(m))] ? setGet(ltKey(m)) : Object.keys(LTH[m])[0]) : "", ltTh = (m) => LTH[m][ltCol(m)][2], ltPale = (m) => /^(l_suede(gray|beige)|l_safcream|l_(cow|ostrich)tan)$/.test(m + ltCol(m));
 const swM = (s, k) => { if (LTH[k]) s.style.background = `url(theme/t_${k}_${ltCol(k)}.webp) center/cover`; else s.dataset.m = k; };   /* 설정의 견본 */
 function matReal(k) { const c = fabCol(k); return c ? THEME_FAB[k][c] : k; }   // 색을 고르는 직물: 고른 직물 색에 맞는 실제 재질 키
@@ -8890,17 +8889,16 @@ const PL_YARN = { f_tweed: "#c9b8a6", f_tweed2B: "#d3bca9", f_tweed2G: "#d8d6d4"
 const plTone = (c, b) => c.map((v, i) => Math.round(v * 0.6 + b[i] * 0.4)), plRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), plMix = (c, t) => c.map((v) => Math.round(v + (255 - v) * t)), plUrl = (s) => 'url("data:image/svg+xml,' + s.replace(/"/g, "'").replace(/[%#<>]/g, (c) => "%" + c.charCodeAt(0).toString(16)) + '")';
 function stLayers(o, R) {   /* 한 땀: 눌린 자리 → 바늘구멍 → 실 그림자 → 실 → 윗면 빛(또는 꼬임). R(내림, 색, 굵기, 진하기, 점선, 밀기, 덧붙임) */
   const cap = o.sw * 0.9, u = o.len + o.gap, A = Math.max(0.5, o.len - cap), B = u - A, hl = Math.min(o.sw * 0.6, o.gap * 0.36) * (o.hk || 1), d = A + B / 2 + (o.ph || 0), da = `${A} ${B}`, c = `rgb(${o.col})`, up = `rgb(${plMix(o.col, 0.45)})`, bl = 'filter="url(#b)"', sf = 'filter="url(#c)"';
-  if (o.sink) {   /* 짙은 가죽: 검은 그늘과 구멍이 바탕에 묻혀 실만 위에 얹힌 것처럼 보임 → 눌린 홈(짙은 바닥 + 밝은 턱) · 실의 둥근 옆면 · 구멍으로 들어가는 두 끝으로 박힌 느낌을 냄. 윗면은 안 반짝이게 */
+  if (o.sink) {   /* 가죽에 박힌 땀: 눌린 홈(짙은 바닥 + 밝은 턱) · 실의 둥근 옆면 · 구멍으로 들어가는 두 끝. 윗면은 안 반짝이게. k.p = 가죽이 밝은 정도(0 ~ 1): 밝을수록 그늘이 검은 점선으로 보이므로 검정 대신 그 가죽의 짙은 색(k.ink)과 그 실의 짙은 색(k.dk)으로, 더 옅게 (01-02) */
     const k = o.sink, G = (v) => `rgb(${o.lth.map((q) => Math.round(q * v))})`, F = A + cap, e = o.sw * 0.72;
     return `<defs><filter id="b" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${(o.bl || 1.4) * 0.62}"/></filter><filter id="c" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${o.sw > 2 ? 0.42 : 0.3}"/></filter></defs>`
-      + R(0.9, `rgb(${plMix(o.lth, 0.5)})`, o.sw * 2.2, k.rim, "", 0, bl) + R(0, G(0.55), o.sw * 1.9, 0.5, "", 0, bl) + R(0.1, "#080403", o.sw * 0.8, k.hole, `${A + 2 * hl} ${B - 2 * hl}`, d + hl)
-      + R(o.sw * 0.3, "#000", o.sw, 0.42, da, d, sf) + R(0, `rgb(${o.col.map((v) => Math.round(v * k.side))})`, o.sw, 1, da, d) + R(-o.sw * 0.08, c, o.sw * 0.66, 1, da, d, sf)
-      + R(0, "#0c0704", o.sw * 1.02, k.dip, `${e} ${F - 2 * e} ${e} ${B - cap}`, d + cap / 2, 'stroke-linecap="butt" ' + sf); }
-  let g = R(0.35, "#000", o.pw || o.sw * 2.35, o.press, "", 0, bl); if (o.chan) g += R(0, `rgb(${o.chan.map((v) => Math.round(v * 0.6))})`, o.sw * 2, 0.45, "", 0, sf) + R(o.sw * 1.1, `rgb(${plMix(o.chan, 0.4)})`, 0.6, 0.4, "", 0); if (o.lip) g += R(o.sw * 0.72, "#fff", o.sw * 0.62, o.lip, `${A + hl} ${B - hl}`, d + hl / 2); if (o.hole) g += R(0.1, "#0c0704", o.sw * (o.tw ? 0.95 : 0.82), o.hole, `${A + 2 * hl} ${B - 2 * hl}`, d + hl, o.tw ? sf : "");
+      + R(0.9, `rgb(${plMix(o.lth, 0.5)})`, o.sw * 2.2, k.rim, "", 0, bl) + R(0, G(0.55 + 0.17 * k.p), o.sw * (1.9 - 0.2 * k.p), 0.5 - 0.08 * k.p, "", 0, bl) + R(0.1, k.ink, o.sw * (0.8 - 0.16 * k.p), k.hole, `${A + 2 * hl} ${B - 2 * hl}`, d + hl)
+      + R(o.sw * 0.3, k.ink, o.sw, 0.42 + 0.06 * k.p, da, d, sf) + R(0, `rgb(${o.col.map((v) => Math.round(v * k.side))})`, o.sw, 1, da, d) + R(-o.sw * 0.08, c, o.sw * 0.66, 1, da, d, sf)
+      + R(0, k.dk, o.sw * 1.02, k.dip, `${e} ${F - 2 * e} ${e} ${B - cap}`, d + cap / 2, 'stroke-linecap="butt" ' + sf); }
+  let g = R(0.35, "#000", o.pw || o.sw * 2.35, o.press, "", 0, bl); if (o.lip) g += R(o.sw * 0.72, "#fff", o.sw * 0.62, o.lip, `${A + hl} ${B - hl}`, d + hl / 2); if (o.hole) g += R(0.1, "#0c0704", o.sw * (o.tw ? 0.95 : 0.82), o.hole, `${A + 2 * hl} ${B - 2 * hl}`, d + hl, o.tw ? sf : "");
   g += R(o.dy || o.sw * 0.42, "#000", o.sw, o.drop, da, d, o.tw ? sf : "") + R(0, c, o.sw, 1, da, d);
   if (o.tw) g += `<g mask="url(#m)">` + R(0, "#2a1c12", o.sw + 1, o.tw, "0.75 1.25", 0, 'stroke-linecap="butt"') + R(o.sw * 0.36, "#2a1c12", o.sw * 0.4, 0.2, "", 0, sf) + "</g>";
   else if (o.shine) g += R(-o.sw * 0.2, up, o.sw * 0.34, o.shine, `${Math.max(0.4, A - 0.8)} ${B + 0.8}`, d - 0.4);
-  if (o.dip) { const e = o.sw * 0.6, F = A + cap; g += R(0, "#000", o.sw * 1.02, o.dip, `${e} ${F - 2 * e} ${e} ${B - cap}`, d + cap / 2, 'stroke-linecap="butt" ' + sf); }   /* 땀의 두 끝이 구멍으로 들어가며 조금 어두워짐 */
   return `<defs><filter id="b" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${o.bl || 1.4}"/></filter><filter id="c" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".45"/></filter>${o.tw ? `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">${R(0, "#fff", o.sw, 1, da, d)}</mask>` : ""}</defs>` + g;
 }
 const stDash = (da, off) => (da ? ` stroke-dasharray="${da}" stroke-dashoffset="${(+off).toFixed(3)}"` : "");
@@ -8951,15 +8949,20 @@ function plateUi(mat) {
   obUi(mat);
   const R = document.documentElement, S = R.style, L = THEME_TX[mat] === "s" ? "l" : /^f_/.test(mat) ? "f" : THEME_TX[mat] === "p" && mat !== "grid" ? "p" : "", put = (k, v) => S.setProperty("--pl-" + k, v), K = plateUi; K.ring = ""; if (!L) { delete R.dataset.pl; return; } R.dataset.pl = L; if (L === "p") { for (const k of ["gap", "wb", "ws", "in", "in2", "st", "ln", "btn"]) S.removeProperty("--pl-" + k); return; }   /* 종이의 값은 CSS 에(재질마다 한 줄) */
   const f = (v) => v.toFixed(3), bk = (a) => `rgba(0,0,0,${f(a)})`, wt = (a) => `rgba(255,255,255,${f(a)})`, lumOf = (c) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255, clip = (v) => Math.min(1, Math.max(0, v));
-  let b = plRgb("#" + (GLW_BASE[mat] || "888888")), sb = b, thr = LTH[mat] ? ltTh(mat) : null; if (mat === "l_croc") { const m = /^#([0-9a-f]{6})$/i.exec(getComputedStyle(document.body).getPropertyValue("--accent").trim()), a = plRgb(m ? m[0] : "#0f6b5c"); b = a.map((v) => Math.round(v * 0.69)); sb = [136, 136, 136]; thr = `rgb(${a.map((v, i) => Math.round(v + (255 - v) * [0.496, 0.486, 0.43][i]))})`; }
+  let b = plRgb("#" + (GLW_BASE[mat] || "888888")), sb = b, thr = LTH[mat] ? ltTh(mat) : null; if (mat === "l_croc") { const m = /^#([0-9a-f]{6})$/i.exec(getComputedStyle(document.body).getPropertyValue("--accent").trim()), a = plRgb(m ? m[0] : "#0f6b5c"); b = a.map((v) => Math.round(v * 0.69)); sb = [136, 136, 136]; thr = CROC_TH[setGet("theme")] || CROC_TH.green; }
   const l = lumOf(b), t = clip((l - 0.35) / 0.35), gap = (k) => put("gap", `rgb(${b.map((v) => Math.round(v * k))})`);
   if (L === "l") {
     const e = 0.42 - 0.14 * t, w = 0.17 + 0.21 * t, side = `inset 1px 0 1px ${bk(e * 0.5)},inset -1px 0 1px ${bk(e * 0.5)}`; gap(0.3 + 0.18 * t); put("wb", bk(0.44 - 0.1 * t)); put("ws", bk(0.42));
     put("in", `inset 0 1px .7px ${wt(w * 0.85)},inset 0 -1.1px 1px ${bk(e * 0.9)},${side}`); put("in2", `inset 0 1px .7px ${wt(w * 1.06)},${side}`);
-    const kk = 1 - 0.45 * clip((lumOf(sb) - 0.3) / 0.35), col = thr[0] === "#" ? plRgb(thr) : thr.match(/\d+/g).map(Number), su = mat === "l_suede" || ltPale(mat), dk = su ? clip((lumOf(sb) - lumOf(col) - 0.06) / 0.3) : 0;   /* dk = 실이 바탕보다 얼마나 짙은지(0 ~ 1): 짙을수록 구멍 · 그림자가 실과 한 줄로 뭉쳐 검게 칠한 것처럼 보임 → 옅고 짧게, 땀 사이를 넓게, 입체감은 골 아래 턱의 빛으로 */
-    const T = Object.assign({ press: 0.34, drop: 0.42, hole: 0.5, shine: 0.5 }, mat === "l_croc" ? { press: 0.62, drop: 0.65, hole: 0.75, shine: 0.3 } : su ? { press: 0.18, drop: 0.28 - 0.2 * dk, hole: 0.85 - 0.45 * dk, shine: 0.7 } : null), Z = { col, press: T.press * kk, drop: T.drop * kk, hole: T.hole * kk, shine: T.shine, hk: 1 - 0.6 * dk, lip: 0.5 * dk }; let sk = 0;   /* sk = 홈에 박는 땀(사이를 스웨이드처럼 넓게) */
-    const big = Object.assign({ sw: 2.3, len: su ? 8.5 : 8, gap: su ? 5 + 1.6 * dk : 4 }, Z); if (mat === "l_croc") Object.assign(big, { press: T.press, drop: T.drop, hole: T.hole, chan: b, dip: 0.2 });   /* 악어 바탕: 비늘 골이 검어 땀의 그늘이 무늬에 묻힘 → 그늘을 줄이지 않고(짙은 가죽), 실이 지나는 길의 무늬를 조금 눌러 줌 */
-    if (LTH[mat] && !su) { const v = mat === "l_vin", m = v ? 0.15 : 0.13, S = { sink: { hole: 0.8 - 0.42 * clip((lumOf(sb) - 0.2) / 0.3), rim: 0.3, side: 0.72, dip: v ? 0.42 : 0.34 }, lth: sb, col: col.map((q, i) => Math.round((q * (1 - m) + b[i] * m) * (v ? 0.95 : 0.97))) }; Object.assign(Z, S); Object.assign(big, S, { gap: 5.2 }); sk = 1; }   /* (01-01 19:51 사용자) 스웨이드 · 크림 사피아노 · 탠은 잘 박혀 보여 그대로. 나머지는 홈을 살리고 실을 가죽 쪽으로 조금(빈티지는 더 바랜 실) */
+    const col = plRgb(thr), su = mat + ltCol(mat) === "l_suedegray", cr = mat === "l_croc", Z = {}, big = { sw: cr ? 2.6 : 2.3, len: 8, gap: 5.2 }; let dk = 0, sk = 1;   /* sk = 땀 사이를 넓게 */
+    if (su) {   /* 회색 스웨이드만 전의 땀 그대로(01-02 사용자). dk = 실이 바탕보다 얼마나 짙은지(0 ~ 1): 짙을수록 구멍 · 그림자를 옅고 짧게, 땀 사이를 넓게, 입체감은 골 아래 턱의 빛으로 */
+      const kk = 1 - 0.45 * clip((lumOf(sb) - 0.3) / 0.35); dk = clip((lumOf(sb) - lumOf(col) - 0.06) / 0.3); sk = 0;
+      Object.assign(Z, { col, press: 0.18 * kk, drop: (0.28 - 0.2 * dk) * kk, hole: (0.85 - 0.45 * dk) * kk, shine: 0.7, hk: 1 - 0.6 * dk, lip: 0.5 * dk }); Object.assign(big, { len: 8.5, gap: 5 + 1.6 * dk }, Z);
+    } else {   /* 박힌 땀. m = 실을 가죽 쪽으로 섞는 몫(빈티지는 더 바랜 실, 밝은 가죽은 묻히지 않게 덜) */
+      const v = mat === "l_vin", m0 = v ? 0.15 : mat === "l_suede" ? 0.08 : 0.13, mk = (lb) => { const pl = lumOf(lb), p = clip((pl - 0.24) / 0.22), m = m0 * (1 - 0.8 * p), g = v ? 0.95 + 0.07 * p : 0.97 + 0.05 * p, mul = (c, q) => `rgb(${c.map((x) => Math.round(x * q))})`;
+        return { lth: lb, col: col.map((q, i) => Math.round((q * (1 - m) + b[i] * m) * g)), sink: { p, ink: p ? mul(lb, 0.1 + 0.28 * p) : "#080403", dk: p ? mul(col, 0.12 + 0.4 * p) : "#0c0704", hole: 0.8 - 0.3 * clip((pl - 0.2) / 0.3), rim: 0.3 + 0.16 * p, side: 0.72 + 0.14 * p, dip: ((v ? 0.42 : 0.34) + 0.04 * p) * (lumOf(col) < pl ? 0.55 : 1) } }; };
+      Object.assign(Z, mk(cr ? b.map((q) => Math.min(255, Math.round(q / 0.69))) : sb)); Object.assign(big, mk(cr ? b : sb));   /* 악어는 단추가 바탕보다 밝아 따로 셈 */
+    }
     put("st", stBorder(Object.assign({ x: 6, y: 5, r: 4 }, big))); put("ln", stLine(big)); put("btn", stBorder(Object.assign({ x: 5.2, y: 5.2, r: 3.8, sw: 1.6 - 0.1 * dk, len: 6.2 - 0.6 * dk, gap: 3.4 + 1.65 * dk + 0.7 * sk, bl: 0.9 }, Z)));
     K.ring = stRing(Object.assign({ x: 8, sw: 1.8 - 0.1 * dk, len: 6.6 - 0.6 * dk, gap: 3.6 + 1.8 * dk + 0.7 * sk, bl: 1 }, Z), 72);
   } else {
@@ -10432,7 +10435,7 @@ function lateLook() {
   const k = 0.5, c = document.createElement("canvas"); c.width = Math.round(r.W * k); c.height = Math.round(r.H * k); const g = c.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
   let a = null, m = null; try { a = CV.imread(c); m = new CV.Mat(); CV.cvtColor(a, m, CV.COLOR_RGBA2RGB); const d = CX.toDet(CX.findDirs(m, 0, 0, (r.xh || 20) * k)), kx = c.width / r.W, ky = c.height / r.H;
     const f = (L, hor) => (L || []).map((o) => ({ ...o, p: o.p.map((v) => (v + 0.5) / (hor ? kx : ky) - 0.5), c: o.c.map((v) => (v + 0.5) / (hor ? ky : kx) - 0.5) })), D2 = { xh: r.xh, rulesH: f(d.rulesH, true), rulesV: f(d.rulesV, false), tlines: f(d.tlines, true), rowlines: f(d.rowlines, true) };
-    delete l.late; rows.push(stageRow(D2)); r.guides = D2; fillTable(); } catch (e) { delete l.late; console.warn("lateLook", e); } finally { if (a) a.delete(); if (m) m.delete(); }
+    delete l.late; rows.push(stageRow(CX.noLoc(D2))); r.guides = D2; fillTable(); } catch (e) { delete l.late; console.warn("lateLook", e); } finally { if (a) a.delete(); if (m) m.delete(); }
 }
 $("showGuides").onchange = () => { if ($("showGuides").checked) lateLook(); drawGuides(); haptic(); };
 
@@ -15837,16 +15840,51 @@ function rdcEnd() {
       const q = ((c.th / 2) | 0) + 4, { up, dn, mid } = midGray(G, L, M, P, (i) => C[i] | 0, q, 8); if (up.length < 20 || Math.abs(median(up) - median(dn)) > 18 || Math.min(median(up), median(dn)) - median(mid) < 30) continue;
       const p = [], cc = []; for (let x = P[0]; x <= P[P.length - 1]; x += 8) { p.push((x + 0.5) / kp - 0.5); cc.push((f(x) + 0.5) / kc - 0.5); } out.push({ p, c: cc, th: c.th / kc, T: 0 }); }
     return out; }
+  // (01-01) 자리마다 둘레(앞뒤 3시그마)만 보는 곧은 식 - 꺾인 줄 · 표 모서리를 꺾인 대로 따라감
+  const LOC_SG = 5, LOC_MIN = 0.1, LOC_BENT = 0.6, LOC_STEP = 4;   // 둘레 폭 · 매끈한 곡선에서 이만큼 넘게 벗어나면 자리마다 · 이보다 크면 "꺾인 줄" · 점 사이
+  const locLine = (P, C, sg) => { const n = P.length, o = new Array(n); let a = 0; for (let j = 0; j < n; j++) { const x = P[j]; while (a < n && P[a] < x - 3 * sg) a++; let w0 = 0, w1 = 0, w2 = 0, y0 = 0, y1 = 0; for (let i = a; i < n && P[i] <= x + 3 * sg; i++) { const u = P[i] - x, w = Math.exp(-0.5 * u * u / (sg * sg)); w0 += w; w1 += w * u; w2 += w * u * u; y0 += w * C[i]; y1 += w * u * C[i]; } const D = w0 * w2 - w1 * w1; o[j] = D > 1e-6 * w0 * w0 ? (w2 * y0 - w1 * y1) / D : y0 / w0; } return o; };
   function ruleDirs(v, hor) {                            // 표선 · 밑줄: 가늘고 매끄럽고 양쪽 색이 같은 선
-    const D = hor ? v.d.data : flipM(v.d.data, v.W, v.H), G = hor ? v.g.data : flipM(v.g.data, v.W, v.H), L = hor ? v.W : v.H, M = hor ? v.H : v.W, kp = hor ? v.kx : v.ky, kc = hor ? v.ky : v.kx, out = [];
-    const a = closeR(openR(thr(D, 18, 255), L, M, 25, 1), L, M, 11, 3);
+    const D = hor ? v.d.data : flipM(v.d.data, v.W, v.H), G = hor ? v.g.data : flipM(v.g.data, v.W, v.H), L = hor ? v.W : v.H, M = hor ? v.H : v.W, kp = hor ? v.kx : v.ky, kc = hor ? v.ky : v.kx, out = [], ink = thr(D, 18, 255); v[hor ? "inkH" : "inkV"] = ink;   /* 아래 wallDirs 가 다시 씀 */
+    const a = closeR(openR(ink, L, M, 25, 1), L, M, 11, 3);
     for (const c0 of curvesFromMask(a, L, M, true, 60, 70)) { if (c0.th > 9 || c0.p.length < 40) continue; let P = [], C = []; const q = ((c0.th / 2) | 0) + 4;
       for (let i = 0; i < c0.p.length; i++) { const x = c0.p[i] | 0, y = Math.round(c0.c[i]); if (y - q < 0 || y + q >= M || Math.abs(G[(y - q) * L + x] - G[(y + q) * L + x]) > 40) continue; P.push(c0.p[i]); C.push(c0.c[i]); } if (P.length < 40 || P.length < 0.5 * c0.p.length) continue;
-      if (P[P.length - 1] - P[0] > 900) { const e = Math.floor(P.length / 40); P = P.slice(e, P.length - e); C = C.slice(e, C.length - e); }
+      { const q3 = ((c0.th / 2) | 0) + 3, lim = c0.th + 2; let P2 = [], C2 = [];   // 줄 가운데를 먹의 짙기로(소수점). 다른 줄과 만나는 곳은 그 줄의 먹이 창 끝까지 이어지므로 뺌
+        for (let i = 0; i < P.length; i++) { const X = P[i] | 0, Y = Math.round(C[i]); if (Y - q3 < 0 || Y + q3 >= M || D[(Y - q3) * L + X] > 22 || D[(Y + q3) * L + X] > 22) continue; let w0 = 0, w1 = 0, wide = 0; for (let y = Y - q3; y <= Y + q3; y++) { const g = D[y * L + X] - 10; if (g > 0) { w0 += g; w1 += g * y; } if (g > 12) wide++; } if (w0 < 20 || wide > lim) continue; P2.push(P[i]); C2.push(w1 / w0); }
+        { let a = 0, z = P2.length; const n = Math.min(7, P2.length), e = P2.length; for (let i = 1; i < n; i++) if (P2[i] - P2[i - 1] > 1.5) a = i; for (let i = 1; i < n; i++) if (P2[e - i] - P2[e - i - 1] > 1.5) z = e - i; if (a < z && (a || z < e)) { P2 = P2.slice(a, z); C2 = C2.slice(a, z); } }   // 끝에 외따로 떨어진 점(모서리의 다른 줄)
+        if (P2.length > 40 && P2.length > 0.5 * P.length) { P = P2; C = C2; } }
       const len = P[P.length - 1] - P[0], md = median(C); if (md < 0.012 * M || md > 0.988 * M || P.length < 0.6 * len) continue;
-      const f = polyfit(P, C, len < 150 ? 1 : len < 400 ? 2 : len < 900 ? 4 : 6), r = P.map((x, i) => Math.abs(C[i] - f(x))); if (percentile(r, 90) > 1.2) continue;
-      const { up, dn, mid } = midGray(G, L, M, P, (i) => Math.round(f(P[i])), q, 4); if (up.length < 10) continue; const u6 = percentile(up, 60), d6 = percentile(dn, 60); if (Math.abs(u6 - d6) > 18 || Math.min(u6, d6) - median(mid) < 18) continue;
-      const p = [], cc = [], sp = Math.min(8, len / 8); for (let x = P[0]; x <= P[P.length - 1]; x += sp) { p.push((x + 0.5) / kp - 0.5); cc.push((f(x) + 0.5) / kc - 0.5); } out.push({ p, c: cc, th: c0.th / kc, T: 0 }); }
+      const f = polyfit(P, C, len < 150 ? 1 : len < 400 ? 2 : len < 900 ? 4 : 6), r = P.map((x, i) => Math.abs(C[i] - f(x))); let lc = false, mxd = 0, lo = null;
+      if (len >= 150) { lo = locLine(P, C, LOC_SG); for (let i = 0; i < P.length; i++) mxd = Math.max(mxd, Math.abs(lo[i] - f(P[i]))); lc = mxd > LOC_MIN && percentile(C.map((y, i) => Math.abs(y - lo[i])), 90) <= 1.0; }   // 지저분하게 떨리는 선은 안 됨
+      if (!lc && percentile(r, 90) > 1.2) continue; let kF = 0; const F = (x) => { if (!lc) return f(x); while (kF < P.length - 1 && P[kF] < x - 1e-9) kF++; if (!kF) return lo[0]; const t = (x - P[kF - 1]) / Math.max(1e-9, P[kF] - P[kF - 1]); return lo[kF - 1] * (1 - t) + lo[kF] * t; };
+      const { up, dn, mid } = midGray(G, L, M, P, (i) => Math.round(lc ? lo[i] : f(P[i])), q, 4); if (up.length < 10) continue; const u6 = percentile(up, 60), d6 = percentile(dn, 60); if (Math.abs(u6 - d6) > 18 || Math.min(u6, d6) - median(mid) < 18) continue;
+      const p = [], cc = [], sp = Math.min(lc ? LOC_STEP : 8, len / 8), xe = P[P.length - 1]; let xl = 0; for (let x = P[0]; x <= xe; x += sp) { p.push((x + 0.5) / kp - 0.5); cc.push((F(x) + 0.5) / kc - 0.5); xl = x; } if (lc && xe - xl > 0.5) { p.push((xe + 0.5) / kp - 0.5); cc.push((F(xe) + 0.5) / kc - 0.5); }
+      const o = { p, c: cc, th: c0.th / kc, T: 0 }; if (lc && mxd > LOC_BENT) o.loc = true; out.push(o); }
+    return out; }
+  // 표 칸의 짧은 세로 벽: 두 가로선 사이에 걸친 짧은 세로줄. 끝에서 가로선까지 먹이 안 끊기고, 옆에 다른 획이 없을 것(글자를 거름)
+  function wallDirs(v) { const L = v.W, M = v.H, D = v.d.data, B = v.inkH, hz = openR(B, L, M, 41, 1), m = u8Mat(openR(v.inkV, M, L, 11, 1), M, L), cc = ccStats(m), S = cc.S, out = []; m.delete();   // 돌려 놓은 그림: x = 세로 자리, y = 가로 자리
+    for (let i = 1; i < cc.n; i++) { const y0 = S[5 * i], x0 = S[5 * i + 1], h = S[5 * i + 2], w = S[5 * i + 3]; if (h < 14 || h > 95 || w > 9) continue;
+      const touch = (y) => { for (let d = -6; d <= 6; d++) { const yy = y + d; if (yy < 0 || yy >= M) continue; let k = 0; for (let x = Math.max(0, x0 - 14); x < Math.min(L, x0 + w + 14); x++) if (hz[yy * L + x]) k++; if (k > 12) return true; } return false; }; if (!touch(y0) || !touch(y0 + h - 1)) continue;
+      const joins = (y, dy) => { const xc = x0 + (w >> 1); for (let k = 0; k <= 7; k++) { const yy = y + dy * k; if (yy < 0 || yy >= M) return false; let hit = 0, ln = 0; for (let x = Math.max(0, xc - 2); x <= Math.min(L - 1, xc + 2); x++) { if (hz[yy * L + x]) ln++; if (D[yy * L + x] > 40) hit++; } if (ln >= 3) return true; if (!hit) return false; } return false; }; if (!joins(y0 + 2, -1) || !joins(y0 + h - 3, 1)) continue;
+      { let sd = 0, tot = 0; for (let y = y0 + 5; y < y0 + h - 5; y++) { tot++; let k = 0; for (let x = x0 - 7; x < x0 - 2; x++) if (x >= 0 && B[y * L + x]) k++; for (let x = x0 + w + 2; x < x0 + w + 7; x++) if (x < L && B[y * L + x]) k++; if (k) sd++; } if (tot < 4 || sd > 0.25 * tot) continue; }
+      const P = [], C = []; for (let y = y0 + 4; y < y0 + h - 4; y++) { let w0 = 0, w1 = 0; for (let x = Math.max(0, x0 - 2); x <= Math.min(L - 1, x0 + w + 1); x++) { const g = D[y * L + x] - 10; if (g > 0) { w0 += g; w1 += g * x; } } if (w0 > 20) { P.push(y); C.push(w1 / w0); } } if (P.length < 8) continue;
+      const f = polyfit(P, C, 1); if (percentile(P.map((y, j) => Math.abs(C[j] - f(y))), 90) > 0.7) continue;
+      const p = [], c = []; for (let j = 0; j < 8; j++) { const y = P[0] + (P[P.length - 1] - P[0]) * j / 7; p.push((y + 0.5) / v.ky - 0.5); c.push((f(y) + 0.5) / v.kx - 0.5); } out.push({ p, c, th: w / v.kx, T: 4, loc: true }); }
+    del(cc.lab, cc.st); return out; }
+  // 글자의 세로획이 선 방향: 글줄을 글자 여섯쯤씩 잘라, 세로로 더했을 때 획이 가장 또렷이 모이는 기울기.
+  //   같은 높이의 왼쪽과 오른쪽에 모두 세로선(V)이 있는 줄은 안 잼(사용자: 의지할 데 없는 줄만) · 종이를 16 x 16 칸으로 나눠 칸마다 하나(글이 많아도 시간이 안 늘게)
+  function stemDirs(v, T, V) { const L = v.W, M = v.H, D = v.d.data, CXN = 16, CYN = 16, used = new Uint8Array(CXN * CYN), js = [], ws = [], sq = (x) => x * x, Vm = V.map((q) => [q.p[0], q.p[q.p.length - 1], median(q.c)]);
+    for (const c of T) { const h = c.th * v.ky, n = c.p.length; if (h < 9) continue; const x0 = (c.p[0] + 0.5) * v.kx - 0.5 - h, x1 = (c.p[n - 1] + 0.5) * v.kx - 0.5 + h, ww = 6 * h; if (x1 - x0 < 4 * h) continue; const nw = Math.max(1, Math.round((x1 - x0 - ww) / (0.5 * ww)) + 1);
+      for (let k = 0; k < nw; k++) { const cx = nw === 1 ? (x0 + x1) / 2 : x0 + ww / 2 + (x1 - x0 - ww) * k / (nw - 1), cp = (cx + 0.5) / v.kx - 0.5; let i = 0; while (i + 2 < n && c.p[i + 1] < cp) i++; const dp = Math.max(1e-9, c.p[i + 1] - c.p[i]), t = clamp((cp - c.p[i]) / dp, 0, 1), sl = (c.c[i + 1] - c.c[i]) / dp * v.ky / v.kx, yp = c.c[i] * (1 - t) + c.c[i + 1] * t, cy = (yp + 0.5) * v.ky - 0.5;
+        let l0 = false, r0 = false; for (const q of Vm) { if (q[0] > yp || q[1] < yp) continue; if (q[2] < cp) l0 = true; else r0 = true; } if (l0 && r0) continue;
+        const u = clamp(Math.trunc(cy * CYN / M), 0, CYN - 1) * CXN + clamp(Math.trunc(cx * CXN / L), 0, CXN - 1); if (used[u]) continue; used[u] = 1; js.push({ x: cx, y: cy, h, sl, hw: Math.min(ww, x1 - x0) / 2 }); } }
+    for (const q of js) { const hw = Math.trunc(q.hw), hh = Math.trunc(0.62 * q.h), X0 = Math.max(1, Math.trunc(q.x) - hw), X1 = Math.min(L - 2, Math.trunc(q.x) + hw), NB = 2 * (X1 - X0) + 80, U = [], Y = [], A = [];
+      for (let dy = -hh; dy <= hh; dy++) for (let x = X0; x <= X1; x++) { const yc = q.y + q.sl * (x - q.x), y = Math.round(yc + dy); if (y < 0 || y >= M) continue; const g = D[y * L + x] - 12; if (g > 0) { U.push(2 * (x - X0) + 40); Y.push(2 * (y - yc)); A.push(g); } } if (U.length < 30) continue;
+      const best = new Float64Array(33).fill(-1), H = new Float32Array(NB), ev1 = (i) => { if (i < 0 || i > 32 || best[i] >= 0) return; const ta = Math.tan((i - 16) * 0.5 / 57.29578); H.fill(0); for (let k = 0; k < U.length; k++) { const u = U[k] - ta * Y[k], b = Math.trunc(u), f = u - b; if (b >= 0 && b + 1 < NB) { H[b] += A[k] * (1 - f); H[b + 1] += A[k] * f; } }
+        for (let r = 0; r < 3; r++) { let pv = 0; for (let b = 1; b + 1 < NB; b++) { const z = 0.25 * pv + 0.5 * H[b] + 0.25 * H[b + 1]; pv = H[b]; H[b] = z; } } let e = 0; for (let b = 2; b < NB; b++) e += sq(H[b] - H[b - 2]); best[i] = e; };
+      let i0 = 0; const c9 = []; for (let i = 0; i <= 32; i += 4) { ev1(i); c9.push(best[i]); if (best[i] > best[i0]) i0 = i; } const md = median(c9); for (let i = i0 - 3, e = i0 + 3; i <= e; i++) ev1(i); for (let i = 0; i < 33; i++) if (best[i] > best[i0]) i0 = i; ev1(i0 - 1); ev1(i0 + 1); if (i0 === 0 || i0 === 32 || best[i0] < 1.05 * md) continue;
+      const d = best[i0 - 1] - 2 * best[i0] + best[i0 + 1]; ws.push({ x: q.x, y: q.y, h: q.h, a: (i0 - 16 + (d ? 0.5 * (best[i0 - 1] - best[i0 + 1]) / d : 0)) * 0.5, q: best[i0] / md }); }
+    const out = []; for (const w of ws) { const n = []; let tot = 0; for (const o of ws) { const d2 = sq((o.x - w.x) / Math.max(6 * w.h, 1.2 * L / CXN)) + sq((o.y - w.y) / Math.max(4 * w.h, 1.2 * M / CYN)); if (d2 > 4) continue; const g = Math.exp(-0.5 * d2) * (o.q - 1); n.push([o.a, g]); tot += g; } if (n.length < 2) continue; n.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let a = 0, m = 0; for (const z of n) { a += z[1]; if (a >= tot / 2) { m = z[0]; break; } } if (Math.abs(w.a - m) > 2.5) continue;
+      const ta = Math.tan(m / 57.29578), hh = 1.5 * w.h, p = [], c = []; for (let j = 0; j < 7; j++) { const y = w.y - hh + 2 * hh * j / 6; p.push((y + 0.5) / v.ky - 0.5); c.push((w.x + ta * (y - w.y) + 0.5) / v.kx - 0.5); } out.push({ p, c, txt: true, th: 1, T: 4 }); }
     return out; }
   function sideDirs(v, E) {                              // 글상자 양옆: 글줄 끝이 여럿 한 줄로 서 있으면 원래 수직
     const out = [], M = Math.max(v.W, v.H);
@@ -15900,13 +15938,16 @@ function rdcEnd() {
       for (let e = 0; e < 2; e++) { const x = c.p[0] + len * (e ? 0.93 : 0.07), v = []; let tot = 0; for (const L of all) for (const q of L) { const qe = q.p[q.p.length - 1]; if (qe - q.p[0] < 0.05 * M || (q.p[0] === c.p[0] && q.c[0] === c.c[0])) continue; const dx = Math.max(0, q.p[0] - x, x - qe), dy = median(q.c) - yc, d2 = dx * dx / (0.0036 * M * M) + dy * dy / (0.0625 * M * M); if (d2 > 6) continue; const w = Math.exp(-0.5 * d2); v.push([sl(q, x), w]); tot += w; }
         if (v.length < 3) return true; const wm = (q) => { q.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let a = 0; for (const z of q) { a += z[1]; if (a >= tot / 2) return z[0]; } return q[q.length - 1][0]; }, me = wm(v); spread = Math.max(spread, wm(v.map((z) => [Math.abs(z[0] - me), z[1]]))); df[e] = sl(c, x) - me; }
       return !(df[0] * df[1] < 0 && Math.abs(df[0] - df[1]) > 7 + 3 * spread); }); }
-  CX.findDirs = function (im, mx = 0, my = 0, xh = 0, tail = false) {
+  CX.findDirs = function (im, mx = 0, my = 0, xh = 0, tail = false, stem = false) {   // stem: 글자의 세로획까지(면 맞추기에 쓸 때만)
     const v = prep(im), E = [], o = { t: textDirs(v, E, tail), h: ruleDirs(v, true), v: ruleDirs(v, false), s: null, b: null, xh: 0 }, fh = xh <= 0 ? longDirs(v, true, my) : [], fv = xh <= 0 ? longDirs(v, false, mx) : [];
     o.s = shortDirs(v); o.xh = xh > 0 ? xh : textHeight(inkMask(v.g), v.W, v.H) / v.ky;
     const add = (R, N) => { const n0 = R.length; for (const c of N) { const e = c.p[c.p.length - 1], x = (c.p[0] + e) / 2, y = median(c.c); let dup = false; for (let i = 0; i < n0 && !dup; i++) { const r = R[i], z = r.p[r.p.length - 1]; dup = z - r.p[0] > 0.5 * (e - c.p[0]) && r.p[0] < x && z > x && Math.abs(median(r.c) - y) < Math.max(8, 0.5 * o.xh); } if (!dup) R.push(c); } };
     add(o.h, fh); add(o.v, fv); o.s = o.s.filter((c) => !o.h.some((r) => r.p[0] <= c.p[c.p.length - 1] && r.p[r.p.length - 1] >= c.p[0] && Math.abs(median(r.c) - median(c.c)) < 8));
-    const M = Math.max(im.cols, im.rows); { const F = figPrep(v); o.h = figOut(v, F, o.h, true); o.v = figOut(v, F, o.v, false); const h0 = o.h, v0 = o.v; o.h = lonely(h0, [o.t, h0], M); o.v = lonely(v0, [v0], M); } trust([...o.t, ...o.h, ...o.s], M); trust(o.v, M); o.b = sideDirs(v, E); del(v.d, v.g); return o; };
+    const M = Math.max(im.cols, im.rows); { const F = figPrep(v); o.h = figOut(v, F, o.h, true); o.v = figOut(v, F, o.v, false); const h0 = o.h, v0 = o.v; o.h = lonely(h0, [o.t, h0], M); o.v = lonely(v0, [v0], M); } trust([...o.t, ...o.h, ...o.s], M); trust(o.v, M);
+    { const n0 = o.v.length; for (const c of wallDirs(v)) { const y = (c.p[0] + c.p[c.p.length - 1]) / 2, x = median(c.c); let dup = false; for (let i = 0; i < n0 && !dup; i++) { const r = o.v[i]; dup = r.p[0] < y && r.p[r.p.length - 1] > y && Math.abs(median(r.c) - x) < Math.max(8, 0.5 * o.xh); } if (!dup) o.v.push(c); } }
+    o.b = sideDirs(v, E); if (stem) o.b.push(...stemDirs(v, o.t, o.v)); del(v.d, v.g); return o; };
   const toDet = CX.toDet = (o) => { const f = (L) => L.filter((c) => c.T >= 0.4).map((c) => { const g = { ...c }; delete g.T; return g; }); return { xh: o.xh, rulesH: f(o.h), rulesV: f(o.v), tlines: f(o.t), rowlines: [] }; };
+  const noLoc = CX.noLoc = (d) => ({ ...d, rulesH: d.rulesH.filter((c) => !c.loc), rulesV: d.rulesV.filter((c) => !c.loc) });   // 꺾인 줄은 전체 다듬기로 안 펴짐 - "남은 휨" 판단과 전체 다듬기에서는 뺌
   CX.dirStat = (o, W, H) => { const M = Math.max(W, H), d = o.t.map((c) => { let a = Infinity, b = -Infinity; for (const y of c.c) { if (y < a) a = y; if (y > b) b = y; } return (b - a) / M; }); return { n: d.length, p50: d.length ? percentile(d, 50) : 0, p75: d.length ? percentile(d, 75) : 0, p90: d.length ? percentile(d, 90) : 0 }; };
   CX.go = (s) => s.n >= 5 && s.p75 > 0.006;
   /* ---------------- 외곽선 따라가기 (bd_edge) ---------------- */
@@ -16064,11 +16105,11 @@ function rdcEnd() {
     progress(24, "글 방향 재는 중"); if (!look) await nextFrame(); t = now();
     const toPhoto0 = ap(Minv); let d0;
     { const mo = [0, 0]; ed.s.forEach((s, e) => { if (s.ok) mo[e % 2] = Math.max(mo[e % 2], s.off); }); const mgn = (v, side, lim) => v > 0.004 ? Math.round(Math.min(0.15 * lim, v * side * 1.15)) : 0, my = mgn(mo[0], W, H), mx = mgn(mo[1], H, W), ks = Math.min(1, 1600 / Math.max(W + 2 * mx, H + 2 * my));
-      const g = new CV.Mat(); CV.cvtColor(photo, g, CV.COLOR_RGB2GRAY); const sm = warpG(g, M, ks, mx, my, Math.round((W + 2 * mx) * ks), Math.round((H + 2 * my) * ks)); g.delete(); d0 = CX.findDirs(sm, mx, my); sm.delete(); d0.xh /= ks;
+      const g = new CV.Mat(); CV.cvtColor(photo, g, CV.COLOR_RGB2GRAY); const sm = warpG(g, M, ks, mx, my, Math.round((W + 2 * mx) * ks), Math.round((H + 2 * my) * ks)); g.delete(); d0 = CX.findDirs(sm, mx, my, 0, false, true); sm.delete(); d0.xh /= ks;
       const poly = []; for (let e = 0; e < 4; e++) { const q = ed.s[e].ok ? ed.s[e].p.slice() : [ed.q[[0, 1, 3, 0][e]], ed.q[[1, 2, 2, 3][e]]]; if (e >= 2) q.reverse(); poly.push(...q); } const inside = inPoly(poly), m0 = mx + my === 0;
       const conv = (L, hor) => L.filter((c) => { c.th /= ks; const a = hor ? mx : my, b = hor ? my : mx; let n = 0; for (let i = 0; i < c.p.length; i++) { c.p[i] = (c.p[i] + 0.5) / ks - 0.5 - a; c.c[i] = (c.c[i] + 0.5) / ks - 0.5 - b; const q = toPhoto0(hor ? c.p[i] : c.c[i], hor ? c.c[i] : c.p[i]); if (m0 || inside(q[0], q[1])) n++; } return n > 0.9 * c.p.length; });
       for (const k of ["t", "h", "s"]) d0[k] = conv(d0[k], true); for (const k of ["v", "b"]) d0[k] = conv(d0[k], false); } add("dirs", t);
-    let d = toDet(d0); const rows = [stageRow(d)], xh = d.xh, Wp = W - 1, Hp = H - 1, gd = 4.5, cap = Math.sqrt(Math.min(1, 280 / ((W / (gd * xh)) * (H / (gd * xh)))));
+    let d = toDet(d0); const rows = [stageRow(noLoc(d))], xh = d.xh, Wp = W - 1, Hp = H - 1, gd = 4.5, cap = Math.sqrt(Math.min(1, 280 / ((W / (gd * xh)) * (H / (gd * xh)))));
     const model = new Model(Wp, Hp, Math.round(clamp(cap * W / (gd * xh), 6, 16)), Math.round(clamp(cap * H / (gd * xh), 7, 22)), f, cx, cy); model.Lt = Hp * 1.04; Object.assign(model, poseFromH(Minv, f, cx, cy));
     const cor = [{ s: 0, tb: false, px: tl[0], py: tl[1], w: 4 }, { s: Wp, tb: false, px: tr[0], py: tr[1], w: 4 }, { s: Wp, tb: true, px: br[0], py: br[1], w: 4 }, { s: 0, tb: true, px: bl[0], py: bl[1], w: 4 }], opt = { wIso: 20, lam: 0.05, iters: 25, tol: 1e-3 };
     const withEdges = (o) => { ed.s.forEach((s, e) => { if (!s.ok) return; const hor = e % 2 === 0; for (const p of sampleEdge(s, 60)) o.obs.push({ hor, k: 0, q: p[0] * (hor ? model.Wp : model.Hp), px: p[1], py: p[2], w: 4, e: e + 1 }); }); if (!o.K) { o.K = 1; o.kInit.push(0); } return o; };
@@ -16081,20 +16122,20 @@ function rdcEnd() {
       if (viaFull) { const A = new CV.Mat(), B = new CV.Mat(), z = new CV.Mat(); CV.resize(G.MX, A, sz(G.Wo, G.Ho), 0, 0, CV.INTER_LINEAR); CV.resize(G.MY, B, sz(G.Wo, G.Ho), 0, 0, CV.INTER_LINEAR); CV.remap(photo, z, A, B, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); CV.resize(z, out, sz(G.Wr, G.Hr), 0, 0, CV.INTER_AREA); del(A, B); dropFull(); lastFull = z; return out; }
       const ax = new CV.Mat(), ay = new CV.Mat(); G.MX.convertTo(ax, CV.CV_32F, kpx, 0.5 * kpx - 0.5); G.MY.convertTo(ay, CV.CV_32F, kpy, 0.5 * kpy - 0.5); CV.remap(photoH, out, ax, ay, CV.INTER_CUBIC, CV.BORDER_CONSTANT, paper); del(ax, ay); return out; };
     const gridToFull = () => { dropFull(); if (G.kx === 1) return; const A = new CV.Mat(), B = new CV.Mat(), { Wo, Ho } = G; CV.resize(G.MX, A, sz(Wo, Ho), 0, 0, CV.INTER_LINEAR); CV.resize(G.MY, B, sz(Wo, Ho), 0, 0, CV.INTER_LINEAR); del(G.MX, G.MY); G = { MX: A, MY: B, Wo, Ho, Wr: Wo, Hr: Ho, kx: 1, ky: 1 }; };
-    let d1 = null; const lookG = () => { const t1 = now(); d1 = CX.findDirs(cur, 0, 0, xh * (G.kx + G.ky) / 2); add("dirs", t1); const ds = toDet(d1); return G.kx === 1 ? ds : scaleD(ds, G.kx, G.ky, true); };
-    t = now(); G = mapsAt(false); cur = renderG(false); add("render1", t); d = lookG(); rows.push(stageRow(d)); const skip2 = worstOf(rows[rows.length - 1]) <= doneTol(model.Wp + 1, model.Hp + 1);
+    let d1 = null; const lookG = (stem) => { const t1 = now(); d1 = CX.findDirs(cur, 0, 0, xh * (G.kx + G.ky) / 2, false, !!stem); add("dirs", t1); const ds = toDet(d1); return G.kx === 1 ? ds : scaleD(ds, G.kx, G.ky, true); };
+    t = now(); G = mapsAt(false); cur = renderG(false); add("render1", t); d = lookG(true); rows.push(stageRow(noLoc(d))); const skip2 = worstOf(rows[rows.length - 1]) <= doneTol(model.Wp + 1, model.Hp + 1);
     if (!skip2) { progress(55, "종이 면 맞추는 중 (2/2)"); await nextFrame();
       if (G.kx !== 1) for (const k of ["t", "h", "v", "s", "b"]) { const hor = k !== "v" && k !== "b", kp = hor ? G.kx : G.ky, kc = hor ? G.ky : G.kx; for (const g of d1[k]) { g.p = g.p.map((v) => (v + 0.5) / kp - 0.5); g.c = g.c.map((v) => (v + 0.5) / kc - 0.5); } }
       const mx = G.MX.data32F, my = G.MY.data32F, toG = (x, y) => { const u = (x + 0.5) * G.kx - 0.5, v = (y + 0.5) * G.ky - 0.5, a = bil(mx, G.Wr, G.Hr, u, v), b = bil(my, G.Wr, G.Hr, u, v); return a == null || b == null ? null : [a, b]; };
       o = withEdges(observe(d1, toG, 3000)); t = now(); fitFast(model, o.obs, cor, o.K, o.kInit, opt); add("fit2", t); const wasFull = G.kx === 1; dropFull(); del(cur, G.MX, G.MY); t = now(); G = mapsAt(wasFull); cur = renderG(true); add("render2", t); }
-    W = G.Wo; H = G.Ho; if (!skip2) { d = lookG(); rows.push(stageRow(d)); }
+    W = G.Wo; H = G.Ho; if (!skip2) { d = lookG(); rows.push(stageRow(noLoc(d))); }
     let PV = null, keepPrev = false; const dropPV = () => { if (PV) { del(PV.G.MX, PV.G.MY, PV.cur); if (PV.lastFull) PV.lastFull.delete(); PV = null; } };
     const apply = (dy, dx, last) => { const [A2, B2] = gridAdd(G.MX, G.MY, dy, dx, G.Wr, G.Hr); if (keepPrev) { PV = { G, cur, lastFull, d }; lastFull = null; } else { del(G.MX, G.MY, cur); dropFull(); } G = { ...G, MX: A2, MY: B2 };
       if (last && G.kx !== 1 && !self.CX_LOOKALL) { cur = new CV.Mat(); rows[rows.length - 1].late = 1; return; }   /* (v2.10.1) 마지막 다듬기 뒤 줄 찾기는 굴곡 창을 열 때(lateLook) */
-      cur = renderG(true); d = lookG(); rows.push(stageRow(d)); };
+      cur = renderG(true); d = lookG(); rows.push(stageRow(noLoc(d))); };
     const onG = () => G.kx === 1 ? d : scaleD(d, G.kx, G.ky, false), pxG = () => (G.kx + G.ky) / 2; let np = 0;
     for (let it = 0; it < 4; it++) { const b = worstOf(rows[rows.length - 1]), a = rows.length > 1 ? worstOf(rows[rows.length - 2]) : Infinity; if (b <= 3 || (it >= 2 && b > 0.8 * a)) break;
-      progress(Math.min(78, 62 + it * 5), `굴곡 다듬는 중 (${it + 1}회차)`); await nextFrame(); const g = onG(), dy = fitSurface(g.rulesH.concat(g.tlines), true, g.xh, G.Wr, G.Hr, pxG()), dx = fitSurface(g.rulesV, false, g.xh, G.Wr, G.Hr, pxG()); if (!dy && !dx) break; keepPrev = true; apply(dy, dx); keepPrev = false; np++;
+      progress(Math.min(78, 62 + it * 5), `굴곡 다듬는 중 (${it + 1}회차)`); await nextFrame(); const g = noLoc(onG()), dy = fitSurface(g.rulesH.concat(g.tlines), true, g.xh, G.Wr, G.Hr, pxG()), dx = fitSurface(g.rulesV, false, g.xh, G.Wr, G.Hr, pxG()); if (!dy && !dx) break; keepPrev = true; apply(dy, dx); keepPrev = false; np++;
       if (worstOf(rows[rows.length - 1]) > worstOf(rows[rows.length - 2])) { del(G.MX, G.MY, cur); dropFull(); G = PV.G; cur = PV.cur; lastFull = PV.lastFull; d = PV.d; PV = null; rows.pop(); break; } dropPV(); }
     progress(79, "세부 굴곡 다듬는 중"); await nextFrame(); { t = now(); const g = onG(), dy = localField(g.rulesH.concat(finishText(g.tlines), g.rowlines || []), true, g.xh, G.Wr, G.Hr), dx = localField(g.rulesV, false, g.xh, G.Wr, G.Hr); add("local", t); if (dy || dx) apply(dy, dx, true); }
     t = now(); if (G.kx !== 1) { cur.delete(); if (lastFull) { cur = lastFull; lastFull = null; } else { gridToFull(); cur = renderG(false); } } dropFull(); if (photoH) photoH.delete(); del(G.MX, G.MY, photo); add("renderF", t);
