@@ -23,7 +23,7 @@ html:root[data-ob="d"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):n
 html:root[data-ob="t"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .setv :is(.seg button[aria-pressed="true"],.btn:not(.danger)){color:var(--pl-oc) !important;text-shadow:0 1px 1px var(--pl-ot) !important}
 html:root[data-ob="t"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) :is(.btn:not(.setv *),.seg.modeseg button[aria-pressed="true"],:is(#viewBar,#adjDock) .seg button[aria-pressed="true"]){--bov:rgba(255,255,255,.04);color:var(--pl-oc) !important;text-shadow:0 1px 1px var(--pl-ot) !important;border:1px solid var(--pl-oe) !important;border-radius:7px !important;box-shadow:inset 0 0 0 .6px rgba(0,0,0,.25),inset 0 1px 2px rgba(255,255,255,.08),0 .6px 0 var(--pl-od),0 1.4px 1.6px rgba(0,0,0,.45) !important}
 </style>
-<script>self.WEB_VER = "2.10.22";</script>
+<script>self.WEB_VER = "2.10.23";</script>
 </head>
 <body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -233,7 +233,7 @@ body.noplate.resfit #zoomView { box-shadow: 0 0 0 .5px rgba(0, 0, 0, .1), 0 1px 
 html[data-mat="s_rivet"] body.noplate.resfit #zoomView { box-shadow: 0 0 0 .5px rgba(60, 74, 88, .3), 0 1px 2px rgba(20, 30, 40, .34), 0 4px 11px rgba(20, 30, 40, .26); }
 html:is([data-mat^="l_"], [data-mat^="w_"], [data-mat^="f_"], [data-mat="s_gun"], [data-mat="basalt"], [data-mat="brick"], [data-mat="sagoseok"], :is([data-mat="kraft2"],[data-mat="kraft3"])) body.noplate.resfit #zoomView { box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 3px 8px rgba(0, 0, 0, .42); }
 html:root body.noplate.resfit #vResult #zoomView.up { box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 1px 5px rgba(0, 0, 0, .12); }
-.glwbg { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .35s ease-out, background-color .35s ease; } .glwbg.on { opacity: 1; } body.glwb { background-color: transparent !important; } .glwfl { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; } .glwfl > i { position: absolute; opacity: 0; border-radius: 8px; }   /* (body 의 짧은 바탕이 빛을 가리지 않게 - 같은 색이 html 에도 있음) */
+.glwbg { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .35s ease-out, background-color .35s ease; } .glwbg.on { opacity: 1; } body.glwb { background-color: transparent !important; } .glwfl { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; } .glwfl > i { position: absolute; }   /* (body 의 짧은 바탕이 빛을 가리지 않게 - 같은 색이 html 에도 있음) */
 html:root body.resfit #vResult:not(#_):not(#_) #sheet:not(#_):not(#_) { background: none !important; }   /* (12-28 18:46 사용자) 재질 테마가 종이 자리에 깔던 거의 흰 바탕 - 종이가 떠 있을 때 밑에 보였음 */
 body.resfit #vResult #sheet { box-shadow: none !important; }   /* 재질 테마의 판 그림자가 종이 그림자와 두 겹이던 것 - 종이 그림자(#zoomView) 하나만 */
 .pnb.btn { grid-column: span 4; display: grid; grid-template-columns: minmax(23px, 1fr) minmax(0, 46px) minmax(23px, 1fr); gap: 0; align-items: stretch; min-width: 0; min-height: 0 !important; height: 44px !important; padding: 0 !important; overflow: hidden; }   /* (01-01 01:58 사용자) 셋이 똑같이 3분의 1. [− 번호 +]는 테마 단추 한 장에 바짝 붙여서, 스티치 · 옷 단추 없이 */
@@ -1107,7 +1107,7 @@ html[data-mat="sagoseok"] .btn:not(.primary),html[data-mat="sagoseok"] :is(.seg.
 .sw[data-m="s_perf"]{background:radial-gradient(circle,rgba(18,22,26,.62) 0 2.4px,rgba(255,255,255,.4) 2.6px 3.3px,transparent 3.6px) 0 0/11px 11px,#cfd4da}
 .sw[data-m="s_rivet"]{background:radial-gradient(circle at 7px 7px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 7px) 7px,#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at 7px calc(100% - 7px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),radial-gradient(circle at calc(100% - 7px) calc(100% - 7px),#f7f9fb 0 1.2px,#aab3bd 1.6px 3.2px,rgba(0,0,0,.38) 3.4px 4.2px,transparent 4.6px),#d7dce1}
 
-.sw[data-m="wcolor4"]{background-image:radial-gradient(circle at 78% 22%,color-mix(in srgb,var(--accent) 55%,transparent) 0 34%,transparent 56%),url(theme/t_wcolor4.webp);background-size:cover}
+.sw[data-m="wcolor4"]{background-image:radial-gradient(circle at 78% 22%,color-mix(in srgb,var(--thc) 55%,transparent) 0 34%,transparent 56%),url(theme/t_wcolor4.webp);background-size:cover}
 .sw[data-m="hanji"]{background:url(theme/t_hanji.webp) center/cover}
 
 .sw[data-m="linen"]{background:url(theme/t_linen.webp) center/cover}
@@ -1185,7 +1185,8 @@ html[data-mat="sagoseok"] .btn:not(.primary),html[data-mat="sagoseok"] :is(.seg.
 .sw[data-m="f_ribE"]{background:url(theme/t_f_ribE.webp) center/cover}
 .sw[data-m="f_ribP"]{background:url(theme/t_f_ribP.webp) center/cover}
 .sw[data-m="f_ribX"]{background:url(theme/t_f_ribX.webp) center/cover}
-.sw[data-m="l_croc"]{background-color:color-mix(in srgb,var(--accent) 80%,#000) !important;background-blend-mode:hard-light}
+html{--thc:var(--accent)}   /* 고른 테마 색. 재질은 body 에서 --accent 를 저마다의 색으로 바꾸므로, 설정의 견본(유리 · 캔버스 · 악어)은 이것을 씀 */
+.sw[data-m="l_croc"]{background-color:color-mix(in srgb,var(--thc) 80%,#000) !important;background-blend-mode:hard-light}
  
 html:root:is([data-mat="m_checker"],[data-mat="m_galv"]) :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg):not(#_){border:1px solid transparent !important;box-shadow:inset 0 1px 3px rgba(0,0,0,.3) !important} html:root:is([data-mat="m_checker"],[data-mat="m_galv"]) #viewBar > .vb2 .seg:not(#_){background:linear-gradient(180deg,#8d97a2,#a9b2bc) !important;border:0 !important;box-shadow:inset 0 1px 3px rgba(0,0,0,.3) !important}html:root:is([data-mat="m_checker"],[data-mat="m_galv"]) .setv .seg:not(#_){background:linear-gradient(180deg,#b3bcc5,#c9cfd6) !important;border:1px solid transparent !important;box-shadow:inset 0 1px 3px rgba(0,0,0,.3) !important} html:root:is([data-mat="m_checker"],[data-mat="m_galv"]) .setv .seg button[aria-pressed="true"]:not(#_){background:linear-gradient(180deg,#fff,#dfe3e8) !important;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.35) !important}html:root:is([data-mat="m_checker"],[data-mat="m_galv"]) .btn.primary:not(#_){background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 78%,#fff),var(--accent) 52%,color-mix(in srgb,var(--accent) 84%,#000)) !important;border:1px solid color-mix(in srgb,var(--accent) 68%,#000) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.35) !important;border-radius:7px !important} html:root:is([data-mat="m_checker"],[data-mat="m_galv"]) :is(#adjKind,.seg.modeseg) button[aria-pressed="true"]:not(#_){color:var(--accent) !important} html:root:is([data-mat="m_checker"],[data-mat="m_galv"]) :is(.seg.modeseg,:is(#viewBar,#adjDock) .seg) button:not([aria-pressed="true"]):not(#_){color:var(--muted) !important;opacity:1}html:root:is([data-mat="m_checker"],[data-mat="m_galv"]) :is(#vStart.panel,.sg,.vb2,.dock):not(#_){box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(0,0,0,.18),0 2px 5px rgba(0,0,0,.38) !important} html:root:is([data-mat="m_checker"],[data-mat="m_galv"]) .dock:not(#_){box-shadow:inset 0 1px 0 #fff,0 -3px 8px rgba(0,0,0,.35) !important}
 html:root[data-mat="steel"] :is(.dock,.vb2):not(#_){background:repeating-linear-gradient(90deg,rgba(255,255,255,.75) 0 1px,rgba(0,0,0,.07) 1px 3px),linear-gradient(180deg,#f9fafb,#e1e5ea) !important}
@@ -1783,7 +1784,7 @@ html:root:is([data-tx],[data-mat="steel"],[data-mat="s_gun"],[data-mat="s_rivet"
 html{--lgb:url(theme/gl_b_green.webp)} html[data-col="violet"]{--lgb:url(theme/gl_b_violet.webp)} html[data-col="sea"]{--lgb:url(theme/gl_b_sea.webp)} html[data-col="maple"]{--lgb:url(theme/gl_b_maple.webp)} html[data-col="plum"]{--lgb:url(theme/gl_b_plum.webp)} html[data-col="ink"]{--lgb:url(theme/gl_b_ink.webp)}
 html:root[data-mat="glass3"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) body::before{content:"" !important;display:block !important;position:fixed !important;left:0;right:0;top:calc(var(--abh,57px) + 3px) !important;bottom:calc(var(--dkt,118px) + 3px) !important;height:auto !important;z-index:-1 !important;pointer-events:none;border:0 solid transparent !important;border-image:var(--lgb) 96 fill/28px stretch !important;border-radius:28px !important;background:linear-gradient(118deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.62) 30.6%,rgba(255,255,255,.42) 47%,rgba(255,255,255,0) 47.6%,rgba(255,255,255,0) 50.4%,rgba(255,255,255,.44) 51%,rgba(255,255,255,.34) 55.4%,rgba(255,255,255,0) 56%),linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 20%,rgba(255,255,255,0) 66%,color-mix(in srgb,var(--accent) 10%,transparent)),color-mix(in srgb,var(--accent) var(--gbt),#fff) !important;box-shadow:0 6px 16px -5px color-mix(in srgb,var(--accent) 26%,transparent),0 1px 3px rgba(0,25,20,.10) !important}
 html:root[data-mat="glass3"]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) body.seton::before{bottom:-40px !important}
-.sw[data-m="glass3"]{background:linear-gradient(color-mix(in srgb,var(--accent) 20%,#fff) 0 32%,color-mix(in srgb,var(--accent) 8%,#fff) 32% 68%,color-mix(in srgb,var(--accent) 20%,#fff) 68%) !important;border:0 solid transparent;border-image:var(--lgg) 96 fill/14px stretch !important;border-radius:14px !important}
+.sw[data-m="glass3"]{background:linear-gradient(color-mix(in srgb,var(--thc) 20%,#fff) 0 32%,color-mix(in srgb,var(--thc) 8%,#fff) 32% 68%,color-mix(in srgb,var(--thc) 20%,#fff) 68%) !important;border:0 solid transparent;border-image:var(--lgg) 96 fill/14px stretch !important;border-radius:14px !important}
 /* 되돌릴 수 없는 일의 단추(초기화 · 지우기): 모든 테마에서 빨간 바탕에 흰 글자. 테마의 밝은 단추 바탕이 덮어 흰 글자만 남던 것 */
 html:root[data-mat]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .lm-sheet .btn.danger{background:#c0392b !important;border-color:#c0392b !important;color:#fff !important;border-image:none !important;text-shadow:none !important}
 /* <<< 유리 셋 */
@@ -4829,10 +4830,18 @@ function renderToneFull(res, strength) {   // reference implementation (strength
     del(c2.lab, c2.st);
   }
   lap('border');
+  if (rim) {   // 끝 0.4% 를 희게 하는 것도 그 조금 안쪽(1.2 ~ 2.4%)이 흰 종이인 자리만(작은 티와 같은 기준). 표지 · 사진 · 색 띠에는 흰 테가 안 생김
+    const hw = Math.max(4, (2 * xh) | 0);
+    for (let q = 0; q < 4; q++) if (!(keep >> q & 1)) { const hor = q % 2 === 0, n = hor ? W : H, dep = hor ? H : W; if (dep < 12 * e) continue;
+      const at = (a, d) => { const z = q === 0 || q === 3 ? d : dep - 1 - d; return hor ? z * W + a : a * W + z; }, c = new Int32Array(n + 1);
+      for (let a = 0; a < n; a++) { let t = 0; for (let d = 3 * e; d < 6 * e; d++) { const p = at(a, d); if (T ? 77 * T[4 * p] + 150 * T[4 * p + 1] + 29 * T[4 * p + 2] >= 256 * 195 : bw[p] >= 0.85) t++; } c[a + 1] = c[a] + t; }
+      for (let a = 0; a < n; a++) { const a0 = Math.max(0, a - hw), a1 = Math.min(n, a + hw + 1); if (c[a1] - c[a0] >= 0.7 * (a1 - a0) * 3 * e) for (let d = 0; d < e; d++) white1(at(a, d)); } }
+    lap('frame'); return { bw, col };
+  }
   for (let y = 0; y < H; y++) {                          // a thin frame all round
     const o = y * W;
-    if ((y < e && !(keep & 1)) || (y >= H - e && !(keep & 4))) { for (let x = 0; x < W; x++) white1(o + x); continue; }
-    for (let x = 0; x < e; x++) { if (!(keep & 8)) white1(o + x); if (!(keep & 2)) white1(o + W - 1 - x); }   // 끝까지 남긴 변(rim.keep)은 희게 하지 않음
+    if (y < e || y >= H - e) { for (let x = 0; x < W; x++) white1(o + x); continue; }
+    for (let x = 0; x < e; x++) { white1(o + x); white1(o + W - 1 - x); }   // 책(rim 없음)만
   }
   lap('frame');
   return { bw, col };
@@ -6225,7 +6234,7 @@ function startMsgFit() {                                  // (v2.7.28) 첫 화�
 const TRN = { on: false, aw: 0, ah: 0, k: -1, txt: "" };
 const trnK = (ms) => { const a = self.TRN_MIN ?? 400, b = self.TRN_FULL ?? 1000; return ms < a ? -1 : Math.min(1, (ms - a) / (b - a)); };
 function trnStart() { trnEnd(); trnLand(true); if (TRN.g) TRN.g.remove(); let still = false; try { still = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
-  Object.assign(TRN, { still, many: false, first: true, on: PG.list.length === 1 && ST.mode !== "3d" && !self.NO_TRN && !still, t0: performance.now(), cropAt: 0, g: null, k: -1, seen: false, txt: "" }); $("vResult").classList.remove("smdone", "trnbtn"); }
+  Object.assign(TRN, { still, many: false, first: true, on: PG.list.length === 1 && ST.mode !== "3d" && !self.NO_TRN && !still, t0: performance.now(), cropAt: 0, g: null, k: -1, seen: false, txt: "", landAt: 0 }); $("vResult").classList.remove("smdone", "trnbtn"); }
 const trnOk = (P) => TRN.on && P && PG.list.length === 1 && !$("vResult").hidden && $("vAdjust").hidden && !document.hidden && $("zoomReset").hidden;
 function trnEnd() { const m = TRN.run; TRN.run = null; if (m) m.fin(); }
 function trnMat(q, w, h) {                                  // 네모(0,0,w,h) → 네 점 q 로 옮기는 matrix3d
@@ -6252,7 +6261,7 @@ function trnResult(P, small) {                              // 결과가 옴(작
   if (TRN.seen) return; TRN.seen = true; const now = performance.now(), ms = Math.round(now - (TRN.cropAt || TRN.t0)), k = TRN.k = trnK(ms), sh = $("sheet"), im = $("outImg"), g = TRN.g; trnEnd(); if (small) $("vResult").classList.add("smdone");
   const pre = (TRN.cropAt ? " · 자른 사진 보인 시간 " : " · 자른 사진 없이 ") + ms + "ms → 결과 "; if (k < 0) { TRN.txt += pre + "바로"; TRN.g = null; return; }
   const D = Math.round(100 + 120 * k); TRN.txt += pre + (g ? "전환 " + D + "ms" : "바로") + (TRN.lift ? " · 내려앉음" : ""); if (g) { if (TRN.lift && TRN.lift.T) g.style.transform = getComputedStyle($("zoomView")).transform; sh.append(g); }
-  let did = false; const go = () => { if (did) return; did = true; if (g) trnRun(g, [{ opacity: 1 }, { opacity: 0 }], { duration: D, easing: "ease-out", fill: "forwards" }, () => g.remove()); };
+  let did = false; const go = () => { if (did) return; did = true; const left = TRN.landAt - performance.now(); if (g) trnRun(g, [{ opacity: 1 }, { opacity: 0 }], { duration: left > 0 ? Math.max(30, left) : D, easing: "ease-out", fill: "forwards" }, () => g.remove()); };   /* (01-01 17:12 사용자) 떨어지는 중이면 닿는 순간에 완성본이 다 드러나게 */
   requestAnimationFrame(() => (small ? im.decode().catch(() => {}) : Promise.resolve()).then(() => requestAnimationFrame(go))); setTimeout(go, 300);
 }
 const trnRun = (e, K, o, end) => { const a = e.animate(K, o); a.finished.then(end, end); };
@@ -6278,13 +6287,13 @@ function trnLand(cut) {                                     // 떠 있던 것을
   const L = TRN.lift; if (!L) return; TRN.lift = null; $("zoomView").classList.remove("up");
   if (cut) { for (const { e, own, a } of L.el) { a.cancel(); if (own) e.remove(); } return; }
   { const F = L.F, o = { duration: F.fall, fill: "none" }, c0 = getComputedStyle($("zoomView")).transform, G = F.G, K = [{ transform: c0, easing: G }, { transform: "none" }];
-    TRN.fallTo = performance.now() + F.fall; GLW_T.to = performance.now() + F.fall + 1000; setTimeout(() => { TRN.fallTo = 0; try { glowUi(); } catch (e) {} }, F.fall);
+    TRN.landAt = performance.now() + F.fall; GLW_T.to = TRN.landAt + 1000; setTimeout(() => { try { glowUi(); } catch (e) {} }, 0);
     for (const { e, own, a } of L.el) { const op = getComputedStyle(e).opacity; a.cancel(); if (!own) { e.animate(K, o); continue; } trnRun(e, [{ opacity: op, easing: G }, { opacity: 0 }], o, () => e.remove()); }
     const n = document.createElement("div"), nd = F.fall + 260; n.className = "trnbox near"; $("sheet").append(n); trnRun(n, [{ opacity: 0, easing: G }, { opacity: 1, offset: F.fall / nd, easing: "ease-out" }, { opacity: 0 }], { duration: nd, fill: "none" }, () => n.remove());
     const g = TRN.g; if (g && g.isConnected) { g.style.transform = "none"; g.animate(K, o); } }
 }
-/* 종이 뒤의 완료 빛. (12-30 12:25 사용자) 바탕을 덮어 탈색시키던 것 → 바탕에 비치는 빛: 덮지 않고 색 닷지(바탕 색 x 밝기)로 얹어 재질의 결과 색이 그대로 밝아짐. 바탕이 거의 흰 재질은 더 밝아질 수 없어 곱하기로 빛 색만 물들이고 종이 바로 둘레는 희게.
-   빛 색은 재질마다: 금속 · 돌 · 검정 · 회색 = 푸르스름한 흰빛, 나무 · 가죽 · 천 = 그 재질의 색을 밝게, 기본 · 유리 · 수채화 = 고른 테마색. 모양은 종이 네모에서 퍼짐(그림자 세 겹, 가장자리 띠 없음) */
+/* 종이 뒤의 완료 빛. (12-30 12:25 사용자) 바탕을 덮어 탈색시키던 것 → 바탕에 비치는 빛: 덮지 않고 색 닷지(바탕 색 x 밝기)로 얹어 재질의 결과 색이 그대로 밝아짐. 바탕이 거의 흰 재질은 더 밝아질 수 없어 곱하기로 빛 색만 물들임.
+   빛 색은 재질마다: 금속 · 돌 · 검정 · 회색 = 푸르스름한 흰빛, 나무 · 가죽 · 천 = 그 재질의 색을 밝게, 기본 · 유리 · 수채화 = 고른 테마색. */
 const GLW_T = { to: 0, t: 0 };
 /* 재질마다 화면에 보이는 바탕의 평균 색(재서 적은 값). 새 재질을 넣으면 여기에도 - 없으면 --bg 로 */
 const GLW_BASE = Object.fromEntries("basalt:484a4e brick:754839 f_cordoB:866447 f_cordoC:af8457 f_cordoE:3b5342 f_cordoG:8e8c8a f_cordoK:cfc0a8 f_cordoM:b18a49 f_cordoN:37435f f_cordoP:bf9591 f_cordoS:7d8a70 f_cordoW:78403e f_cordoX:322f32 f_denim2B:5b6e90 f_denim2G:7d7f83 f_denim2K:d6cab4 f_denim2L:8aa1c4 f_denim2N:3a476a f_denim2O:74765c f_denim2X:3e3d42 f_flanB:273f4e f_flanG:a9a39a f_flanK:a7a39e f_flanM:7f6434 f_flanR:672d2b f_flanU:2b3c5d f_flanW:ab8f6e f_knitB:7a5a3d f_knitC:4a474b f_knitE:364d3b f_knitG:82807e f_knitK:b2a998 f_knitM:a27a30 f_knitN:2c3958 f_knitP:a98381 f_knitW:6a2b2f f_ribB:816b53 f_ribC:424244 f_ribE:3b4a39 f_ribG:747371 f_ribK:a29b8b f_ribM:96702c f_ribN:283551 f_ribP:987775 f_ribW:63292c f_ribX:242325 f_tweed2B:826e60 f_tweed2C:545252 f_tweed2E:596c5f f_tweed2G:7a7775 f_tweed2K:b5a894 f_tweed2N:5d6276 f_tweed2O:757359 f_tweed2W:7a5355 granite:b3afaa grid:eff0ec hanji:eee6d8 hanji2:e8d8c2 kraft2:c29d6f kraft3:c29d6f l_ostrich:a8602d linen:e9e5df m_checker:d2d7da m_galv:b4babf marble:f2f4f4 s_gun:3d4249 s_perf:c1c7cd s_rivet:d3d8dd sagoseok:827f77 steel:d3d6dc terrazzo:e3e0d7 w_bamboo:d3b67c w_ebony:3d2c1d w_hinoki:e5cc9e w_mahog:6e301e w_oak:c3a279 w_oak2:c3a279 w_yteak:caa36f".split(" ").map((v) => v.split(":")));
@@ -6294,23 +6303,21 @@ function okLch(c) { const [r, g, b] = c.map(okLin), l = Math.cbrt(0.4122214708 *
   const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s; return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(A, B), Math.atan2(B, A)]; }
 function lchRgb(L, C, h) { const A = C * Math.cos(h), B = C * Math.sin(h), l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
   return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((v) => okGam(Math.min(1, Math.max(0, v)))); }
-function glowCol() {                                        // 이 테마의 빛: [얹는 방법, 색] 하나 또는 둘
+function glowCol() {                                        // 이 테마의 빛: [얹는 방법, 색]
   const D = document.documentElement, mat = D.dataset.mat || "", ac = hexRgb((getComputedStyle(document.body).getPropertyValue("--accent").trim().match(/^#[0-9a-f]{6}$/i) || ["#0f6b5c"])[0]), own = !mat || /^(glass|wcolor)/.test(mat);
   const bg = GLW_BASE[mat] ? "#" + GLW_BASE[mat] : (getComputedStyle(D).getPropertyValue("--bg").trim().match(/^#[0-9a-f]{6}$/i) || ["#eef0ee"])[0], b = mat === "l_croc" ? ac.map((v) => v * 0.7) : hexRgb(bg);
   const [L, C, H] = okLch(b), a = okLch(ac), blue = 4.5, stone = /^(s_|m_|steel|marble|granite|basalt|terrazzo|sagoseok)/.test(mat), gray = own ? a[1] < 0.03 : stone || (C < 0.0125 && mat !== "linen");
   const h = gray ? blue : own ? a[2] : H, css = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(" ")})`;
-  if (L > 0.915) { const T = lchRgb(L - 0.012, gray ? 0.036 : own ? 0.05 : 0.052, h); return [["multiply", css(T.map((v, i) => Math.min(1, v / b[i]))), 1], ["screen", "rgb(255 255 255)", 0]]; }
-  const T = lchRgb(Math.min(0.968, L + 0.15 + 0.1 * (1 - L)), gray ? 0.018 + 0.035 * L : Math.min(0.13, Math.max(0.04, C * 1.2 + 0.012)), h); return [["color-dodge", css(b.map((v, i) => Math.min(0.75, Math.max(0, 1 - v / Math.max(T[i], 0.004))))), 1]];
+  if (L > 0.915) { const T = lchRgb(L - 0.012, gray ? 0.036 : own ? 0.05 : 0.052, h); return ["multiply", css(T.map((v, i) => Math.min(1, v / b[i])))]; }
+  const T = lchRgb(Math.min(0.968, L + 0.15 + 0.1 * (1 - L)), gray ? 0.018 + 0.035 * L : Math.min(0.13, Math.max(0.04, C * 1.2 + 0.012)), h); return ["color-dodge", css(b.map((v, i) => Math.min(0.75, Math.max(0, 1 - v / Math.max(T[i], 0.004)))))];
 }
 /* 끝날 때 1초쯤만. 확인할 쪽(주황) · 실패(빨강)는 바탕에 옅게 남음 */
 function glowUi(show) {
   if (show === true) { GLW_T.to = performance.now() + 1500; GLW_T.run = 0; }   // (설정에서 켤 때)
   const v = $("vResult"), P = curPage(), k = !P ? "" : P.err ? "err" : pageWarn(P) ? "warn" : "ok", bg = document.querySelector("body > .glwbg"), now = performance.now(), brief = k === "ok";
-  if (GLW_T.once && !v.hidden && !ST.working && P && P.res) { GLW_T.once = false; GLW_T.run = 0; GLW_T.to = performance.now() + 1500; setTimeout(() => { try { glowUi(); } catch (e) {} }, 320); return; }   /* (설정에서 모양을 바꾼 뒤 돌아왔을 때 한 번) */
   const on = !self.NO_GLOW && !!setGet("glwOn") && !v.hidden && !ST.working && !!P && (!!P.res || !!P.err) && $("zoomReset").hidden && document.body.classList.contains("cardsplit") && !(brief && now > GLW_T.to);
-  if (TRN.lift && !ST.working) { clearTimeout(TRN.safe); TRN.safe = setTimeout(() => { if (TRN.lift && !ST.working) trnLand(); }, 700); if (on) return; }   /* 종이: 닿을 때 켬(못 떨어진 채 남으면 0.7초 뒤 내려놓음) */
+  if (TRN.lift && !ST.working) { clearTimeout(TRN.safe); TRN.safe = setTimeout(() => { if (TRN.lift && !ST.working) trnLand(); }, 700); if (on) return; }   /* 종이: 떨어지기 시작할 때 같이 켬(못 떨어진 채 남으면 0.7초 뒤 내려놓음) */
   if (bg && (!on || brief)) bg.classList.remove("on"); if (!on) return;
-  if (TRN.fallTo && now < TRN.fallTo - 4) return;
   clearTimeout(GLW_T.t); if (brief) GLW_T.t = setTimeout(() => { try { glowUi(); } catch (e) {} }, GLW_T.to - now + 20);
   if (getComputedStyle(document.body).backgroundImage === "none") document.body.classList.add("glwb");
   if (!brief) { const dark = /^(l_|w_|s_|m_|f_|steel|granite|basalt|sagoseok|brick|terrazzo|kraft)/.test(document.documentElement.dataset.mat || ""); let e = bg; if (!e) { e = document.createElement("div"); e.className = "glwbg"; document.body.prepend(e); } e.style.background = `rgb(${k === "err" ? "224 70 58" : dark ? "255 158 56" : "247 144 40"} / ${dark ? 0.13 : 0.1})`; e.dataset.k = k; requestAnimationFrame(() => e.classList.add("on")); return; }
@@ -6318,23 +6325,19 @@ function glowUi(show) {
   const zv = $("zoomView"), zr = zv.getBoundingClientRect(), zt = new DOMMatrix(getComputedStyle(zv).transform), w = zv.offsetWidth, h2 = zv.offsetHeight; if (w < 20) return;
   glowPlate(glowCol(), { x: zr.left + zr.width / 2 - zt.e - w / 2, y: zr.top + zr.height / 2 - zt.f - h2 / 2, w, h: h2 });   /* 내려앉는 동안 재도 제자리 크기 */
 }
-// 켜질 때 0.15초, 꺼질 때 0.9초. 종이 둘레가 가장 밝고 화면 끝으로 갈수록 옅음. 바탕 층에 그려 종이 · 단추 뒤
-function glowPlate(K, z) {
+/* 완료 빛 (01-01 17:05 사용자): 종이와 같이 시작해 닿는 순간(TRNF.fall, 0.1초) 가장 밝고 0.6초에 걸쳐 꺼짐. 바탕 층에 그려 종이 · 단추 뒤. 폰에서 셋 가운데 고르는 중(glwE, 임시 단추)
+   1 종이 둘레(끝으로 갈수록 옅음) · 2 바탕 전체 · 3 빛 반사 한 줄이 스침. z = 종이의 제자리 */
+function glowPlate([how, c], z) {
   for (const e of document.querySelectorAll("body > .glwfl")) e.remove();
-  const M = +setGet("glwE") || 1; if (M > 1) return glowMore(M, K, z);
-  document.body.prepend(...K.map(([how, c, wide]) => { const e = document.createElement("div"), i = document.createElement("i"); e.className = "glwfl"; e.style.mixBlendMode = how; const S = (b, s, a) => `0 0 ${b}px ${s}px ${c.replace(")", " / " + a + ")")}`;
-    Object.assign(i.style, { left: z.x + 3 + "px", top: z.y + 3 + "px", width: z.w - 6 + "px", height: z.h - 6 + "px", boxShadow: (wide ? [S(26, 12, 0.5), S(90, 44, 0.45), S(190, 120, 0.4)] : [S(18, 8, 0.75), S(44, 16, 0.55)]).join(",") }); e.append(i);
-    i.animate([{ opacity: 0, easing: "ease-out" }, { opacity: 1, offset: 0.143, easing: "cubic-bezier(.35,0,.5,1)" }, { opacity: 0 }], { duration: 1050, fill: "forwards" }).finished.then(() => e.remove(), () => {}); return e; }));
-}
-/* (01-01 13:18 사용자) 완료 빛 다섯 가지, 폰에서 보고 하나로 고를 것. 모두 저절로 꺼짐. 2 바탕 전체가 켜졌다 꺼짐 · 3 빛 한 줄기가 비스듬히 스쳐 감 · 4 종이에서 바깥으로 번져 나감 · 5 위에서 비추는 조명. 색과 얹는 방법은 1 과 같음(glowCol) */
-function glowMore(M, K, z) {
-  const W = innerWidth, H = innerHeight, D = Math.hypot(W, H), cx = z.x + z.w / 2, cy = z.y + z.h / 2, [how, c] = K[0], a = (v) => c.replace(")", " / " + v + ")"), e = document.createElement("div"), i = document.createElement("i"); e.className = "glwfl"; e.style.mixBlendMode = how; i.style.borderRadius = "0";
-  const on = (t) => [{ opacity: 0, easing: "ease-out" }, { opacity: 1, offset: 150 / t, easing: "cubic-bezier(.35,0,.5,1)" }, { opacity: 0 }]; let F, T = 1050;
-  if (M === 2) { Object.assign(i.style, { inset: 0, background: a(0.62) }); F = on(T); }
-  else if (M === 3) { const w = Math.max(W, 380) * 0.72; T = 950; Object.assign(i.style, { left: -w + "px", top: (H - D * 1.3) / 2 + "px", width: w + "px", height: D * 1.3 + "px", background: `linear-gradient(90deg, ${a(0)}, ${a(0.22)} 22%, ${a(0.85)} 50%, ${a(0.22)} 78%, ${a(0)})` }); const far = W + w + H * 0.36, at = (x, o, q) => ({ transform: `translateX(${x}px) rotate(20deg)`, opacity: o, ...q }); F = [at(-H * 0.18, 0, { easing: "cubic-bezier(.45,.05,.4,1)" }), at(far * 0.18, 1, { offset: 0.16 }), at(far * 0.8, 1, { offset: 0.8 }), at(far, 0)]; }
-  else if (M === 4) { const r = D * 0.62; T = 1100; Object.assign(i.style, { left: cx - r + "px", top: cy - r + "px", width: 2 * r + "px", height: 2 * r + "px", background: `radial-gradient(closest-side, ${a(0.34)} 0, ${a(0.5)} 32%, ${a(0.78)} 56%, ${a(0.36)} 78%, ${a(0)})` }); const s0 = Math.min(0.9, Math.max(z.w, z.h) * 0.5 / (r * 0.58)); F = [{ transform: `scale(${s0 * 0.8})`, opacity: 0, easing: "cubic-bezier(.2,.5,.4,1)" }, { transform: `scale(${s0 * 1.05})`, opacity: 1, offset: 0.16, easing: "cubic-bezier(.25,.4,.4,1)" }, { transform: "scale(1.25)", opacity: 0.72, offset: 0.52, easing: "ease-in" }, { transform: "scale(1.75)", opacity: 0 }]; }
-  else { T = 1150; Object.assign(i.style, { inset: 0, background: `radial-gradient(${W * 0.95}px ${H * 0.92}px at 30% -4%, ${a(0.95)} 0, ${a(0.62)} 34%, ${a(0.2)} 68%, ${a(0)})` }); F = on(T); }
-  e.append(i); document.body.prepend(e); i.animate(F, { duration: T, fill: "forwards" }).finished.then(() => e.remove(), () => {});
+  const M = +setGet("glwE") || 2, a = (v) => c.replace(")", " / " + v + ")"), e = document.createElement("div"), T = TRNF.fall + 600, on = (v) => [{ opacity: 0, easing: TRNF.G }, { opacity: v, offset: TRNF.fall / T, easing: "cubic-bezier(.3,0,.5,1)" }, { opacity: 0 }];
+  const add = (css, K, t = T) => { const i = document.createElement("i"); Object.assign(i.style, css); e.append(i); return i.animate(K, { duration: t, fill: "both" }).finished; }; e.className = "glwfl"; e.style.mixBlendMode = how; document.body.prepend(e); let end;
+  if (M === 1) { const q = 6, cv = document.createElement("canvas"), g = cv.getContext("2d"), w = cv.width = Math.ceil(innerWidth / q), h = cv.height = Math.ceil(innerHeight / q), far = 2 * w + 400;   /* 넓은 번짐을 화면 크기로 그리면 0.06초 늦어져, 6분의 1 로 그려 늘림 */
+    for (const [b, s, v] of [[300, 230, 0.36], [150, 90, 0.4], [40, 18, 0.45]]) { g.shadowColor = a(v); g.shadowBlur = b / q; g.shadowOffsetX = far; g.fillStyle = "#000"; g.beginPath(); g.roundRect((z.x + 3 - s) / q - far, (z.y + 3 - s) / q, (z.w - 6 + 2 * s) / q, (z.h - 6 + 2 * s) / q, (8 + s) / q); g.fill(); }
+    Object.assign(cv.style, { width: "100%", height: "100%", display: "block" }); end = add({ inset: 0 }, on(1)); e.firstChild.append(cv); }
+  else if (M === 3) { const W = innerWidth, H = innerHeight, D = Math.hypot(W, H) * 1.3, w = Math.max(W, 380) * 0.34, x0 = -w * 1.3 - H * 0.2, x1 = W + w * 0.3 + H * 0.2, t = TRNF.fall + 420;   /* 넓고 흐린 덩어리 하나가 천천히 지나가던 것 → 가장자리가 또렷한 반사 두 줄(넓은 것 + 가는 것)이 빠르게, 바탕도 같이 살짝 밝아짐 */
+    add({ inset: 0, background: a(0.3) }, on(1)); end = add({ left: 0, top: (H - D) / 2 + "px", width: w + "px", height: D + "px", background: `linear-gradient(90deg, ${a(0)} 0, ${a(0.5)} 3%, ${a(0.62)} 58%, ${a(0)} 61%, ${a(0)} 74%, ${a(0.5)} 76%, ${a(0.5)} 90%, ${a(0)} 92%)` }, [{ transform: `translateX(${x0}px) rotate(24deg)`, easing: "cubic-bezier(.3,.3,.45,1)" }, { transform: `translateX(${x1}px) rotate(24deg)` }], t); end = Promise.all([end, new Promise((r) => setTimeout(r, T))]); }
+  else end = add({ inset: 0, background: a(0.62) }, on(1));
+  end.then(() => e.remove(), () => {});
 }
 /* (12-25 19:54 사용자) 여러 장 · 책도: 처리하는 동안 떠 있다가(자른 사진이나 결과가 보일 때부터) 모두 끝나면 보고 있는 쪽이 한 번 떨어짐. 끝난 뒤에 띄웠다 내리지 않음(커졌다 줄어 흔들려 보임) */
 function trnHold() { const P = curPage(); if (TRN.on || TRN.lift || TRN.run || TRN.still || self.NO_TRN || !ST.working || !P || COVMK || $("vResult").hidden || !$("vAdjust").hidden || document.hidden || !$("zoomReset").hidden || !(ready(P) || (BATCH.prev && BATCH.prev.get(P)))) return; trnLift(TRN_RISE); TRN.many = true; }
@@ -8717,7 +8720,6 @@ const SETTINGS = [
   { group: "화면", key: "snd", kind: "switch", label: "켜기", def: true, avail: () => false, hideNA: true },   /* (12-19 00:59 사용자: 3·4번) 켜기는 아래 "소리" 줄의 스위치로 - 값(snd)은 그대로 씀 */   /* (v2.8.27 12-18 사용자) 재질 테마의 단추·고르는 칸 소리 */   /* (v2.7.32) 12-13 사용자: 끄면 첫 화면 안내문 말고는 메시지 띠를 띄우지 않음 */
   { group: "화면", key: "sndV", kind: "range", label: "소리", mute: "snd", def: 50, min: 0, max: 100, step: 10, fmt: (v) => v + "%", preview: () => sndPlay("t") },   /* (12-19 00:49 사용자) 켜기가 위, 크기는 아래 - 소리를 끄면 크기는 흐리게(못 바꿈) */   /* (12-18 02:53 사용자) 소리 크기 - 100% = v2.8.27 크기, 기본 50% */
   { group: "화면", key: "glwOn", kind: "switch", label: "완료 빛", def: true, apply: () => { try { glowUi(true); } catch (e) {} if (SETS.open) renderSettings(); } },   /* (12-25 19:54 사용자) 끄면 빛이 전혀 안 나옴 */
-  { group: "화면", key: "glwE", kind: "seg", row: 1, label: "빛 모양", def: 1, options: [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]], apply: () => { GLW_T.once = true; } },   /* (01-01 13:18 사용자) 폰에서 고르는 동안만. 고르면 이 줄과 glowMore 에서 안 고른 것을 지움 */
   { group: "화면", key: "msgOn", kind: "switch", label: "메시지", def: false, apply: () => { MSG.sayDone = setGet("msgOn") !== false && !ST.working && TB.end > 0; MSG.key = ""; msgRender(true); dockRoom(); } },   /* (12-29 17:01 사용자) 처음 값 끔 */
   { group: "시험", key: "toneM", kind: "seg", row: 1, label: "보정 세기", def: () => toneMode(), set: (v) => toneSet(v), avail: () => !!APP, naApp: true, options: [["n", "보통"], ["s", "강하게"]] },   /* 값은 따로 없고 아래 두 막대에서 앎 */
   { group: "시험", key: "toneK", kind: "range", label: "검은 끝", def: 45, min: 0, max: 45, step: 1, fmt: (v) => v + "%", avail: () => !!APP, hideNA: true, apply: () => toneApply() },   /* 이보다 어두운 것은 까맣게. 클수록 짙음 */
@@ -8874,8 +8876,8 @@ const LTH = {
   l_saf: { cream: ["#e0d6c4", "크림", "#a5642f"], blue: ["#6d879d", "더스티 블루", "#efe2c6"], navy: ["#2c3a58", "남색", "#d0a25e"], wine: ["#682630", "버건디", "#dfc39c"], green: ["#22463b", "다크 그린", "#dcc27c"], black: ["#262628", "블랙", "#cd7a42"] },
   l_vin: { honey: ["#a8703c", "허니", "#cdd9c0"], brown: ["#79452d", "붉은 갈색", "#a9bccb"], choco: ["#533b34", "다크 초코", "#e0a98a"], ox: ["#66302d", "옥스블러드", "#d3ab68"], olive: ["#635f45", "올리브", "#dc8b54"], ink: ["#34312f", "먹색", "#86aca8"] },
   l_cow: { tan: ["#b7814c", "탠", "#34465f"], cognac: ["#98502a", "코냑", "#a8cabf"], brown: ["#4d3020", "다크 브라운", "#d98b4c"], green: ["#2f4739", "포레스트 그린", "#d6ae5e"], navy: ["#2c384f", "네이비", "#dd8f78"], black: ["#232122", "블랙", "#a43b34"] } };
-LTH.l_ostrich = LTH.l_cow;   /* 타조 = 소가죽의 색과 실. 고른 색도 하나로 기억(ltKey) */
-const ltKey = (m) => "fc_" + (m === "l_ostrich" ? "l_cow" : m), ltCol = (m) => LTH[m] ? (LTH[m][setGet(ltKey(m))] ? setGet(ltKey(m)) : Object.keys(LTH[m])[0]) : "", ltTh = (m) => LTH[m][ltCol(m)][2], ltPale = (m) => /^(l_suede(gray|beige)|l_safcream|l_(cow|ostrich)tan)$/.test(m + ltCol(m));
+LTH.l_ostrich = LTH.l_cow;   /* 타조 = 소가죽의 색과 실(표만 같이 씀). 고른 색은 저마다 따로 기억 */
+const ltKey = (m) => "fc_" + m, ltCol = (m) => LTH[m] ? (LTH[m][setGet(ltKey(m))] ? setGet(ltKey(m)) : Object.keys(LTH[m])[0]) : "", ltTh = (m) => LTH[m][ltCol(m)][2], ltPale = (m) => /^(l_suede(gray|beige)|l_safcream|l_(cow|ostrich)tan)$/.test(m + ltCol(m));
 const swM = (s, k) => { if (LTH[k]) s.style.background = `url(theme/t_${k}_${ltCol(k)}.webp) center/cover`; else s.dataset.m = k; };   /* 설정의 견본 */
 function matReal(k) { const c = fabCol(k); return c ? THEME_FAB[k][c] : k; }   // 색을 고르는 직물: 고른 직물 색에 맞는 실제 재질 키
 const THEME_TX = {"wcolor4": "p", "hanji": "p", "hanji2": "p", "kraft2": "p", "kraft3": "p", "linen": "p", "grid": "p", "marble": 1, "granite": 1, "basalt": 1, "terrazzo": 1, "brick": 1, "sagoseok": 1, "w_hinoki": 1, "w_bamboo": 1, "w_oak": 1, "w_oak2": 1, "l_cow": "s", "l_vin": "s", "l_saf": "s", "l_suede": "s", "w_yteak": 1, "w_mahog": 1, "w_ebony": 1, "m_checker": 1, "m_galv": 1, "l_ostrich": "s", "l_croc": "s", "f_tweed": 1, "f_tweed2B": 1, "f_tweed2G": 1, "f_tweed2K": 1, "f_tweed2C": 1, "f_tweed2O": 1, "f_tweed2W": 1, "f_tweed2E": 1, "f_tweed2N": 1, "f_denim2": 1, "f_denim2B": 1, "f_denim2N": 1, "f_denim2G": 1, "f_denim2K": 1, "f_denim2X": 1, "f_denim2L": 1, "f_denim2O": 1, "f_flan": 1, "f_flanR": 1, "f_flanB": 1, "f_flanK": 1, "f_flanM": 1, "f_flanG": 1, "f_flanU": 1, "f_flanW": 1, "f_cordo": 1, "f_cordoK": 1, "f_cordoG": 1, "f_cordoB": 1, "f_cordoW": 1, "f_cordoX": 1, "f_cordoM": 1, "f_cordoN": 1, "f_cordoS": 1, "f_cordoC": 1, "f_cordoE": 1, "f_cordoP": 1, "f_knit": 1, "f_knitN": 1, "f_knitC": 1, "f_knitM": 1, "f_knitW": 1, "f_knitK": 1, "f_knitG": 1, "f_knitE": 1, "f_knitB": 1, "f_knitP": 1, "f_rib": 1, "f_ribB": 1, "f_ribN": 1, "f_ribC": 1, "f_ribM": 1, "f_ribW": 1, "f_ribK": 1, "f_ribG": 1, "f_ribE": 1, "f_ribP": 1, "f_ribX": 1};   // 무늬 재질: "p" 종이 계열, "s" 가는 스티치, "S" 굵은 스티치, 1 그 밖
@@ -16365,14 +16367,14 @@ function rdcEnd() {
 // fetched in the background and used from the next start
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(() => {});
 </script>
-<!-- >>> 임시: 완료 빛 고르기 (01-01 15:53 사용자, 고르면 이 표시 사이를 통째로 지울 것) -->
+<!-- >>> 임시: 완료 빛 고르기 (01-01 15:53 · 17:05 사용자, 고르면 이 표시 사이를 통째로 지울 것) -->
 <style>#glwPick{display:flex;gap:4px;margin-right:6px}body:has(#vResult[hidden]) #glwPick{display:none}body:not(:has(#vResult[hidden])) #titleVer{display:none}
 #glwPick>i{all:unset;box-sizing:border-box;width:28px;height:32px;border-radius:9px;display:grid;place-items:center;font:700 14px/1 system-ui,sans-serif;color:inherit;border:1.5px solid color-mix(in srgb,currentColor 45%,transparent);cursor:pointer;-webkit-tap-highlight-color:transparent}
 #glwPick>i[aria-pressed="true"]{background:color-mix(in srgb,currentColor 24%,transparent);border-color:currentColor}@media(max-width:350px){#glwPick{gap:2px}#glwPick>i{width:24px}}</style>
 <script>
-{ const box = document.createElement("div"); box.id = "glwPick"; const ui = () => { for (const b of box.children) b.setAttribute("aria-pressed", String(+b.dataset.n === (+setGet("glwE") || 1))); };
-  for (let n = 1; n <= 5; n++) { const b = document.createElement("i"); b.dataset.n = n; b.textContent = n; b.setAttribute("role", "button"); b.setAttribute("aria-label", "완료 빛 " + n); b.onclick = () => { setPut("glwE", n); GLW_T.once = false; ui(); haptic();
-    const zv = $("zoomView"), r = zv.getBoundingClientRect(); if (r.width < 20 || $("vResult").hidden) return; if (getComputedStyle(document.body).backgroundImage === "none") document.body.classList.add("glwb"); glowPlate(glowCol(), { x: r.left, y: r.top, w: r.width, h: r.height }); }; box.append(b); }
+{ const box = document.createElement("div"); box.id = "glwPick"; const ui = () => { for (const b of box.children) b.setAttribute("aria-pressed", String(+b.dataset.n === (+setGet("glwE") || 2))); };
+  for (let n = 1; n <= 3; n++) { const b = document.createElement("i"); b.dataset.n = n; b.textContent = n; b.setAttribute("role", "button"); b.setAttribute("aria-label", "완료 빛 " + n); b.onclick = () => { setPut("glwE", n); ui(); haptic(); const v = $("vResult"), zv = $("zoomView"); if (v.hidden || ST.working || zv.offsetWidth < 20) return;
+    trnLift(0); clearTimeout(box.t); box.t = setTimeout(() => { const off = !setGet("glwOn"), r = zv.getBoundingClientRect(); if (off) { if (getComputedStyle(document.body).backgroundImage === "none") document.body.classList.add("glwb"); glowPlate(glowCol(), { x: r.left, y: r.top, w: r.width, h: r.height }); } GLW_T.run = 0; trnLand(); }, 350); }; box.append(b); }   /* 종이를 띄웠다 떨어뜨려 실제 끝날 때와 같게 */
   document.querySelector(".bar-r").prepend(box); ui(); new MutationObserver(ui).observe($("vResult"), { attributes: true, attributeFilter: ["hidden"] }); }
 </script>
 <!-- <<< 임시: 완료 빛 고르기 -->
